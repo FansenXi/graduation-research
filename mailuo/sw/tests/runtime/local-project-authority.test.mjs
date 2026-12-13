@@ -823,3 +823,25 @@ test('new manual layers keep their own plane while older manual layers freeze th
   const reopened=await authority.open((await authority.export(sessionId,clientId,4)).bytes);
   assert.deepEqual(await draw(reopened.workspace),after);
 });
+
+test('abandoned canvas previews expire per client without losing a peer’s pending edit',async()=>{
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-canvas-previews-')));
+  const {sessionId,clientId}=await authority.create('画布测试');
+  const peer=await authority.connect(sessionId);
+  async function preview(owner,name){
+    const requestId=randomUUID(),intent={viewId:'default',input:{target:{kind:'initial'},position:{x:12,y:34},name}};
+    const plan=await authority.previewCanvasNode(sessionId,owner,{expectedRevision:0,requestId,intent});
+    plan.record.fields.name='响应副本';
+    return {expectedRevision:0,requestId,intent,previewId:plan.previewId};
+  }
+  const first=await preview(clientId,'未采用');
+  const pending=await preview(peer.clientId,'保留');
+  const replacement=await preview(clientId,'新位置');
+  await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,first),/预览已失效/);
+  const result=await authority.commitCanvasNode(sessionId,peer.clientId,pending);
+  assert.deepEqual(result.workspace.records.map(item=>item.fields.name),['保留']);
+  await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,replacement),/预览已失效/);
+  const replay=await authority.commitCanvasNode(sessionId,peer.clientId,pending);
+  assert.equal(replay.receipt.replayed,true);
+  assert.deepEqual(replay.workspace,result.workspace);
+});

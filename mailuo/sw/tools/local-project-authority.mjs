@@ -105,6 +105,24 @@ function clearCancelledPinFocus(session,clientId,action){
     if(owner===clientId&&group===action.groupId)session.pinBaselines.delete(key);
   }
 }
+// An author can abandon a preview without advancing the revision. Keep the
+// latest of each workflow per client, including its separate initial-layer seed.
+function registerPreview(session,id,preview){
+  for(const [key,item] of session.previews)
+    if(item.revision!==preview.revision||item.clientId===preview.clientId&&item.kind===preview.kind)
+      session.previews.delete(key);
+  session.previews.set(id,preview);
+}
+
+// The action is private to the preview. Reuse its immutable plan if still
+// available, without pinning a whole history while the user is deciding.
+// The history API revalidates the exact baseline, and the store verifies CAS.
+const preparedActions=new WeakMap();
+async function preparePreview(api,current,requestId,action){
+  const prepared=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId,action});
+  preparedActions.set(action,new WeakRef(prepared));
+}
+
 export class ProjectOutcomeUnknown extends Error {
   constructor() { super('操作结果尚未确认，请恢复连接后核对原请求'); this.name='ProjectOutcomeUnknown'; }
 }
@@ -286,7 +304,8 @@ export class LocalProjectAuthority {
 
   async #enqueue(session, work) {
     const next = session.queue.then(work);
-    session.queue = next.catch(() => {});
+    // Keep a completion barrier, never the last response (possibly a full export).
+    session.queue = next.then(() => {}, () => {});
     return next;
   }
 
@@ -381,11 +400,10 @@ export class LocalProjectAuthority {
         return {...target,newLayer:config.layers.find(layer=>layer.id===target.newLayer.id)};
       });
       const plan = await planWorkspaceSelectionCopy(current.workspace, {...request,targets}, kind=>`${kind}:${randomUUID()}`);
-      if (plan.canCommit) await api.prepareHistoryAction(current, {workspaceId:current.workspaceId,
-        expectedRevision:current.revision,requestId:input.requestId,action:{kind:'copy-selection',plan}});
+      const action={kind:'copy-selection',plan};
+      if(plan.canCommit)await preparePreview(api,current,input.requestId,action);
       const previewId = randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='copy')session.previews.delete(id);
-      session.previews.set(previewId, {kind:'copy',clientId,revision:current.revision,requestId:input.requestId,request,plan,canCommit:plan.canCommit});
+      registerPreview(session,previewId, {kind:'copy',clientId,revision:current.revision,requestId:input.requestId,request,action,canCommit:plan.canCommit});
       const {baseline,allocations,request:ignored,...summary} = plan;
       return {previewId,revision:current.revision,...clone(summary)};
     });
@@ -415,10 +433,9 @@ export class LocalProjectAuthority {
       }else throw Error('不支持的删除预览');
       const canCommit=summary.canCommit!==false;
       const action={kind:'edit',operations};
-      if(canCommit)await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      if(canCommit)await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID(),intent={kind:input.kind,request:clone(input.intent)};
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='deletion')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'deletion',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit});
+      registerPreview(session,previewId,{kind:'deletion',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit});
       return {previewId,revision:current.revision,intent,...clone(summary)};
     });
   }
@@ -436,10 +453,9 @@ export class LocalProjectAuthority {
       if(!previous||(previous.revision??0)!==(draft.revision??0))throw Error('关系已变化，请保留输入并重新选择');
       const plan=planRelationParticipantEdit(current.workspace,draft,choices);
       const action={kind:'edit',operations:plan.operations};
-      if(plan.ready)await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      if(plan.ready)await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID(),intent=clone(input.intent);
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='participants')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'participants',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:plan.ready});
+      registerPreview(session,previewId,{kind:'participants',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:plan.ready});
       return {previewId,revision:current.revision,intent,impacts:clone(plan.impacts),ready:plan.ready};
     });
   }
@@ -481,10 +497,9 @@ export class LocalProjectAuthority {
       }
       if(intent.kind==='restore'&&!plan.canCommit)return {unchanged:false,revision:current.revision,summary};
       const action={kind:'edit',...(input.groupId?{groupId:input.groupId}:{}),operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID(),boundIntent={context:intent,...(input.groupId?{groupId:input.groupId}:{}),...(intent.kind==='pin'?{before:clone(input.before)}:{})};
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='context')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'context',clientId,revision:current.revision,requestId:input.requestId,intent:boundIntent,action,canCommit:true,pinKey});
+      registerPreview(session,previewId,{kind:'context',clientId,revision:current.revision,requestId:input.requestId,intent:boundIntent,action,canCommit:true,pinKey});
       return {unchanged:false,previewId,revision:current.revision,intent:boundIntent,summary};
     });
   }
@@ -500,10 +515,9 @@ export class LocalProjectAuthority {
       const plan=planLiveStyle(current.workspace,intent.style);
       if(plan.unchanged)return {unchanged:true,revision:current.revision};
       const action={kind:'edit',groupId:intent.groupId,operations:plan.operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='live-style')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'live-style',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      registerPreview(session,previewId,{kind:'live-style',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {unchanged:false,previewId,revision:current.revision,intent};
     });
   }
@@ -518,10 +532,9 @@ export class LocalProjectAuthority {
       const intent=clone(input.intent);requireJsonValue(intent,'instance import intent');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),plan=planInstanceImport(decoded.editor,intent.content);
       const action={kind:'edit',operations:plan.operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='instance-import')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'instance-import',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      registerPreview(session,previewId,{kind:'instance-import',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {previewId,revision:current.revision,intent,counts:clone(plan.counts)};
     });
   }
@@ -543,8 +556,8 @@ export class LocalProjectAuthority {
         basis=JSON.parse(api.serializeWorkspaceSession(current)).state.past.at(-1).before;
       }catch(error){if(error?.message!=='history group is no longer current')throw error;}
       const action={kind:'edit',groupId:intent.groupId,operations:planFieldIntent(basis,intent)};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'field-intent',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,fieldGroup:{key,targets}});
+      await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'field-intent',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,fieldGroup:{key,targets}});
       return {previewId,revision:current.revision,intent};
     });
   }
@@ -562,8 +575,8 @@ export class LocalProjectAuthority {
         intent?.kind==='source-save'?planSourceSave(current.workspace,intent.value,`source:${randomUUID()}`):undefined;
       if(!plan)throw Error('来源操作无效');
       const action={kind:'edit',operations:plan.operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'source-authoring',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'source-authoring',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {previewId,revision:current.revision,intent,summary:clone(plan.summary)};
     });
   }
@@ -607,8 +620,8 @@ export class LocalProjectAuthority {
         targetPositions.push(...op.items);
       }
       const action={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'position-offset',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,requiresConfirmation});
+      await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'position-offset',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,requiresConfirmation});
       return {previewId,revision:current.revision,intent,positions:targetPositions,requiresConfirmation};
     });
   }
@@ -638,8 +651,8 @@ export class LocalProjectAuthority {
         edits.push({type:'view.setting',key:'authoredDisplay',value:setting});
       edits.push(op);
       const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:edits}]};
-      if(move.canCommit)await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'display-move',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:move.canCommit,requiresConfirmation:required});
+      if(move.canCommit)await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'display-move',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:move.canCommit,requiresConfirmation:required});
       return {previewId,revision:current.revision,intent,move,requiresConfirmation:required};
     });
   }
@@ -676,8 +689,8 @@ export class LocalProjectAuthority {
         operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:result.config}]});
       }
       const action={kind:'edit',operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'relation-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'relation-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {previewId,revision:current.revision,intent,typeId,relation};
     });
   }
@@ -736,8 +749,8 @@ export class LocalProjectAuthority {
         operations.push({type:'view.edit',viewId:view.id,operations:[{type:'position.set',id:intent.recordId,...updated.positions[intent.recordId]}]});
       }
       const action={kind:'edit',operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'record-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'record-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {previewId,revision:current.revision,intent,typeId,...(layerId?{layerId}:{}),record:graphOperations.find(op=>op.type==='record.upsert').value};
     });
   }
@@ -768,7 +781,7 @@ export class LocalProjectAuthority {
         const action={kind:'edit',operations:[{type:'schema.type.remove',target,id,expectedVersion,...(clear?{clearCanvasDefault:true}:{})}]};
         const {typeRemovalPreview:removal}=await prepareVersionedWorkspaceBatch(current.workspace,action.operations,{preview:true});
         const previewId=randomUUID();
-        if(removal.canCommit)session.previews.set(previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+        if(removal.canCommit)registerPreview(session,previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
         return {previewId,revision:current.revision,intent,removal};
       }
       if(intent.mode==='publish'){
@@ -776,8 +789,8 @@ export class LocalProjectAuthority {
         const id=intent.value.id??`${intent.target}.${randomUUID()}`,value={...intent.value,id};
         if(typeof id!=='string'||!id.trim()||(intent.target==='record'?decoded.editor.schema.getRecordType(id):decoded.editor.schema.getRelationType(id)))throw Error('类型身份无效或已存在');
         const action={kind:'edit',operations:[{type:intent.target==='record'?'schema.publish':'schema.relation.publish',value}]};
-        await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-        const previewId=randomUUID();session.previews.set(previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+        await preparePreview(api,current,input.requestId,action);
+        const previewId=randomUUID();registerPreview(session,previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
         return {previewId,revision:current.revision,intent,typeId:id};
       }
       const existing=decoded.editor.schema.getRecordType(intent.next?.id);
@@ -788,8 +801,8 @@ export class LocalProjectAuthority {
       const operations=[{type:'schema.migrate',value:{next:intent.next,drop:intent.drop,defaults:intent.defaults}},...cleanup];
       if(intent.disableReminder)operations.push({type:'project.preference.schema-drop-reminder',disabled:true});
       const action={kind:'edit',operations};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      await preparePreview(api,current,input.requestId,action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {previewId,revision:current.revision,intent,impact};
     });
   }
@@ -810,7 +823,7 @@ export class LocalProjectAuthority {
         for(const renderId of [edge.source,edge.target]){const id=recordsByRender.get(renderId);if(id&&!participants.has(id))throw Error('投影端点与关系参与者不一致');}
       }
       const config=createInitialAuthoredLayer(view,decoded.editor.snapshot,projection,kind=>`${kind}:${randomUUID()}`);
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'initial-layer',clientId,revision:current.revision,viewId:view.id,config});
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'initial-layer',clientId,revision:current.revision,viewId:view.id,config});
       return {previewId,revision:current.revision,config};
     });
   }
@@ -892,8 +905,8 @@ export class LocalProjectAuthority {
       next={...next,layers:next.layers.map(layer=>byId.get(layer.id))};
       next=assignNewManualLayerPositions(before,next);
       const historyAction={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action:historyAction});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true,requiresConfirmation});
+      await preparePreview(api,current,input.requestId,historyAction);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true,requiresConfirmation});
       return {previewId,revision:current.revision,intent,requiresConfirmation};
     });
   }
@@ -927,32 +940,18 @@ export class LocalProjectAuthority {
 
   async previewCanvasNode(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
-    const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
-    if(current.revision!==input.expectedRevision)throw Error('画布已变化，请重新选择位置。');
-    const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
-    const view=workspaceStartingViews(decoded.views).find(item=>item.id===input.intent?.viewId);
-    if(!view)throw Error('当前视图已不存在');
-    const plan=planCanvasNodeCreation(decoded.editor,new ViewEditor(view),input.intent.input);
-    const preview=await this.#previewLayerCreation(sessionId,clientId,{expectedRevision:input.expectedRevision,requestId:input.requestId,intent:{viewId:view.id,input:plan.input}});
-    const stored=session.previews.get(preview.previewId);if(!stored)throw Error('画布已变化，请重新选择位置。');stored.kind='canvas-node';stored.intent=clone(input.intent);
-    const record=plan.input.graphOperations.find(op=>op.type==='record.upsert').value;
-    return {previewId:preview.previewId,revision:preview.revision,intent:clone(input.intent),record,recordId:plan.recordId,displayId:plan.displayId,layerId:plan.layerId,typeId:plan.typeId};
-  }
-
-  async #previewLayerCreation(sessionId,clientId,input){
-    const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
       const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
-      if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作');
+      if(current.revision!==input.expectedRevision)throw Error('画布已变化，请重新选择位置。');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
-      const intent=clone(input.intent);requireJsonValue(intent,'layer creation intent');
-      if(!intent||typeof intent.viewId!=='string'||!intent.input)throw Error('创建内容无效');
+      const intent=clone(input.intent);requireJsonValue(intent,'canvas node intent');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
-      const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
+      const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent?.viewId);
       if(!view)throw Error('当前视图已不存在');
+      const editor=new ViewEditor(view),plan=planCanvasNodeCreation(decoded.editor,editor,intent.input);
       const before=inspectAuthoredDisplay(view);
-      const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),intent.input);
+      const staged=stageLayerAuthoring(decoded.editor,editor,plan.input);
       const result=inspectAuthoredDisplay(staged.viewEditor.view);
       if(result.status!=='authored'||before.status==='occupied')throw Error('图层显示不可用');
       const oldIds=new Set(before.status==='authored'?before.config.layers.map(layer=>layer.id):[]);
@@ -963,8 +962,8 @@ export class LocalProjectAuthority {
       let config={...result.config,layers:result.config.layers.map(layer=>byId.get(layer.id))};
       // Older manual layers can lack a persisted space. Capture the pre-edit
       // transform, while it still matches the plane the author actually clicked.
-      if(before.status==='authored'&&intent.input.display.kind==='node'){
-        const layerId=intent.input.display.layerId,layer=before.config.layers.find(l=>l.id===layerId);
+      if(before.status==='authored'&&plan.input.display.kind==='node'){
+        const layerId=plan.input.display.layerId,layer=before.config.layers.find(l=>l.id===layerId);
         if(layer&&!Object.hasOwn(layer,'mailuoLayerSpace')&&
           authoredLayerModeOf(before.config,layerId)==='manual'){
           const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
@@ -972,14 +971,14 @@ export class LocalProjectAuthority {
           config={...config,layers:lockMissingLayerSpaces(before.config,prepared,layerId).layers};
         }
       }
-      const action={kind:'edit',operations:[...intent.input.graphOperations,
-        ...(intent.defaultCanvasTypeId?[{type:'project.preference.canvas-link-type',typeId:intent.defaultCanvasTypeId}]:[]),
+      const action={kind:'edit',operations:[...plan.input.graphOperations,
         {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='layer-creation')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'layer-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
-      return {previewId,revision:current.revision,intent};
+      registerPreview(session,previewId,{kind:'canvas-node',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      const record=plan.input.graphOperations.find(op=>op.type==='record.upsert').value;
+      return {previewId,revision:current.revision,intent:clone(intent),record:clone(record),recordId:plan.recordId,
+        displayId:plan.displayId,layerId:plan.layerId,typeId:plan.typeId};
     });
   }
 
@@ -1011,10 +1010,9 @@ export class LocalProjectAuthority {
         relationId:`user-relation:${randomUUID()}`,displayId:`relation-display:${randomUUID()}`,sourceBranchId:`branch:${randomUUID()}`,targetBranchId:`branch:${randomUUID()}`});
       const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),planned);
       const action={kind:'edit',operations:[...staged.operations.slice(0,-1),{type:'project.preference.canvas-link-type',typeId},staged.operations.at(-1)]};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='canvas')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'canvas',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      registerPreview(session,previewId,{kind:'canvas',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {revision:current.revision,requiresDetails:false,previewId,intent};
     });
   }
@@ -1047,10 +1045,9 @@ export class LocalProjectAuthority {
         throw Error('这条关系已显示在当前图层，请直接选择关系查看或添加语义。');
       const display=synchronizeSemanticDisplay({id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId:intent.layerId,branches},relation,relation);
       const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:{...config,relationDisplays:[...config.relationDisplays,display]}}]}]};
-      await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='relation-reference')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'relation-reference',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+      registerPreview(session,previewId,{kind:'relation-reference',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
       return {previewId,revision:current.revision,intent};
     });
   }
@@ -1071,10 +1068,9 @@ export class LocalProjectAuthority {
             if(resolved.status==='resolved')appearance={...(resolved.style.shape!==undefined?{shape:resolved.style.shape}:{}),...(resolved.style.fill!==undefined?{fill:resolved.style.fill}:{}),...(resolved.style.stroke!==undefined?{stroke:resolved.style.stroke}:{})};}}
       }
       const action={kind:'edit',operations:[{...intent,expectedPreviewSha256:plan.previewSha256}]};
-      if(plan.canCommit)await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      if(plan.canCommit)await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='fusion')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'fusion',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:plan.canCommit});
+      registerPreview(session,previewId,{kind:'fusion',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:plan.canCommit});
       return {...publicRecordFusionPreview(plan),...(appearance?{appearance}:{}),previewId,revision:current.revision,intent};
     });
   }
@@ -1091,8 +1087,8 @@ export class LocalProjectAuthority {
       const externalRequest={workspaceId:current.workspaceId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
       if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份或修订无效');
-      const digest=hash(canonical(externalRequest)),stored=await session.store.inspect();
-      const prior=(stored.record.externalReceipts??[]).find(item=>item.requestId===input.requestId);
+      const digest=hash(canonical(externalRequest)),stored=await session.store.inspectReceipt(input.requestId);
+      const prior=stored.external;
       if(prior){
         if(prior.digest!==digest)throw Error('history request ID was reused with different content');
         const priorPlan=session.previews.get(input.previewId);
@@ -1101,8 +1097,8 @@ export class LocalProjectAuthority {
           session.pinBaselines.set(priorPlan.pinKey,inspectLiveContextPin(current.workspace,priorPlan.intent.context.pin));
         return {status:'committed',receipt:{requestId:input.requestId,committedRevision:prior.committedRevision,replayed:true},...await this.snapshot(sessionId,clientId)};
       }
-      if(stored.inspection.receipts.some(item=>item.requestId===input.requestId))
-        throw Error(stored.inspection.untrustedRequestIds.includes(input.requestId)?'历史请求结果未知，未重复执行':'history request ID was reused with different content');
+      if(stored.recorded)
+        throw Error(stored.untrusted?'历史请求结果未知，未重复执行':'history request ID was reused with different content');
       const preview=session.previews.get(input.previewId),matches=kind==='copy'?sameValue(preview?.request,input.request):sameValue(preview?.intent,input.intent);
       if(!preview||preview.kind!==kind||preview.clientId!==clientId||preview.revision!==input.expectedRevision||preview.requestId!==input.requestId||
         !matches||current.revision!==preview.revision||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
@@ -1112,8 +1108,11 @@ export class LocalProjectAuthority {
         throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
       let history;
       if(kind!=='cut'){
-        const action=kind==='copy'?{kind:'copy-selection',plan:preview.plan}:preview.action;
-        history=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+        const {action}=preview;
+        history=preparedActions.get(action)?.deref();
+        if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
+          history.requestId!==input.requestId||!sameValue(history.action,action))
+          history=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
       }
       session.external={requestId:input.requestId,digest};let result;
       try{
@@ -1211,8 +1210,7 @@ export class LocalProjectAuthority {
       const preview = await controller.preview({sessionKey:sessionId,session:current,requestId:input.requestId,
         targets:intent.targets,targetViewId:intent.targetViewId,removeTransitions:intent.removeTransitions,preludeOperations});
       const previewId = randomUUID();
-      for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='cut')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'cut',clientId,revision:current.revision,requestId:input.requestId,intent,preview,controller,canCommit:preview.canCommit,requiresConfirmation:required});
+      registerPreview(session,previewId,{kind:'cut',clientId,revision:current.revision,requestId:input.requestId,intent,preview,controller,canCommit:preview.canCommit,requiresConfirmation:required});
       const {token,command,...summary} = preview;
       return {previewId,revision:current.revision,intent:clone(intent),...clone(summary),requiresConfirmation:required};
     });
