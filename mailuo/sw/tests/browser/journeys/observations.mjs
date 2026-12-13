@@ -30,7 +30,8 @@ export async function run(context){
   });
   await step('选牛顿与哈雷比较，核对共同和各自独有的关联记录数',async()=>{
     await button('比较').click();
-    await comparison.getByLabel('对比对象').selectOption({label:newton});
+    await comparison.getByLabel('对比对象').fill('牛顿');
+    await comparison.locator('.ob-choices button').filter({has:page.getByText(newton,{exact:true})}).click();
     for(const label of ['直接关联 5','共同关联 10','仅 埃德蒙·哈雷 关联 6','仅 艾萨克·牛顿 关联 10']){
       await group(comparison,label).waitFor();
     }

@@ -1,6 +1,7 @@
 import {useCallback,useLayoutEffect,useRef,useState} from 'react';
 
-type Panel={kind:'connection';renderId:string}|{kind:'compare'|'time'};
+type Panel={kind:'connection';renderId:string}|{kind:'time'}|
+  {kind:'compare';partner?:{recordId:string;renderId:string}};
 
 /** Inspection is local to one concrete display. Only explicit travel changes the selection.
  * The canvas already renders its own transient hover, so never feed it back as a pinned target. */

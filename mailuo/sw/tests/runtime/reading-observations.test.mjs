@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observationSources,compareNeighbors,neighbors,observedRecords,recordedDate,timeline} from '../../apps/web-react/src/reading-observations.ts';
+import {observationSources,comparisonChoices,compareNeighbors,neighbors,observedRecords,recordedDate,timeline} from '../../apps/web-react/src/reading-observations.ts';
 
 function fixture(){
   const people=['author','editor','printer','unplaced'];
@@ -108,4 +108,17 @@ test('Expanded evidence shows explanations before one bibliography, preserving e
   for(const [,target,n] of refs){
     assert.ok(html.includes('id="'+target+'" href="https://example.org/'+sourceIds[n-1]+'"'));
   }
+});
+
+test('the comparison picker ranks directly linked peers before other layers and searches every record once',()=>{
+  const {config,snapshot}=fixture(),records=observedRecords(snapshot,config);
+  const links=neighbors(snapshot,records,'edition');
+  const choices=query=>comparisonChoices(records,'edition','works',links,id=>id,query);
+  const list=choices('');
+  assert.deepEqual(list.map(c=>c.id),['author','editor','proposal','letter','printer']);
+  assert.equal(list[0].display.id,'w-author');
+  assert.deepEqual(list.filter(c=>c.direct).map(c=>c.id),['author','editor']);
+  assert.deepEqual(choices('  PRI ').map(c=>c.id),['printer']);
+  assert.deepEqual(choices('edition'),[]);
+  assert.deepEqual(choices('unplaced'),[]);
 });

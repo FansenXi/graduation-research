@@ -28,12 +28,15 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
   frames.comet.destinationVisible=await target.isVisible()&&await target.evaluate(el=>el.scrollWidth<=el.clientWidth+1);
   await step('preview',['hover','辨认观测年份和落点'],()=>button('向下读').hover());
   await down('sighting',sighting);
-  await press('details','详情','阅读帕利奇观测的日期和来源');
+  assert.equal(await button('详情').getAttribute('aria-expanded'),'true','点标题后应显示正文并随阅读更新');
   assert.match(await record.innerText(),/1758 年 12 月 25 日/);
   await point('prediction',prediction);
   assert.match(await record.innerText(),/1531、1607、1682/);
   await press('compare','比较','对照预言和观测');
-  await choose('comparison',sighting,page.getByRole('combobox',{name:'对比对象'}),['1','ArrowDown']);
+  const picker=page.getByRole('searchbox',{name:'对比对象'});
+  await step('comparison',['keyboard','按年份找观测并确认','1758','Enter'],async()=>{
+    await picker.click();await page.keyboard.type('1758');await page.keyboard.press('Enter');
+  });
   const observation=page.getByRole('region',{name:'关联比较'});
   const evidence=observation.locator('.ob-row').filter({hasText:otherBook}).locator('.ob-evidence');
   await step('sources',['click','展开《彗星概要》的关联与来源'],()=>evidence.locator('summary').first().click());
@@ -50,6 +53,7 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
     assert.match(await evidence.locator('a:focus').innerText(),/史密森尼/);
   }
 
+  await press('close-comparison','返回记录','保留预言记录，结束对比');
   await point('halley',halley);
   await step('letter',['click','从哈雷的著作与手稿进入勘误信'],()=>
     record.getByRole('button',{name:'前往 著作、书信与手稿 · '+errata}).click());

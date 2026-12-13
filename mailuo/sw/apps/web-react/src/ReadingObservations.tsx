@@ -9,10 +9,15 @@ import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import type {ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
 import {observationSources,recordedDate,compareNeighbors,neighbors,observedRecords,timeline,type Link,type Observation} from './reading-observations';
+import {ComparisonPicker} from './ComparisonPicker';
 import './reading-observations.css';
 
 export interface ReadingObservationsProps {
   mode:'compare'|'time';
+  partner?:string;
+  layerId?:string;
+  onCompare:(id:string,displayId:string)=>void;
+  onChangePartner:()=>void;
   record:RecordEntity;
   snapshot:GraphSnapshot;
   config:AuthoredDisplayConfig;
@@ -134,26 +139,19 @@ function Group({title,count,expanded=true,children}:{title:string;count:number;e
 function ObservationView(p:Props){
   const top=useRef<HTMLDivElement>(null);
   const {config,record,snapshot,recordName,mode}=p;
-  const [partner,setPartner]=useState('');
+  const partner=p.partner??'';
   const [layer,setLayer]=useState('');
   const [all,setAll]=useState(false);
   const records=useMemo(()=>observedRecords(snapshot,config),[snapshot,config]);
   const left=useMemo(()=>neighbors(snapshot,records,record.id),[snapshot,records,record.id]);
   const right=useMemo(()=>partner?neighbors(snapshot,records,partner):new Map<string,Link[]>(),[snapshot,records,partner]);
-  const choices=useMemo(()=>{
-    const groups=new Map(config.layers.map(l=>[l.id,{title:l.name,ids:[] as string[]}]));
-    for(const [id,row] of records){
-      if(id!==record.id)groups.get(row.displays[0].layerId)?.ids.push(id);
-    }
-    return Array.from(groups.values()).filter(g=>g.ids.length);
-  },[records,config,record.id]);
   const other=records.has(partner)?partner:'';
   const comparison=compareNeighbors(left,right,record.id,other);
   useLayoutEffect(()=>{
     const dock=top.current?.closest('.properties-dock');
     if(dock)dock.scrollTop=0;
     top.current?.focus({preventScroll:true});
-  },[]);
+  },[other]);
   const paired=(id:string)=>{
     const links=[...(left.get(id)??[]),...(right.get(id)??[])];
     // The same hyperedge can justify both sides of a shared neighbor.
@@ -173,12 +171,9 @@ function ObservationView(p:Props){
     <div className="ob-controls">
       <button type="button" onClick={p.onClose} aria-label="返回记录">← 返回记录</button>
       <b>{recordName(record.id)}</b>
-      {mode==='compare'?<select aria-label="对比对象" value={other} onChange={e=>{p.onHighlight();setPartner(e.target.value);}}>
-        <option value="">{choices.length?'选择对比对象':'暂无其他记录'}</option>
-        {choices.map(group=><optgroup key={group.ids[0]} label={group.title}>
-          {group.ids.map(id=><option key={id} value={id}>{recordName(id)}</option>)}
-        </optgroup>)}
-      </select>:<div className="ob-filters">
+      {mode==='compare'?other&&<button type="button" className="ob-partner" onClick={p.onChangePartner}>
+        <span>{recordName(other)}</span><small>更换</small>
+      </button>:<div className="ob-filters">
         <select aria-label="时间范围" value={all?'all':'related'} onChange={e=>{p.onHighlight();setAll(e.target.value==='all');}}>
           <option value="related">关联记录</option><option value="all">整张图</option>
         </select>
@@ -188,6 +183,9 @@ function ObservationView(p:Props){
         </select>}
       </div>}
     </div>
+    {mode==='compare'&&!other&&<ComparisonPicker records={records} anchor={record.id} layerId={p.layerId}
+      links={left} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
+      highlight={p.onHighlight} choose={p.onCompare}/>}
     {mode==='compare'&&other&&<div className="ob-content" key={other}>
       <Group title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
         <Assertions links={comparison.direct} p={p}/>

@@ -3311,7 +3311,12 @@ function App(){
   const panel=inspection.panel;
   const activeRoute=panel?.kind==='connection'?routeOptions.find(item=>item.renderId===panel.renderId):undefined;
   const observation=panel&&panel.kind!=='connection'?panel.kind:undefined;
-  const previewTarget=inspection.dockTarget??activeRoute?.renderId;
+  const partner=panel?.kind==='compare'?panel.partner:undefined;
+  const previewTarget=inspection.dockTarget??activeRoute?.renderId??partner?.renderId;
+  function compareWith(recordId:string,renderId:string){
+    if(panel?.kind!=='compare'||recordId===selected)return;
+    inspection.open({kind:'compare',partner:{recordId,renderId}});
+  }
   const canvasContext=useMemo(()=>canvasReading(readingContext,previewTarget),[readingContext,previewTarget]);
   function inspectRoute(renderId:string,trigger?:HTMLElement){
     if(!canTravelLayer('reading-selection')||!routeOptions.some(item=>item.renderId===renderId))return;
@@ -4714,6 +4719,12 @@ function App(){
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
         onSelect={(id,renderId,additive,part)=>{
+          // The first record owns the comparison. Picking another record must
+          // not navigate, even if that record is also a reading destination.
+          if(previewReading&&observation==='compare'){
+            if(id&&renderId)compareWith(id,renderId);
+            return;
+          }
           inspection.reset();
           // A title opens the text. Markers remain a way to explore with the full canvas.
           if(previewReading&&id&&renderId&&!additive&&part==='title')showReadingDock('details',true);
@@ -4918,6 +4929,9 @@ function App(){
             onBack={inspection.close} onTravel={()=>followLayerRoute(activeRoute.node,activeRoute.direction)}
             onFocus={locateParticipant}/>}
           {singleReader&&observation&&authoredConfig&&<ReadingObservations mode={observation} record={selectedRecord}
+            partner={partner?.recordId} layerId={selectedNodeDisplay?.layerId}
+            onCompare={(id,display)=>compareWith(id,nodeDisplayRenderId(ws.view.id,display))}
+            onChangePartner={()=>inspection.open({kind:'compare'})}
             snapshot={snapshot} config={authoredConfig} schema={ws.editor.schema}
             presentation={ws.presentation} contexts={ws.contexts??[]} citations={workspaceCitations?.evidence}
             labelField={ws.presentation.fieldRoles.label} dateField={ws.presentation.fieldRoles.date}
