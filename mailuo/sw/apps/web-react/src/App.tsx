@@ -5423,12 +5423,14 @@ function App(){
       }} onConfirm={async preview=>{
         await liveQueue.current;
         await liveInputs.current.idle();if(liveInputs.current.hasUnprocessed(draftSession))throw Error('请先核对并处理已接受的输入。');
+        const layoutChanges=preview.requiresConfirmation??[];
+        if(layoutChanges.length&&!await confirmManualLayout(layoutChanges))return;
         if(!cutPreviewSelection.current||!sameValue(cutPreviewSelection.current,canvasSelectionRef.current)||
           cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==ws.view.id)
           throw Error('项目、视图或选择已变化，请重新预览。');
         if(writingWorkspace.current)throw Error('请等待当前操作完成。');
         writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
-        try{const result=await projectService.confirmCut(ws.view.id,preview,JSON.stringify(cutPreviewSelection.current));latestWorkspace.current=result.workspace;setWs(result.workspace);
+        try{const result=await projectService.confirmCut(ws.view.id,preview,JSON.stringify(cutPreviewSelection.current),layoutChanges.length>0);latestWorkspace.current=result.workspace;setWs(result.workspace);
           setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
           setCutMark(undefined);setCutPanelOpen(false);setNotice('已粘贴，可撤销。');
         }finally{writingWorkspace.current=false;}
