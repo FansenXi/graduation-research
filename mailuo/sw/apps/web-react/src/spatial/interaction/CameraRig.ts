@@ -585,11 +585,18 @@ export class CameraRig implements CameraRigLike {
 
   /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to the current
    *  range, including negative tilt for reading and multi-layer authored views. */
-  orbitBy(dx:number,dy:number):void{
+  orbitBy(dx:number,dy:number,limits?:{yawLimit:number;pitchMin:number;pitchMax:number}):void{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
     this.interrupt();
-    this.goal.yaw=clamp(this.goal.yaw-dx*.0042,-this.yawLimit(),this.yawLimit());
-    this.goal.pitch=clamp(this.goal.pitch-dy*.0042,this.pitchFloor(),this.pitchMaximum());
+    const yaw=Math.min(this.yawLimit(),limits?.yawLimit??Infinity);
+    const floor=Math.max(this.pitchFloor(),limits?.pitchMin??-Infinity);
+    const ceiling=Math.min(this.pitchMaximum(),limits?.pitchMax??Infinity);
+    // A rotation can interrupt a descent between two sets of limits. Allow
+    // a return from outside the new interval without snapping on first drag.
+    const move=(angle:number,delta:number,min:number,max:number)=>
+      clamp(angle-delta*.0042,Math.min(angle,min),Math.max(angle,max));
+    this.goal.yaw=move(this.goal.yaw,dx,-yaw,yaw);
+    this.goal.pitch=move(this.goal.pitch,dy,floor,ceiling);
   }
 
   /** Project a world position into canvas CSS pixels. */

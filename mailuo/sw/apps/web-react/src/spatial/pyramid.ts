@@ -2,6 +2,7 @@ import type {SpatialNode,Vec3} from '../../../../packages/spatial-engine/src/ind
 
 export const READING_DISTANCE=14;
 export const READING_PITCH=-.4;
+const DESCENT_ANGLE=.42;
 export interface ReadingViewport {
   /** Full height determines the vertical field of view. Width and height exclude covered UI. */
   canvasHeight:number;
@@ -33,8 +34,25 @@ export function readingStop(planes:readonly ReadingPlane[],layerId?:string){
 }
 
 function stopAt(progress:number){
-  return {target:world(0,-.32*progress,0),yaw:0,pitch:READING_PITCH-.12*progress,
-    distance:READING_DISTANCE*(1-.039*progress),fitDistance:READING_DISTANCE,extraZoom:1};
+  // Descend in an arc. Keeping the aim near the upper levels at first
+  // compresses the visited planes. Lowering it later brings the widest
+  // plane toward the centre instead of pushing it through the footer.
+  const pitch=READING_PITCH-DESCENT_ANGLE*progress;
+  const aim=-.88*progress*progress;
+  const target:Vec3=[0,aim*Math.cos(pitch),-aim*Math.sin(pitch)];
+  return {target,yaw:0,pitch,distance:READING_DISTANCE*(1-.135*progress),
+    fitDistance:READING_DISTANCE,extraZoom:1};
+}
+
+/** A look around the current stop. Wide planes swing farther for the
+ * same rotation. Limit that travel and keep the far planes face up. */
+export function readingOrbitLimits(planes:readonly ReadingPlane[],layerId:string|undefined,aspect:number){
+  const {pitch}=readingStop(planes,layerId);
+  return {
+    yawLimit:Math.min(.26,.32/aspect),
+    pitchMin:Math.max(READING_PITCH-DESCENT_ANGLE,pitch-.16),
+    pitchMax:pitch+.1,
+  };
 }
 
 // A marker's screen height does not depend on its horizontal displacement.
@@ -54,7 +72,7 @@ function rowAt([x,y,z]:Vec3,stop:ReturnType<typeof stopAt>,focal:number):Row{
 // bounds work per marker even when all authored coordinates coincide.
 function clearRows(points:Placement[]){
   if(points.length<2)return;
-  const gap=10.1,edge=.94;
+  const gap=12,edge=.94;
   const sorted=points.slice().sort((a,b)=>a.u*a.rows[0].scale-b.u*b.rows[0].scale||(a.id<b.id?-1:1));
   function sweep(items:Placement[],sign:number){
     const limits=items[0].rows.map(()=>new Map<number,{x:number;y:number}>());
@@ -112,7 +130,9 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
   const top=Math.min(54,height*.15);
   const bottom=height+Math.min(32,(canvasHeight-height)*.38);
   const step=(bottom-top)/Math.max(1,bands.length);
-  const frontWidths=bands.map((_,i)=>bands.length===1?.85:.45+.45*i/(bands.length-1));
+  // Reserve space for the dolly at the bottom. The taper refers to the
+  // front edges in the initial view. The camera supplies the rest.
+  const frontWidths=bands.map((_,i)=>bands.length===1?.85:.38+.34*i/(bands.length-1));
   const weight=frontWidths.reduce((sum,w)=>sum+w,0);
   let y=top;
   for(const [i,[id,items]] of bands.entries()){
@@ -120,9 +140,11 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
     const slot=(bottom-top)*frontWidths[i]/weight;
     const middle=y+slot*.47;
     y+=slot;
-    const distance=READING_DISTANCE*(1.14-.225*progress);
+    const distance=READING_DISTANCE*(1.16-.23*progress);
     const fall=Math.min(slot*.405,(slot-.16*step)*.5);
-    const relief=Math.min(.155-.061*progress,fall/focal*4);
+    // Limit the depth of each plane in terms of its projected height.
+    // Otherwise the steeper look up the stack would show its underside.
+    const relief=Math.min(.06,fall/focal*(.9-.64*progress));
     const halfWidth=width*.5*frontWidths[i]*(1-relief);
     // The linear plane transform is solved for the projected front edge.
     // Dividing by camera depth afterwards gives a true perspective taper.

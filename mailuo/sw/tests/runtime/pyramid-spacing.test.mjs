@@ -54,8 +54,9 @@ for(const view of views.filter(v=>v.authoredDisplay?.layers.length>1)){
     t.diagnostic('minimum '+minimum.toFixed(2)+' px; first spans '+spans.join(', '));
     assert.ok(minimum>=10,'minimum marker spacing '+minimum+' px');
     if(view.id==='view:three-discoveries'){
-      assert.deepEqual(spans,[175.9,261.2,328.1,436]);
-      assert.equal(minimum.toFixed(2),'10.88');
+      // At the entrance the lowest plane now reserves room to expand.
+      assert.deepEqual(spans,[169.3,231.5,290.8,365]);
+      assert.ok(minimum>=11.99,'leave two extra pixels between markers for an orbit');
     }
   });
 }

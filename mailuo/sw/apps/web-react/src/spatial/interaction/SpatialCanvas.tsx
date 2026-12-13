@@ -38,7 +38,7 @@ import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {isHitFocusEligible} from '../focus-layer.js';
 import {focusReadingAdapter,READING_DISTANCE,READING_PITCH} from '../reading-layout.js';
-import {readingStop,type ReadingViewport} from '../pyramid.js';
+import {readingOrbitLimits,readingStop,type ReadingViewport} from '../pyramid.js';
 import {spatialReading} from '../../preview-reading.js';
 import {resolveScreenAnchor} from '../anchor.js';
 
@@ -704,7 +704,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           current.onLayerZoomInput?.(factor,anchor,departure?.camera,space?requestedRatio.current:undefined);
         },
         pan:(dx,dy)=>{requestedRatio.current=1;userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
-        orbit:(dx,dy)=>{requestedRatio.current=1;userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
+        orbit:(dx,dy)=>{
+          requestedRatio.current=1;
+          userInteractedRef.current=true;
+          const rig=rigRef.current,planes=adapterRef.current?.readingPlanes;
+          rig?.orbitBy(dx,dy,planes?readingOrbitLimits(planes,propsRef.current.readingContext?.layerId,rig.camera.aspect):undefined);
+        },
         interrupt:()=>{rigRef.current?.interrupt();},
         beginNodeDrag:(point,_pointerType,modifiers)=>{
           if(modifiers.additive)return false;

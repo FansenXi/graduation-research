@@ -7,11 +7,11 @@ import {decodeProject} from '../../dist/project-files/src/index.js';
 const bundle=await build({stdin:{contents:`
   export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
   export {layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
-  export {readingStop} from './apps/web-react/src/spatial/pyramid.ts';
+  export {readingOrbitLimits,readingStop} from './apps/web-react/src/spatial/pyramid.ts';
   export {focusReadingAdapter} from './apps/web-react/src/spatial/reading-layout.ts';
   export {hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId} from './apps/web-react/src/preview-reading.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {CameraRig,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingStop,focusReadingAdapter,
+const {CameraRig,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingOrbitLimits,readingStop,focusReadingAdapter,
   hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
@@ -34,11 +34,12 @@ test('Newton reading progressively widens in the actual camera at all four stops
   const {layers,nodeDisplays}=config;
   const source=adapter(layers,nodeDisplays.map(n=>record(n.id,n.layerId,n.position.x,n.position.y)));
   const before=structuredClone(source);
-  for(const [width,height] of [[410,530],[564,690],[878,822],[1300,740]]){
+  for(const [width,height] of [[410,530],[564,690],[878,822],[1300,740],[960,690],[1380,822]]){
     const camera=rigFor(width,height);
     const view=viewport(width,height);
     const layout=focusReadingAdapter(source,scope,width/height,40,view);
     assert.deepEqual(layout.readingPlanes.map(p=>p.count),[3,11,18,20]);
+    const viewports=[];
     for(const layer of layers){
       const projected=focusReadingAdapter(source,{...scope,layerId:layer.id,
         subjectRenderId:nodeDisplays.find(n=>n.layerId===layer.id).id},width/height,40,view);
@@ -55,7 +56,33 @@ test('Newton reading progressively widens in the actual camera at all four stops
         priorBottom=Math.max(...ys);
         span=nextSpan;
       }
+      const top=layout.readingPlanes[0].corners.map(p=>camera.projectToScreen(p));
+      const base=layout.readingPlanes.at(-1).corners.map(p=>camera.projectToScreen(p));
+      viewports.push({span,upperHeight:top[2].y-top[0].y,baseHeight:base[2].y-base[0].y});
+      // Exercise the real gesture and camera clamps, including the original
+      // problematic drag and a sustained drag to each orbit limit.
+      const limits=readingOrbitLimits(layout.readingPlanes,layer.id,width/height);
+      const start=camera.snapshot();
+      for(const [dx,dy] of [[130,53],[500,500],[-500,500],[500,-500],[-500,-500]]){
+        camera.restore(start);
+        camera.orbitBy(dx,dy,limits);
+        camera.update(1/60);
+        assert.ok(Math.abs(camera.snapshot().yaw)>.1,'keep useful parallax');
+        const points=layout.projection.nodes.map(n=>camera.projectToScreen(n.position));
+        for(const [i,p] of points.entries()){
+          assert.ok(p.visible&&p.x>5&&p.x<width-5&&p.y>44&&p.y<height-40,
+            'orbit clipped '+width+' '+layer.id+' '+[dx,dy,p.x,p.y]);
+          for(const b of points.slice(i+1))assert.ok(Math.hypot(p.x-b.x,p.y-b.y)>=10,
+            'orbit collapsed markers at '+width+' '+layer.id+' '+[dx,dy]);
+        }
+      }
     }
+    const first=viewports[0],last=viewports.at(-1);
+    assert.ok(last.upperHeight<first.upperHeight*.6,'upper levels should recede');
+    assert.ok(last.baseHeight>first.baseHeight,'keep usable depth on the nearest plane');
+    assert.ok(last.span>first.span*1.30,'move into the details');
+    assert.ok(last.span>width*.8,'use the space across the canvas');
+    for(let i=1;i<viewports.length;i++)assert.ok(viewports[i].span>viewports[i-1].span);
     camera.dispose();
   }
   assert.deepEqual(source,before);

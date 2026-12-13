@@ -8,24 +8,66 @@ const mix=(a:Vec3,b:Vec3,k:number):Vec3=>[
   a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k,
 ];
 
+function geometry(){
+  const positions:number[]=[],colors:number[]=[];
+  return {
+    vertex(point:Vec3,opacity:number){
+      positions.push(...point);
+      colors.push(1,1,1,opacity);
+    },
+    buffers:()=>({positions:new Float32Array(positions),colors:new Float32Array(colors)}),
+  };
+}
+
 function planeBuffers(planes:readonly ReadingPlane[],current?:string){
-  const surfaces:number[]=[],grid:number[]=[],rim:number[]=[],active:number[]=[],guides:number[]=[];
+  const floor=geometry(),lines=geometry();
+  const stop=Math.max(0,planes.findIndex(p=>p.id===current));
   for(const [index,plane] of planes.entries()){
     const [a,b,c,d]=plane.corners;
-    surfaces.push(...a,...b,...c,...a,...c,...d);
-    (plane.id===current?active:rim).push(...a,...b,...b,...c,...c,...d,...d,...a);
-    // The grid stays on each physical plane as the reader tilts the view.
+    const point=(u:number,v:number)=>mix(mix(a,b,u),mix(d,c,u),v);
+    const active=index===stop;
+    // Let far surfaces dissolve into the scene. The front edge and fine
+    // perspective lines give the current plane most of the visual weight.
+    const strength=active?1:index<stop?.38:.57;
+    const xs=[0,.16,.84,1],ys=[0,.48,1];
+    const corner=(i:number,j:number)=>{
+      const fade=i===0||i===xs.length-1?0:[.035,.43,.32][j];
+      floor.vertex(point(xs[i],ys[j]),strength*fade);
+    };
+    for(let i=1;i<xs.length;i++)for(let j=1;j<ys.length;j++){
+      corner(i-1,j-1);corner(i,j-1);corner(i,j);
+      corner(i-1,j-1);corner(i,j);corner(i-1,j);
+    }
     const cols=8+2*Math.round(5*index/Math.max(1,planes.length-1));
     const rows=Math.max(2,Math.round(cols/3));
-    for(let j=1;j<cols;j++)grid.push(...mix(a,b,j/cols),...mix(d,c,j/cols));
-    for(let j=1;j<rows;j++)grid.push(...mix(a,d,j/rows),...mix(b,c,j/rows));
+    for(let j=1;j<cols;j++){
+      lines.vertex(point(j/cols,0),0);
+      lines.vertex(point(j/cols,1),strength*.10);
+    }
+    for(let j=1;j<=rows;j++){
+      const opacity=strength*(j===rows?.42:.08);
+      for(let i=1;i<xs.length;i++){
+        lines.vertex(point(xs[i-1],j/rows),i===1?0:opacity);
+        lines.vertex(point(xs[i],j/rows),i===xs.length-1?0:opacity);
+      }
+    }
     const previous=planes[index-1];
-    if(previous)for(const corner of [2,3]){
-      const from=previous.corners[corner],to=plane.corners[corner];
-      for(let k=0;k<20;k++)guides.push(...mix(from,to,k/20),...mix(from,to,(k+.36)/20));
+    if(previous)for(const side of [2,3]){
+      const from=previous.corners[side],to=plane.corners[side];
+      for(let k=0;k<20;k++){
+        lines.vertex(mix(from,to,k/20),.16);
+        lines.vertex(mix(from,to,(k+.36)/20),.16);
+      }
     }
   }
-  return {surfaces:new Float32Array(surfaces),lines:[grid,guides,rim,active].map(list=>new Float32Array(list))};
+  return {surfaces:floor.buffers(),lines:lines.buffers()};
+}
+
+function PlaneGeometry({positions,colors}:{positions:Float32Array;colors:Float32Array}){
+  return <bufferGeometry>
+    <bufferAttribute attach="attributes-position" args={[positions,3]}/>
+    <bufferAttribute attach="attributes-color" args={[colors,4]}/>
+  </bufferGeometry>;
 }
 
 /** Non-interactive scenery. Separate from graph branches and picking. */
@@ -34,12 +76,12 @@ export function ReadingPlanes({planes,current}:{planes:readonly ReadingPlane[];c
   const tone=visualTokens.color.terrace;
   return <>
     <mesh renderOrder={-4} frustumCulled={false}>
-      <bufferGeometry><bufferAttribute attach="attributes-position" args={[surfaces,3]}/></bufferGeometry>
-      <meshBasicMaterial color={tone.floor} transparent opacity={.42} side={DoubleSide} depthWrite={false} toneMapped={false}/>
+      <PlaneGeometry {...surfaces}/>
+      <meshBasicMaterial color={tone.floor} vertexColors transparent side={DoubleSide} depthWrite={false} toneMapped={false}/>
     </mesh>
-    {lines.map((coords,i)=>coords.length>0&&<lineSegments key={i} renderOrder={-3} frustumCulled={false}>
-      <bufferGeometry><bufferAttribute attach="attributes-position" args={[coords,3]}/></bufferGeometry>
-      <lineBasicMaterial color={tone.line} transparent opacity={[.083,.25,.32,.56][i]} depthWrite={false} toneMapped={false}/>
-    </lineSegments>)}
+    <lineSegments renderOrder={-3} frustumCulled={false}>
+      <PlaneGeometry {...lines}/>
+      <lineBasicMaterial color={tone.line} vertexColors transparent depthWrite={false} toneMapped={false}/>
+    </lineSegments>
   </>;
 }
