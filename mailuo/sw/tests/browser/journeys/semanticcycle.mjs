@@ -187,8 +187,15 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('指定仅在人物层显示的丙为收件人，查看通信层分支影响',async()=>{
     await form.getByLabel('选择收件人记录').selectOption({label:'丙'});
+    const canvas=page.locator('.spatial-canvas-host canvas:visible').first();
+    const before=await canvas.boundingBox();
     await save.click();
     await recipient.waitFor();
+    const box=await impact.boundingBox(),viewport=page.viewportSize();
+    assert.equal(await impact.evaluate(el=>el.matches(':modal')),true);
+    assert.ok(Math.abs(box.x+box.width/2-viewport.width/2)<2);
+    assert.ok(box.y>=0&&box.y+box.height<=viewport.height);
+    assert.deepEqual(await canvas.boundingBox(),before,'确认面板不能挤占画布');
     await button('确认修改',impact).click();
     await impact.getByRole('alert').filter({hasText:'选择显示位置或暂不显示'}).waitFor();
   });

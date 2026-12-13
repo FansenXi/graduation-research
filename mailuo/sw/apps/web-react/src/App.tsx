@@ -4530,7 +4530,7 @@ function App(){
         onClick={addFromChoice}>添加语义</button>:<button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onClick={()=>void acceptRelationChoice('new')}>新建独立关系</button>}{' '}
       <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button></footer>
     </RelationChoiceDialog>}
-    {participantReview&&<section role="dialog" aria-modal="true" aria-label="关系参与者影响" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
+    {participantReview&&<RelationChoiceDialog title="关系参与者影响">
       <h2>关系参与者影响</h2><p>关系内容会在各处同步。请确认每处显示的变化。</p>
       {participantReview.plan.impacts.map(impact=>{
         const role=roleLabel(impact.role,relationDraftType?.roles[impact.role]?.label),person=referenceRecordNames.get(impact.participantId)??impact.participantId;
@@ -4545,9 +4545,11 @@ function App(){
             </select><span>选择此处暂不显示时，将移除该分支及其专属样式和附加内容。</span></label>}</div>;
       })}
       {participantReview.error&&<p role="alert">{participantReview.error}</p>}
-      <button type="button" onClick={()=>void confirmParticipantEdit()}>确认修改</button>{' '}
-      <button type="button" onClick={()=>setParticipantReview(undefined)}>取消</button>
-    </section>}
+      <footer>
+        <button type="button" onClick={()=>setParticipantReview(undefined)}>取消</button>
+        <button type="button" className="primary" onClick={()=>void confirmParticipantEdit()}>确认修改</button>
+      </footer>
+    </RelationChoiceDialog>}
     <aside id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       <div className="dock-title"><strong>层级</strong>
         {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor(true)}>新建图层</button>
