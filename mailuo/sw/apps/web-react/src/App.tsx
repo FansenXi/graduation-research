@@ -747,7 +747,9 @@ function App(){
       }else throw Error('输入与视图编辑目标不一致。');
       finish(true);
     }catch(error){report(error);throw error;}};
-    const result=input?liveInputs.current.schedule(input,execute,report):execute();
+    const result=!input?execute():input.target.kind==='layer'
+      ?liveInputs.current.scheduleLatest(input,execute,report)
+      :liveInputs.current.schedule(input,execute,report);
     liveQueue.current=result.catch(report).finally(()=>setLivePending(count=>count-1));
     return result;
   }

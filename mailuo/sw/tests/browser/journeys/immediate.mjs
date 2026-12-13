@@ -110,6 +110,7 @@ export async function run(ctx){
       assert.equal(sample.name,name);
       if(process.env.MAILUO_REQUIRE_PENDING==='1'){
         assert.ok(sample.pendingMs<sample.commitResponseMs,'服务确认前应先显示带名称的待提交节点');
+        assert.equal(sample.blankFrames,0,'待写标记与正式节点交接时不得空白');
         const b=sample.pendingBounds;
         assert.ok(Math.hypot(point.x-b.x-b.width/2,point.y-b.y-b.height/2)<2);
       }
