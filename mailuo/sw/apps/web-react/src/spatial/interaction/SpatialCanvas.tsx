@@ -476,7 +476,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const {readingContext,focusLayerId}=propsRef.current;
       return readingContext?.scope==='all'||spatialReading(readingContext?.scope)?null:readingContext?.layerId??focusLayerId??null;
     };
-    const resolveTap=(point:{x:number;y:number},inspect=false):{renderId:string|null;blocked:boolean;title?:boolean}=>{
+    const resolveTap=(point:{x:number;y:number},inspect=false):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
       if(!rig||!adapter)return {renderId:null,blocked:false};
       const camera=rig.camera;
@@ -517,7 +517,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           }else labelBlocked=true;
         }
       }
-      if(labelHit)return {renderId:labelHit,blocked:false,title:true};
+      if(labelHit)return {renderId:labelHit,blocked:false};
       let best:string|null=null,bestDistance=16*16,backgroundHit=false;
       const projected=new Vector3();
       for(const {renderId,layerId} of adapter.projection.nodes){
@@ -666,7 +666,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const aggregate=hitId&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hitId)?.kind==='aggregate';
       if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
-        current.onSelect(entity??null,hitId,additive,hit.title?'title':'marker');
+        current.onSelect(entity??null,hitId,additive);
         if(double&&!spatialReading(current.readingContext?.scope)&&hitId===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const hub=hitId?.startsWith('relation-hub:')?hitId.slice('relation-hub:'.length):undefined;

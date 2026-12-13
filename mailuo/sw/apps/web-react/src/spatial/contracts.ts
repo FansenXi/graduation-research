@@ -323,7 +323,7 @@ export interface SpatialCanvasProps extends ReadingInteraction {
   reducedMotion:boolean;
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
-  onSelect:(recordId:string|null,renderId?:string,additive?:boolean,part?:'title'|'marker')=>void;
+  onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
   blankCreation?:CanvasBlankCreation;
   nodeDrag?:CanvasNodeDrag;
@@ -377,7 +377,7 @@ export interface SpatialWorkspaceProps extends ReadingInteraction {
   inspectorOpen:boolean;
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
-  onSelect:(recordId:string|null,renderId?:string,additive?:boolean,part?:'title'|'marker')=>void;
+  onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
   blankCreation?:CanvasBlankCreation;
   nodeDrag?:CanvasNodeDrag;

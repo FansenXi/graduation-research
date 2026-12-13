@@ -80,7 +80,7 @@ await runReader(async({page,button,label,frames,step,marker,press,down,zoom,dir}
     }
   }
   await record('top',()=>press('top','俯视','切换到俯视'));
-  await record('gravity',()=>marker('gravity',gravity),gravity,printing);
+  await record('gravity',()=>marker('gravity',gravity,true),gravity,printing);
   const g=frames.gravity.points.find(p=>p.selected);
   await record('part',()=>zoom('part','向里滚两格停读',g.x,g.y),gravity,printing);
   await record('printing',()=>down('printing',printing),printing,halley);

@@ -110,7 +110,7 @@ function workspaceViewScope(key:string,sessionId:string|undefined,workspace:Work
   return JSON.stringify([key,sessionId,workspace.id,workspace.view.id]);
 }
 type ReadingDock={search:string;dockTab:'layers'|'search'|'topics'};
-type ReadingSession={viewScope:string;layerId?:string;scope:ReadingScope;fromFile:boolean;hierarchy:boolean;details:boolean};
+type ReadingSession={viewScope:string;layerId?:string;scope:ReadingScope;fromFile:boolean;hierarchy:boolean;details?:boolean};
 type VisitFrame={
   viewId:string;reader?:ReadingSession;expanded?:boolean;location?:string;
   viewScope:string;recordId:string;renderId?:string;layerId:string;selection:CanvasSelectionItem[];
@@ -438,7 +438,9 @@ function App(){
   const [previewReading,setPreviewReading]=useState<ReadingSession>();
   const [expandedSummary,setExpandedSummary]=useState<string>();
   const hierarchyOpen=previewReading?.hierarchy??editorHierarchy;
-  const detailsOpen=previewReading?.details??true;
+  // An untouched overview and an intentionally collapsed panel both start full-width.
+  // Only the former should open the text on the first selection.
+  const detailsOpen=previewReading?previewReading.details===true:true;
   function showReadingDock(dock:'hierarchy'|'details',open:boolean){
     const floating=window.matchMedia('(max-width:820px)').matches;
     setPreviewReading(previous=>{
@@ -1128,7 +1130,7 @@ function App(){
       previewEditSnapshot.current=undefined;
       setAuthoringLayerId(first);
       setPreviewReading({viewScope:workspaceViewScope(key,client.sessionId,data),layerId:first,
-        scope:'pyramid',fromFile:true,hierarchy:false,details:false});
+        scope:'pyramid',fromFile:true,hierarchy:false});
       setLayerWorkspaceMode('preview');
     }
     setStartPage(false);
@@ -4716,7 +4718,7 @@ function App(){
         inspectorOpen={false}
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
-        onSelect={(id,renderId,additive,part)=>{
+        onSelect={(id,renderId,additive)=>{
           // The first record owns the comparison. Picking another record must
           // not navigate, even if that record is also a reading destination.
           if(previewReading&&observation==='compare'){
@@ -4724,11 +4726,10 @@ function App(){
             return;
           }
           inspection.reset();
-          // A title opens the text. Markers remain a way to explore with the full canvas.
-          if(previewReading&&id&&renderId&&!additive&&part==='title')showReadingDock('details',true);
-          if(!additive&&!detailsOpen&&renderId&&renderId===readingContext?.subjectRenderId){
-            showReadingDock('details',true);
-            return;
+          if(previewReading&&!additive&&!detailsOpen&&id&&renderId){
+            const reselect=renderId===readingContext?.subjectRenderId;
+            if(previewReading.details===undefined||reselect)showReadingDock('details',true);
+            if(reselect)return;
           }
           if(renderId&&ws&&readingContext?.targetRenderIds.has(renderId)){
             const route=routes.find(item=>nodeDisplayRenderId(ws.view.id,item.node.id)===renderId);

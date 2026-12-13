@@ -116,13 +116,18 @@ async function openReader(page,url,file,dir,log){
       else await page.mouse.click(x,y);
     });
   }
-  // A marker chooses a subject without opening the text or resizing the canvas.
+  // Start by opening the text, then close it to compare full-width projections.
   // Locate it from the visible title in the last saved projection.
-  async function marker(key,name){
+  async function marker(key,name,first=false){
     const point=Object.values(frames).at(-1).points.find(p=>p.name===name&&p.title&&p.inside);
     assert.ok(point,'找不到画面上带标题的标记 '+name);
-    await step(key,['click','点标记 '+name,point.x,point.y],()=>page.mouse.click(point.x,point.y));
-    assert.equal(await button('详情').getAttribute('aria-expanded'),'false',key+' 标记点选不应挤压画布');
+    await step(first?key+'-reading':key,['click','点标记 '+name,point.x,point.y],()=>page.mouse.click(point.x,point.y));
+    if(first){
+      assert.equal(await button('详情').getAttribute('aria-expanded'),'true','首次点标记应直接读到正文');
+      assert.ok(await page.getByRole('region',{name:'记录内容'}).getByRole('heading',{name}).isVisible());
+      await press(key,'详情','主动收起详情，恢复完整画布');
+    }
+    assert.equal(await button('详情').getAttribute('aria-expanded'),'false',key+' 继续浏览应尊重手动收起详情的选择');
   }
   const press=(key,title,why)=>step(key,['button',why,title],()=>button(title).click());
   const down=(key,to)=>press(key,'向下读','向下读到'+to);
@@ -153,7 +158,7 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
   const view=frames.overview.canvas;
   await zoom('overview-zoom','在底层书稿附近放大两格',view.left+view.width*.53,view.top+view.height*.74);
   await press('overview-fit','适配视图','恢复全景');
-  await marker('gravity',gravity);
+  await marker('gravity',gravity,true);
   await down('printing',printing);
   await down('halley',halley);
   await down('edition',edition);

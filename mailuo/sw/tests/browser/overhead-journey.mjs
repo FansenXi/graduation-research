@@ -123,7 +123,7 @@ await runReader(async({page,button,label,panel,frames,step,marker,press,down,zoo
   }
   await press('overhead',overhead,'从塔顶观察三项发现');
   await probeBackground(page,step,frames.overhead,dir);
-  await marker('gravity',gravity);
+  await marker('gravity',gravity,true);
   await pair('gravity');
   await down('printing',printing);
   await pair('printing');
