@@ -32,7 +32,7 @@ type Props={
   relationName:(id:string)=>string;
   recordOptions:readonly ReferenceOption[];
   relationOptions:readonly ReferenceOption[];
-  roleName:(relationId:string,role:string)=>string;
+  roleName:(relationId:string,role:string,semanticId?:string)=>string;
   relationEvidence:(id:string)=>MoveRelationEvidence|undefined;
   onAction:(action:LayerEditorAction,initial:AuthoredDisplayConfig)=>Promise<AuthoredDisplayConfig>;
   onPreviewRemoval:(id:string,config:AuthoredDisplayConfig)=>Promise<{blockers:string[];removal:ProjectLayerRemovalSummary}>;
@@ -385,7 +385,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                   {movePlan.preview.relations.map(item=>{
                     const change=formatNodeDisplayMoveLayers(item,draft.layers);
                     const display=draft.relationDisplays.find(candidate=>candidate.id===item.displayId);
-                    const roles=[...new Set(display?.branches.filter(branch=>item.branchIds.includes(branch.id)).map(branch=>roleName(item.relationId,branch.role))??[])];
+                    const roles=[...new Set(display?.branches.filter(branch=>item.branchIds.includes(branch.id)).map(branch=>roleName(item.relationId,branch.role,branch.semanticId))??[])];
                     const evidence=relationEvidence(item.relationId);
                     return <div key={item.displayId}>
                       <p>{relationName(item.relationId)}{roles.length?` · ${roles.join('、')}`:''}：{change.before} → {change.after}</p>

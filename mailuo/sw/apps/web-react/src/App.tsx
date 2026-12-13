@@ -5060,7 +5060,7 @@ function App(){
       onUnfix={display=>queueViewEdit(ws.view.id,crypto.randomUUID(),false,()=>[{type:'view.edit',viewId:ws.view.id,operations:[{type:'node-displays.position',layerId:display.layerId,items:[{id:display.id,position:null}]}]}])}
       onReorderLayer={(layerId,index)=>queueViewEdit(ws.view.id,crypto.randomUUID(),false,base=>[{type:'view.edit',viewId:base.id,operations:[{type:'layer.move',id:layerId,index}]}])}
       onRenameLayer={(layerId,_name,group,cancel,input)=>queueViewEdit(ws.view.id,group,cancel,()=>[],{kind:'layer-name',id:layerId,viewId:ws.view.id},input)}
-      recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={nameOfRole}
+      recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={canvasRoleName}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
       relationEvidence={id=>{const relation=snapshot.relations.get(id);return relation?moveRelationEvidence({relation,
         type:relationTypes.find(type=>type.id===relation.typeId),contexts:ws.contexts??[],
