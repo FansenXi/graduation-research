@@ -904,3 +904,52 @@
   .workbench .structure-dock { width:min(260px,86vw); }
   .workbench .properties-dock { width:min(300px,90vw); }
 }
+
+/* File readers use the canvas until they request a dock. Keep history
+ * outside the scrollable tool groups so its menu can extend below the bar. */
+.workbench .reading-return {
+  display:flex;
+  align-items:center;
+  flex:none;
+  gap:6px;
+  padding-left:9px;
+  border-left:1px solid var(--ml-line-strong);
+  font-size:12px;
+}
+.workbench .reading-return > button {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:2px 4px;
+  min-height:28px;
+  background:transparent;
+  border:0;
+  color:var(--ml-accent);
+  font-size:12px;
+}
+.workbench .reading-return > button span { font-size:16px; }
+.workbench .reading-return details > div { left:0; right:auto; }
+.workbench .reading-return :is(button,summary):hover { background:var(--ml-panel-hover); }
+.workbench .bar-tools .reader-details {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+.workbench .bar-tools .reader-details[aria-expanded="true"] {
+  background:var(--ml-accent-bg);
+  border-color:var(--ml-accent);
+  color:var(--ml-text);
+}
+.workbench[data-file-reader] .bar-tools > button { font-size:12px; padding-inline:10px; }
+.workbench[data-file-reader] .reading-return { order:1; }
+.workbench[data-file-reader] .bar-tools { order:2; }
+@media (max-width:820px) {
+  .workbench[data-file-reader] .global-actions { flex-shrink:1; }
+  .workbench[data-file-reader] .bar-tools > button { padding-inline:6px; }
+  .workbench[data-file-reader] .bar-tools { flex-shrink:1; }
+}
+@media (max-width:560px) {
+  .workbench .reading-return { padding-left:2px; gap:2px; }
+  .workbench .reading-return > button { font-size:0; gap:0; padding:0 6px; }
+  .workbench .reading-return details > div { left:-58px; }
+}

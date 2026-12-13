@@ -48,7 +48,7 @@ try{
       await save();
     }
   }
-  async function openProject(which){
+  async function openProject(which,{read=false}={}){
     const path=which==='demo'?file('../../../../evidence/semantic-editor/semantic-demo.mlproj'):
       which==='newton'?file('../../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj'):resolve(which);
     await step('打开项目 · '+path.split('/').at(-1),async()=>{
@@ -58,6 +58,15 @@ try{
       await page.locator('canvas:visible').first().waitFor({timeout:30000});
       await page.waitForTimeout(1200);
     });
+    // Older journeys start in the author workspace. Reach it via the same
+    // visible command as an author opening a file with reading routes.
+    if(!read&&await button('进入编辑').isVisible()){
+      await step('进入编辑工作区',async()=>{
+        await button('进入编辑').click();
+        await button('预览').waitFor();
+        await page.waitForTimeout(1200);
+      });
+    }
   }
   await step('首页',async()=>{
     await page.goto('http://127.0.0.1:'+server.address().port);
