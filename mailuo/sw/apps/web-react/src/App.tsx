@@ -12,6 +12,8 @@ import type {NodeDisplayDeletionPreview} from '../../../packages/workspace-comma
 import {type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,contextSaveProposal,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {readingViews,otherLocations,readingLayerLabel} from './reading-views';
+import {ViewManager} from './ViewManager';
+import {viewTitle,type ViewCollectionOperation} from '../../../packages/workspace-commands/src/view-collection.js';
 import {ReadingHistoryEntry} from './ReadingHistoryEntry';
 import {ReadingLocations} from './ReadingLocations';
 import {ReadingStep,ReadingAngles} from './ReadingToolbar';
@@ -1173,6 +1175,7 @@ function App(){
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const autoCanvasCreation=canvasCreateMode&&!!authoringLayer&&authoredLayerLayoutMode(authoringLayer,
     authoredConfig?.nodeDisplays.filter(node=>node.layerId===authoringLayer.id))==='auto';
+  const [manageViews,setManageViews]=useState(false);
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const readerViews=useMemo(()=>previewReading&&wsSnapshot?readingViews(availableViews,wsSnapshot,selected):[],
     [!!previewReading,availableViews,wsSnapshot,selected]);
@@ -3911,6 +3914,8 @@ function App(){
     if(editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft){setNotice('请先保存或放弃编辑草稿');return;}
     try{
       await commitUnifiedHistory(current,{kind:direction});
+      const updated=latestWorkspace.current;
+      if(updated&&updated.view.id!==current.view.id)enterEditorView(updated);
       setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
     }catch(error){
       setNotice(`无法${direction==='undo'?'撤销':'重做'}：${error instanceof Error?error.message:String(error)}`);
@@ -4064,6 +4069,9 @@ function App(){
     }
     if(discardDraft){discardEditorDraft();setPositionHistoryDraft(false);setMode('explore');}
     if(previewReading){readInView(id);return;}
+    enterEditorView(next);
+  }
+  function enterEditorView(next:Workspace){
     invalidateRelationChoice();
     canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);
     setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);searchBatchGroup.current=undefined;
@@ -4072,6 +4080,18 @@ function App(){
     setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);
     setEntryAnchor('');clearRelationSelection();setZoom(.62);
     setWorkspace(next);
+  }
+  async function applyViewOperation(operation:ViewCollectionOperation){
+    if(!ws||ws!==latestWorkspace.current||mode!=='explore'||layerWorkspaceMode!=='edit')
+      throw Error('当前视图已更改，请重新选择。');
+    const session=draftSession;
+    await commitUnifiedHistory(ws,{kind:'edit',operations:[operation]},
+      ()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current===ws);
+    const next=latestWorkspace.current;
+    if(!next||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))return;
+    if(operation.type==='view.create'||operation.type==='view.copy')enterEditorView(selectWorkspaceView(next,operation.viewId));
+    else if(operation.type==='view.delete')enterEditorView(next);
+    setNotice(({'view.create':'已新建视图','view.copy':'已复制视图','view.rename':'已重命名视图','view.delete':'已删除视图'})[operation.type],'confirmation');
   }
   changeWorkspaceViewRef.current=changeWorkspaceView;
   function chooseContext(id:string){
@@ -4458,12 +4478,24 @@ function App(){
         <select aria-label="当前视图" value={queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='view'?queuedRestoreChoice.id:ws?.view.id} disabled={projectReadOnly&&!previewReading||projectPreparing||!!canvasCreateDraft||layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>{setProjectPanelOpen(false);changeWorkspaceView(event.target.value);}}>
           {availableViews.map((view,index)=>{
             const editOnly=previewReading&&!readerViews.some(item=>item.id===view.id);
-            const label=typeof view.label==='string'&&view.label.trim()?view.label:`视图 ${index+1}`;
+            const label=viewTitle(view,index);
             return <option key={view.id} value={view.id} disabled={!!editOnly}>{editOnly?label+'（仅编辑）':label}</option>;
           })}
         </select>
       </label>}
+      {ws&&!projectReadOnly&&layerWorkspaceMode==='edit'&&<button className="view-actions-open" type="button"
+        title="管理视图" aria-label="管理视图" aria-haspopup="dialog"
+        disabled={projectPreparing||restoreWriting||historyDraftBlocked||Boolean(historyOutcome)||livePending>0||
+          !!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!cutMark||
+          !!fusionSelection||!!reveal||layerActionBusy||canvasLinkMode||canvasMoveMode||canvasCreateMode}
+        onClick={()=>changeMode('explore',false,()=>{setProjectPanelOpen(false);setManageViews(true);})}>
+        {availableViews.length===1&&'视图'}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+          <circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/>
+        </svg>
+      </button>}
     </nav></header>
+    {manageViews&&ws&&<ViewManager key={viewScopeId} views={availableViews} current={ws.view}
+      emptyStart={ws.implicitView&&!ws.exchangeState.raw.records.length} onApply={applyViewOperation} onClose={()=>setManageViews(false)}/>}
     {(restoreWriting||queuedRestoreChoice?.session===draftSession)&&<div className="toast" role="status">
       {notice&&<span>{notice} </span>}
       {restoreWriting&&<>正在完成专题恢复，暂不能切换项目、保存或打开画布工具。 </>}
