@@ -241,3 +241,13 @@ test('slow delivery while the camera is still zooming does not replace the depar
   assert.equal(wheelDeparture(previous,moving,false).camera,previous.camera);
   assert.equal(wheelDeparture(previous,moving,true).camera,moving.camera);
 });
+
+test('a paused layer step keeps the departure until the same input is reset or reversed',()=>{
+  const start=frame(10,13.64),paused=frame(1700,13.50);
+  assert.equal(wheelDeparture(start,paused,true,1.42).camera,start.camera);
+  assert.equal(wheelDeparture(start,paused,false,1).camera,paused.camera);
+  const reversed=frame(1800,13.50,{direction:'exit'});
+  assert.equal(wheelDeparture(start,reversed,true,1.42).camera,reversed.camera);
+  const peer=frame(1800,13.50,{displayId:'book:5'});
+  assert.equal(wheelDeparture(start,peer,false,1.42).camera,peer.camera);
+});

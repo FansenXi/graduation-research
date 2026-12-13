@@ -40,10 +40,23 @@ export async function checkWheel(context,mode){
   await step('继续向里滚到相邻小事件',()=>wheel(gravity,printing,-110));
   await step('从印刷决定沿层序滚到哈雷',()=>wheel(printing,halley,-110));
   const previous=await zoom();
+  if(mode==='逐层展开')await step('向初版滚动两次，停下看哈雷与书的连接',async()=>{
+    await page.mouse.move(...await center(halley));
+    await page.mouse.wheel(0,-110);
+    await page.waitForTimeout(240);
+    await page.mouse.wheel(0,-110);
+    await selected(halley,52);
+    const mid=await zoom();
+    console.log('出发、暂停时的距离',previous,mid);
+    assert.ok(mid<previous);
+  });
   await step('从哈雷滚入初版，书名仍完整',()=>wheel(halley,edition,-110));
   await step('按返回，恢复哈雷和进入著作层前的镜头',async()=>{
     await back.click();await selected(halley,52);
-    assert.ok(Math.abs(await zoom()-previous)<.1,'返回后的距离改变');
+    await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
+    const restored=await zoom();
+    console.log('出发、返回时的距离',previous,restored);
+    assert.ok(Math.abs(restored-previous)<.1,'返回后的距离改变');
   });
   await step('适配视图后直接点彗星概要',async()=>{
     await button('适配视图').click();await page.waitForTimeout(1100);

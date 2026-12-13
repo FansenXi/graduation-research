@@ -676,15 +676,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           userInteractedRef.current=true;
           const rig=rigRef.current,current=propsRef.current;
           const displayId=current.onLayerZoomInput?current.readingContext?.subjectRenderId:undefined;
-          // Focus, distance input and restoring a camera all end input magnification.
-          // A pinch has no wheel timestamp and retains its existing per-step semantics.
-          departure=rig&&displayId&&wheelAt!==undefined
-            ?wheelDeparture(rig.isInputMagnification()?departure:undefined,{
-              viewScope:current.viewScopeId??current.viewId,displayId,direction:factor<1?'enter':'exit',
-              at:wheelAt,camera:rig.getState(),
-            },rig.isZoomSettled()):undefined;
           const space=spatialReading(current.readingContext?.scope)&&displayId;
           const before=requestedRatio.current;
+          // Focus, distance input and restoring a camera all end input magnification.
+          // Wheel and pinch both accumulate the same spatial layer step.
+          departure=rig&&displayId&&(wheelAt!==undefined||space)
+            ?wheelDeparture(rig.isInputMagnification()?departure:undefined,{
+              viewScope:current.viewScopeId??current.viewId,displayId,direction:factor<1?'enter':'exit',
+              at:wheelAt??performance.now(),camera:rig.getState(),
+            },rig.isZoomSettled(),space?before:undefined):undefined;
           requestedRatio.current=space?spaceZoomRatio(before,factor):1;
           const reading=current.readingContext;
           const destination=space&&reading?.scope==='pyramid'&&(factor<1?reading.nextRenderId:reading.upRenderId);
