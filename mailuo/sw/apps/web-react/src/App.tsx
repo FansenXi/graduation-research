@@ -11,7 +11,8 @@ import type {NodeDeletionBatchPreview} from '../../../packages/workspace-command
 import type {NodeDisplayDeletionPreview} from '../../../packages/workspace-commands/src/node-display-deletion.js';
 import {type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,type Workspace,type WorkspaceViewEdit} from './workspace';
-import {readingViews,otherLocations} from './reading-views';
+import {readingViews,otherLocations,readingLayerLabel} from './reading-views';
+import {ReadingHistoryEntry} from './ReadingHistoryEntry';
 import {ReadingLocations} from './ReadingLocations';
 import {ReadingStep,ReadingViewIcon} from './ReadingToolbar';
 import {WorkspaceStart} from './WorkspaceStart';
@@ -111,7 +112,7 @@ function workspaceViewScope(key:string,sessionId:string|undefined,workspace:Work
 type ReadingDock={search:string;dockTab:'layers'|'search'|'topics'};
 type ReadingSession={viewScope:string;layerId?:string;scope:ReadingScope;fromFile:boolean;hierarchy:boolean;details:boolean};
 type VisitFrame={
-  viewId:string;reader?:ReadingSession;expanded?:boolean;
+  viewId:string;reader?:ReadingSession;expanded?:boolean;location?:string;
   viewScope:string;recordId:string;renderId?:string;layerId:string;selection:CanvasSelectionItem[];
   searchPicked:string[];camera:LayerCamera;wholeEditingLayerId?:string;
   revealedLayerId?:string;sourceDisplayId?:string;dock?:ReadingDock;focusContextRenderIds?:ReadonlySet<string>;
@@ -2709,7 +2710,8 @@ function App(){
   function visitFrame(viewScope:string,camera:LayerCamera,fromSearch=false):VisitFrame{
     const origin=lookupOrigin.current;
     const dock=fromSearch&&origin?.viewScope===viewScope&&origin.renderId===selectedNodeRenderId?origin.dock:{search,dockTab};
-    return {viewScope,viewId:ws!.view.id,reader:previewReading,expanded:!!selectedNodeRenderId&&expandedSummary===selectedNodeRenderId,
+    const location=previewReading&&readingLayerLabel(ws!.view,selectedNodeDisplay?.layerId??authoringLayer?.id??'',selectedNodeDisplay?.nodeDisplayId);
+    return {viewScope,viewId:ws!.view.id,reader:previewReading,location,expanded:!!selectedNodeRenderId&&expandedSummary===selectedNodeRenderId,
       recordId:selected,renderId:selectedNodeRenderId,layerId:authoringLayer?.id??'',camera,
       selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,revealedLayerId:revealedRouteLayer,
       sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,...(layerWorkspaceMode==='preview'?{dock,focusContextRenderIds}:{})};
@@ -4318,11 +4320,10 @@ function App(){
   const historyInBar=previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
   const readingHistory=previewReading&&canReturn&&layerVisits.length>1&&
     <ReadingHistory key={layerVisits.length} count={layerVisits.length}>
-      {layerVisits.map((visit,i)=><button type="button" key={i} onClick={()=>returnToVisit(i)}>
-        <small>{i+1}</small>
-        {visit.viewId!==ws?.view.id&&<span>{readerViews.find(v=>v.id===visit.viewId)?.label}</span>}
-        {referenceRecordNames.get(visit.recordId)??(visit.viewId===ws?.view.id?layerName(visit.layerId):'总览')}
-      </button>).reverse()}
+      {layerVisits.map((visit,i)=><ReadingHistoryEntry key={i} index={i+1}
+        label={referenceRecordNames.get(visit.recordId)??'总览'}
+        view={readerViews.find(v=>v.id===visit.viewId)?.label??''} layer={visit.location??''}
+        onReturn={()=>returnToVisit(i)}/>).reverse()}
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
   const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName);
@@ -4959,6 +4960,8 @@ function App(){
               {previewTools&&<ReadingLocations key={selectedNodeRenderId} locations={otherLocations(readerViews,ws.view.id)}
                 onTravel={item=>readInView(item.viewId,item.node.id)}/>}
               {canTravelLayer()&&routeOptions.length>0&&<ReadingDestinations options={routeOptions} onTravel={followLayerRoute}
+                source={previewReading&&selectedNodeDisplay?{view:ws.view,snapshot,displayId:selectedNodeDisplay.nodeDisplayId,
+                  labelField:ws.presentation.fieldRoles.label}:undefined}
               active={inspection.active} onHighlight={inspection.highlight} onInspect={inspectRoute}/>}
             </>}/>}
           {projectReadOnly||layerWorkspaceMode==='preview'||activeRoute?null:
