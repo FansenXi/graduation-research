@@ -145,3 +145,22 @@ test('cross-view result remains uncertain when publication succeeds and receipt 
  const preview=await ctl.preview({sessionKey:'cross:uncertain-open',session,targetViewId:'view:other',targets:[target('node:a:letters')],removeTransitions:['transition:a'],requestId:'uncertain'});
  await assert.rejects(ctl.commit({sessionKey:'cross:uncertain-open',session,targetViewId:'view:other',preview}),/结果暂时无法确认/);assert.ok(ctl.selection);assert.equal((await api.loadWorkspaceSession('cross:uncertain')).revision,1);
 });
+
+test('a complete multi-meaning line is not reported as partial and all roles keep their meaning',async()=>{
+ const {decodeProject}=await import('../../dist/project-files/src/index.js');
+ const {workspace}=await decodeProject(await readFile(new URL('../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url)));
+ const from=workspace.views[0],line=from.authoredDisplay.relationDisplays[0];
+ workspace.views.push(sample().views[1]);
+ const targets=[...new Set(line.branches.map(b=>b.nodeDisplayId))].map(target);
+ const whole=await planCrossViewCut(workspace,from.id,'view:other',targets);
+ assert.ok(whole.canCommit);assert.equal(whole.relations.length,1);
+ assert.equal(whole.relations[0].incomplete,false);
+ assert.equal(whole.relations[0].partial,false);
+ assert.equal(whole.relations[0].moved.length,6);
+ const part=await planCrossViewCut(workspace,from.id,'view:other',[targets[0]]);
+ const effect=part.relations[0];
+ assert.equal(effect.incomplete,false);assert.equal(effect.partial,true);
+ for(const branches of [effect.remaining,effect.moved]){
+   assert.deepEqual(new Set(branches.map(b=>b.semanticId)),new Set(line.branches.map(b=>b.semanticId)));
+ }
+});

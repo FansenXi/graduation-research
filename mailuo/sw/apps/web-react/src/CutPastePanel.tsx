@@ -1,3 +1,4 @@
+import './cut-preview.css';
 import {useRef,useState} from 'react';
 import {relationMoveConflict} from './move-conflict';
 import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
@@ -5,7 +6,7 @@ import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-c
 type Node={id:string;name:string;layerName:string;x:number;y:number};
 type Layer={id:string;name:string};
 type Props={nodes:readonly Node[];layers:readonly Layer[];initialLayerId:string;
-  roleName:(relationId:string,role:string)=>string;relationName:(id:string)=>string;recordName:(id:string)=>string;
+  roleName:(relationId:string,role:string,semanticId?:string)=>string;relationName:(id:string)=>string;recordName:(id:string)=>string;
   onPreview:(targets:readonly CutPasteTarget[],removeTransitions:readonly string[])=>Promise<CutPastePreview>;
   onConfirm:(preview:CutPastePreview)=>Promise<void>;onInvalidate?:()=>void;/** Close the paste plan without discarding the cut mark. */ onCancel:()=>void;};
 
@@ -39,6 +40,16 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
       if(/结果暂时无法确认|已提交，但界面尚未同步/.test(message))setBlocked(true);}
     finally{lock.current=false;setBusy(false);}
   }
+  const routes=preview?.crossView?.transitions??[];
+  const chooseRoutes=(ids:string[],checked:boolean)=>{
+    onInvalidate?.();
+    setRemoveTransitions(previous=>{
+      const next=new Set(previous);
+      for(const id of ids){if(checked)next.add(id);else next.delete(id);}
+      return next;
+    });
+    setNeedsPreview(true);
+  };
   return <aside className="inspector" aria-label="剪切并粘贴节点">
     <div className="inspector-title"><span>移动剪切的节点</span><button type="button" aria-label="关闭粘贴面板" disabled={busy} onClick={onCancel}>×</button></div>
     <div className="form"><p>已选择 {nodes.length} 个节点显示。</p>
@@ -53,15 +64,31 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
       <button type="button" disabled={busy||blocked||!valid} onClick={()=>void runPreview()}>预览粘贴</button>
       {preview&&<section aria-label="粘贴预览">
         <p>移动 {nodes.length} 个节点显示，影响 {preview.crossView?.relations.length??preview.relations.length} 条关系显示和 {preview.crossView?.transitions.length??preview.transitions.length} 个层间对应。</p>
-        {preview.crossView&&<p>目标图层的继承样式可能影响外观；共享对象和关系保持不变。</p>}
-        {preview.crossView?.relations.map(item=>{const describe=(branch:typeof item.moved[number])=>`${roleName(item.relationId,branch.role)}：${recordName(branch.participantId)}（${branch.nodeDisplayId}）`;return <div key={item.displayId}><p>{item.label}：{item.partial?'部分分支将迁入目标视图，其余分支保留原处。':'整处关系显示随所选节点迁移。'}{item.incomplete?' 此处原本就是部分关系。':''}</p><p>迁入：{item.moved.map(describe).join('、')}{item.remaining.length?`；原处保留：${item.remaining.map(describe).join('、')}`:''}</p></div>;})}
+        {preview.crossView?.relations.map(item=>{
+          const describe=(branch:typeof item.moved[number])=>
+            roleName(item.relationId,branch.role,branch.semanticId)+' · '+recordName(branch.participantId);
+          return <section className="cut-preview-relation" key={item.displayId}>
+            <strong>{relationName(item.relationId)}</strong>
+            <span>{item.partial?'部分分支迁入':'整处关系迁入'}{item.incomplete?' · 原显示不完整':''}</span>
+            <p>迁入　{item.moved.map(describe).join('、')}</p>
+            {item.remaining.length>0&&<p>保留　{item.remaining.map(describe).join('、')}</p>}
+          </section>;
+        })}
         {preview.crossView?.duplicates.map(item=><label className="field" key={item.nodeDisplayId}>{nodes.find(node=>node.id===item.nodeDisplayId)?.name??item.nodeDisplayId} 在目标视图已有显示
           <select disabled={busy||blocked} value={keep.has(item.nodeDisplayId)?'keep-both':''} onChange={event=>{const selected=event.target.value==='keep-both';onInvalidate?.();setKeep(previous=>{const next=new Set(previous);if(selected)next.add(item.nodeDisplayId);else next.delete(item.nodeDisplayId);return next;});setNeedsPreview(true);}}>
             <option value="">请选择</option><option value="keep-both">保留两次显示</option></select></label>)}
-        {preview.crossView?.transitions.map(item=><label className="field" key={item.id}>
-          <span>层间对应 {item.id}：{item.upperLayer} · {item.upperName}（{item.upperNodeDisplayId}） ↔ {item.lowerLayer} · {item.lowerName}（{item.lowerNodeDisplayId}）；{item.reason==='same-layer'?'移动后两端位于同一层。':'移动后两端不再属于同一视图。'}</span>
-          <input type="checkbox" disabled={busy||blocked} checked={removeTransitions.has(item.id)} onChange={event=>{const checked=event.target.checked;onInvalidate?.();setRemoveTransitions(previous=>{const next=new Set(previous);if(checked)next.add(item.id);else next.delete(item.id);return next;});setNeedsPreview(true);}}/>移除此对应并继续
-        </label>)}
+        {!!routes.length&&<fieldset className="cut-routes" disabled={busy||blocked}>
+          <legend>需移除的层间对应　{removeTransitions.size} / {routes.length}</legend>
+          {routes.length>1&&<button type="button" onClick={()=>
+            chooseRoutes(routes.map(item=>item.id),removeTransitions.size!==routes.length)}>
+            {removeTransitions.size===routes.length?'清空选择':'全选对应'}</button>}
+          {routes.map(item=><label key={item.id}>
+            <input type="checkbox" checked={removeTransitions.has(item.id)} onChange={e=>chooseRoutes([item.id],e.target.checked)}/>
+            <span>{item.upperName} → {item.lowerName}
+              <small>{item.upperLayer} → {item.lowerLayer} · {item.reason==='same-layer'?'将位于同层':'将分属不同视图'}</small>
+            </span>
+          </label>)}
+        </fieldset>}
         {preview.relations.filter(item=>!blockedRelations.has(item.displayId)).map(item=><p key={item.displayId}>{relationName(item.relation.id)}：{item.beforeLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')} → {item.afterLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')}</p>)}
         {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-node-display'
           ?<label className="field" key={`${conflict.nodeDisplayId}:${index}`}>{nodes.find(node=>node.id===conflict.nodeDisplayId)?.name??conflict.nodeDisplayId} 在目标层已有显示
