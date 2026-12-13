@@ -4871,7 +4871,7 @@ function App(){
     <aside id="properties-dock" className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {!previewReading&&!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
-          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
+          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
           {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}

@@ -88,6 +88,7 @@ export async function run({page,button,openProject,step,dir}){
   });
   await step('从类型面板展开自定义关系类型',async()=>{
     await button('类型').click();
+    await page.getByText('记录与关系类型',{exact:true}).waitFor();
     await page.getByText('自定义关系类型',{exact:true}).click();
   });
   await step('定义书稿校订，分别填写撰稿人和校订人',async()=>{
