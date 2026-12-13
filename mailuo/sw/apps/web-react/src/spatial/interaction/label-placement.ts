@@ -69,6 +69,27 @@ export interface LabelSpace {
   foreground?:LabelLineIndex;
 }
 
+/** Point along the projected walk, not its end-to-end chord. A short or
+ * crowded step can omit its chevron without hiding the underlying line. */
+export function stepDirection(path:readonly Point[],space:LabelSpace){
+  const distances=[0];
+  for(let i=1;i<path.length;i++){
+    distances.push(distances[i-1]+Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y));
+  }
+  const length=distances.at(-1)!;
+  if(length<42)return;
+  for(const fraction of [.56,.45,.66,.34,.76,.24]){
+    const offset=length*fraction;
+    const i=distances.findIndex(value=>value>=offset);
+    if(i<1)continue;
+    const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y;
+    const t=(offset-distances[i-1])/(distances[i]-distances[i-1]);
+    const x=a.x+t*dx,y=a.y+t*dy,box={x:x-7,y:y-7,width:14,height:14};
+    if(x<8||y<8||x>space.width-8||y>space.height-8||space.occupied.collides(box)||space.bodies.collides(box))continue;
+    return {x,y,angle:Math.atan2(dy,dx),box};
+  }
+}
+
 /**
  * All offsets start at the marker, not at a previously viewport-clamped title.
  * Never shift a caption a whole title width to escape a collision. Primary and

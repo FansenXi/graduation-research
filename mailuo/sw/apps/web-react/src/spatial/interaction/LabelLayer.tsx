@@ -10,7 +10,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,LabelLineIndex,placeNodeTitle,planeRuleWidth,titleAttention} from './label-placement.js';
+import {controlRects,LabelLineIndex,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -308,24 +308,27 @@ export function LabelLayer(props:LabelLayerProps){
       for(const edge of current.adapter?.semanticGeometry?.edges??projection?.edges??[]){
         addSegment(edge.endpointRenderIds[0],edge.endpointRenderIds[1]);
       }
+      const steps=new Map<string,{x:number;y:number}[]>();
       for(const link of [...runtime.readingLinks,...runtime.readingTrail]){
         const id=link.toRenderId;
         const highlighted=trail.has(id)||id===reading?.previousRenderId||id===reading?.nextRenderId||
           id===hoveredRenderId||reading?.relatedRenderIds?.has(id);
         const index=highlighted&&foreground?foreground:lines;
-        if(!link.via?.length||!perspective){
-          addSegment(link.fromRenderId,id,index);
-          continue;
+        const start=points.get(link.fromRenderId),target=points.get(id);
+        if(!start||!target||!perspective)continue;
+        const path=[start];
+        for(const waypoint of link.via??[]){
+          const point=projectToCanvas(perspective,waypoint,width,height);
+          if(point)path.push(point);
         }
-        // Reserve the actual curved route, not the empty chord between its endpoints.
-        let start=points.get(link.fromRenderId);
-        for(const waypoint of link.via){
-          const end=projectToCanvas(perspective,waypoint,width,height)??undefined;
-          if(start&&end)index.add(start,end);
-          start=end;
-        }
-        const target=points.get(link.toRenderId);
-        if(start&&target)index.add(start,target);
+        path.push(target);
+        for(let i=1;i<path.length;i++)index.add(path[i-1],path[i]);
+        if(!pyramid)continue;
+        // Direct links run out of the subject. The arrival travelled the
+        // other way. Historical segments are already in traversal order.
+        if(trail.has(link.fromRenderId))steps.set(link.fromRenderId,path);
+        else if(id===reading.previousRenderId)steps.set(id,path.reverse());
+        else if(id===reading.nextRenderId)steps.set(link.fromRenderId,path);
       }
       const authored=!!current.adapter?.authoredLayers;
       const currentLayerId=pyramid?reading.layerId:current.adapter?.layers.find(layer=>layer.weightTarget===1)?.id;
@@ -582,6 +585,14 @@ export function LabelLayer(props:LabelLayerProps){
           element.el.style.opacity='0';
         }
       }
+      for(const el of container.querySelectorAll<HTMLElement>('[data-reading-step]')){
+        const path=steps.get(el.dataset.readingStep!);
+        const cue=path&&stepDirection(path,space);
+        el.hidden=!cue;
+        if(!cue)continue;
+        occupied.add(cue.box);
+        el.style.transform=`translate(${cue.x}px,${cue.y}px) rotate(${cue.angle}rad)`;
+      }
       for(const {el,x,y,end} of rules){
         const width=planeRuleWidth(x,y,end,space)+'px';
         if(el.style.getPropertyValue('--rule')!==width)el.style.setProperty('--rule',width);
@@ -620,6 +631,11 @@ export function LabelLayer(props:LabelLayerProps){
     aria-hidden="true"
     style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
   >
+    {props.readingContext?.scope==='pyramid'&&<>
+      {props.readingContext.trailRenderIds?.map(id=><i key={id} data-reading-step={id} hidden/>)}
+      {props.readingContext.nextRenderId&&props.readingContext.subjectRenderId&&
+        <i data-reading-step={props.readingContext.subjectRenderId} data-forward hidden/>}
+    </>}
     {props.adapter?.readingPlanes?.map((plane,index)=>
       <span className="reading-plane-title" key={plane.id} data-reading-plane={index}
         data-current={props.readingContext?.layerId===plane.id}>

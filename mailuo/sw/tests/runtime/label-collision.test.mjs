@@ -19,7 +19,7 @@ test('screen cell index preserves the greedy overlap predicate across cell edges
 });
 
 const placement=await build({entryPoints:['apps/web-react/src/spatial/interaction/label-placement.ts'],bundle:true,write:false,format:'esm',platform:'node'});
-const {LabelLineIndex,placeNodeTitle,planeRuleWidth,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
+const {LabelLineIndex,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
 const room=()=>({width:530,height:370,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(370)});
 const subject={anchorX:240,anchorY:150,width:162,height:24,gap:14,active:true,important:true};
 
@@ -225,4 +225,19 @@ test('a bright route wins over a background line when all near lanes are crossed
   assert.equal(title.y,164);
   const pinned={x:159,y:112,width:162,height:24};
   assert.deepEqual(placeNodeTitle({...subject,stacked:true,pinned},space),pinned);
+});
+
+test('a reading chevron follows the projected bend in travel order and yields to titles',()=>{
+  const space=room(),path=[{x:100,y:100},{x:160,y:160},{x:100,y:220}];
+  const along=stepDirection(path,space);
+  assert.ok(along.x>140&&along.y>160,'the curve passes to the right of its straight chord');
+  assert.ok(along.angle>Math.PI/2&&along.angle<Math.PI);
+  const back=stepDirection([...path].reverse(),space);
+  assert.ok(back.y<160&&back.angle<-Math.PI/2);
+  space.occupied.add(along.box);
+  const moved=stepDirection(path,space);
+  assert.ok(moved&&!space.occupied.collides(moved.box));
+  space.bodies.add({x:85,y:85,width:110,height:155});
+  assert.equal(stepDirection(path,space),undefined);
+  assert.equal(stepDirection([{x:20,y:20},{x:20,y:34}],room()),undefined);
 });

@@ -1,3 +1,22 @@
+.spatial-labels [data-reading-step] {
+  position:absolute;
+  left:0;
+  top:0;
+  width:0;
+  height:0;
+  color:#82decd;
+  pointer-events:none;
+}
+.spatial-labels [data-reading-step][data-forward] { color:#ffce77; }
+.spatial-labels [data-reading-step]::before {
+  position:absolute;
+  content:"";
+  width:6px;
+  height:6px;
+  border:solid currentColor;
+  border-width:2px 2px 0 0;
+  transform:translate(-5px,-4px) rotate(45deg);
+}
 .reading-plane-title {
   position:absolute; top:0; left:12px; height:20px; line-height:20px; visibility:hidden;
   color:#92a7b6; font-size:11px; white-space:nowrap; width:max-content;
