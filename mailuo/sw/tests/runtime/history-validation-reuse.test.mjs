@@ -56,3 +56,19 @@ test('reopened stores isolate returned objects and check the complete latest fil
   await rename(join(root,'removed'),zero);
   assert.deepEqual((await open().inspect()).record,record);
 });
+
+test('repeated history reads still reject a changed checksum, duplicate keys and inexact numbers',async()=>{
+  const api=createWorkspaceHistoryApi(),session=await api.startWorkspaceSession('cache',workspace);
+  const serialized=api.serializeWorkspaceSession(session);
+  const {inspectTrustedWorkspaceHistorySession:inspect}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const result=await inspect(serialized);
+  assert.deepEqual(await inspect(serialized),result);
+  const corrupted=serialized.replace('"workspaceId":"cache"','"workspaceId":"cachE"');
+  await assert.rejects(inspect(corrupted),/checksum/);
+  for(const [token,reason] of [['"revision":0,"revision":0',/duplicate/],['"revision":-0',/preserved/]]){
+    const changed=serialized.replace('"revision":0',token);
+    assert.notEqual(changed,serialized);
+    await assert.rejects(inspect(changed),reason);
+    assert.deepEqual(await inspect(serialized),result);
+  }
+});

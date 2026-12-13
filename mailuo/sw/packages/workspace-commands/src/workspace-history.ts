@@ -80,8 +80,7 @@ async function normalizeCurrentImport(state:State):Promise<string>{
 // reads always run in their original authority context.
 const validatedWorkspaces=new Set<string>();
 const maxValidatedWorkspaces=256;
-async function validateWorkspace(workspace:unknown):Promise<void>{
-  const text=requireJsonValue(workspace);
+async function validateWorkspace(workspace:unknown,text=requireJsonValue(workspace)):Promise<void>{
   const legacy=object(workspace)&&workspace.format==='mailuo-workspace'&&workspace.formatVersion==='0.5.1';
   const key=await digest(text);
   if(validatedWorkspaces.has(key))return;
@@ -171,21 +170,33 @@ function validateState(value:unknown):asserts value is State{
     cursor=entry.after;
   }
 }
-async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
+// parseExactJson checks duplicate keys and exact numbers in addition to
+// JSON.parse. These snapshots contain only JSON data, unlike the JS values
+// accepted by the public API. Rechecking descriptors on every property of
+// every old snapshot adds work proportional to the whole history per read.
+// Keep one exact string, never a mutable state or a checkpoint authorization.
+let checkedEnvelope:string|undefined;
+async function parseState(serialized:string):Promise<State>{
+  if(typeof serialized!=='string')throw Error('invalid history session envelope');
+  if(checkedEnvelope===serialized)return JSON.parse(serialized).state as State;
   const envelope=parseExactJson(serialized,'history session');
   if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2].includes(envelope.version as number)||
-    typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum))throw Error('invalid history session envelope');
-  requireJsonValue(envelope.state,'history session');
+    typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum)||!object(envelope.state))throw Error('invalid history session envelope');
   if(envelope.checksum!==await digest(canonical(envelope.state)))throw Error('history session checksum mismatch');
   validateState(envelope.state);
   if(envelope.version===2&&!Array.isArray(envelope.state.untrustedRequestIds))throw Error('missing history receipt provenance');
-  await validateWorkspace(envelope.state.workspace);
+  await validateWorkspace(envelope.state.workspace,JSON.stringify(envelope.state.workspace));
+  if(envelope.version===2&&serialized.length<=16*1024*1024)checkedEnvelope=serialized;
+  return envelope.state;
+}
+async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
+  const state=await parseState(serialized);
   if(verifyEntries){
-    for(const entry of [...envelope.state.past,...envelope.state.future]){
-      await verifyEntry(entry,envelope.state.workspaceId,authority,readCheckpoint);
+    for(const entry of [...state.past,...state.future]){
+      await verifyEntry(entry,state.workspaceId,authority,readCheckpoint);
     }
   }
-  return envelope.state;
+  return state;
 }
 async function resolveCheckpoint(workspaceId:string,current:Workspace,action:Extract<HistoryAction,{kind:'restore-checkpoint'}>,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<Workspace>{
   if(!readCheckpoint)throw Error('checkpoint authority is unavailable');
@@ -198,7 +209,9 @@ async function resolveCheckpoint(workspaceId:string,current:Workspace,action:Ext
   await validateWorkspace(workspace);return workspace;
 }
 async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<void>{
-  await validateWorkspace(entry.before);await validateWorkspace(entry.after);
+  // Entries have crossed the exact JSON boundary before verification.
+  await validateWorkspace(entry.before,JSON.stringify(entry.before));
+  await validateWorkspace(entry.after,JSON.stringify(entry.after));
   if(entry.action.kind==='edit'){
     if(!authority){const result=await prepareVersionedWorkspaceBatch(entry.before,entry.action.operations);
       if(result.blocked||!sameValue(result.workspace,entry.after))throw Error('history entry no longer matches its edit');}
@@ -236,7 +249,9 @@ export async function inspectTrustedWorkspaceHistorySession(serialized:string,re
   return inspection(await parse(serialized,true,true,readCheckpoint),serialized,true);
 }
 async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<{state:State;changes:unknown[]}>{
-  const next=clone(state);
+  // Entries are private snapshots. Only the active tail or the entry moving
+  // between stacks may change. Keep the input untouched even if planning fails.
+  const next={...state,past:[...state.past],future:[...state.future],receipts:[...state.receipts]};
   if(action.kind==='edit'&&action.groupId&&!nonempty(focusOwner))throw Error('history focus owner is missing');
   if(action.kind==='undo'||action.kind==='redo'){
     delete next.activeGroupId;
@@ -251,8 +266,9 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     // A reverted focus can only be cancelled while it is the active edit. Once
     // undone, its former redo branch is no longer reachable and must not be
     // nested inside future branches on subsequent edits.
-    if(action.kind==='undo')delete entry.displacedFuture;
-    to.push(entry);next.workspace=retainSchemaReminder(action.kind==='undo'?entry.before:entry.after,next.workspace);
+    const moved={...entry};
+    if(action.kind==='undo')delete moved.displacedFuture;
+    to.push(moved);next.workspace=retainSchemaReminder(action.kind==='undo'?entry.before:entry.after,next.workspace);
     return {state:next,changes:[]};
   }
   const previous=next.past.at(-1),sameGroup=action.kind==='edit'&&action.groupId&&next.activeGroupId===action.groupId&&next.activeGroupOwner===focusOwner&&previous?.action.kind==='edit'&&
@@ -278,7 +294,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   if(sameValue(after,next.workspace))throw Error('history action made no change');
   await validateWorkspace(after);
   if(action.kind==='edit'&&sameGroup&&previous){
-    previous.action=clone(action);previous.after=clone(after);
+    next.past[next.past.length-1]={...previous,action:clone(action),after:clone(after)};
   }else{
     const entry:Entry={action:clone(action),before:clone(next.workspace),after:clone(after),...(copyHistory?{copyHistory:clone(copyHistory)}:{}),
       ...(action.kind==='edit'&&action.groupId&&next.future.length?{displacedFuture:clone(next.future)}:{})};
@@ -382,7 +398,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
   function makeSession(state:State,serialized:string):WorkspaceSession{
     const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
       canUndo:state.past.length>0,canRedo:state.future.length>0});
-    sessions.set(session,{state:clone(state),serialized});return session;
+    sessions.set(session,{state,serialized});return session;
   }
   function captured(session:WorkspaceSession):CapturedSession{
     const found=sessions.get(session);if(!found)throw Error('invalid or foreign workspace session');return found;
@@ -396,7 +412,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
   return {
     async startWorkspaceSession(workspaceId,workspace){
       if(!nonempty(workspaceId))throw Error('invalid workspace identity');
-      const text=requireJsonValue(workspace);await validateWorkspace(workspace);
+      const text=requireJsonValue(workspace);await validateWorkspace(workspace,text);
       const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[]};
       const serialized=await serialize(state);await store.create(workspaceId,serialized);return makeSession(state,serialized);
     },
@@ -414,14 +430,14 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         if(!sameValue(request,saved))throw Error('history request changed during preview');
         const replay:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,
           requestId:saved.requestId,action:clone(saved.action),changes:[]};
-        plans.set(replay,{publicPlan:clone(replay),base:clone(base),request:saved,requestDigest});return freeze(replay);
+        plans.set(replay,{publicPlan:clone(replay),base,request:saved,requestDigest});return freeze(replay);
       }
       if(saved.expectedRevision!==base.state.revision)throw Error('history request workspace or revision is invalid');
       const result=await applyAction(base.state,saved.action,focusOwner,store.readCheckpoint?.bind(store));
       if(!sameValue(request,saved))throw Error('history request changed during preview');
       const plan:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,requestId:saved.requestId,
         action:clone(saved.action),changes:result.changes};
-      plans.set(plan,{publicPlan:clone(plan),base:clone(base),request:saved,requestDigest});
+      plans.set(plan,{publicPlan:clone(plan),base,request:saved,requestDigest});
       return freeze(plan);
     },
     async commitHistoryAction(session,prepared):Promise<HistoryCommitResult>{
