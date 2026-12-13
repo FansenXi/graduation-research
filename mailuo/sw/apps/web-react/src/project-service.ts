@@ -1,7 +1,7 @@
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
-import {trackProjectCopy,type ProjectCopyState} from './project-copy-state.js';
+import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import {materializeWorkspace,parseWorkspace,selectWorkspaceView,type Workspace} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
@@ -61,11 +61,15 @@ export interface ProjectServiceHost {
   workspace:Workspace|null; revision:number; draftRevision:number; cacheKey:string; sessionId?:string;
   pendingDraft:boolean; readOnly:boolean;
   selectionKey?:()=>string;
-  adoptRemote:(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string)=>Promise<void>;
+  adoptRemote:(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,expected:ProjectChoice)=>Promise<void>;
   outcome:(outcome:'committed'|'unknown')=>void;
 }
 export type ProjectChoice=Readonly<{generation:number;mutation:number;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;workspaceId?:string}>;
-export interface ProjectFileState {name:string;fileName?:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;}
+type SourceBinding={handle:ProjectPickerHandle;sha256:string;issue?:FileWriteIssue;backup?:string;written?:boolean};
+export interface ProjectFileState {
+  name:string;fileName?:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;
+  issue?:FileWriteIssue;written:boolean;
+}
 export interface ProjectHistoryState {key:string;workspaceId:string;revision:number;canUndo:boolean;canRedo:boolean;}
 export interface ProjectServiceView {hasWorkspace:boolean;revision:number;pendingDraft:boolean;}
 type DesiredField={field:string;present:boolean;value:unknown};
@@ -80,9 +84,8 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;name:string;fileName?:string;cleanRevision?:number;copy?:ReturnType<typeof trackProjectCopy>;file?:{handle:ProjectPickerHandle;sha256:string};pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #fileGeneration=0;
-   #backup?:string;
    #mutation=0;
    #editing=false;
    #cutUncertain=false;
@@ -104,10 +107,20 @@ export class ProjectService {
     if(!remote?.copy||!this.isActive())return;
     return remote.copy(remote.snapshot.workspace, this.#host().pendingDraft||this.#editing||!!remote.pending||!!remote.pendingPlan);
   }
-  fileState():ProjectFileState|undefined {return this.#remote?{name:this.#remote.name,fileName:this.#remote.fileName,sessionId:this.#remote.client.sessionId,canSave:!!this.#remote.file&&!this.#remote.snapshot.readOnly,readOnly:this.#remote.snapshot.readOnly,originalSha256:this.#remote.file?.sha256??''}:undefined;}
-  hasBackup():boolean{return !!this.#backup;}
+  fileState():ProjectFileState|undefined {
+    const remote=this.#remote;
+    if(!remote)return;
+    const {name,fileName,file,snapshot,client}=remote;
+    return {name,fileName,sessionId:client.sessionId,canSave:!!file&&!file.issue&&!snapshot.readOnly,
+      readOnly:snapshot.readOnly,originalSha256:file?.sha256??'',issue:file?.issue,written:!!file?.written};
+  }
+  hasBackup():boolean{return !!this.#remote?.file?.backup;}
   isActive():boolean {return !!this.#remote&&this.#host().sessionId===this.#remote.client.sessionId;}
-  isDirty():boolean {const h=this.#host(),remote=this.#remote;return !!h.workspace&&(!remote||h.pendingDraft||!!remote.pending||!!remote.pendingPlan||remote.snapshot.revision!==remote.cleanRevision);}
+  isDirty():boolean {
+    const host=this.#host(),remote=this.#remote;
+    return !!host.workspace&&(!remote||host.pendingDraft||!!remote.pending||!!remote.pendingPlan||
+      !!remote.file?.issue||!remote.matchesSource?.(remote.snapshot.workspace));
+  }
   isReady():boolean{return !!this.#remote;}
   choice():ProjectChoice {const h=this.#host();return Object.freeze({generation:this.#fileGeneration,mutation:this.#mutation,revision:h.revision,draftRevision:h.draftRevision,
     cacheKey:h.cacheKey,sessionId:h.sessionId,workspaceId:h.workspace?.id});}
@@ -130,8 +143,11 @@ export class ProjectService {
     if(this.#remote!==remote)throw Error('项目会话已变化');
     return revision!==remote.snapshot.revision;
   }
-  async bindRemote(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string):Promise<Workspace>{
+  async bindRemote(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,expected?:ProjectChoice):Promise<Workspace>{
     const workspace=await parseWorkspace(JSON.stringify(snapshot.workspace));
+    // Decoding can yield long enough for the user to enter more text. Do
+    // the final check immediately before replacing this session's binding.
+    if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
     this.#remote={client,snapshot:structuredClone(snapshot),name};
@@ -139,12 +155,12 @@ export class ProjectService {
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
       else throw Error('待核对的请求类型无法识别，请保留当前数据。');}
-    this.#backup=undefined;this.#cutUncertain=false;this.#fileGeneration++;
+    this.#cutUncertain=false;this.#fileGeneration++;
     return workspace;
   }
   async bindRemoteFile(sessionId:string,handle:ProjectPickerHandle|undefined,bytes:Uint8Array,fileName?:string):Promise<void>{
     const remote=this.#remote;if(!remote||remote.client.sessionId!==sessionId)throw Error('项目已切换，无法绑定文件');
-    remote.cleanRevision=remote.snapshot.revision;remote.copy=undefined;
+    remote.matchesSource=trackFileContents(remote.snapshot.workspace);remote.copy=undefined;remote.file=undefined;
     if(!handle){remote.fileName=fileName;return;}
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes)))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
     if(this.#remote!==remote)throw Error('项目已切换，无法绑定文件');
@@ -562,41 +578,69 @@ export class ProjectService {
   }
   async open(bytes:Uint8Array,handle:ProjectPickerHandle|undefined,choice:ProjectChoice,fileName?:string):Promise<void>{
     if(this.#remote){
-      this.#check(choice,true);
+      this.#assertEditOutcome();this.#check(choice,true);
       const {client,snapshot}=await ProjectClient.open(bytes);
       this.#check(choice,true);
-      await this.#host().adoptRemote(client,snapshot,snapshot.name);
+      await this.#host().adoptRemote(client,snapshot,snapshot.name,choice);
       await this.bindRemoteFile(client.sessionId,handle,bytes,fileName);
       return;
     }
     throw Error('请先连接本机项目服务');
   }
+  /** Read the current source into an independent session. Recheck the choice
+   * before and after file I/O, just as for the platform file picker. */
+  async reopenSource(choice:ProjectChoice):Promise<void>{
+    this.#assertEditOutcome();
+    this.#check(choice,true);
+    const file=this.#remote?.file;
+    if(!file||!this.isActive())throw Error('请重新选择项目文件。');
+    let source:File;
+    try{source=await file.handle.getFile();}
+    catch(error){
+      if(error instanceof DOMException&&error.name==='NotFoundError'){
+        file.issue='missing';
+        throw Error('找不到原文件，请重新选择文件。');
+      }
+      throw Error('无法读取原文件，请检查文件权限或重新选择文件。');
+    }
+    await this.open(new Uint8Array(await source.arrayBuffer()),file.handle,choice,source.name);
+  }
   requestWritePermission():Promise<boolean>{
     const file=this.#remote?.file;
-    if(file&&this.isActive())return file.handle.requestPermission?file.handle.requestPermission({mode:'readwrite'}).then(result=>result==='granted'):Promise.resolve(true);
+    if(file&&!file.issue&&this.isActive())return file.handle.requestPermission?file.handle.requestPermission({mode:'readwrite'}).then(result=>result==='granted'):Promise.resolve(true);
     return Promise.resolve(false);
   }
   async save(choice:ProjectChoice,permission:Promise<boolean>):Promise<{saved:boolean;reason?:'changed'|'unconfirmed';backup?:string}>{
     if(this.#remote){
       const remote=this.#remote,file=remote.file;
-      if(!file||!this.isActive()||remote.snapshot.readOnly)throw Error('无法直接写回原文件，请下载项目副本');
+      if(!file||file.issue||!this.isActive()||remote.snapshot.readOnly)throw Error('无法直接写回原文件，请下载项目副本');
       if(!await permission)throw Error('未获得文件写入权限，请下载项目副本');
       const host=this.#check(choice,true);
       if(remote.pending||remote.pendingPlan||!host.workspace||!sameValue(await materializeWorkspace(host.workspace),remote.snapshot.workspace))throw Error('项目状态尚未确认，请先检查输入');
-      const output=await remote.client.export(remote.snapshot.revision);
+      const snapshot=remote.snapshot;
+      const output=await remote.client.export(snapshot.revision);
       const outputSha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(output.bytes)))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
       this.#check(choice,true);
       const db=await openProjectBackupDatabase();
       try{
         const target=browserProjectFileTarget(file.handle,db);this.#check(choice,true);
         const result=await target.replaceWithChecks!(file.sha256,output.bytes);
-        if(result.backup)this.#backup=result.backup;
-        if(result.status==='conflict')throw new ProjectSourceChangedError(file.sha256,result.actual,result.backup);
-        file.sha256=outputSha;
-        if(this.#remote!==remote)return {saved:false,reason:'unconfirmed',backup:result.backup};
-        remote.cleanRevision=output.revision;
+        if(result.backup)file.backup=result.backup;
+        if(result.status==='conflict'){
+          file.issue=result.actual===null?'missing':'changed';
+          throw new ProjectSourceChangedError(file.sha256,result.actual,result.backup);
+        }
+        file.sha256=outputSha;file.written=true;
+        if(this.#remote!==remote||remote.file!==file)return {saved:false,reason:'unconfirmed',backup:result.backup};
+        remote.matchesSource=trackFileContents(snapshot.workspace);
         return this.choiceCurrent(choice,true)&&remote.snapshot.revision===output.revision?{saved:true,backup:result.backup}:{saved:false,reason:'changed',backup:result.backup};
-      }catch(error){if(error instanceof ProjectWriteError&&error.backup)this.#backup=error.backup;throw error;}
+      }catch(error){
+        if(error instanceof ProjectWriteError){
+          if(error.backup)file.backup=error.backup;
+          if(error.outcome==='unknown')file.issue='unknown';
+        }
+        throw error;
+      }
       finally{db.close();}
     }
     throw Error('项目服务尚未连接');
@@ -622,9 +666,11 @@ export class ProjectService {
   }
   async downloadBackup(filename:string):Promise<void>{
     if(this.#remote){
-      if(!this.#backup||!this.isActive())throw Error('原文件备份不可用');
+      const file=this.#remote.file,backup=file?.backup;
+      if(!backup||!this.isActive())throw Error('原文件备份不可用');
       const db=await openProjectBackupDatabase();let bytes:Uint8Array;
-      try{bytes=await readProjectBackup(db,this.#backup);}finally{db.close();}
+      try{bytes=await readProjectBackup(db,backup);}finally{db.close();}
+      if(this.#remote?.file!==file||!this.isActive())throw Error('原文件已切换，请重新选择备份。');
       const url=URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer],{type:'application/octet-stream'}));
       const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
     }

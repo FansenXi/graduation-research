@@ -74,16 +74,22 @@ export async function run({page,button,step,dir}){
   await step('点击写回原文件，核对写入后的记录和未改内容',async()=>{
     await button('写回原文件').click();
     await files.getByText('已写回「'+filename+'」，原文件备份已保留。',{exact:true}).waitFor(wait);
-    await status.getByText('已打开',{exact:true}).waitFor();
+    await status.getByText('已写回',{exact:true}).waitFor();
     const saved=await readFileOnDisk();
     await saveEvidence('首次写回',saved);
     await checkProject(saved,'叶宁远',1);
   });
   let backup;
   await step('下载保存前备份，与输入文件逐字节比对',async()=>{
-    backup=await download('下载最近保留的备份','首次写回前备份');
+    backup=await download('下载写回前的备份','首次写回前备份');
     assert.deepEqual(backup,original);
   });
+  const session=()=>new URL(page.url()).searchParams.get('project-session');
+  const initial=session();
+  assert.ok(initial);
+  const warning=files.getByRole('alert').filter({hasText:'原文件已被其他程序修改'});
+  const reopen=button('重新打开原文件',files);
+  const confirm=files.getByRole('dialog',{name:'重新打开原文件'});
   await step('继续编辑叶宁远，模拟外部程序将文件恢复为备份',async()=>{
     await button('关闭项目文件').click();
     await rename('叶宁远','叶宁安');
@@ -93,7 +99,9 @@ export async function run({page,button,step,dir}){
   });
   await step('再次写回触发冲突，保留外部文件和未写回的编辑',async()=>{
     await button('写回原文件').click();
-    await files.getByRole('alert').filter({hasText:'源文件已被其他程序修改'}).waitFor(wait);
+    await warning.waitFor(wait);
+    assert.equal(await button('写回原文件').count(),0);
+    assert.ok(await reopen.isEnabled());
     await status.getByText('未写回',{exact:true}).waitFor();
     const retained=await readFileOnDisk();
     await saveEvidence('冲突后保留的外部文件',retained);
@@ -104,6 +112,73 @@ export async function run({page,button,step,dir}){
     await checkProject(copy,'叶宁安',2);
     await status.getByText('当前内容 · 已请求下载',{exact:true}).waitFor();
     await status.getByText('未写回',{exact:true}).waitFor();
+    assert.deepEqual(await readFileOnDisk(),backup);
+    assert.deepEqual(await readFile(source),original);
+  });
+  await step('副本下载后警告仍在，读取会话更新不读取磁盘',async()=>{
+    assert.ok(await warning.isVisible());
+    const sessionMenu=files.locator('summary').filter({hasText:'项目会话'});
+    await sessionMenu.click();
+    await button('读取会话更新',files).click();
+    await page.getByText('已读取当前会话的最新修改。',{exact:false}).first().waitFor(wait);
+    assert.ok(await warning.isVisible());
+    assert.equal(session(),initial);
+    await button('叶宁安',contents).waitFor(wait);
+    await sessionMenu.click();
+    await button('关闭项目文件').click();
+    await page.getByRole('navigation',{name:'项目操作'}).getByText('已请求副本 · 原文件已变更').waitFor(wait);
+  });
+  await step('按 Ctrl+S 仅下载当前编辑，外部文件及冲突提示保留',async()=>{
+    const [event]=await Promise.all([page.waitForEvent('download',wait),page.keyboard.press('Control+s')]);
+    const path=join(dir,'快捷键下载副本.mlproj');
+    await event.saveAs(path);
+    await checkProject(await readFile(path),'叶宁安',2);
+    assert.deepEqual(await readFileOnDisk(),backup);
+    await warning.waitFor(wait);
+  });
+  await step('先取消重新打开，保留当前会话和冲突状态',async()=>{
+    await reopen.click();
+    await confirm.getByText(/当前修改保留在原会话/).waitFor(wait);
+    await button('取消',confirm).click();
+    assert.equal(session(),initial);
+    assert.ok(await warning.isVisible());
+    assert.ok(await button('叶宁安',contents).isVisible());
+  });
+  await step('尝试重开损坏的原文件，当前编辑、备份和冲突仍在',async()=>{
+    await replaceFile(Buffer.from('invalid'));
+    await reopen.click();
+    await button('在新会话中打开',confirm).click();
+    await files.getByRole('alert').filter({hasText:'无法打开项目'}).waitFor(wait);
+    assert.equal(session(),initial);
+    assert.ok(await warning.isVisible());
+    assert.ok(await button('叶宁安',contents).isVisible());
+    assert.deepEqual(await download('下载写回前的备份','冲突后写回前备份'),backup);
+    assert.deepEqual(await readFileOnDisk(),Buffer.from('invalid'));
+    await replaceFile(backup);
+  });
+  await step('重新打开原文件到新会话，核对磁盘姓名和新的写回绑定',async()=>{
+    await reopen.click();
+    await button('在新会话中打开',confirm).click();
+    await status.getByText('已打开',{exact:true}).waitFor(wait);
+    assert.ok(session()&&session()!==initial);
+    assert.equal(await files.getByRole('alert').count(),0);
+    assert.equal(await button('下载写回前的备份',files).count(),0);
+    assert.ok(await button('写回原文件',files).isEnabled());
+    assert.deepEqual(await readFileOnDisk(),backup);
+    assert.deepEqual((await decodeProject(await download('下载项目副本','磁盘重开后'))).workspace,base.workspace);
+    await button('关闭项目文件').click();
+  });
+  await step('从首页历史分支重新进入原会话，核对未写回的叶宁安',async()=>{
+    await button('返回工作区首页').click();
+    const recent=page.getByRole('region',{name:'项目',exact:true});
+    await recent.locator('.project-row__summary').click();
+    await recent.locator('.history-branches summary').first().click();
+    const old=recent.locator('.session-node-content').filter({hasText:'修订 2'});
+    await old.getByRole('link').click();
+    await button('下载副本').waitFor(wait);
+    assert.equal(session(),initial);
+    await button('项目文件').click();
+    await checkProject(await download('下载项目副本','原会话重新导出'),'叶宁安',2);
     assert.deepEqual(await readFileOnDisk(),backup);
     assert.deepEqual(await readFile(source),original);
   });

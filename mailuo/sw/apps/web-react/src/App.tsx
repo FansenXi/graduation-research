@@ -424,7 +424,7 @@ function App(){
   serviceHost.current={workspace:ws??null,revision:revisionClock.current,draftRevision:draftClock.current,cacheKey:workspaceCacheKey,
     sessionId:projectSessionId,pendingDraft:editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||layerHistoryDraft||layerOtherHistoryDraft||layerPositionOtherDraft||layerUntrackedDraft||edgeHistoryDraft||nodeHistoryDraft||fusionDraftDirty||!!canvasCreateDraft,readOnly:projectReadOnly,
     selectionKey:()=>JSON.stringify(canvasSelectionRef.current),
-    adoptRemote:(client,snapshot,name)=>adoptRemoteProject(client,snapshot,name),
+    adoptRemote:(client,snapshot,name,expected)=>adoptRemoteProject(client,snapshot,name,'edit',expected),
     outcome:outcome=>setHistoryOutcome({session:JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]),message:new ProjectEditOutcomeError(outcome).message})};
   const [selectedNodeRenderId,setSelectedNodeRenderId]=useState<string>();
   const [layerVisits,setLayerVisits]=useState<LayerVisit[]>([]);
@@ -1113,8 +1113,8 @@ function App(){
     if(current!==latestWorkspace.current) return Promise.reject(Error('工作区已变化，请重新操作'));
     return projectService.syncCurrent(key);
   }
-  async function adoptRemoteProject(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,entry:'open-file'|'edit'='edit'){
-    const data=await projectService.bindRemote(client,snapshot,name),key=`remote:${client.sessionId}`;
+  async function adoptRemoteProject(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,entry:'open-file'|'edit'='edit',expected?:import('./project-service').ProjectChoice){
+    const data=await projectService.bindRemote(client,snapshot,name,expected),key=`remote:${client.sessionId}`;
     const blockedCheckpoint=snapshot.readOnly&&checkpointTarget.current?.sessionId===client.sessionId;
     setReadonlyCheckpointNotice(blockedCheckpoint?client.sessionId:undefined);
     if(blockedCheckpoint)checkpointTarget.current=undefined;
@@ -3950,7 +3950,7 @@ function App(){
       latestWorkspace.current=refreshed.workspace;setWs(refreshed.workspace);
       setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
       setExternalRevision(false);setServiceUnavailable(false);
-      setNotice('已读取项目服务中的最新修改。');
+      setNotice('已读取当前会话的最新修改。');
     }catch(error){setNotice(error instanceof Error?error.message:String(error));}
   }
   async function openProjectFromStart(file:File,handle?:ProjectPickerHandle){
@@ -4344,10 +4344,10 @@ function App(){
         onReturn={()=>returnToVisit(i)}/>).reverse()}
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
-  const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName);
+  const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
   return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending>0} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
-    {externalRevision&&<div role="status">项目有新的修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取最新修改。':'正在读取最新修改。'}</div>}
+    {externalRevision&&<div role="status">当前会话有新修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取会话更新。':'正在读取会话更新。'}</div>}
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
       {pendingBannerItems.map((item,index)=>{
         const id=typeof item.target.path[0]==='string'?item.target.path[0]:'',field=typeof item.target.path[1]==='string'?item.target.path[1]:'';
@@ -4433,10 +4433,9 @@ function App(){
     </div>}
     {<div className="project-file-panel" ref={projectPanelRef} hidden={!projectPanelOpen}>
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
-      <ProjectFileControls service={projectService} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
-        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
-      {projectSessionId&&<button type="button" disabled={projectPreparing||writingWorkspace.current||!!historyOutcome||livePending>0||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty||!!canvasCreateDraft||layerActionBusy||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>void refreshProjectFromService()}>读取最新修改</button>}
-      {projectSessionId&&(historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty)&&<p>请先应用或处理当前输入，再读取最新修改。</p>}
+      <ProjectFileControls open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
+        refreshDisabled={writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
+        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>
@@ -4453,7 +4452,7 @@ function App(){
       <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
     </section>}
     {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
-      <p>{historyOutcome?'请先核对上次操作结果，再切换项目。':editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'编辑面板中有尚未生效的内容，继续会放弃它。':requestedCopy?transferLabel:'项目文件尚未保存，当前内容保留在项目服务中。'}</p>
+      <p>{historyOutcome?'请先核对上次操作结果，再切换项目。':editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'编辑面板中有尚未生效的内容，继续会放弃它。':requestedCopy||projectFile?.issue?transferLabel:'项目文件尚未保存，当前内容保留在项目服务中。'}</p>
       {pendingNavigation==='import'&&<p>导入会创建独立项目，原文件不会修改。</p>}
       <button type="button" disabled={!!historyOutcome} onClick={()=>continueNavigation(pendingNavigation)}>{editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'放弃草稿并继续':'继续'}</button>
       <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>

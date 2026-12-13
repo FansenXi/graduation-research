@@ -2,25 +2,36 @@ import {sameValue} from '../../../packages/workspace-commands/src/value-equality
 
 type Contents=Readonly<Record<string,unknown>>;
 export type ProjectCopyState={name:string;status:'current'|'changed'|'pending'};
+export type FileWriteIssue='changed'|'missing'|'unknown';
 
-/** The exported document contains the workspace, not its undo stack. A redo may
- * restore the exact export at a later service revision. Compare immutable
- * snapshots once per change, never once per animation or editor render. */
-export function trackProjectCopy(name:string,exported:Contents){
+/** Files contain workspace data, not service revisions. Both the loaded file
+ * and a download can match again after undo. Cache against immutable snapshots
+ * so camera moves and renders do not compare the whole project. */
+export function trackFileContents(exported:Contents){
   let last=exported,current=true;
-  return (workspace:Contents,pending:boolean):ProjectCopyState=>{
-    if(pending)return {name,status:'pending'};
+  return (workspace:Contents):boolean=>{
     if(workspace!==last){
-      current=sameValue(exported,workspace);
+      current=workspace===exported||sameValue(exported,workspace);
       last=workspace;
     }
-    return {name,status:current?'current':'changed'};
+    return current;
   };
 }
 
-export function projectTransferLabel(copy:ProjectCopyState|undefined,hasSource:boolean){
+export function trackProjectCopy(name:string,exported:Contents){
+  const matches=trackFileContents(exported);
+  return (workspace:Contents,pending:boolean):ProjectCopyState=>({
+    name,status:pending?'pending':matches(workspace)?'current':'changed',
+  });
+}
+
+export function projectTransferLabel(copy:ProjectCopyState|undefined,hasSource:boolean,issue?:FileWriteIssue){
   if(copy?.status==='pending')return '修改待确认';
+  if(issue){
+    const source=issue==='unknown'?'写回结果待核对':issue==='missing'?'找不到原文件':'原文件已变更';
+    return copy?.status==='current'?'已请求副本 · '+source:copy?.status==='changed'?'副本后有改动 · '+source:source;
+  }
   if(copy?.status==='changed')return '副本请求后有改动';
   if(copy?.status==='current')return hasSource?'已请求副本 · 原文件未写回':'已请求当前副本';
-  return '项目修改尚未保存';
+  return hasSource?'原文件未写回':'仅存于项目会话';
 }
