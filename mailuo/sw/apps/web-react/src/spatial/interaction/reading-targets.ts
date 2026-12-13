@@ -18,10 +18,16 @@ export function readingTargetAt(
     if(link.layerId!==context.layerId||link.fromRenderId!==context.subjectRenderId||
       link.toRenderId===link.fromRenderId||!context.mappingRenderIds.has(link.toRenderId)||
       !context.targetRenderIds.has(link.toRenderId))continue;
-    const from=project(link.from),to=project(link.to);
-    if(!from||!to||from.x===to.x&&from.y===to.y)continue;
-    const distance=segmentDistanceSquared(point,from,to);
-    if(distance<limit){best=link.toRenderId;limit=distance;}
+    let from=project(link.from);
+    const bends=link.via?.length??0;
+    for(let i=0;i<=bends;i++){
+      const to=project(link.via?.[i]??link.to);
+      if(from&&to&&(from.x!==to.x||from.y!==to.y)){
+        const distance=segmentDistanceSquared(point,from,to);
+        if(distance<limit){best=link.toRenderId;limit=distance;}
+      }
+      from=to;
+    }
   }
   return best;
 }

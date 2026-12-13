@@ -503,6 +503,20 @@ export class CameraRig implements CameraRigLike {
     if(reduced&&this.animation)this.finishAnimation();
   }
 
+  /** Follow a continuous reading gesture with the same damping as free zoom.
+   * Carry unpainted input forward instead of restarting an animation per tick. */
+  approachReadingStop(stop:Pick<CameraStateSnapshot,'target'|'yaw'|'pitch'|'distance'>,portion:number):void{
+    if(!Number.isFinite(portion)||portion<=0)return;
+    this.interrupt();
+    this.inputMagnification=true;
+    const [tx,ty,tz]=stop.target;
+    const {distance,yaw,pitch}=stop;
+    const t=Math.min(1,portion);
+    this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch},t);
+    this.goalExtraZoom+=(1-this.goalExtraZoom)*t;
+    this.clampState(this.goal);
+  }
+
   /** Geometric zoom anchored on a screen point (CSS px inside the canvas). */
   zoomAt(factor:number,anchor?:{x:number;y:number}|null):void{
     if(!Number.isFinite(factor)||factor<=0)return;

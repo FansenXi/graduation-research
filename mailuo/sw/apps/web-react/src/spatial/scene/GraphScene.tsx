@@ -10,6 +10,8 @@ import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
+import {ReadingPlanes} from './ReadingPlanes.js';
+import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
@@ -61,6 +63,14 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const subject=(props.readingContext??adapter.editAttention)?.subjectRenderId;
     return new Set(projection.edges.filter(edge=>subject&&edge.endpointRenderIds[1]===subject).map(edge=>edge.endpointRenderIds[0]));
   },[projection.edges,props.readingContext,adapter.editAttention]);
+  const crossLayerHubs=useMemo(()=>{
+    const ids=new Set<string>();
+    if(!adapter.readingPlanes)return ids;
+    const byDisplay=new Map(projection.nodes.map(n=>[n.renderId,n.layerId]));
+    for(const {endpointRenderIds:[hub,endpoint]} of projection.edges)
+      if(byDisplay.get(hub)!==byDisplay.get(endpoint))ids.add(hub);
+    return ids;
+  },[adapter.readingPlanes,projection]);
   const relationEndpoints=useMemo(()=>{
     const participants=new Map<string,Set<string>>();
     for(const edge of projection.edges){
@@ -144,7 +154,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
     const reading = propsRef.current.readingContext;
     const context=reading??adapter.editAttention;
-    const spaceLayer=reading?.scope==='space'?layerOrder.get(reading.layerId):undefined;
+    const spaceLayer=reading&&spatialReading(reading.scope)?layerOrder.get(reading.layerId):undefined;
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = nodeTransitions.nodeWeight(node.renderId);
       if (weight <= .02) return null;
@@ -170,6 +180,15 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         const distance=Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
         opacity=expanded*spaceOpacity(distance,node.kind==='aggregate'?'aggregate':'record',
           !!reading?.subjectRenderId,attention,activeHubs.has(node.renderId),hovered);
+        if(adapter.readingPlanes){
+          // Keep the population of each lower plane legible without bringing
+          // every incidental relation up to the same intensity as a route.
+          if(node.kind==='record')opacity=Math.max(opacity,expanded*(distance<=1?.65:.55));
+          if(node.kind==='aggregate'&&!hovered){
+            if(crossLayerHubs.has(node.renderId))opacity=expanded*(activeHubs.has(node.renderId)?.12:.046);
+            else if(distance&&!activeHubs.has(node.renderId))opacity*=.52;
+          }
+        }
       }else if(attention&&!selected&&!relationEndpoint){
         // Dim background branches at their shared hub, not at the selected
         // endpoint. Every original branch remains present and pickable.
@@ -276,10 +295,13 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   return <>
     {accent?.subjectRenderId&&<SelectionRing runtime={runtime} id={accent.subjectRenderId}/>}
     {accent?.previousRenderId&&<SelectionRing runtime={runtime} id={accent.previousRenderId} previous/>}
+    {accent?.nextRenderId&&accent.nextRenderId!==accent.previousRenderId&&accent.nextRenderId!==hoveredId&&
+      <SelectionRing runtime={runtime} id={accent.nextRenderId} destination/>}
     {adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId&&
       <SelectionRing runtime={runtime} id={hoveredId} highlighted/>}
     <color attach="background" args={[visualTokens.color.background]} />
-    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&props.readingContext?.scope!=='space'&&
+    {adapter.readingPlanes&&<ReadingPlanes planes={adapter.readingPlanes} current={props.readingContext?.layerId}/>}
+    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)&&
       <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
     <StemField adapter={adapter} runtime={runtime} />
     {adapter.authoredLayers

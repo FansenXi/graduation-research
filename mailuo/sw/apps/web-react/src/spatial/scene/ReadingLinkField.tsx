@@ -6,6 +6,7 @@ import type {ReadingContext} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
 import {readingLinkCapacity,readingLinkSegments} from './reading-links.js';
+import {PYRAMID_LINK_STEPS,pyramidLinkPaths} from './pyramid-links.js';
 
 interface ReadingLinkFieldProps {
   readingContext?:ReadingContext;
@@ -25,7 +26,7 @@ const hexToRgb=(hex:string):[number,number,number]=>{
   return [((value>>16)&255)/255,((value>>8)&255)/255,(value&255)/255];
 };
 
-/** One preallocated vertex room per direct target; the buffers grow with the real target count. */
+/** Each independent line segment contributes two vertices to the GPU buffer. */
 function createReadingLinkBuffers(capacity:number):ReadingLinkBuffers{
   const positionBuffer=new Float32Array(capacity*6);
   const colorBuffer=new Float32Array(capacity*6);
@@ -50,8 +51,8 @@ function vertexAt(array:Float32Array,offset:number):Vec3{
 
 /**
  * Real world-space reading links for the cross-layer preview. Endpoints are read from the same
- * per-frame `runtime.frames` positions the nodes and relation lines use; nothing here projects to
- * screen space or invents an anchor. Independent of `showGuides` and of meso relation weights, so
+ * per-frame `runtime.frames` positions the nodes and relation lines use. The pyramid view can bend
+ * the path in between. Independent of `showGuides` and of meso relation weights, so
  * the thread stays visible while the ordinary relation graph keeps its own styling.
  */
 export function ReadingLinkField({readingContext,highlightedRenderId,runtime}:ReadingLinkFieldProps){
@@ -60,10 +61,11 @@ export function ReadingLinkField({readingContext,highlightedRenderId,runtime}:Re
   contextRef.current=readingContext;
   const near=useMemo(()=>hexToRgb(visualTokens.color.reading.near),[]);
   const far=useMemo(()=>hexToRgb(visualTokens.color.reading.far),[]);
+  const lastBends=useMemo(()=>new Map<string,number>(),[readingContext?.scope,readingContext?.subjectRenderId]);
 
   // Capacity follows the real direct-target count and only ever grows, so every correspondence is
   // drawn; `drawRange` always equals the segments actually uploaded this frame.
-  const needed=readingLinkCapacity(readingContext);
+  const needed=readingLinkCapacity(readingContext)*(readingContext?.scope==='pyramid'?PYRAMID_LINK_STEPS:1);
   const capacityRef=useRef(needed);
   if(needed>capacityRef.current)capacityRef.current=needed;
   const capacity=capacityRef.current;
@@ -84,7 +86,7 @@ export function ReadingLinkField({readingContext,highlightedRenderId,runtime}:Re
   useEffect(()=>()=>{geometry.dispose();},[geometry]);
   useEffect(()=>()=>{material.dispose();},[material]);
 
-  useFrame(()=>{
+  useFrame(({camera,size})=>{
     const lines=linesRef.current;
     if(!lines)return;
     const context=contextRef.current;
@@ -93,47 +95,56 @@ export function ReadingLinkField({readingContext,highlightedRenderId,runtime}:Re
     links.length=0;
     const count=segments.length;
     if(count){
+      const paths=context?.scope==='pyramid'
+        ?pyramidLinkPaths(segments,runtime.projection?.nodes??[],runtime.frames,camera,size,context.previousRenderId,lastBends)
+        :undefined;
       const tracing=highlightedRenderId&&segments.some(link=>link.toRenderId===highlightedRenderId);
       const gain=tracing ? .13 : 1;
       const positionArray=positions.array as Float32Array;
       const colorArray=colors.array as Float32Array;
       const distanceArray=distances.array as Float32Array;
-      for(let index=0;index<count;index++){
-        const segment=segments[index];
-        if(!segment)continue;
-        const offset=index*6;
-        positionArray[offset]=segment.from[0];
-        positionArray[offset+1]=segment.from[1];
-        positionArray[offset+2]=segment.from[2];
-        positionArray[offset+3]=segment.to[0];
-        positionArray[offset+4]=segment.to[1];
-        positionArray[offset+5]=segment.to[2];
+      let vertex=0;
+      for(const segment of segments){
+        const first=vertex;
+        const via=paths?.get(segment.toRenderId);
+        const pieces=(via?.length??0)+1;
         // Cool gradient from the reading subject towards the far display, so direction reads at a glance.
         const previous=segment.toRenderId===context?.previousRenderId;
         const highlighted=segment.toRenderId===highlightedRenderId;
-        const solid=previous?[.16,.98,.79]:highlighted?[.32,.73,1]:undefined;
-        for(let c=0;c<3;c++){
-          colorArray[offset+c]=solid?.[c]??near[c]*.52*gain;
-          colorArray[offset+3+c]=solid?.[c]??far[c]*.43*gain;
+        const destination=context?.nextRenderId===segment.toRenderId&&!tracing;
+        const solid=previous?[.16,.98,.79]:highlighted?[.32,.73,1]:destination?[1,.62,.19]:undefined;
+        let a=segment.from,distance=0;
+        for(let i=0;i<pieces;i++){
+          const b=via?.[i]??segment.to;
+          const offset=vertex*3;
+          positionArray.set(a,offset);
+          positionArray.set(b,offset+3);
+          for(let c=0;c<3;c++){
+            const start=near[c]*.52*gain,delta=(far[c]*.43*gain-start)/pieces;
+            colorArray[offset+c]=solid?.[c]??start+delta*i;
+            colorArray[offset+3+c]=solid?.[c]??start+delta*(i+1);
+          }
+          // Keep the dash phase continuous at internal vertices.
+          distanceArray[vertex]=distance;
+          if(!solid)distance+=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+          distanceArray[vertex+1]=distance;
+          vertex+=2;
+          a=b;
         }
-        const dx=segment.to[0]-segment.from[0];
-        const dy=segment.to[1]-segment.from[1];
-        const dz=segment.to[2]-segment.from[2];
-        distanceArray[index*2]=0;
-        distanceArray[index*2+1]=solid?0:Math.sqrt(dx*dx+dy*dy+dz*dz);
         links.push({
           layerId:context?.layerId??'',
           fromRenderId:segment.fromRenderId,
           toRenderId:segment.toRenderId,
           // Diagnostics are read back from the exact float32 vertices uploaded to the GPU.
-          from:vertexAt(positionArray,offset),
-          to:vertexAt(positionArray,offset+3),
+          from:vertexAt(positionArray,first*3),
+          to:vertexAt(positionArray,(vertex-1)*3),
+          ...(via?{via:via.map((_,i)=>vertexAt(positionArray,(first+2*i+1)*3))}:{}),
         });
       }
       positions.needsUpdate=true;
       colors.needsUpdate=true;
       distances.needsUpdate=true;
-      geometry.setDrawRange(0,count*2);
+      geometry.setDrawRange(0,vertex);
       if(!lines.visible)lines.visible=true;
     }else{
       geometry.setDrawRange(0,0);

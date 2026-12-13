@@ -24,6 +24,8 @@ export interface ReadingLinkDiagnostic {
   toRenderId:string;
   from:Vec3;
   to:Vec3;
+  /** Only the internal GPU vertices when a route bends around other records. */
+  via?:readonly Vec3[];
 }
 
 /**

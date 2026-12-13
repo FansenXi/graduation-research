@@ -3,7 +3,25 @@ import type {AuthoredReadingRoute} from '../../../packages/view-engine/src/autho
 import type {ReadingContext} from './spatial/contracts';
 
 export type {ReadingContext};
-export type ReadingScope='space'|'focus'|'all';
+export type ReadingScope='space'|'pyramid'|'focus'|'all';
+export function spatialReading(scope?:ReadingScope):scope is 'space'|'pyramid'{
+  return scope==='space'||scope==='pyramid';
+}
+
+/** Only populated layers occupy terraces. A single populated layer retains its authored camera. */
+export function hasReadingStack(config:AuthoredDisplayConfig):boolean{
+  const first=config.nodeDisplays[0]?.layerId;
+  return config.nodeDisplays.some(node=>node.layerId!==first);
+}
+
+/** The highlighted step, the buttons and the wheel must agree. A skipped
+ * layer is still an explicit destination, never an automatic step. */
+export function adjacentRoute(config:AuthoredDisplayConfig,sourceLayerId:string,
+  routes:readonly AuthoredReadingRoute[],direction:'enter'|'exit'){
+  const index=config.layers.findIndex(layer=>layer.id===sourceLayerId);
+  const neighbour=index<0?undefined:config.layers[index+(direction==='enter'?1:-1)];
+  return neighbour&&routes.find(route=>route.mappingIds.length&&route.direction===direction&&route.layer.id===neighbour.id);
+}
 export const EMPTY_READING_LAYERS:ReadonlySet<string>=new Set();
 
 export function nodeDisplayRenderId(viewId:string,displayId:string):string{
@@ -15,6 +33,8 @@ export interface PreviewReadingPlan {
   readonly layerId?:string;
   readonly subjectDisplayId?:string;
   readonly subjectRenderId?:string;
+  readonly nextRenderId?:string;
+  readonly upRenderId?:string;
   readonly targetDisplayIds:readonly string[];
   readonly targetRenderIds:ReadonlySet<string>;
   readonly mappingRenderIds:ReadonlySet<string>;
@@ -29,8 +49,8 @@ export interface PreviewReadingPlan {
  * A reading neighbourhood is one hop from an actual display, never the transitive
  * closure of a layer. Local relations stay whole (including multi-role hubs).
  * Only authored routes can cross a layer. Full view projects every display, including
- * partial relations. Spatial reading uses exactly the same records as the overview
- * but retains each display's authored three-dimensional coordinates.
+ * partial relations. Both spatial views reveal the same complete set of displays.
+ * Only the canvas adapter decides whether to expand the reading planes.
  */
 export function planPreviewReading(input:{
   readonly config:AuthoredDisplayConfig;
@@ -49,8 +69,11 @@ export function planPreviewReading(input:{
     layers.has(route.layer.id)&&byId.get(route.node.id)?.layerId===route.layer.id):[];
   const toRender=(target:AuthoredReadingRoute)=>nodeDisplayRenderId(viewId,target.node.id);
   const targetRenderIds=new Set(targets.map(toRender));
+  const next=scope==='pyramid'&&layerId&&adjacentRoute(config,layerId,targets,'enter');
+  const up=scope==='pyramid'&&layerId&&adjacentRoute(config,layerId,targets,'exit');
   const identity={
     scope,...(layerId&&layers.has(layerId)?{layerId}:{}),
+    ...(next&&{nextRenderId:toRender(next)}),...(up&&{upRenderId:toRender(up)}),
     ...(selected?{subjectDisplayId:selected.id,subjectRenderId:nodeDisplayRenderId(viewId,selected.id)}:{}),
     targetDisplayIds:targets.map(route=>route.node.id),targetRenderIds,mappingRenderIds:targetRenderIds,
     inwardRenderIds:new Set(targets.filter(route=>route.direction==='enter').map(toRender)),
@@ -80,5 +103,6 @@ export function planPreviewReading(input:{
 export function readingContextOf(plan:PreviewReadingPlan|undefined):ReadingContext|undefined{
   if(!plan?.layerId)return undefined;
   return {layerId:plan.layerId,subjectRenderId:plan.subjectRenderId,targetRenderIds:plan.targetRenderIds,
+    ...(plan.nextRenderId&&{nextRenderId:plan.nextRenderId}),...(plan.upRenderId&&{upRenderId:plan.upRenderId}),
     mappingRenderIds:plan.mappingRenderIds,localRenderIds:plan.localRenderIds,inwardRenderIds:plan.inwardRenderIds,scope:plan.scope};
 }

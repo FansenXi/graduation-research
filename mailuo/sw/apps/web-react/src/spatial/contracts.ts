@@ -110,6 +110,7 @@ export interface LabelRecord {
 }
 
 export interface SpatialAdapterResult {
+  readingPlanes?:readonly import('./pyramid.js').ReadingPlane[];
   editAttention?:ReadingContext;
   authoredLayers?:boolean;
   semanticGeometry?:import('../authored-edge-semantics.js').SemanticGeometry;
@@ -160,9 +161,11 @@ export interface SceneMetrics {
  * projection, labels, reading links and hit testing without modifying stored data.
  */
 export interface ReadingContext {
-  scope?:'focus'|'all'|'space';
+  scope?:import('../preview-reading.js').ReadingScope;
   inwardRenderIds?:ReadonlySet<string>;
   previousRenderId?:string;
+  nextRenderId?:string;
+  upRenderId?:string;
   localRenderIds?:ReadonlySet<string>;
   layerId:string;
   subjectRenderId?:string|undefined;

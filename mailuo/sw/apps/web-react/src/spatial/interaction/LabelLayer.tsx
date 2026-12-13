@@ -5,6 +5,7 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingC
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
+import {spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {LabelCollisionIndex} from './label-collision.js';
 import {controlRects,LabelLineIndex,placeNodeTitle,titleAttention} from './label-placement.js';
@@ -222,7 +223,8 @@ export function LabelLayer(props:LabelLayerProps){
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
-      const stacked=reading?.scope==='space';
+      const pyramid=reading?.scope==='pyramid';
+      const stacked=!!reading&&spatialReading(reading.scope);
       const truncation=Math.min(LABEL_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const readingWidth=Math.min(READING_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const minWeight=quality.labelMinWeight;
@@ -291,12 +293,26 @@ export function LabelLayer(props:LabelLayerProps){
       for(const edge of current.adapter?.semanticGeometry?.edges??projection?.edges??[]){
         addSegment(edge.endpointRenderIds[0],edge.endpointRenderIds[1]);
       }
-      for(const link of runtime.readingLinks)addSegment(link.fromRenderId,link.toRenderId);
+      for(const link of runtime.readingLinks){
+        if(!link.via?.length||!perspective){
+          addSegment(link.fromRenderId,link.toRenderId);
+          continue;
+        }
+        // Reserve the actual curved route, not the empty chord between its endpoints.
+        let start=points.get(link.fromRenderId);
+        for(const waypoint of link.via){
+          const end=projectToCanvas(perspective,waypoint,width,height)??undefined;
+          if(start&&end)lines.add(start,end);
+          start=end;
+        }
+        const target=points.get(link.toRenderId);
+        if(start&&target)lines.add(start,target);
+      }
       const authored=!!current.adapter?.authoredLayers;
-      const currentLayer=current.adapter?.layers.find(layer=>layer.weightTarget===1);
+      const currentLayerId=pyramid?reading.layerId:current.adapter?.layers.find(layer=>layer.weightTarget===1)?.id;
       const subject=reading?.subjectRenderId?points.get(reading.subjectRenderId):undefined;
       const overview=authored&&!reading?.subjectRenderId&&
-        (elements.size<=5||!!projection&&projection.nodes.filter(node=>node.kind==='record'&&node.layerId===currentLayer?.id).length<=5);
+        (elements.size<=5||!!projection&&projection.nodes.filter(node=>node.kind==='record'&&node.layerId===currentLayerId).length<=5);
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
@@ -334,7 +350,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(isSelected||isHovered)weight=1;
         else if(readingTarget)weight=Math.min(Math.max(weight,READING_TARGET_LABEL_WEIGHT),.8);
         else if(peer)weight=subject?.visible ? .68 : 1;
-        else if(stacked&&readingContextNode)weight=.37;
+        else if(stacked&&readingContextNode)weight=pyramid ? .6 : .37;
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
@@ -360,6 +376,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(node.semanticLevel>0)priority+=10;
         // Reading targets win label collisions; unrelated text yields to the current layer.
         if(key===reading?.previousRenderId)priority+=650;
+        if(key===reading?.nextRenderId)priority+=600;
         if(readingTarget)priority+=attention==='route'?460:350;
         else if(peer){
           // Nearby siblings remain discoverable when the subject changes.
@@ -388,12 +405,36 @@ export function LabelLayer(props:LabelLayerProps){
       }
       candidates.sort((left,right)=>{
         if(right.priority!==left.priority)return right.priority-left.priority;
-        if(left.ndcZ!==right.ndcZ)return left.ndcZ-right.ndcZ;
+        // Equal-priority landmarks follow the author's order. A small change of
+        // pitch must not replace them with the frontmost row of every plane.
+        if(!pyramid&&left.ndcZ!==right.ndcZ)return left.ndcZ-right.ndcZ;
         return (right.node.priority??0)-(left.node.priority??0);
       });
 
       const occupied=new LabelCollisionIndex(OVERLAP_PADDING);
       for(const rect of controlRects(container,false))occupied.add(rect);
+      // Every title belongs to a projected plane. Hide a caption when orbit
+      // or zoom leaves no clear margin, never cover a record to keep it.
+      const planes=current.adapter?.readingPlanes;
+      if(planes&&perspective){
+        for(const el of container.querySelectorAll<HTMLElement>('[data-reading-plane]')){
+          const plane=planes[Number(el.dataset.readingPlane)];
+          const corner=plane&&projectToCanvas(perspective,plane.corners[0],width,height);
+          const left=12,tw=el.offsetWidth;
+          let visible=false;
+          if(corner?.visible&&tw>0&&tw<=width*.3){
+            const beside=corner.x>left+tw+22;
+            const y=corner.y-(beside?0:15);
+            const bounds={x:left,y:y-10,width:tw,height:20};
+            if(y>14&&y<height-14&&!bodies.collides(bounds)&&!occupied.collides(bounds)){
+              occupied.add(bounds);visible=true;
+              el.style.transform='translateY('+Math.round(y-10)+'px)';
+              el.style.setProperty('--rule',Math.max(0,Math.round(corner.x-left-tw-15))+'px');
+            }
+          }
+          el.style.visibility=visible?'visible':'hidden';
+        }
+      }
       const space={width,height,occupied,bodies,lines};
       const markers=new LabelCollisionIndex(0);
       let visibleCount=0;
@@ -401,13 +442,21 @@ export function LabelLayer(props:LabelLayerProps){
       const focusingRoute=hoveredRenderId&&reading?.targetRenderIds.has(hoveredRenderId);
       table.clear();
       const placedKeys=new Set<string>();
+      // Measure title density per plane in CSS pixels. Foreground titles always
+      // get a placement attempt and only successful placements use space. The
+      // remaining width admits landmarks without filling every distant plane.
+      const remaining=pyramid?new Map<string,number>():undefined;
       for(const candidate of candidates){
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
+        const layer=candidate.node.layerId;
+        const allowance=remaining?.get(layer)??width*(candidate.peer?1.25:.6);
+        const sparse=pyramid&&allowance<=0&&!active&&!candidate.relationEndpoint&&!candidate.readingTarget&&
+          !candidate.emphasized&&!(candidate.peer&&overview);
         const important=active||candidate.relationEndpoint||candidate.readingTarget||candidate.peer||!stacked&&overview;
         const pinned=candidate.hovered&&!candidate.selected&&lastHover?.visible&&
           Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
-        const available=markers.collides(anchor)?undefined:placeNodeTitle({
+        const available=sparse||markers.collides(anchor)?undefined:placeNodeTitle({
           pinned,stacked,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
           preferred:candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
@@ -434,6 +483,7 @@ export function LabelLayer(props:LabelLayerProps){
           continue;
         }
         visibleCount++;
+        remaining?.set(layer,allowance-Math.max(candidate.width,96)-2*OVERLAP_PADDING);
         occupied.add(rect);
         markers.add(anchor);
         placedKeys.add(candidate.key);
@@ -467,6 +517,8 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.hovered!==hover)el.dataset.hovered=hover;
         const previous=String(candidate.key===reading?.previousRenderId);
         if(el.dataset.readingPrevious!==previous)el.dataset.readingPrevious=previous;
+        const next=String(candidate.key===reading?.nextRenderId);
+        if(el.dataset.readingNext!==next)el.dataset.readingNext=next;
         const target=String(candidate.readingTarget);
         if(el.dataset.readingTarget!==target)el.dataset.readingTarget=target;
         const selected=candidate.selected?'true':'false';
@@ -522,9 +574,16 @@ export function LabelLayer(props:LabelLayerProps){
 
   return <div
     className="spatial-labels"
+    data-reading-scope={props.readingContext?.scope}
     ref={containerRef}
     data-spatial-label-layer="1"
     aria-hidden="true"
     style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
-  />;
+  >
+    {props.adapter?.readingPlanes?.map((plane,index)=>
+      <span className="reading-plane-title" key={plane.id} data-reading-plane={index}
+        data-current={props.readingContext?.layerId===plane.id}>
+        {props.adapter?.spatialConfig.layers.find(item=>item.id===plane.id)?.label}
+      </span>)}
+  </div>;
 }

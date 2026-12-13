@@ -1,11 +1,12 @@
 import type {SpatialAdapterResult,ReadingContext} from './contracts.js';
 import type {SpatialNode,Vec3} from '../../../../packages/spatial-engine/src/index.js';
+import {pyramidLayout,READING_DISTANCE,READING_PITCH,type ReadingViewport} from './pyramid.js';
+
+export {READING_DISTANCE,READING_PITCH};
 
 /** The focused preview has its own local coordinate system. It is never used for
  * an edit, an exported position, or a full view. All endpoints (including
  * multi-party hubs) and hit tests share this one world-space projection. */
-export const READING_DISTANCE=14;
-export const READING_PITCH=-.4;
 type Side=NonNullable<SpatialNode['labelPlacement']>;
 type Slot={x:number;y:number;side:Side};
 
@@ -82,12 +83,15 @@ export function overviewSlots(nodes:readonly SpatialNode[],layers:readonly {id:s
   return slots;
 }
 
-export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:ReadingContext|undefined,aspect:number,fov:number):SpatialAdapterResult{
+export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:ReadingContext|undefined,aspect:number,fov:number,
+  viewport?:ReadingViewport):SpatialAdapterResult{
   if(!reading?.scope||reading.scope==='space'||reading.scope==='focus'&&!reading.subjectRenderId||!adapter.authoredLayers)return adapter;
   const projection=adapter.projection;
-  const slots=reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
+  const stack=reading.scope==='pyramid'?pyramidLayout(projection.nodes,projection.layers,
+    viewport??{width:aspect*720,height:632,canvasHeight:720},fov):undefined;
+  const slots=stack?new Map<string,Slot>():reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
   const scale=2*READING_DISTANCE*Math.tan(fov*Math.PI/360);
-  const positions=new Map<string,Vec3>();
+  const positions=stack?.positions??new Map<string,Vec3>();
   for(const [id,{x,y}] of slots)positions.set(id,[x*scale*Math.min(1.55,aspect),
     y*scale*Math.cos(READING_PITCH),-y*scale*Math.sin(READING_PITCH)]);
   const members=new Map<string,Set<string>>();
@@ -116,5 +120,5 @@ export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:Reading
     if(node.entityId)nodePositions.set(node.entityId,position);
     return {...node,position,anchorPosition:position,labelPlacement:slots.get(node.renderId)?.side};
   });
-  return {...adapter,projection:{...projection,nodes},nodePositions,macroPositions:nodePositions};
+  return {...adapter,...(stack&&{readingPlanes:stack.planes}),projection:{...projection,nodes},nodePositions,macroPositions:nodePositions};
 }

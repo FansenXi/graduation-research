@@ -5,6 +5,7 @@
 export const visualTokens={
   color:{
     background:'#05070a',
+    terrace:{floor:'#2b485a',line:'#90b4c7'},
     backgroundLift:'#141414',
     ink:'#f4f4f4',
     inkMuted:'#c9c9c9',

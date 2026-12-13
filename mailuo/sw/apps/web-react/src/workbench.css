@@ -229,6 +229,7 @@
   pointer-events:auto;
 }
 .canvas-mode-tools { display:flex; align-items:center; gap:2px; }
+.canvas-mode-tools.reading-steps { border-left:1px solid var(--ml-line-strong); padding-left:3px; }
 .canvas-tool-capsule button {
   height:28px;
   min-height:28px;

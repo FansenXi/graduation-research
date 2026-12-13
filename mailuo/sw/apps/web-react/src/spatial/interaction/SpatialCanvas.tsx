@@ -21,7 +21,7 @@ import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {readingTargetAt} from './reading-targets.js';
 import {stackFrame} from './stack-frame.js';
-import {spaceZoomRatio} from './space-zoom.js';
+import {spaceZoomRatio,layerTravelFraction} from './space-zoom.js';
 import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
@@ -38,6 +38,8 @@ import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {isHitFocusEligible} from '../focus-layer.js';
 import {focusReadingAdapter,READING_DISTANCE,READING_PITCH} from '../reading-layout.js';
+import {readingStop,type ReadingViewport} from '../pyramid.js';
+import {spatialReading} from '../../preview-reading.js';
 import {resolveScreenAnchor} from '../anchor.js';
 
 const CAMERA_FOV=40;
@@ -280,8 +282,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const quality=useMemo(()=>qualitySettings(props.qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[props.qualityTier]);
 
   const [aspect,setAspect]=useState(1);
-  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.readingContext,aspect,CAMERA_FOV),
-    [props.adapter,props.readingContext,aspect]);
+  const [viewport,setViewport]=useState<ReadingViewport>();
+  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.readingContext,aspect,CAMERA_FOV,viewport),
+    [props.adapter,props.readingContext,aspect,viewport]);
   adapterRef.current=adapter;
   const requestedHover=pointerRenderId??props.highlightedRenderId;
   const hoveredRenderId=requestedHover&&adapter.projection.nodes.some(node=>node.renderId===requestedHover)?requestedHover:null;
@@ -409,6 +412,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const region={x:0,y:0,width:Math.max(120,width-(hasCover?covered!.x:0)),
       height:Math.max(120,height-bottomInset-(hasCover?covered!.y:0))};
     instance.setViewOffset(region,{width,height});
+    setViewport(prev=>prev?.canvasHeight===height&&prev.width===region.width&&prev.height===region.height
+      ?prev:{width:region.width,height:region.height,canvasHeight:height});
+    setAspect(width/height);
     const shift=region
       ?{x:region.x+region.width/2-width/2,y:region.y+region.height/2-height/2}
       :null;
@@ -431,7 +437,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const height=Math.max(1,Math.round(entry.contentRect.height));
       const instance=rigRef.current;
       if(!instance)return;
-      setAspect(width/height);
       instance.resize(width,height);
       applyViewOffset();
       // The canvas is usually measured before the surrounding layout settles (mobile first paint, browser
@@ -466,7 +471,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // Full preview accepts inspection on any layer. Editing stays on its active plane.
     const hitFocusLayerId=()=>{
       const {readingContext,focusLayerId}=propsRef.current;
-      return readingContext?.scope==='all'||readingContext?.scope==='space'?null:readingContext?.layerId??focusLayerId??null;
+      return readingContext?.scope==='all'||spatialReading(readingContext?.scope)?null:readingContext?.layerId??focusLayerId??null;
     };
     const resolveTap=(point:{x:number;y:number},inspect=false):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
@@ -652,7 +657,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
         current.onSelect(entity??null,hitId,additive);
-        if(double&&current.readingContext?.scope!=='space'&&hitId===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
+        if(double&&!spatialReading(current.readingContext?.scope)&&hitId===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const hub=hitId?.startsWith('relation-hub:')?hitId.slice('relation-hub:'.length):undefined;
         const hubAllowed=!!hub&&current.relationIds?.has(hub)===true&&relationHasFocusBranch(hub);
@@ -678,9 +683,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
               viewScope:current.viewScopeId??current.viewId,displayId,direction:factor<1?'enter':'exit',
               at:wheelAt,camera:rig.getState(),
             },rig.isZoomSettled()):undefined;
-          const space=current.readingContext?.scope==='space'&&displayId;
-          requestedRatio.current=space?spaceZoomRatio(requestedRatio.current,factor):1;
-          rig?.zoomAt(factor,anchor);
+          const space=spatialReading(current.readingContext?.scope)&&displayId;
+          const before=requestedRatio.current;
+          requestedRatio.current=space?spaceZoomRatio(before,factor):1;
+          const reading=current.readingContext;
+          const destination=space&&reading?.scope==='pyramid'&&(factor<1?reading.nextRenderId:reading.upRenderId);
+          const scene=adapterRef.current;
+          const stop=destination&&scene?.projection.nodes.find(node=>node.renderId===destination);
+          if(stop&&scene?.readingPlanes){
+            rig?.approachReadingStop(readingStop(scene.readingPlanes,stop.layerId),layerTravelFraction(before,requestedRatio.current));
+          }else rig?.zoomAt(factor,anchor);
           current.onLayerZoomInput?.(factor,anchor,departure?.camera,space?requestedRatio.current:undefined);
         },
         pan:(dx,dy)=>{requestedRatio.current=1;userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
@@ -827,13 +839,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // ------------------------------------------------------------------ reading preview camera
 
   const readingActive=!!props.readingContext;
-  const stableLayout=props.readingContext?.scope==='all'||props.readingContext?.scope==='space';
+  const stableLayout=props.readingContext?.scope==='all'||spatialReading(props.readingContext?.scope);
   const readingSubjectId=stableLayout?undefined:props.readingContext?.subjectRenderId;
 
   const readingScope=props.readingContext?.scope;
   const readingLayer=stableLayout?undefined:props.readingContext?.layerId;
-  const spaceSubject=readingScope==='space'?props.readingContext?.subjectRenderId:undefined;
-  const spaceVisit=useRef<{rig:CameraRig;view?:string;subject?:string}|undefined>(undefined);
+  const spaceSubject=spatialReading(readingScope)?props.readingContext?.subjectRenderId:undefined;
+  const spaceLayer=spatialReading(readingScope)?props.readingContext?.layerId:undefined;
+  const spaceVisit=useRef<{rig:CameraRig;view?:string;subject?:string;layer?:string;scope:'space'|'pyramid'}|undefined>(undefined);
   const layerZoomEnabled=!!props.onLayerZoomInput;
   useEffect(()=>{requestedRatio.current=1;},[readingScope,spaceSubject,props.viewScopeId,layerZoomEnabled]);
   const frameFocus=useCallback((instance:CameraRig,duration:number)=>{
@@ -850,26 +863,30 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[readingActive,rig]);
   useEffect(()=>{
     const instance=rigRef.current,current=adapterRef.current;
-    if(!instance||!current||!readingScope||readingScope==='space')return;
+    if(!instance||!current||!readingScope||spatialReading(readingScope))return;
     if(readingScope==='all'||readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
     else if(current.macroBounds)instance.fitBounds(authoredFitBounds(current.macroBounds),{duration:motionRef.current.focusMs,padding:1.3});
   },[readingScope,readingSubjectId,readingLayer,rig,frameFocus]);
 
-  // Space uses the authored projection itself. Frame only on entering this
-  // view, never on a late projection refresh, hover or selection.
+  // Authored space is fitted once. Expanded space also moves the camera
+  // between layers, leaving the geometry and a same-layer comparison fixed.
   useEffect(()=>{
-    if(readingScope!=='space'){spaceVisit.current=undefined;return;}
+    if(!spatialReading(readingScope)){spaceVisit.current=undefined;return;}
     const current=adapterRef.current;
     if(!rig||!current||props.projectionPending)return;
     const last=spaceVisit.current;
-    if(last?.rig!==rig||last.view!==props.viewScopeId){
+    const entering=last?.rig!==rig||last.view!==props.viewScopeId||last.scope!==readingScope;
+    if(readingScope==='pyramid'&&(entering||last?.layer!==spaceLayer)){
+      const frame=readingStop(current.readingPlanes??[],spaceLayer);
+      rig.restore({...rig.snapshot(),...frame},entering?0:motionRef.current.focusMs);
+    }else if(entering){
       fitCanvas(rig,current,0,true);
     }else if(spaceSubject&&spaceSubject!==last.subject){
       const node=current.projection.nodes.find(node=>node.renderId===spaceSubject);
       if(node)rig.revealOutside(node.position,controlRects(rig.element,false));
     }
-    spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject};
-  },[readingScope,spaceSubject,props.viewScopeId,props.projectionPending,rig]);
+    spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject,layer:spaceLayer,scope:readingScope};
+  },[readingScope,spaceSubject,spaceLayer,props.viewScopeId,props.projectionPending,rig]);
 
   // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
 
@@ -1111,6 +1128,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     navigator.markDetail(false);
     runtimeRef.current.emphasizedIds.clear();
     const reading=propsRef.current.readingContext;
+    if(reading?.scope==='pyramid'){
+      rigInstance.restore({...rigInstance.snapshot(),...readingStop(currentAdapter.readingPlanes??[],reading.layerId)},motionRef.current.detailExitMs);
+      return;
+    }
     if(reading?.scope==='all'||reading?.scope==='focus'&&reading.subjectRenderId){
       frameFocus(rigInstance,motionRef.current.detailExitMs);
       return;
@@ -1209,8 +1230,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     detailArmedRef.current=levelRef.current!==overviewLevelRef.current;
     requestedRatio.current=1;
     const current=propsRef.current;
-    if(current.readingContext?.scope==='space'){
-      spaceVisit.current={rig:rigInstance,view:current.viewScopeId,subject:current.readingContext.subjectRenderId};
+    if(current.readingContext&&spatialReading(current.readingContext.scope)){
+      const {scope,subjectRenderId,layerId}=current.readingContext;
+      spaceVisit.current={rig:rigInstance,view:current.viewScopeId,subject:subjectRenderId,layer:layerId,scope};
     }
     rigInstance.restore(snapshot,0);
     lastSemanticPublishRef.current={zoom:snapshot.zoom,at:performance.now()};
@@ -1393,7 +1415,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         });
         return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,
           // Actual GPU reading endpoints (world space) plus the concrete displays they join.
-          readingLinks:runtimeRef.current.readingLinks.map(link=>({layerId:link.layerId,fromRenderId:link.fromRenderId,toRenderId:link.toRenderId,from:link.from,to:link.to})),
+          readingLinks:runtimeRef.current.readingLinks.map(link=>({layerId:link.layerId,fromRenderId:link.fromRenderId,toRenderId:link.toRenderId,from:link.from,to:link.to,...(link.via?{via:link.via}:{})})),
           readingLayerId:propsRef.current.readingContext?.layerId??null,
           readingSubjectRenderId:propsRef.current.readingContext?.subjectRenderId??null,
           readingTargetRenderIds:propsRef.current.readingContext?[...propsRef.current.readingContext.targetRenderIds]:[],

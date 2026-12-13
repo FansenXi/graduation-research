@@ -76,7 +76,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {nodeDisplayRenderId,planPreviewReading,readingContextOf,type ReadingScope} from './preview-reading';
+import {adjacentRoute,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope} from './preview-reading';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
@@ -1278,6 +1278,8 @@ function App(){
     const visit=layerVisits.at(-1);
     if(context&&visit?.kind==='route'&&visit.viewScope===viewScopeId&&visit.landingDisplayId===previewReadingPlan?.subjectDisplayId)
       return {...context,previousRenderId:visit?.renderId};
+    if(context?.scope==='pyramid'&&visit?.kind==='inspect'&&visit.viewScope===viewScopeId&&visit.renderId&&context.targetRenderIds.has(visit.renderId))
+      return {...context,previousRenderId:visit.renderId};
     return context;
   },[previewReadingPlan,layerVisits,viewScopeId]);
   const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
@@ -2592,15 +2594,13 @@ function App(){
   }
   function resolveWheelRoute(direction:'enter'|'exit'){
     if(!authoredConfig||!selectedNodeDisplay)return {kind:'none'} as const;
-    const index=authoredConfig.layers.findIndex(layer=>layer.id===selectedNodeDisplay.layerId);
-    const neighbour=index<0?undefined:authoredConfig.layers[index+(direction==='enter'?1:-1)];
-    const option=neighbour&&routes.find(route=>route.direction===direction&&route.layer.id===neighbour.id);
+    const option=adjacentRoute(authoredConfig,selectedNodeDisplay.layerId,routes,direction);
     return option?{kind:'direct',direction,layerId:option.layer.id,option} as const:{kind:'none'} as const;
   }
   function handleSpatialLayerZoomInput(factor:number,_anchor:{x:number;y:number},departure?:SpatialCameraSnapshot,ratio?:number){
     if(inspection.panel||!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
       pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer())return;
-    if(readingContext?.scope==='space'){
+    if(spatialReading(readingContext?.scope)){
       // The camera can already be close to a book when its neighbour is selected.
       // Measure new input since that selection, never re-use the previous landing depth.
       const direction=ratio&&ratio>=SPACE_ZOOM_THRESHOLD?'enter':ratio&&ratio<=1/SPACE_ZOOM_THRESHOLD?'exit':undefined;
@@ -2682,7 +2682,7 @@ function App(){
     // Deselecting also leaves a subject. Save that view once, never an empty canvas.
     // Changing books in one spatial layer keeps the entry point for Back.
     // Search is an excursion even if the result happens to share that layer.
-    const peer=previewReading.scope==='space'&&!fromSearch&&node&&node.layerId===readingSelectedDisplay?.layerId;
+    const peer=spatialReading(previewReading.scope)&&!fromSearch&&node&&node.layerId===readingSelectedDisplay?.layerId;
     if(!peer&&readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
       const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
       rememberVisit({...frame,kind:fromSearch?'lookup':'inspect'});
@@ -2768,7 +2768,8 @@ function App(){
       // stays the reading layer.
       const readingLayerId=readingSelectedDisplay?.layerId??authoringLayer?.id??(authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0])?.id;
       setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setSearchPicked([]);
-      setPreviewReading({viewScope:viewScopeId,scope:requestedScope??'space',layerId:readingLayerId});
+      const scope=requestedScope??(authoredConfig&&hasReadingStack(authoredConfig)?'pyramid':'space');
+      setPreviewReading({viewScope:viewScopeId,scope,layerId:readingLayerId});
       setAuthoringLayerId(readingLayerId??'');
       setLayerWorkspaceMode('preview');
       return;
@@ -4458,11 +4459,24 @@ function App(){
           disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
           onClick={()=>changeMode('explore',false,()=>setPreviewMode(true,'all'))}>全图</button>}
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
+          {hasReadingStack(authoredConfig)&&<button type="button" aria-pressed={previewReadingPlan.scope==='pyramid'} onClick={()=>chooseReadingScope('pyramid')}>逐层展开</button>}
           <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} title="只看当前对象与直接关联" onClick={()=>chooseReadingScope('focus')}>聚焦</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='all'} title="分层总览" onClick={()=>chooseReadingScope('all')}>全图</button>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
+{previewReadingPlan?.scope==='pyramid'&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
+  {(['exit','enter'] as const).map(direction=>{
+    const route=resolveWheelRoute(direction);
+    const option=route.kind==='direct'?route.option:undefined;
+    const inward=direction==='enter';
+    return <button key={direction} type="button" disabled={!option||!previewTools||!layerNavigationAllowed}
+      title={option?routeOptions.find(item=>item.node.id===option.node.id)?.label:undefined}
+      onClick={()=>option&&followLayerRoute(option.node,direction)}>
+      <span aria-hidden="true">{inward?'↓ ':'↑ '}</span>{inward?'向下读':'向上读'}
+    </button>;
+  })}
+</div>}
 {layerWorkspaceMode!=='preview'&&<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
           if(canvasCreateMode){exitCanvasCreation();return;}
