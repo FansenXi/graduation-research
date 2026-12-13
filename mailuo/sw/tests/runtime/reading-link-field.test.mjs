@@ -7,8 +7,9 @@ const bundled = await build({
     contents: `export {
       READING_CONTEXT_LABEL_MIN_WEIGHT, READING_CONTEXT_LABEL_WEIGHT, READING_CONTEXT_OPACITY,
       READING_TARGET_LABEL_WEIGHT, READING_TARGET_OPACITY, readingLinkCapacity, readingLinkSegments,
-      readingOpacity,
-    } from './apps/web-react/src/spatial/scene/reading-links.ts';`,
+      readingOpacity,readingTrailSegments,readingRings,
+    } from './apps/web-react/src/spatial/scene/reading-links.ts';
+    export {attentionFor} from './apps/web-react/src/spatial/attention.ts';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -123,4 +124,36 @@ test('reading opacity bands match the agreed legibility ranges', () => {
   assert.ok(mod.READING_CONTEXT_OPACITY >= 0.18 && mod.READING_CONTEXT_OPACITY <= 0.28, 'context 0.18-0.28');
   assert.ok(mod.READING_CONTEXT_LABEL_WEIGHT > mod.READING_CONTEXT_LABEL_MIN_WEIGHT);
   assert.ok(mod.READING_TARGET_LABEL_WEIGHT > mod.READING_CONTEXT_LABEL_WEIGHT, 'target names stay readable');
+});
+
+test('a walk through publication and Halley retains gravity without adding a clickable shortcut',()=>{
+  const ids=['gravity','printing','halley','comet','edition','letter'];
+  const frames=new Map(ids.map((id,i)=>[id,frame([i,0,0])]));
+  const ctx={...context('halley',['printing','comet','edition','letter']),scope:'pyramid',
+    trailRenderIds:['gravity','printing'],previousRenderId:'printing',nextRenderId:'edition',
+    relatedRenderIds:new Set(['edition','letter','outside'])};
+  const direct=mod.readingLinkSegments(frames,ctx),trail=mod.readingTrailSegments(frames,ctx);
+  assert.deepEqual(direct.map(s=>s.toRenderId),['printing','comet','edition','letter']);
+  assert.deepEqual(trail.map(s=>[s.fromRenderId,s.toRenderId]),[['gravity','printing']]);
+  assert.equal(trail[0].from,frames.get('gravity').position);
+  assert.equal(trail[0].to,frames.get('printing').position);
+  assert.ok(mod.readingLinkCapacity(ctx)>=direct.length+trail.length);
+  assert.equal(mod.attentionFor('gravity',ctx),'route');
+  const rings=mod.readingRings(ctx);
+  assert.deepEqual(ids.map(id=>rings.get(id)),['trail','previous','subject',undefined,'destination','related']);
+  assert.equal(rings.has('outside'),false);
+});
+
+test('hidden breadcrumbs never connect their neighbours, and an unrelated jump leaves no visual trail',()=>{
+  const frames=new Map(['discovery','experiment','person','work'].map((id,i)=>[id,frame([i,1,0])]));
+  const ctx={...context('work',['person']),scope:'pyramid',
+    trailRenderIds:['discovery','experiment','person'],previousRenderId:'person'};
+  assert.equal(mod.readingTrailSegments(frames,ctx).length,2);
+  frames.get('experiment').visible=false;
+  assert.deepEqual(mod.readingTrailSegments(frames,ctx),[]);
+  frames.get('experiment').visible=true;
+  const jumped=context('work',['person']);
+  assert.deepEqual(mod.readingTrailSegments(frames,jumped),[]);
+  assert.equal(mod.attentionFor('discovery',jumped),'context');
+  assert.deepEqual([...mod.readingRings(jumped)],[['work','subject']]);
 });

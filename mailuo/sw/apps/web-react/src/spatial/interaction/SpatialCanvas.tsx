@@ -1432,6 +1432,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           readingLayerId:propsRef.current.readingContext?.layerId??null,
           readingSubjectRenderId:propsRef.current.readingContext?.subjectRenderId??null,
           readingTargetRenderIds:propsRef.current.readingContext?[...propsRef.current.readingContext.targetRenderIds]:[],
+          readingTrail:runtimeRef.current.readingTrail.map(({fromRenderId,toRenderId,from,to})=>({fromRenderId,toRenderId,from,to})),
+          trailRenderIds:propsRef.current.readingContext?.trailRenderIds??[],
+          relatedRenderIds:[...(propsRef.current.readingContext?.relatedRenderIds??[])],
+          nextRenderId:propsRef.current.readingContext?.nextRenderId??null,
           nodes};
       },
       hitAt:(x,y)=>probeRef.current?.(x,y)??null,

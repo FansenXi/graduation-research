@@ -5,10 +5,10 @@ import {PerspectiveCamera,Vector3} from 'three';
 
 const bundle=await build({stdin:{contents:`
   export {pyramidLinkPaths} from './apps/web-react/src/spatial/scene/pyramid-links.ts';
-  export {readingLinkSegments} from './apps/web-react/src/spatial/scene/reading-links.ts';
+  export {readingLinkSegments,readingTrailSegments,readingRings} from './apps/web-react/src/spatial/scene/reading-links.ts';
   export {readingTargetAt} from './apps/web-react/src/spatial/interaction/reading-targets.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {pyramidLinkPaths,readingLinkSegments,readingTargetAt}=await import(
+const {pyramidLinkPaths,readingLinkSegments,readingTrailSegments,readingRings,readingTargetAt}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 // One book and one person at different depths. A third record projects
@@ -35,10 +35,10 @@ function fixture(){
     mappingRenderIds:new Set(['book']),targetRenderIds:new Set(['book'])};
   function path(ctx=context,lastBends){
     const segments=readingLinkSegments(frames,ctx);
-    const via=pyramidLinkPaths(segments,nodes,frames,camera,view,ctx.previousRenderId,lastBends);
-    return segments.map(link=>({...link,layerId:ctx.layerId,via:via.get(link.toRenderId)}));
+    const via=pyramidLinkPaths(segments,nodes,frames,camera,view,readingRings(ctx),lastBends);
+    return segments.map(link=>({...link,layerId:ctx.layerId,via:via.get(link)}));
   }
-  return {context,frames,nodes,project,unproject,path};
+  return {context,frames,nodes,project,unproject,path,camera,view};
 }
 
 test('pyramid links avoid unrelated records and keep both original positions under perspective',()=>{
@@ -101,4 +101,18 @@ test('subpixel motion does not flip the route across a record while its current 
     if(previous)assert.ok(Math.hypot(previous.x-mid.x,previous.y-mid.y)<=4.01);
     previous=mid;
   }
+});
+
+test('a trail and a direct link ending at one display keep separate obstacle routes and pointer corridors',()=>{
+  const {context,frames,nodes,project,unproject,camera,view}=fixture();
+  frames.set('start',{position:unproject(520,500,.984),visible:true});
+  nodes.push({renderId:'start',kind:'record'});
+  const ctx={...context,trailRenderIds:['start','book'],previousRenderId:'book'};
+  const [direct]=readingLinkSegments(frames,ctx),[past]=readingTrailSegments(frames,ctx);
+  const routes=pyramidLinkPaths([direct,past],nodes,frames,camera,view,readingRings(ctx));
+  assert.ok(routes.get(direct)?.length,'direct link must detour around the record on its chord');
+  assert.equal(routes.get(past),undefined,'older segment has no obstacle');
+  const uploaded=[{...direct,via:routes.get(direct),layerId:ctx.layerId}];
+  assert.equal(readingTargetAt({x:445,y:500},ctx,uploaded,project),undefined);
+  assert.equal(readingTargetAt(project(routes.get(direct)[7]),ctx,uploaded,project),'book');
 });

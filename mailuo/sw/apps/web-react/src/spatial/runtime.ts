@@ -57,18 +57,26 @@ export class SpatialRuntime {
    * copied by diagnostics, so screenshots can be checked against the actual drawn endpoints.
    */
   readingLinks:ReadingLinkDiagnostic[]=[];
+  /** Older parts of the walk reserve label space but are never pointer targets. */
+  readingTrail:ReadingLinkDiagnostic[]=[];
+  /** Projected record centres inside the last label pass's viewport. */
+  viewportRecordCount:number|undefined;
   /** Last time diagnostics were published to the HUD (ms). */
   lastPublish=0;
   constructor(public reducedMotion=false){}
   setProjection(projection:SpatialProjection|null,adapter:SpatialAdapterResult|null):void{
     this.projection=projection;this.adapter=adapter;
+    this.viewportRecordCount=undefined;
     if(!projection)return;
     // Initialise channels as they appear, but never overwrite live transition weights: the scene
     // writes those every frame and a reset here would show a 0→1 jump in diagnostics.
     for(const layer of projection.layers)if(!this.layerWeights.has(layer.id))this.layerWeights.set(layer.id,layer.weightTarget);
     for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
   }
-  reset():void{this.frames.clear();this.readingLinks=[];this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;}
+  reset():void{
+    this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
+    this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;
+  }
 }
 
 let singleton:SpatialRuntime|null=null;

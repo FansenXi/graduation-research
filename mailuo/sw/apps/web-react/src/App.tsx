@@ -78,6 +78,7 @@ import {adjacencyProjection} from '../../../packages/projection-engine/src/index
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {adjacentRoute,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope} from './preview-reading';
+import {withReadingTrail} from './preview-trail';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
@@ -1307,13 +1308,13 @@ function App(){
   },[viewScopeId,layerWorkspaceMode,authoringLayer]);
   const readingContext:ReadingContext|undefined=useMemo(()=>{
     const context=readingContextOf(previewReadingPlan);
+    if(context?.scope==='pyramid'&&previewReadingPlan&&authoredConfig&&ws&&viewScopeId)
+      return withReadingTrail(context,previewReadingPlan,authoredConfig,ws.view.id,viewScopeId,layerVisits);
     const visit=layerVisits.at(-1);
     if(context&&visit?.kind==='route'&&visit.viewScope===viewScopeId&&visit.landingDisplayId===previewReadingPlan?.subjectDisplayId)
       return {...context,previousRenderId:visit?.renderId};
-    if(context?.scope==='pyramid'&&visit?.kind==='inspect'&&visit.viewScope===viewScopeId&&visit.renderId&&context.targetRenderIds.has(visit.renderId))
-      return {...context,previousRenderId:visit.renderId};
     return context;
-  },[previewReadingPlan,layerVisits,viewScopeId]);
+  },[previewReadingPlan,layerVisits,viewScopeId,authoredConfig,ws?.view.id]);
   const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,previewReadingPlan?.relationDisplayIds);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,previewReadingPlan?.relationDisplayIds);
@@ -4530,8 +4531,12 @@ function App(){
     const route=resolveWheelRoute(direction);
     const option=route.kind==='direct'?route.option:undefined;
     const inward=direction==='enter';
+    const destination=option&&routeOptions.find(item=>item.node.id===option.node.id);
+    const preview=()=>inspection.highlight(destination?.renderId);
+    const leave=()=>inspection.highlight();
     return <button key={direction} type="button" disabled={!option||!previewTools||!layerNavigationAllowed}
-      title={option?routeOptions.find(item=>item.node.id===option.node.id)?.label:undefined}
+      title={destination?.label} aria-description={destination?.label}
+      onPointerEnter={preview} onPointerLeave={leave} onFocus={preview} onBlur={leave}
       onClick={()=>option&&followLayerRoute(option.node,direction)}>
       <span aria-hidden="true">{inward?'↓ ':'↑ '}</span>{inward?'向下读':'向上读'}
     </button>;

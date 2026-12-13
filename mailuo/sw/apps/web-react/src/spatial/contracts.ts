@@ -104,6 +104,8 @@ export interface LabelRecord {
   entityId?:string;
   label:string;
   subLabel?:string;
+  /** Original date as written in the project, including ranges and uncertain years. */
+  dateLabel?:string;
   priority:number;
   layerId:string;
   kind:'record'|'aggregate'|'portal'|'group';
@@ -164,6 +166,10 @@ export interface ReadingContext {
   scope?:import('../preview-reading.js').ReadingScope;
   inwardRenderIds?:ReadonlySet<string>;
   previousRenderId?:string;
+  /** Loop-erased actual route, from its origin through the immediate predecessor. */
+  trailRenderIds?:readonly string[];
+  /** Direct lower targets also reachable from a concrete display on this route. */
+  relatedRenderIds?:ReadonlySet<string>;
   nextRenderId?:string;
   upRenderId?:string;
   localRenderIds?:ReadonlySet<string>;

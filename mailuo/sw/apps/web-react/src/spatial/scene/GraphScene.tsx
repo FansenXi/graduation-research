@@ -15,7 +15,7 @@ import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
-import {readingOpacity,spaceOpacity} from './reading-links.js';
+import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
 import {visualTokens} from '../visual-tokens.js';
 
 const lerp3 = (from: Vec3, to: Vec3, t: number): Vec3 => [
@@ -292,13 +292,12 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   }, -1000);
 
   const accent=props.readingContext??adapter.editAttention;
+  const rings=useMemo(()=>readingRings(accent),[accent]);
+  const hoverRing=adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId
+    ?hoveredId:undefined;
   return <>
-    {accent?.subjectRenderId&&<SelectionRing runtime={runtime} id={accent.subjectRenderId}/>}
-    {accent?.previousRenderId&&<SelectionRing runtime={runtime} id={accent.previousRenderId} previous/>}
-    {accent?.nextRenderId&&accent.nextRenderId!==accent.previousRenderId&&accent.nextRenderId!==hoveredId&&
-      <SelectionRing runtime={runtime} id={accent.nextRenderId} destination/>}
-    {adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId&&
-      <SelectionRing runtime={runtime} id={hoveredId} highlighted/>}
+    {[...rings].map(([id,role])=>id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
+    {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
     <color attach="background" args={[visualTokens.color.background]} />
     {adapter.readingPlanes&&<ReadingPlanes planes={adapter.readingPlanes} current={props.readingContext?.layerId}/>}
     {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)&&
@@ -307,7 +306,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
-    <ReadingLinkField readingContext={accent} highlightedRenderId={hoveredId} runtime={runtime} />
+    <ReadingLinkField readingContext={accent} rings={rings} highlightedRenderId={hoveredId} runtime={runtime} />
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
     {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
   </>;
