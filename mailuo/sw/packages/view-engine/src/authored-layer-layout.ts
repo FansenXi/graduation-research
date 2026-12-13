@@ -54,7 +54,8 @@ export function planAuthoredLayerLayout(config:AuthoredDisplayConfig,layerId:str
       const point=positions?.get(node.id);
       if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y))
         throw Error(`节点 ${node.id} 当前排布不可用，无法转换为手动排布`);
-      return {...structuredClone(node),position:{x:point.x,y:point.y},fixed:true};
+      const copy=structuredClone(node);
+      return {...copy,position:{...copy.position,x:point.x,y:point.y},fixed:true};
     }
     if(node.position&&Object.keys(node.position).some(key=>key!=='x'&&key!=='y'))
       throw Error(`节点 ${node.id} 的坐标包含额外数据，无法安全启用自动排布`);
