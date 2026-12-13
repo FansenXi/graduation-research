@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {readFile} from 'node:fs/promises';
+import {decodeProject} from '../../dist/project-files/src/index.js';
+import {decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+
+const bundle=await build({stdin:{contents:`
+  export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
+  export {readingStop,pyramidLayout} from './apps/web-react/src/spatial/pyramid.ts';
+`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {CameraRig,readingStop,pyramidLayout}=await import('data:text/javascript;base64,'+
+  Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+
+const viewport={width:564,height:602,canvasHeight:690};
+function measure(t,nodes,layers){
+  const {width,height,canvasHeight}=viewport;
+  const camera=new CameraRig({dom:{},width,height:canvasHeight,fov:40,near:.1,far:600,
+    motion:{pitchInitial:.14,pitchMax:.5,yawLimit:.55,semanticOverviewScale:.52,panSpeed:1},reducedMotion:true});
+  t.after(()=>camera.dispose());
+  camera.setViewOffset({x:0,y:0,width,height},{width,height:canvasHeight});
+  camera.enterReadingView();
+  const original=structuredClone(nodes);
+  const {planes,positions}=pyramidLayout(nodes,layers,viewport,40);
+  assert.deepEqual(nodes,original);
+  const groups=planes.map(layer=>nodes.filter(n=>n.kind==='record'&&n.layerId===layer.id));
+  let minimum=Infinity;
+  const spans=[];
+  for(const layer of planes){
+    camera.restore({...camera.snapshot(),...readingStop(planes,layer.id)},0);
+    for(const records of groups){
+      const points=records.map(n=>camera.projectToScreen(positions.get(n.renderId)));
+      const xs=points.map(p=>p.x);
+      if(layer===planes[0])spans.push(Number((Math.max(...xs)-Math.min(...xs)).toFixed(1)));
+      for(const [i,a] of points.entries()){
+        assert.ok(a.visible&&a.x>=5&&a.x<=width-5&&a.y>=44&&a.y<=canvasHeight-40);
+        for(const b of points.slice(i+1))minimum=Math.min(minimum,Math.hypot(a.x-b.x,a.y-b.y));
+      }
+    }
+  }
+  return {minimum,spans};
+}
+
+const project=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
+const {workspace}=await decodeProject(await readFile(project));
+const {views,editor}=await decodeWorkspaceV3(JSON.stringify(workspace));
+for(const view of views.filter(v=>v.authoredDisplay?.layers.length>1)){
+  test('Newton narrow canvas keeps marker centres apart at every stop in '+view.id,async t=>{
+    const prepared=await prepareAuthoredSpatial({view,snapshot:editor.snapshot,schema:editor.schema.toJSON()});
+    const {projection}=composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:true,useAuthoredLayerSpace:true,
+      sessionRevealedLayerIds:new Set(view.authoredDisplay.layers.map(layer=>layer.id))});
+    const {minimum,spans}=measure(t,projection.nodes,projection.layers);
+    t.diagnostic('minimum '+minimum.toFixed(2)+' px; first spans '+spans.join(', '));
+    assert.ok(minimum>=10,'minimum marker spacing '+minimum+' px');
+    if(view.id==='view:three-discoveries'){
+      assert.deepEqual(spans,[175.9,261.2,328.1,436]);
+      assert.equal(minimum.toFixed(2),'10.88');
+    }
+  });
+}
+
+test('a row of coincident displays keeps individual positions',t=>{
+  const layers=[{id:'a'},{id:'b'}];
+  const nodes=Array.from({length:18},(_,i)=>({kind:'record',renderId:'r'+i,layerId:i<8?'a':'b',position:[0,0,0]}));
+  assert.ok(measure(t,nodes,layers).minimum>=10);
+  nodes[0].position=[100,0,0];
+  nodes[8].position=[-100,0,0];
+  assert.ok(measure(t,nodes,layers).minimum>=10);
+  const forward=pyramidLayout(nodes,layers,viewport,40);
+  const reversed=pyramidLayout(nodes.slice().reverse(),layers,viewport,40);
+  assert.deepEqual(forward.positions,reversed.positions);
+});
