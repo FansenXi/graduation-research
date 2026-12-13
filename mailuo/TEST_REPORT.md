@@ -1,5 +1,22 @@
 # V0.5 本地验收记录
 
+## 2026-12-13 · 按层距聚焦
+
+最终产品代码 `1a5555e`，Node.js 24.22.3、Chromium 156.0.8078.79、SwiftShader。执行 `npm run build:web` 通过类型检查和构建，Vite 仍提醒两个优化后的分块超过 500 kB。入口文件的 SHA-256 为 `241129b3f8f10249c1e4c3fd67cf428317460de542d4054005ed416c348a8e15`。从该提交独立导出，运行 `node tools/test-editor.mjs`，179 个文件，1,035 项通过，失败、取消、跳过和 TODO 均为 0。单独运行 `node tests/runtime/pyramid-reading.test.mjs` 通过 12 项。门禁不包含独立合成性能测试。
+
+新版每个窗口分别完成 10 步同路线对照、8 步反向和打断、38 步俯视操作与 33 步侧视回归，两个窗口合计 178 张截图。改前对照另存 20 张。新版八次运行均未捕获页面异常，原件与副本校验值保持一致。反向测试先前误把负零和正零当成不同深度。修正等值判断后重新运行，并核对所有可见节点返回位置。宽窗 234 帧、窄窗 265 帧均通过独立读数检查。详见[第八轮对照](INTERACTION_ACCEPTANCE.md)。
+
+从 `sw` 构建后运行下列命令，使用新的输出目录。对照旧版时保留同一份测试脚本，通过 `MAILUO_SERVICE_SITE` 选择旧构建。`verify-depth.mjs` 针对新版增加的每层光学参数。
+
+```sh
+export MAILUO_EDGE=/usr/bin/chromium
+node tests/browser/depth-journey.mjs /tmp/newton-lens
+node tests/browser/verify-depth.mjs /tmp/newton-lens
+node tests/browser/depth-reversal.mjs /tmp/newton-reversal
+node tests/browser/overhead-journey.mjs /tmp/newton-overhead
+node tests/browser/reader-journey.mjs /tmp/newton-side
+```
+
 ## 2026-12-13 · 俯视与逐层展开
 
 以 `506f25e` 为准，Node.js 24.22.3，Chromium 156.0.8078.79，SwiftShader。前端执行 `npm run build:web`，类型检查与构建通过。Vite 提醒两个 JavaScript 分块在代码压缩优化后仍超过 500 kB。入口 index.html 的 SHA-256 为 `17dbf692e3c59f86eaeb6ed3ae16cccaae5e763ccfc3f0567b3c6a61bb110a93`。
