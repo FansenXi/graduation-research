@@ -106,7 +106,21 @@ export async function run(context){
     const others=config=>config.nodeDisplays.filter(node=>node.id!==movedId);
     assert.equal(others(current).length,51);
     assert.deepEqual(others(current),others(old));
-    assert.deepEqual(current.layers,old.layers);
+    // First spatial edit persists each populated plane's transform. It must
+    // not change the layout mode, depth, visibility or any previous transform.
+    assert.equal(current.layers.length,old.layers.length);
+    for(const [i,layer] of current.layers.entries()){
+      const prior=old.layers[i];
+      if(prior.mailuoLayerSpace||!old.nodeDisplays.some(n=>n.layerId===prior.id)){
+        assert.deepEqual(layer,prior);
+        continue;
+      }
+      const {mailuoLayerSpace:plane,...unchanged}=layer;
+      assert.deepEqual(unchanged,prior);
+      assert.equal(plane.format,'mailuo-authored-layer-space');
+      assert.equal(plane.version,1);
+      assert.ok([plane.scale,plane.originX,plane.originY].every(Number.isFinite)&&plane.scale>0);
+    }
     assert.deepEqual(current.transitions,old.transitions);
     assert.deepEqual(current.relationDisplays,old.relationDisplays);
     assert.deepEqual(saved.relations,original.relations);
