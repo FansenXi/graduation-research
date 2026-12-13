@@ -4533,7 +4533,7 @@ function App(){
     const inward=direction==='enter';
     const destination=option&&routeOptions.find(item=>item.node.id===option.node.id);
     const preview=()=>inspection.highlight(destination?.renderId);
-    const leave=()=>inspection.highlight();
+    const leave=()=>inspection.highlight(undefined);
     return <button key={direction} type="button" disabled={!option||!previewTools||!layerNavigationAllowed}
       title={destination?.label} aria-description={destination?.label}
       onPointerEnter={preview} onPointerLeave={leave} onFocus={preview} onBlur={leave}
