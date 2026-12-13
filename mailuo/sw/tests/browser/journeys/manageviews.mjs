@@ -33,14 +33,15 @@ export async function run({page,button,dir,step,openProject}){
     await button(name).click();
     await page.getByRole('status').filter({hasText:'已'+name}).waitFor();
   }
-  async function switchTo(name){
-    const index=(await current.locator('option').allTextContents()).indexOf(name);
+  async function pick(control,name){
+    const index=(await control.locator('option').allTextContents()).indexOf(name);
     assert.ok(index>=0);
-    await current.click();await page.keyboard.press('Home');
+    await control.click();await page.keyboard.press('Home');
     for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    assert.equal(await current.locator('option:checked').innerText(),name);
+    assert.equal(await control.locator('option:checked').innerText(),name);
   }
+  const switchTo=name=>pick(current,name);
   await openProject(input);
   let blank,duplicate,renamed,result;
   await step('打开视图管理，最后一个视图不可删除',async()=>{
@@ -118,6 +119,29 @@ export async function run({page,button,dir,step,openProject}){
     await button('新建项目').waitFor();
   });
   await openProject(join(dir,'两份新视图.mlproj'));
+  await step('重开后在校勘图层引用叶宁和陈冬，检查共享记录与另一视图均未改变',async()=>{
+    assert.equal(await current.inputValue(),blank.id);
+    await button('展开「图层0」的内容').click();
+    const region=page.getByRole('region',{name:'「图层0」的节点和关系'});
+    await region.getByText('没有节点').waitFor();
+    await button('编辑图层').click();
+    const editor=page.getByRole('complementary',{name:'图层编辑器'});
+    const record=editor.getByRole('combobox',{name:'引用已有对象'});
+    const names=['叶宁','陈冬'];
+    for(const name of names){
+      await pick(record,name);
+      await button('添加节点显示',editor).click();
+      await region.getByRole('button',{name:new RegExp(name)}).waitFor();
+    }
+    await button('关闭编辑面板').click();
+    const [changed,other]=await download('新视图引用已有节点');
+    const nodes=changed.authoredDisplay.nodeDisplays;
+    assert.deepEqual(nodes.map(node=>node.entityId),names.map(name=>before.records.find(item=>item.fields.name===name).id));
+    assert.ok(nodes.every(node=>node.layerId===blank.authoredDisplay.layers[0].id));
+    assert.deepEqual(other,renamed);
+    assert.equal(changed.id,blank.id);
+    blank=changed;
+  });
   await step('切换到重命名的通信副本，重新显示人物层，检查共享内容',async()=>{
     await switchTo(updated);
     await button('显示「人物」').click();await button('隐藏「人物」').waitFor();
