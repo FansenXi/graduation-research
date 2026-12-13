@@ -555,7 +555,7 @@ function App(){
     if(captured.composing)return;
     try{const current=latestWorkspace.current?.editor.snapshot.records.get(captured.recordId);if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'record',captured.recordId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
     setLivePending(count=>count+1);
-    const prior=liveQueue.current;let reported:unknown;
+    let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
       await new Promise(resolve=>setTimeout(resolve,0));
@@ -578,7 +578,8 @@ function App(){
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
-    liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report)
+    const saved=retry||discrete?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
+    liveQueue.current=saved.catch(report)
       .finally(()=>setLivePending(count=>count-1));
   }
   function beginSearchBatch(options:SearchBatchOption[],focused=true){
@@ -864,7 +865,7 @@ function App(){
     if(captured.composing)return;
     try{const current=latestWorkspace.current?.editor.snapshot.relations.get(captured.relationId);if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'relation',captured.relationId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
     setLivePending(count=>count+1);
-    const prior=liveQueue.current;let reported:unknown;
+    let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
@@ -882,7 +883,8 @@ function App(){
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
-    liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report)
+    const saved=retry||discrete?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
+    liveQueue.current=saved.catch(report)
       .finally(()=>setLivePending(count=>count-1));
   }
   function changeRecordValues(next:Record<string,string>){
@@ -1062,7 +1064,7 @@ function App(){
     const currentSource=latestWorkspace.current?.editor.snapshot.sources.get(captured.sourceId);
     if(currentSource&&(field!=='title'||!!raw.trim())&&discardUnpublishedRevert(input,'source',captured.sourceId,field,raw,String(currentSource[field]??'')))return;
     setLivePending(count=>count+1);
-    const prior=liveQueue.current;let reported:unknown;
+    let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`来源输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
@@ -1077,7 +1079,8 @@ function App(){
       else if(source[field]!==raw){const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'source',id:source.id,field,op:'set',value:raw}]});await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));liveInputs.current.markCommitted(input.groupId,true);}
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
-    liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report).finally(()=>setLivePending(count=>count-1));
+    const saved=retry?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
+    liveQueue.current=saved.catch(report).finally(()=>setLivePending(count=>count-1));
   }
   const [search,setSearch]=useState('');
   const lookupOrigin=useRef<{viewScope:string;renderId?:string;dock:ReadingDock}|undefined>(undefined);

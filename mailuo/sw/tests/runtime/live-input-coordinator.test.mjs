@@ -93,3 +93,69 @@ test('a field-scoped input keeps unrelated changes and rejects a real conflict',
   assert.throws(()=>mergeLiveInput(base,desired,conflict,equal),/字段已被修改/);
   assert.deepEqual(mergeLiveInput(base,desired,{...current,sections:desired.sections},equal),{sections:desired.sections,note:'other'});
 });
+
+test('a burst of forty field values keeps only the in-flight and final writes, then releases the focus',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('project','record','person','name');
+  const calls=[],promises=[];
+  const hold=Promise.withResolvers();
+  for(let i=1;i<=40;i++){
+    const receipt=inputs.accept(field,'focus','x'.repeat(i));
+    inputs.captureBaseline(receipt,{name:'before'});
+    promises.push(inputs.scheduleLatest(receipt,async()=>{
+      calls.push(i);
+      if(i===1)await hold.promise;
+      assert.deepEqual(inputs.captureBaseline(receipt,{}),{name:'before'});
+      inputs.settle(receipt,'applied');
+    }));
+  }
+  inputs.close('focus');
+  assert.equal(inputs.latest(field).value.length,40);
+  assert.deepEqual(calls,[1]);
+  hold.resolve();
+  await Promise.all(promises);
+  assert.deepEqual(calls,[1,40]);
+  assert.equal(inputs.group('focus'),undefined);
+  assert.equal(inputs.hasUnprocessed('project'),false);
+});
+
+test('compaction preserves other fields, explicit commands, focus boundaries and final validation errors',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('project','source','book','title'),calls=[];
+  const hold=Promise.withResolvers();
+  const queue=(value,group='a',other=field,method='scheduleLatest')=>{
+    const r=inputs.accept(other,group,value);
+    return inputs[method](r,async()=>{
+      calls.push(value);
+      await hold.promise;
+      if(value===''){inputs.settle(r,'failed');throw new LiveInputValidationError('required');}
+      inputs.settle(r,'applied');
+    });
+  };
+  const jobs=[queue('A'),queue('AB'),queue('other','b',target('project','record','book','title')),
+    queue('ABC'),queue('command','a',field,'schedule'),queue('ABCD'),queue('next focus','c'),queue('','d')];
+  hold.resolve();
+  await assert.rejects(Promise.all(jobs),/required/);
+  assert.deepEqual(calls,['A','AB','other','ABC','command','ABCD','next focus','']);
+  assert.equal(inputs.latest(field).value,'');
+  assert.equal(inputs.state(field),'failed');
+});
+
+test('an uncertain first write stops a compacted focus until the receipt is reconciled',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('project','relation','work','name'),calls=[];
+  const unknown=Object.assign(Error('check publication'),{name:'ProjectEditOutcomeError'});
+  const jobs=['1','12','123'].map(value=>{
+    const r=inputs.accept(field,'focus',value);
+    return inputs.scheduleLatest(r,async()=>{
+      calls.push(value);
+      if(value==='1')throw unknown;
+      inputs.settle(r,'applied');
+    });
+  });
+  const results=await Promise.allSettled(jobs);
+  assert.deepEqual(results.map(item=>item.status),['rejected','fulfilled','rejected']);
+  assert.deepEqual(calls,['1']);
+  const first=inputs.uncertain('project');
+  assert.equal(first.value,'1');
+  inputs.settle(first,'applied');inputs.resume('project',first,'committed');
+  await inputs.idle();
+  assert.deepEqual(calls,['1','123']);
+});

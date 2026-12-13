@@ -17,7 +17,7 @@ export type LiveInputState='composing'|'queued'|'failed'|'unknown';
 interface Entry {receipt:LiveInputReceipt;state:LiveInputState;}
 interface Group {targetKey:string;baseline?:unknown;hasBaseline:boolean;closed:boolean;committed:boolean;historyId:string;}
 export class LiveInputValidationError extends Error {constructor(message:string){super(message);this.name='LiveInputValidationError';}}
-interface ScheduledInput {receipt:LiveInputReceipt;execute:()=>Promise<void>;onError?:(error:unknown)=>void;state:'ready'|'running'|'failed'|'invalid'|'unknown';waiters:{resolve:()=>void;reject:(error:unknown)=>void}[];}
+interface ScheduledInput {replaceable?:boolean;receipt:LiveInputReceipt;execute:()=>Promise<void>;onError?:(error:unknown)=>void;state:'ready'|'running'|'failed'|'invalid'|'unknown';waiters:{resolve:()=>void;reject:(error:unknown)=>void}[];}
 
 /** Field identities use stable element IDs when the document contains keyed arrays. */
 export function changedInputPaths(before:unknown,after:unknown,equal:(a:unknown,b:unknown)=>boolean):string[]{
@@ -72,6 +72,30 @@ export class LiveInputCoordinator {
   #idle:Promise<void>=Promise.resolve();
   static key(target:LiveInputTarget):string{return JSON.stringify([target.session,target.kind,target.path]);}
 
+  /**
+   * Absolute field values from one focus may supersede the adjacent, unstarted
+   * value. Never compact mutations, retries, composition or a focus boundary.
+   * Superseded callers finish locally. Only the surviving job confirms a write.
+   */
+  scheduleLatest(receipt:LiveInputReceipt,execute:()=>Promise<void>,onError?:(error:unknown)=>void):Promise<void>{
+    const previous=this.#scheduled.get(receipt.sequence-1);
+    const key=LiveInputCoordinator.key(receipt.target);
+    const latest=this.#latest.get(key);
+    const replaceable=receipt.sequence===this.#sequence&&receipt.previous===undefined&&
+      latest?.receipt===receipt&&latest.state==='queued'&&!this.#groups.get(receipt.groupId)?.closed&&
+      !this.#suspended.has(receipt.target.session)&&!this.#scheduled.has(receipt.sequence);
+    if(replaceable&&previous?.replaceable&&previous.state==='ready'&&
+       previous.receipt.groupId===receipt.groupId&&LiveInputCoordinator.key(previous.receipt.target)===key){
+      this.#scheduled.delete(previous.receipt.sequence);
+      this.settle(previous.receipt,'applied');
+      for(const waiter of previous.waiters.splice(0))waiter.resolve();
+    }
+    const completion=this.schedule(receipt,execute,onError);
+    const job=this.#scheduled.get(receipt.sequence);
+    if(replaceable&&job?.state==='ready')job.replaceable=true;
+    return completion;
+  }
+
   /** Execute accepted, valid intents in sequence. An uncertain publication pauses its session. */
   schedule(receipt:LiveInputReceipt,execute:()=>Promise<void>,onError?:(error:unknown)=>void):Promise<void>{
     let job=this.#scheduled.get(receipt.sequence);
@@ -87,7 +111,7 @@ export class LiveInputCoordinator {
     if(this.#pumping)return;this.#pumping=true;
     this.#idle=(async()=>{
       try{for(;;){const jobs=[...this.#scheduled.values()];const job=jobs.filter(item=>item.state==='ready'&&!this.#suspended.has(item.receipt.target.session)&&!jobs.some(old=>old.state==='failed'&&old.receipt.sequence<item.receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(item.receipt.target))).sort((a,b)=>a.receipt.sequence-b.receipt.sequence)[0];if(!job)break;
-        job.state='running';try{await job.execute();this.#scheduled.delete(job.receipt.sequence);for(const old of this.#scheduled.values())if(old.state==='invalid'&&old.receipt.sequence<job.receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(job.receipt.target))this.discardReceipt(old.receipt);for(const waiter of job.waiters.splice(0))waiter.resolve();}
+        job.replaceable=false;job.state='running';try{await job.execute();this.#scheduled.delete(job.receipt.sequence);for(const old of this.#scheduled.values())if(old.state==='invalid'&&old.receipt.sequence<job.receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(job.receipt.target))this.discardReceipt(old.receipt);for(const waiter of job.waiters.splice(0))waiter.resolve();}
         catch(error){const uncertain=error instanceof Error&&error.name==='ProjectEditOutcomeError';job.state=uncertain?((error as Error&{originating?:boolean}).originating===false?'ready':'unknown'):error instanceof LiveInputValidationError?'invalid':'failed';try{job.onError?.(error);}catch{/* A notification cannot change the publication result. */}
           if(uncertain){this.#suspended.set(job.receipt.target.session,error);for(const later of this.#scheduled.values())if(later.receipt.target.session===job.receipt.target.session)for(const waiter of later.waiters.splice(0))waiter.reject(error);}
           else{for(const waiter of job.waiters.splice(0))waiter.reject(error);for(const later of this.#scheduled.values())if(later.state==='ready'&&later.receipt.sequence>job.receipt.sequence&&LiveInputCoordinator.key(later.receipt.target)===LiveInputCoordinator.key(job.receipt.target))for(const waiter of later.waiters.splice(0))waiter.reject(Error('请先处理同一字段较早的输入。'));}
