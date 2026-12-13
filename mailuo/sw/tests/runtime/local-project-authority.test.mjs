@@ -866,3 +866,24 @@ test('listing is detached and exports recheck source bytes before reusing origin
   assert.deepEqual((await decodeProject(restored.bytes)).workspace,workspace);
   assert.deepEqual((await browser.connect(sessionId)).workspace,workspace);
 });
+
+test('a valid replacement of the same revision cannot inherit a pending canvas edit',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-canvas-baseline-'));
+  const authority=new LocalProjectAuthority(root);
+  const {sessionId,clientId,projectId,workspace}=await authority.create('外部改动');
+  const intent={viewId:'default',input:{target:{kind:'initial'},position:{x:10,y:20},name:'待提交'}};
+  const request={expectedRevision:0,requestId:randomUUID(),intent};
+  const plan=await authority.previewCanvasNode(sessionId,clientId,request);
+  const next=structuredClone(workspace);
+  next.externalMetadata='另一个版本';
+  const api=createWorkspaceHistoryApi();
+  const replacement=await api.startWorkspaceSession(projectId,next);
+  const path=join(root,sessionId,'history','0000000000000000.json');
+  const record=JSON.parse(await readFile(path,'utf8'));
+  record.serialized=api.serializeWorkspaceSession(replacement);
+  await writeFile(path,JSON.stringify(record)+'\n');
+  await new Promise(resolve=>setImmediate(resolve));
+  global.gc?.();
+  await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,{...request,previewId:plan.previewId}),/预览已失效/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,next);
+});

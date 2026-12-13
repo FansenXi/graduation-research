@@ -38,6 +38,9 @@ try{
     const node=live.nodeDisplays.find(display=>display.id===plan.displayId);
     assert.equal(node.entityId,plan.recordId);assert.equal(node.layerId,layerId);
     assert.deepEqual(node.position,position);
+    // A WeakRef target survives to the end of its current JS turn. Sample
+    // idle retention after yielding, outside the latency measurement.
+    await new Promise(resolve=>setImmediate(resolve));
     global.gc?.();
     const {heapUsed,external}=process.memoryUsage();
     const generation=await stat(join(root,sessionId,'history',String(n+1).padStart(16,'0')+'.json'));

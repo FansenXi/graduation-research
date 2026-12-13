@@ -71,6 +71,7 @@ async function sequence(root){
 // read checks the directory and hashes every byte from disk again. Retaining
 // the raw UTF-8 buffer alongside the serialized history would double its cost.
 const maxCachedBytes=32*1024*1024;
+const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 let latestVerified;
 function remember(root,bytes,record,inspection){
   latestVerified=record.version===VERSION&&bytes.length<=maxCachedBytes
@@ -111,8 +112,10 @@ async function readLatest(root){
       item.kind!=='checkpoint'||!ids.has(item.checkpointId)||!safe(item.revision))throw Error('invalid checkpoint receipt');
     receiptIds.add(item.requestId);
   }
-  const envelope=parseExactJson(record.serialized,'node history session');
-  if(envelope.version===1){
+  // The trusted inspector below performs the full exact parse for v2.
+  // Only noncanonical or old headers need a separate migration decision.
+  const envelope=record.serialized.startsWith(currentHeader)?undefined:parseExactJson(record.serialized,'node history session');
+  if(envelope?.version===1){
     // The old public restore API could seed generation zero with foreign
     // receipts. Preserve them, but never promote them to local commit proof.
     const genesis=parseExactJson(await readFile(join(root,filename(0)),'utf8'),'node history generation zero');
@@ -123,7 +126,7 @@ async function readLatest(root){
     const validatedGenesis=await prepareTrustedE7HistoryMigration(genesis.serialized);
     const origin=await inspectTrustedWorkspaceHistorySession(validatedGenesis);
     if(origin.workspaceId!==record.workspaceId||origin.workspace?.id!==record.documentId)throw Error('node history genesis identity mismatch');
-    const source=parseExactJson(record.serialized,'node history session');
+    const source=envelope;
     if(!object(source)||!object(source.state)||!Array.isArray(source.state.receipts)||
       !isDeepStrictEqual(source.state.receipts.slice(0,origin.receipts.length),origin.receipts))throw Error('node history genesis receipts changed');
     const serialized=await prepareTrustedE7HistoryMigration(record.serialized,checkpointReader(record),origin.receipts.map(item=>item.requestId));
@@ -159,7 +162,7 @@ async function append(root,record,inspection){
   if(warning)console.error(warning);
   // Only a successfully published, verified transition may prime the next
   // read. Older envelopes must still pass through genesis migration above.
-  if(inspection&&record.serialized.startsWith('{"format":"mailuo-workspace-history-session","version":2,'))
+  if(inspection&&record.serialized.startsWith(currentHeader))
     remember(root,bytes,record,inspection);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
@@ -234,7 +237,8 @@ export function createNodeWorkspaceHistoryStore(directory){
       // Request matching must not materialize a copy of every checkpoint.
       const {record,inspection}=await readLatest(root);
       const external=record.externalReceipts?.find(item=>item.requestId===requestId);
-      return {external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId),
+      return {workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
+        external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId),
         untrusted:inspection.untrustedRequestIds.includes(requestId)};
     },
     async inspect(){const {record,inspection}=await readLatest(root);return {record:detachedRecord(record),inspection}},
