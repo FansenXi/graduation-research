@@ -49,12 +49,17 @@ export async function drawLayer(ctx,layer,previous,labels){
       const box=await canvas.boundingBox();
       const x=box.x+box.width*(.12+.152*(i%6)),y=box.y+box.height*(.26+.17*Math.floor(i/6));
       await page.mouse.click(x,y);
-      await input.fill(name);await button('创建',page.getByRole('form',{name:'新建节点'})).click();
+      await input.fill(name);
+      const submit=button('创建',page.getByRole('form',{name:'新建节点'}));
+      const start=performance.now();
+      await submit.click();
       await input.waitFor({state:'hidden'});
       await page.getByText((i+1)+' 个可见节点',{exact:true}).first().waitFor();
+      timings.push({name,submitToVisibleMs:performance.now()-start});
       clicks.push({name,x,y});
     });
   }
+  await writeFile(join(dir,'submit-to-visible.json'),JSON.stringify(timings,null,2));
   let w;
   await step('退出建点，下载并核对手动布局',async()=>{
     await page.keyboard.press('Escape');
