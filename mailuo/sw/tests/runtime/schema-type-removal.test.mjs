@@ -4,7 +4,8 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {createWorkspaceHistoryApi,inspectWorkspaceHistorySession,prepareVersionedWorkspaceBatch,workspaceV3CommandRegistry,workspaceV2CommandRegistry} from '../../dist/workspace-commands/src/index.js';
+import {decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {createWorkspaceHistoryApi,defaultNodeOperations,defaultRelationOperations,inspectWorkspaceHistorySession,prepareVersionedWorkspaceBatch,workspaceV3CommandRegistry,workspaceV2CommandRegistry} from '../../dist/workspace-commands/src/index.js';
 import {decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 
@@ -130,4 +131,40 @@ test('authority does not issue a committable plan for an in-use type, forged int
   await assert.rejects(()=>commit(other.request),/预览/);
   const saved=await authority.export(sessionId,clientId,1);
   assert.deepEqual((await decodeProject(saved.bytes)).workspace,expected);
+});
+
+test('relation evidence roles, direction and numeric width keep their final provider',async()=>{
+  for(const presentation of [{fieldRoles:{relationEvidenceStatus:'quality'}},{evidencePolicy:{relationStatusField:'quality'}}]){
+    const w=await input();
+    w.schema.relationTypes.at(-1).fields.push({id:'quality',dataType:'string'});
+    w.views[0].presentation=presentation;
+    await blocked(w,relation,/显示设置/);
+  }
+  for(const defaults of [{direction:{fromRole:'writer',toRole:'editor'}},{widthPx:{fieldId:'quality',domain:[0,1],rangePx:[1,3],fallback:2}}]){
+    const w=await input();
+    w.schema.relationTypes.at(-1).fields.push({id:'quality',dataType:'number'});
+    w.schema.relationTypes.at(-1).roles.editor={min:1};
+    w.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{defaults}};
+    await blocked(w,relation,/样式/);
+  }
+});
+
+test('removing both last unused types keeps default node and relation creation operational',async()=>{
+  const {format,formatVersion,id,schema,exchange}=await input();
+  let w={format,formatVersion,id,exchange,views:[{id:'canvas',positions:{}}],records:[],relations:[],sources:[],
+    schema:{recordTypes:schema.recordTypes.slice(-1),relationTypes:schema.relationTypes.slice(-1)}};
+  w=(await apply(w,record)).workspace;
+  w=(await apply(w,relation)).workspace;
+  assert.deepEqual(w.schema,{recordTypes:[],relationTypes:[]});
+  for(const recordId of ['a','b']){
+    const {editor}=await decodeWorkspaceV3(JSON.stringify(w));
+    const ops=defaultNodeOperations(editor,{recordId,typeId:'default-'+recordId,name:recordId});
+    w=(await prepareVersionedWorkspaceBatch(w,ops)).workspace;
+  }
+  const {editor}=await decodeWorkspaceV3(JSON.stringify(w));
+  const ops=defaultRelationOperations(editor,{relationId:'edge',typeId:'default-link',sourceId:'a',targetId:'b'});
+  w=(await prepareVersionedWorkspaceBatch(w,ops)).workspace;
+  assert.deepEqual(w.records.map(r=>r.typeId),['default-a','default-b']);
+  assert.equal(w.relations[0].typeId,'default-link');
+  assert.equal(w.schema.relationTypes[0].label,'待分类关系');
 });
