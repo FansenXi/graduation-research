@@ -45,11 +45,12 @@ function describeChanges(current, target) {
 
 function info({id, name, revision, createdAt}) { return {id, name, revision, createdAt:createdAt??null}; }
 
-export function createProjectCheckpoints({store, project}) {
+export function createProjectCheckpoints({store,project,manifest=project.manifest,documentId=project.workspace.id,
+  readOnly=project.unverifiedResources.length>0,loadProject=async()=>project}) {
   // The session chooses its own store and immutable original project resource bundle.
   async function inspect(expectedRevision) {
     const state = await store.inspect();
-    if (state.record.workspaceId !== project.manifest.projectId || state.record.documentId !== project.workspace.id)
+    if (state.record.workspaceId !== manifest.projectId || state.record.documentId !== documentId)
       throw Error('快照不属于当前项目');
     if (expectedRevision !== undefined && state.inspection.revision !== expectedRevision)
       throw Error('工作区在快照预览后发生变化，请重新预览。');
@@ -62,7 +63,7 @@ export function createProjectCheckpoints({store, project}) {
   }
   async function exportWithInfo({id,expectedRevision}){
     const {record}=await inspect(expectedRevision),checkpoint=find(record,id);
-    const document=await replaceEditedProjectWorkspace(project,checkpoint.workspace);
+    const document=await replaceEditedProjectWorkspace(await loadProject(),checkpoint.workspace);
     document.manifest.name=checkpoint.name;
     return {bytes:await encodeProject(document),snapshot:info(record.version===1?{...checkpoint,createdAt:null}:checkpoint)};
   }
@@ -72,7 +73,7 @@ export function createProjectCheckpoints({store, project}) {
       return record.checkpoints.map(item=>info(record.version===1?{...item,createdAt:null}:item)).reverse();
     },
     async create({expectedRevision, requestId, name}) {
-      if (project.unverifiedResources.length) throw Error('只读项目无法创建命名快照。');
+      if (readOnly) throw Error('只读项目无法创建命名快照。');
       // checkpoint() validates the revision and original request inside the publication.
       const {checkpoint} = await store.checkpoint({expectedRevision, requestId, name});
       return info(checkpoint);

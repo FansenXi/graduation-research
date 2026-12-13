@@ -224,6 +224,12 @@ export function createNodeWorkspaceHistoryStore(directory){
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
+    async summary(){
+      const {record,inspection}=await readLatest(root);
+      const {workspaceId,documentId}=record,{revision,canUndo,canRedo}=inspection;
+      return {workspaceId,documentId,revision,canUndo,canRedo,
+        checkpoints:record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:record.version===1?null:createdAt??null}))};
+    },
     async inspectReceipt(requestId){
       // Request matching must not materialize a copy of every checkpoint.
       const {record,inspection}=await readLatest(root);

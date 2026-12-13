@@ -84,6 +84,24 @@ function sessionMetadata(metadata,bytes){
     throw Error('项目会话元数据无效');
   return {createdAt:metadata.createdAt,source:clone(source)};
 }
+// A connected project needs its identity and access mode, not a second
+// workspace plus all attachments. Reopen only the original, verified source
+// when an export has to preserve those attachments.
+function sourceReader(directory,sha256){
+  return async()=>{
+    const bytes=await readFile(join(directory,'source.mlproj'));
+    if(hash(bytes)!==sha256)throw Error('项目来源校验失败');
+    return decodeProject(bytes);
+  };
+}
+function bindProject(directory,project,metadata,sha256,store){
+  const {projectId,name,defaultViewId}=project.manifest;
+  return {manifest:{projectId,name,defaultViewId},documentId:project.workspace.id,
+    readOnly:project.unverifiedResources.length>0,loadProject:sourceReader(directory,sha256),metadata,store};
+}
+function editingSession(binding){
+  return {...binding,currentRevision:0,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()};
+}
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
@@ -107,9 +125,16 @@ function clearCancelledPinFocus(session,clientId,action){
 }
 // An author can abandon a preview without advancing the revision. Keep the
 // latest of each workflow per client, including its separate initial-layer seed.
+function workflowKey(preview){
+  // The schema editor compares removal previews for several types before
+  // choosing one. A review for a different type does not supersede it.
+  if(preview.kind==='schema-migration'&&preview.intent.mode==='remove')
+    return JSON.stringify([preview.kind,preview.intent.target,preview.intent.id]);
+  return preview.kind;
+}
 function registerPreview(session,id,preview){
   for(const [key,item] of session.previews)
-    if(item.revision!==preview.revision||item.clientId===preview.clientId&&item.kind===preview.kind)
+    if(item.revision!==preview.revision||item.clientId===preview.clientId&&workflowKey(item)===workflowKey(preview))
       session.previews.delete(key);
   session.previews.set(id,preview);
 }
@@ -168,14 +193,12 @@ export class LocalProjectAuthority {
     const store = createNodeWorkspaceHistoryStore(join(directory, 'history'));
     const api = createWorkspaceHistoryApi(store);
     await api.startWorkspaceSession(metadata.projectId, project.workspace);
-    this.#sessions.set(sessionId, {project,store,metadata,currentRevision:0,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()});
+    this.#sessions.set(sessionId, editingSession(bindProject(directory,project,metadata,metadata.sha256,store)));
     return this.connect(sessionId);
   }
 
-  async #session(sessionId) {
+  async #loadProject(sessionId) {
     if (typeof sessionId !== 'string' || !uuid.test(sessionId)) throw Error('项目会话不存在');
-    const cached = this.#sessions.get(sessionId);
-    if (cached) return cached;
     const directory = join(this.#root, sessionId);
     const [bytes, metadataText] = await Promise.all([
       readFile(join(directory, 'source.mlproj')), readFile(join(directory, 'session.json'), 'utf8'),
@@ -186,16 +209,14 @@ export class LocalProjectAuthority {
     if (metadata.projectId !== project.manifest.projectId || project.workspace.formatVersion !== '0.5.3')
       throw Error('项目身份不一致');
     const store = createNodeWorkspaceHistoryStore(join(directory, 'history'));
-    const current=await createWorkspaceHistoryApi(store).loadWorkspaceSession(metadata.projectId);
-    const session = {project,store,metadata:sessionInfo,currentRevision:current.revision,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()};
-    // Concurrent resumes must share one queue and client registry.
-    if (this.#sessions.has(sessionId)) return this.#sessions.get(sessionId);
-    this.#sessions.set(sessionId, session);
-    return session;
+    return bindProject(directory,project,sessionInfo,metadata.sha256,store);
   }
 
   async connect(sessionId) {
-    const session = await this.#session(sessionId);
+    const binding=this.#sessions.get(sessionId)??await this.#loadProject(sessionId);
+    // Concurrent resumes must share one queue and client registry.
+    const session=this.#sessions.get(sessionId)??editingSession(binding);
+    this.#sessions.set(sessionId,session);
     const clientId = randomUUID();
     const api = createWorkspaceHistoryApi({...session.store,
       compareAndSwap:async input=>{
@@ -204,7 +225,12 @@ export class LocalProjectAuthority {
         return result;
       }});
     session.clients.set(clientId, api);
-    return {sessionId,clientId,name:session.project.manifest.name,...await this.snapshot(sessionId, clientId)};
+    try{return {sessionId,clientId,...await this.snapshot(sessionId, clientId)};}
+    catch(error){
+      session.clients.delete(clientId);
+      if(!session.clients.size)this.#sessions.delete(sessionId);
+      throw error;
+    }
   }
 
   async list(){
@@ -212,18 +238,24 @@ export class LocalProjectAuthority {
     const result=[];
     for(const entry of entries){
       if(!entry.isDirectory()||!uuid.test(entry.name))continue;
-      try{const session=await this.#session(entry.name),current=await session.store.inspect();
-        result.push({sessionId:entry.name,projectId:session.project.manifest.projectId,name:session.project.manifest.name,
-          revision:current.inspection.revision,canUndo:current.inspection.canUndo,canRedo:current.inspection.canRedo,
-          createdAt:session.metadata.createdAt??null,source:session.metadata.source??{kind:'unknown'},
-          checkpoints:current.record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:current.record.version===1?null:createdAt??null}))});}
+      try{
+        // Listing a directory must not open an editing session for every project.
+        const session=this.#sessions.get(entry.name)??await this.#loadProject(entry.name);
+        const current=await session.store.summary();
+        if(current.workspaceId!==session.manifest.projectId||current.documentId!==session.documentId)throw Error('项目身份不一致');
+        result.push({sessionId:entry.name,projectId:session.manifest.projectId,name:session.manifest.name,
+          revision:current.revision,canUndo:current.canUndo,canRedo:current.canRedo,
+          createdAt:session.metadata.createdAt??null,source:clone(session.metadata.source??{kind:'unknown'}),
+          checkpoints:current.checkpoints});
+      }
       catch{result.push({sessionId:entry.name,error:'项目会话暂时无法读取，原数据仍保留'});}
     }
     return result;
   }
 
   async #client(sessionId, clientId) {
-    const session = await this.#session(sessionId);
+    const session = this.#sessions.get(sessionId);
+    if (!session) throw Error('项目会话不存在');
     const api = session.clients.get(clientId);
     if (!api) throw Error('项目客户端不存在，请重新连接');
     return {session, api};
@@ -231,12 +263,13 @@ export class LocalProjectAuthority {
 
   async snapshot(sessionId, clientId) {
     const {session, api} = await this.#client(sessionId, clientId);
-    const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+    const current = await api.loadWorkspaceSession(session.manifest.projectId);
+    if(current.workspace.id!==session.documentId)throw Error('项目身份不一致');
     session.currentRevision=Math.max(session.currentRevision,current.revision);
-    const opening=session.project.manifest.defaultViewId&&projectOpeningView(session.project,current.workspace);
-    return {projectId:current.workspaceId,name:session.project.manifest.name, revision:current.revision, workspace:clone(current.workspace),
+    const opening=session.manifest.defaultViewId&&projectOpeningView(session,current.workspace);
+    return {projectId:current.workspaceId,name:session.manifest.name, revision:current.revision, workspace:clone(current.workspace),
       ...(opening?{defaultViewId:opening}:{}),
-      canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.project.unverifiedResources.length > 0};
+      canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.readOnly};
   }
 
   async layerTargets(sessionId,clientId,viewId){
@@ -313,7 +346,7 @@ export class LocalProjectAuthority {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
       requireAction(input.action);
-      const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current = await api.loadWorkspaceSession(session.manifest.projectId);
       if (current.revision !== input.expectedRevision) throw Error('工作区已变化，请重新预览');
       const request = {workspaceId:current.workspaceId, expectedRevision:input.expectedRevision,
         requestId:input.requestId, action:clone(input.action)};
@@ -326,8 +359,8 @@ export class LocalProjectAuthority {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
       requireAction(input.action);
-      if (session.project.unverifiedResources.length) throw Error('项目包含尚未验证的资源，当前为只读');
-      const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if (session.readOnly) throw Error('项目包含尚未验证的资源，当前为只读');
+      const current = await api.loadWorkspaceSession(session.manifest.projectId);
       const request = {workspaceId:current.workspaceId, expectedRevision:input.expectedRevision,
         requestId:input.requestId, action:clone(input.action)};
       const digest = await digestHistoryRequest(request);
@@ -376,7 +409,7 @@ export class LocalProjectAuthority {
         } catch { throw new ProjectOutcomeUnknown(); }
       }
       clearCancelledPinFocus(session,clientId,request.action);if(!result.receipt.replayed)session.fieldGroups?.clear();
-      session.previews.clear();return {status:'committed', receipt:result.receipt,projectId:result.session.workspaceId,name:session.project.manifest.name,
+      session.previews.clear();return {status:'committed', receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,
         revision:result.session.revision, workspace:clone(result.session.workspace),
         canUndo:result.session.canUndo, canRedo:result.session.canRedo, readOnly:false};
     });
@@ -385,8 +418,8 @@ export class LocalProjectAuthority {
   async previewCopy(sessionId, clientId, input) {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
-      if (session.project.unverifiedResources.length) throw Error('项目包含尚未验证的资源，当前为只读');
-      const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if (session.readOnly) throw Error('项目包含尚未验证的资源，当前为只读');
+      const current = await api.loadWorkspaceSession(session.manifest.projectId);
       if (current.revision !== input.expectedRevision) throw Error('工作区已变化，请重新预览');
       if (typeof input.requestId !== 'string' || !input.requestId.trim()) throw Error('请求身份无效');
       const request = clone(input.request);
@@ -412,8 +445,8 @@ export class LocalProjectAuthority {
   async previewDeletion(sessionId, clientId, input) {
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       let plan,operations,summary;
@@ -443,8 +476,8 @@ export class LocalProjectAuthority {
   async previewParticipants(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       requireJsonValue(input.intent,'participant intent');
@@ -463,8 +496,8 @@ export class LocalProjectAuthority {
   async previewContext(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('专题请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'context intent');
@@ -507,8 +540,8 @@ export class LocalProjectAuthority {
   async previewLiveStyle(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim()||typeof input.groupId!=='string'||!input.groupId.trim())throw Error('样式输入身份无效');
       const intent={style:clone(input.intent),groupId:input.groupId};requireJsonValue(intent,'style intent');
@@ -525,8 +558,8 @@ export class LocalProjectAuthority {
   async previewInstanceImport(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'instance import intent');
@@ -542,8 +575,8 @@ export class LocalProjectAuthority {
   async previewFieldIntent(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'field intent');
       if(typeof input.requestId!=='string'||!input.requestId.trim()||typeof intent.groupId!=='string'||!intent.groupId.trim())throw Error('字段请求身份无效');
@@ -565,8 +598,8 @@ export class LocalProjectAuthority {
   async previewSourceAuthoring(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'source authoring intent');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
@@ -584,7 +617,7 @@ export class LocalProjectAuthority {
   async previewPositionOffset(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新移动。');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'position offset');
@@ -629,7 +662,7 @@ export class LocalProjectAuthority {
   async previewDisplayMove(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览移动');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'display move');
@@ -660,7 +693,7 @@ export class LocalProjectAuthority {
   async previewRelationCreation(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'relation creation');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
@@ -698,7 +731,7 @@ export class LocalProjectAuthority {
   async relationCandidates(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新选择。');
       if(!Array.isArray(input.participants)||input.participants.some(id=>typeof id!=='string'))throw Error('参与者无效');
       const wanted=[...input.participants].sort();
@@ -714,7 +747,7 @@ export class LocalProjectAuthority {
   async previewRecordCreation(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'record creation');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
@@ -758,7 +791,7 @@ export class LocalProjectAuthority {
   async schemaImpact(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新检查影响。');
       if(typeof input.typeId!=='string'||!Array.isArray(input.removed)||input.removed.some(item=>typeof item!=='string'))throw Error('类型影响请求无效');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
@@ -770,7 +803,7 @@ export class LocalProjectAuthority {
   async previewSchemaMigration(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新检查影响。');
       const intent=clone(input.intent);requireJsonValue(intent,'schema migration');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
@@ -810,7 +843,7 @@ export class LocalProjectAuthority {
   async previewInitialLayer(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新打开图层编辑。');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),view=workspaceStartingViews(decoded.views).find(item=>item.id===input.viewId);
       if(!view||inspectAuthoredDisplay(view).status!=='absent')throw Error('视图已经具有图层，请重新打开。');
@@ -831,7 +864,7 @@ export class LocalProjectAuthority {
   async previewLayerAction(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'layer action');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
@@ -914,7 +947,7 @@ export class LocalProjectAuthority {
   async previewViewAction(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览。');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
       const view=workspaceStartingViews(decoded.views).find(item=>item.id===input.viewId);
@@ -941,8 +974,8 @@ export class LocalProjectAuthority {
   async previewCanvasNode(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('画布已变化，请重新选择位置。');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'canvas node intent');
@@ -985,8 +1018,8 @@ export class LocalProjectAuthority {
   async previewCanvasLink(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新选择两端');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'canvas link intent');
@@ -1020,8 +1053,8 @@ export class LocalProjectAuthority {
   async previewRelationReference(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新选择关系');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'relation reference intent');
@@ -1055,8 +1088,8 @@ export class LocalProjectAuthority {
   async previewFusion(sessionId,clientId,input){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新比较');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent),plan=await previewRecordFusion(current.workspace,intent);
@@ -1078,8 +1111,8 @@ export class LocalProjectAuthority {
   async #commitPlanned(sessionId,clientId,input,kind){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
-      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
       const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
       const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:
@@ -1135,7 +1168,7 @@ export class LocalProjectAuthority {
       session.fieldGroups?.clear();
       if(kind==='field-intent'&&preview.fieldGroup){session.fieldGroups??=new Map();session.fieldGroups.set(preview.fieldGroup.key,preview.fieldGroup.targets);}
       session.previews.clear();if(kind==='cut')session.cuts.delete(clientId);
-      return {status:'committed',receipt:result.receipt,projectId:result.session.workspaceId,name:session.project.manifest.name,revision:result.session.revision,
+      return {status:'committed',receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,revision:result.session.revision,
         workspace:clone(result.session.workspace),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false};
     });
   }
@@ -1169,8 +1202,8 @@ export class LocalProjectAuthority {
   async markCut(sessionId, clientId, input) {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
-      if (session.project.unverifiedResources.length) throw Error('项目包含尚未验证的资源，当前为只读');
-      const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if (session.readOnly) throw Error('项目包含尚未验证的资源，当前为只读');
+      const current = await api.loadWorkspaceSession(session.manifest.projectId);
       if (current.revision !== input.expectedRevision) throw Error('工作区已变化，请重新选择');
       const controller = new CutPasteHistoryController(api);
       const selection = await controller.cut({sessionKey:sessionId,session:current,projectId:current.workspaceId,
@@ -1185,7 +1218,7 @@ export class LocalProjectAuthority {
     return this.#enqueue(session, async () => {
       const controller = session.cuts.get(clientId);
       if (!controller?.selection) throw Error('请先选择要剪切的显示');
-      const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current = await api.loadWorkspaceSession(session.manifest.projectId);
       if (current.revision !== input.expectedRevision) throw Error('工作区已变化，请重新预览');
       const intent = {selection:controller.selection,targets:clone(input.targets),
         ...(input.targetViewId===undefined?{}:{targetViewId:input.targetViewId}),
@@ -1231,10 +1264,11 @@ export class LocalProjectAuthority {
   async export(sessionId, clientId, expectedRevision) {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
-      const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
+      const current = await api.loadWorkspaceSession(session.manifest.projectId);
       if (current.revision !== expectedRevision) throw Error('工作区已变化，请重新保存');
-      if (session.project.unverifiedResources.length) return {revision:current.revision, bytes:Uint8Array.from(session.project.originalBytes)};
-      const document = await replaceEditedProjectWorkspace(session.project,current.workspace);
+      const project=await session.loadProject();
+      if (session.readOnly) return {revision:current.revision, bytes:Uint8Array.from(project.originalBytes)};
+      const document = await replaceEditedProjectWorkspace(project,current.workspace);
       return {revision:current.revision, bytes:await encodeProject(document)};
     });
   }

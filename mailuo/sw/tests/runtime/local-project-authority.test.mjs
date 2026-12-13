@@ -845,3 +845,24 @@ test('abandoned canvas previews expire per client without losing a peer’s pend
   assert.equal(replay.receipt.replayed,true);
   assert.deepEqual(replay.workspace,result.workspace);
 });
+
+test('listing is detached and exports recheck source bytes before reusing original resources',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-project-source-'));
+  const authority=new LocalProjectAuthority(root);
+  const {sessionId,clientId,workspace}=await authority.open((await fixture()).bytes);
+  const checkpoint=await authority.createCheckpoint(sessionId,clientId,{expectedRevision:0,requestId:randomUUID(),name:'原件'});
+  const browser=new LocalProjectAuthority(root);
+  assert.equal((await browser.list())[0].checkpoints[0].id,checkpoint.id);
+  const file=join(root,sessionId,'source.mlproj');
+  const original=await readFile(file),damaged=Buffer.from(original);
+  damaged[80]^=1;
+  await writeFile(file,damaged);
+  await assert.rejects(()=>browser.connect(sessionId),/项目来源校验失败/);
+  await assert.rejects(()=>authority.export(sessionId,clientId,0),/项目来源校验失败/);
+  await assert.rejects(()=>authority.exportCheckpoint(sessionId,clientId,{id:checkpoint.id,expectedRevision:0}),/项目来源校验失败/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,workspace);
+  await writeFile(file,original);
+  const restored=await authority.export(sessionId,clientId,0);
+  assert.deepEqual((await decodeProject(restored.bytes)).workspace,workspace);
+  assert.deepEqual((await browser.connect(sessionId)).workspace,workspace);
+});
