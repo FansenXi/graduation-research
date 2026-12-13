@@ -17,6 +17,22 @@ export async function run({page,button,dir,openProject,step}){
   const likely=page.getByRole('button',{name:/^可能相似：叶宁/});
   const panel=page.getByRole('complementary',{name:'比较与融合对象'});
   const preview=panel.getByRole('region',{name:'融合预览'});
+  const overview=panel.getByRole('group',{name:'名称',exact:true});
+  const position=panel.getByLabel('使用的位置');
+  async function checkComparison(host){
+    const text=await host.innerText();
+    assert.doesNotMatch(text,/未命名字段|人物 · 通信 · 人物/);
+    assert.match(text,/1 条关系 · 3 项语义/);
+    for(const [name,...labels] of [
+      ['通信','发信人 A · 叶宁','收信人 陈冬','互寄讲义'],
+      ['师生','老师 陈冬','学生 A · 叶宁','讲授天文学'],
+      ['共同研究','提议人 A · 叶宁','协作者 陈冬','共同整理笔记']
+    ]){
+      const detail=await host.getByRole('region',{name,exact:true}).innerText();
+      for(const value of [...labels,'来往书信汇编'])assert.ok(detail.includes(host===preview?value.replace('A · ',''):value),detail);
+    }
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth),'比较面板不能横向溢出');
+  }
   const {badge,checkTeaching}=semanticInspector(page,button);
   const compare=async count=>{
     for(const [name,host] of [['通信',letters],['人物',people]]){
@@ -69,6 +85,12 @@ export async function run({page,button,dir,openProject,step}){
     await likely.click();
     await panel.waitFor();
     assert.equal(await panel.getByLabel('保留的对象').inputValue(),original.id);
+    assert.ok(await overview.getByRole('radio',{name:/^使用/}).isChecked());
+    const first=panel.getByRole('region',{name:'A · 叶宁',exact:true});
+    const second=panel.getByRole('region',{name:'B · 叶宁',exact:true});
+    assert.match(await first.innerText(),/通信、人物/);
+    assert.match(await second.innerText(),/0 条关系/);
+    await checkComparison(panel);
   });
   await step('选择保持分开，再点叶宁确认相似提示消失',async()=>{
     await button('保持分开',panel).click();
@@ -102,10 +124,30 @@ export async function run({page,button,dir,openProject,step}){
     assert.deepEqual(unmarked.workspace.mailuoRecordSeparation?.pairs??[],[]);
     await likely.click();
   });
+  const originalDisplay=baseline.views[0].authoredDisplay.nodeDisplays.find(n=>n.entityId===original.id&&n.layerId==='layer:letters');
+  const alternate=unmarked.workspace.views[0].authoredDisplay.nodeDisplays.find(n=>n.entityId===duplicate.id);
+  await step('改用另一处位置，预览时核对保留对象与显示来源各自独立',async()=>{
+    await position.selectOption(alternate.id);
+    await button('预览融合',panel).click();
+    await preview.waitFor();
+    await preview.getByRole('img',{name:'图层内相对位置，保留 B 的位置'}).waitFor();
+    const text=await preview.innerText();
+    assert.ok(text.includes('B · 叶宁 → A · 叶宁')&&text.includes('保留 A 的显示'),text);
+    assert.ok(text.includes('位置　B · ('+alternate.position.x+', '+alternate.position.y+')'),text);
+  });
+  await step('返回调整，核对上一轮选择仍在，恢复原位置',async()=>{
+    await button('返回调整',panel).click();
+    assert.equal(await position.inputValue(),alternate.id);
+    await position.selectOption(originalDisplay.id);
+    assert.equal(await button('确认融合',panel).count(),0);
+  });
   await step('检查保留对象及融合预览，核对同名对象的显示位置',async()=>{
     await button('预览融合',panel).click();
     await preview.waitFor();
     assert.equal(await button('确认融合',preview).isEnabled(),true,await preview.innerText());
+    await preview.getByRole('img',{name:'图层内相对位置，保留 A 的位置'}).waitFor();
+    assert.ok((await preview.innerText()).includes('位置　A · (10, 20)'));
+    await checkComparison(preview);
     await button('确认融合',preview).scrollIntoViewIfNeeded();
   });
   await step('确认融合，核对身份映射、两个图层和全部角色',async()=>{
