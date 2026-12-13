@@ -1,3 +1,4 @@
+import {useViewInputFocus} from './useViewInputFocus';
 import {ProjectEditOutcomeError,projectEditFailureMessage,type ProjectLayerRemovalSummary} from './project-service';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
@@ -107,7 +108,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const [moveTransitions,setMoveTransitions]=useState<string[]>([]);
   const [movePlan,setMovePlan]=useState<{preview:NodeDisplayMovePreview;token:string}>();
   const [transitionDraft,setTransitionDraft]=useState(false);
-  const renameFocus=useRef<{id:string;initial:string;composing:boolean}|undefined>(undefined);
+  const {focus:renameFocus,close:closeRename}=useViewInputFocus<{id:string;initial:string;composing:boolean}>(nameDrafts);
   const newNameComposing=useRef(false);
   const positionFocus=useRef<{id:string;initial:string;node:AuthoredViewNodeDisplay}|undefined>(undefined);
   useEffect(()=>()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);},[positionDrafts]);
@@ -123,9 +124,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     if(!name.trim()){if(input)nameDrafts?.settle(input,'failed');setError('请输入图层名称。');return;}
     if(focus.composing)return;
     void onRenameLayer(layer.id,name,input?.groupId??focus.id,name===baseline,input).then(()=>{
-      if(input){nameDrafts?.markCommitted(input.groupId,name!==baseline);nameDrafts?.settle(input,'applied');}setError('');
+      setError('');
     }).catch(cause=>{
-      if(input)nameDrafts?.settle(input,cause instanceof ProjectEditOutcomeError?'unknown':'failed');
       outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);
       setError(projectEditFailureMessage(cause,`图层名称尚未生效：${String(cause)}`));
     });
@@ -311,7 +311,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
-          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={()=>{if(renameFocus.current)nameDrafts?.close(renameFocus.current.id);renameFocus.current=undefined;}} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
+          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={closeRename} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
             const name=event.target.value;
             setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
             renameLayer(name);

@@ -1,3 +1,4 @@
+import {useViewInputFocus} from './useViewInputFocus';
 import {createPortal} from 'react-dom';
 import {ContextLayoutPreview} from './ContextLayoutPreview';
 import {projectEditFailureMessage} from './project-service';
@@ -145,7 +146,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
   const [pinSelection,setPinSelection]=useState<{contextId:string;recordId:string}>();
   const [pinX,setPinX]=useState('');
   const [pinY,setPinY]=useState('');
-  const pinFocus=useRef<{id:string;initial:string;axis:'x'|'y';composing?:boolean}|undefined>(undefined);
+  const {focus:pinFocus,close:closePin}=useViewInputFocus<{id:string;initial:string;axis:'x'|'y';composing?:boolean}>(pinInputChannel);
   const [layoutOpen,setLayoutOpen]=useState(false);
   const pinLayoutRef=useRef<HTMLDetailsElement>(null);
   const [pinInvalid,setPinInvalid]=useState(false);
@@ -622,8 +623,8 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
           <option value="">选择细节记录</option>
           {layoutNodes.map(id=><option key={id} value={id}>{recordName(id)}{layout?.fixed?.[id]?'（已固定）':''}</option>)}
         </select></label>
-        <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinX,axis:'x'};}} onBlur={()=>{pinFocus.current=undefined;}} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('x',event.currentTarget.value);}} onChange={e=>updatePin('x',e.target.value)}/></label>
-        <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinY,axis:'y'};}} onBlur={()=>{pinFocus.current=undefined;}} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('y',event.currentTarget.value);}} onChange={e=>updatePin('y',e.target.value)}/></label>
+        <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinX,axis:'x'};}} onBlur={closePin} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('x',event.currentTarget.value);}} onChange={e=>updatePin('x',e.target.value)}/></label>
+        <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinY,axis:'y'};}} onBlur={closePin} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('y',event.currentTarget.value);}} onChange={e=>updatePin('y',e.target.value)}/></label>
         <button disabled={busy||!fixedPoint} onClick={()=>void applyLayout(()=>layoutAction('unpin'))}>解除固定位置</button>
         <p className="help" role="status" aria-label="布局保存状态">{busy?'正在保存布局…':savedLayoutContext===contextId?'布局已保存':''}</p>
       </details>

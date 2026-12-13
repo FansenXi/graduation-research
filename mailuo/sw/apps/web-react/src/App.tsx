@@ -48,6 +48,7 @@ import {RecordPositionPanel} from './RecordPositionPanel';
 import {draftNeedsDecision,type EditorDraftIntent,type EditorDraftOwner} from './editor-draft-coordinator';
 import {changedInputPaths,mergeLiveInput,EntityInputChannel,PositionInputChannel,LiveInputCoordinator,LiveInputValidationError,type LiveInputReceipt} from './live-input-coordinator';
 import {applyLiveStyle,desiredLiveStyle,inspectLiveStyle,mergeLiveStyle,type LiveStyleAnchor,type LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
+import {prepareViewInput,recoverViewInput} from './live-view-input';
 import {inspectLiveContextPin,type LiveContextPin} from './live-context-pin';
 import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {ProjectFileControls} from './ProjectFileControls';
@@ -136,7 +137,8 @@ type BatchPositionGroup={id:string;historyId?:string;session:string;viewId:strin
 const batchDraftKey=(session:string,viewId:string,options:SearchBatchOption[])=>JSON.stringify([session,viewId,options.map(option=>[option.key,[...option.recordIds].sort()]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
 type LiveRelationGroup={id:string;session:string;relationId:string;fieldId:string;composing:boolean};
 type LiveSourceGroup={id:string;session:string;sourceId:string;field:'title'|'url'|'uri'|'archive_id';composing:boolean};
-type LiveViewGroup={session:string;base?:ViewDefinition;committed:boolean;signature?:string;historyId?:string;recovery?:{kind:'layer-name';id:string;viewId:string}};
+type ViewEdit={input:LiveInputReceipt<string>;cancel:boolean;onApplied?:()=>void}|{input?:never;viewId:string;operations:unknown[]};
+type ViewInputOutcome={session:string;viewId:string;historyId:string;input:LiveInputReceipt<string>};
 type LivePositionGroup={session:string;committed:boolean};
 type SinglePositionIntent={session:string;viewId:string;recordId:string;displayId?:string;axis:'x'|'y';groupId:string;group:LivePositionGroup;input?:LiveInputReceipt<string>};
 type CanvasLinkPending={session:string;viewId:string;generation:number;sourceDisplayId:string;targetDisplayId:string;sourceRecordId:string;targetRecordId:string;layerId:string;baseline:unknown};
@@ -321,9 +323,9 @@ function App(){
   const resumedContext=useRef<{session:string;id:string;groupId:string;incoming?:string;latest:ResearchContextDocument;paths:string[]}|undefined>(undefined);
   const outcomePosition=useRef<{session:string;viewId:string;group:BatchPositionGroup;draftRevision:number;input?:LiveInputReceipt<string>}|undefined>(undefined);
   const outcomeSinglePosition=useRef<SinglePositionIntent|undefined>(undefined);
-  const outcomeView=useRef<{session:string;viewId:string;layerId:string;draftRevision:number;groupId:string;group:LiveViewGroup;input?:LiveInputReceipt<string>}|undefined>(undefined);
-  const outcomeStyle=useRef<{session:string;viewId:string;groupId:string;group:LiveViewGroup;input:LiveInputReceipt<string>}|undefined>(undefined);
-  const outcomePin=useRef<{session:string;viewId:string;groupId:string;group:LiveViewGroup;input:LiveInputReceipt<string>}|undefined>(undefined);
+  const outcomeView=useRef<ViewInputOutcome&{layerId:string}|undefined>(undefined);
+  const outcomeStyle=useRef<ViewInputOutcome|undefined>(undefined);
+  const outcomePin=useRef<ViewInputOutcome|undefined>(undefined);
   const outcomeLiterature=useRef<{session:string;recordId:string;fieldId:string;sourceId:string;title:string}|undefined>(undefined);
   const inputResume=useRef<{session:string;workspace:Workspace;original?:LiveInputReceipt;outcome:'committed'|'not-committed'}|undefined>(undefined);
   const [historyError,setHistoryError]=useState('');
@@ -535,7 +537,6 @@ function App(){
   }
   const invalidPositionValues=useRef(new PositionInputChannel(liveInputs.current));
   const livePositionGroups=useRef(new Map<string,LivePositionGroup>());
-  const liveViewGroups=useRef(new Map<string,LiveViewGroup>());
   const liveContextGroups=useRef(new Map<string,{session:string;base?:ResearchContextDocument;version?:number;at?:string;committed:boolean;historyId?:string}>());
   function beginRecordField(field:FieldDefinition){
     if(!recordDraftTarget)return;
@@ -691,57 +692,60 @@ function App(){
     liveQueue.current=result.catch(report).finally(()=>setLivePending(count=>count-1));
     return result;
   }
-  function queueViewEdit(viewId:string,groupId:string,cancel:boolean,build:(base:ViewDefinition)=>unknown[]|Promise<unknown[]>,recovery?:{kind:'layer-name';id:string;viewId:string},input?:LiveInputReceipt<string>,onApplied?:()=>void):Promise<void>{
+  function queueViewEdit(change:ViewEdit):Promise<void>{
+    const {input}=change;
+    const session=draftSession,prior=liveQueue.current;
     if(input?.target.kind==='style')advanceDraftClock();else touchEditorDraft();
-    let group=liveViewGroups.current.get(groupId);
-    if(!group){group={session:draftSession,committed:false,recovery};liveViewGroups.current.set(groupId,group);}
-    const captured=group;setLivePending(count=>count+1);
-    const prior=liveQueue.current;let reported:unknown;
+    setLivePending(count=>count+1);
+    let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;if(input)liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
-    const finish=()=>{if(input){liveInputs.current.markCommitted(input.groupId,captured.committed);liveInputs.current.settle(input,'applied');onApplied?.();refreshLiveInputs();}};
-    const execute=async()=>{try{if(!input)await prior;
-      await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
-      if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择编辑目标');
-      const view=current.viewEditors.find(item=>item.view.id===viewId)?.view;if(!view)throw Error('原视图已不存在');
-      liveViewGroups.current.set(captured.historyId??groupId,captured);
-      let historyId=captured.historyId??groupId,rebased=false;
-      if(captured.committed&&!await projectService.canCancelGroup(historyId)){
-        captured.base=undefined;captured.committed=false;captured.signature=undefined;historyId=crypto.randomUUID();captured.historyId=historyId;liveViewGroups.current.set(historyId,captured);rebased=true;
+    const execute=async()=>{try{
+      if(!change.input)await prior;
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const current=latestWorkspace.current;
+      if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择编辑目标');
+      const viewId=change.input?change.input.target.path[0]:change.viewId;
+      const view=current.viewEditors.find(item=>item.view.id===viewId)?.view;
+      if(!view||typeof viewId!=='string')throw Error('原视图已不存在');
+      if(!change.input){
+        await commitUnifiedHistory(current,{kind:'edit',groupId:crypto.randomUUID(),operations:change.operations});
+        return;
       }
-      if(!captured.base)captured.base=structuredClone(view);
-      if(cancel&&!rebased){projectService.requireResolvedGroupForRevert(historyId);if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);captured.committed=false;captured.signature=undefined;}finish();return;}
-      if(input?.target.kind==='layer'&&recovery?.kind==='layer-name'){
-        const inspected=inspectAuthoredDisplay(view),layer=inspected.status==='authored'?inspected.config.layers.find(item=>item.id===recovery.id):undefined;
+      const {input,cancel:requestedCancel,onApplied}=change;
+      const {historyId,committed,cancel}=await prepareViewInput(liveInputs.current,input,requestedCancel,id=>projectService.canCancelGroup(id));
+      const finish=(published:boolean)=>{
+        liveInputs.current.markCommitted(input.groupId,published);
+        liveInputs.current.settle(input,'applied');onApplied?.();refreshLiveInputs();
+      };
+      if(cancel){
+        projectService.requireResolvedGroupForRevert(historyId);
+        if(committed)await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);
+        finish(false);return;
+      }
+      if(input.target.kind==='layer'){
+        const layerId=input.target.path[1];
+        const inspected=inspectAuthoredDisplay(view),layer=inspected.status==='authored'?inspected.config.layers.find(item=>item.id===layerId):undefined;
         if(!layer)throw Error('图层已不存在');
-        if(layer.name===input.value){projectService.requireResolvedGroupForRevert(historyId);finish();return;}
-        const plan=await projectService.previewLayerAction(viewId,undefined,{type:'rename-layer',id:recovery.id,name:input.value},historyId);
+        if(layer.name===input.value){projectService.requireResolvedGroupForRevert(historyId);finish(committed);return;}
+        const plan=await projectService.previewLayerAction(viewId,undefined,{type:'rename-layer',id:layer.id,name:input.value},historyId);
         if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
         await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitLayerAction(plan));
-        captured.committed=true;captured.signature=input.value;finish();return;
-      }
-      if(input&&(input.target.kind==='style'||input.target.kind==='context-pin')){
-        if(input.target.kind==='style'){
-          const value=JSON.parse(input.value) as {operation:LiveStyleOperation;before:unknown;anchor:LiveStyleAnchor;effectiveBefore?:unknown};
-          const otherDraft=lastNonStyleDraft.current;
-          const ownsInput=()=>liveInputs.current.isPublishing(input)&&lastNonStyleDraft.current===otherDraft&&latestWorkspace.current===current;
-          const plan=await projectService.previewLiveStyle({operation:value.operation,before:value.before,anchor:value.anchor,...(value.effectiveBefore!==undefined?{effectiveBefore:value.effectiveBefore}:{})},historyId,ownsInput);
-          if(plan.unchanged){projectService.requireResolvedGroupForRevert(historyId);finish();return;}
-          if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
-          await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[value.operation]},undefined,undefined,undefined,input,undefined,()=>projectService.commitLiveStyle(plan));
-          captured.committed=true;captured.signature=JSON.stringify([value.operation]);finish();return;
-        }else{
-          const value=JSON.parse(input.value) as {pin:LiveContextPin;before:unknown};
-          const plan=await projectService.previewContext({kind:'pin',pin:value.pin},historyId,value.before);
-          if(plan.unchanged){projectService.requireResolvedGroupForRevert(historyId);finish();return;}
-          if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
-          await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitContext(plan));
-          captured.committed=true;captured.signature=JSON.stringify(value.pin);finish();return;
-        }
-      }
-      const operations=await build(captured.base),signature=JSON.stringify(operations);
-      if(!operations.length){projectService.requireResolvedGroupForRevert(historyId);if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);captured.committed=false;captured.signature=undefined;}finish();return;}
-      if(captured.signature===signature){projectService.requireResolvedGroupForRevert(historyId);finish();return;}
-      await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations},undefined,undefined,undefined,input);captured.committed=true;captured.signature=signature;finish();
+      }else if(input.target.kind==='style'){
+        const value=JSON.parse(input.value) as {operation:LiveStyleOperation;before:unknown;anchor:LiveStyleAnchor;effectiveBefore?:unknown};
+        const otherDraft=lastNonStyleDraft.current;
+        const ownsInput=()=>liveInputs.current.isPublishing(input)&&lastNonStyleDraft.current===otherDraft&&latestWorkspace.current===current;
+        const plan=await projectService.previewLiveStyle({operation:value.operation,before:value.before,anchor:value.anchor,...(value.effectiveBefore!==undefined?{effectiveBefore:value.effectiveBefore}:{})},historyId,ownsInput);
+        if(plan.unchanged){projectService.requireResolvedGroupForRevert(historyId);finish(committed);return;}
+        if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
+        await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[value.operation]},undefined,undefined,undefined,input,undefined,()=>projectService.commitLiveStyle(plan));
+      }else if(input.target.kind==='context-pin'){
+        const value=JSON.parse(input.value) as {pin:LiveContextPin;before:unknown};
+        const plan=await projectService.previewContext({kind:'pin',pin:value.pin},historyId,value.before);
+        if(plan.unchanged){projectService.requireResolvedGroupForRevert(historyId);finish(committed);return;}
+        if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
+        await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitContext(plan));
+      }else throw Error('输入与视图编辑目标不一致。');
+      finish(true);
     }catch(error){report(error);throw error;}};
     const result=input?liveInputs.current.schedule(input,execute,report):execute();
     liveQueue.current=result.catch(report).finally(()=>setLivePending(count=>count-1));
@@ -755,7 +759,7 @@ function App(){
     let before:unknown;try{before=inspectLiveStyle(raw,operation,anchor);}catch(error){const input=liveInputs.current.accept({session:draftSession,kind:'style',path:identity},groupId,JSON.stringify({operation,cancel,before:null,anchor,effectiveBefore}));liveInputs.current.settle(input,'failed');refreshLiveInputs();return Promise.reject(error);}
     const input=liveInputs.current.accept({session:draftSession,kind:'style',path:identity},groupId,JSON.stringify({operation,cancel,before,anchor,effectiveBefore}));
     liveInputs.current.captureBaseline(input,before);refreshLiveInputs();
-    return queueViewEdit(operation.viewId,groupId,cancel,()=>[],undefined,input);
+    return queueViewEdit({input,cancel});
   }
   function queueStyleRaw(operation:LiveStyleOperation,groupId:string,baseline:ViewDefinition,anchor:LiveStyleAnchor,rawValue:string,composing:boolean,effectiveBefore?:unknown):void{
     const current=latestWorkspace.current;if(!current||operation.type!=='view.style.set')return;
@@ -796,13 +800,13 @@ function App(){
     const input=pinInputs.current.accept(key,groupId,JSON.stringify({pin,before}),composing);pinInputs.current.captureBaseline(input,before);refreshLiveInputs();
     const valid=pin.rawX.trim()!==''&&pin.rawY.trim()!==''&&Number.isFinite(Number(pin.rawX))&&Number.isFinite(Number(pin.rawY));
     if(composing)return Promise.resolve();if(!valid){pinInputs.current.settle(input,'failed');refreshLiveInputs();return Promise.resolve();}
-    return queueViewEdit(pin.viewId,groupId,cancel,()=>[],undefined,input,()=>{
+    return queueViewEdit({input,cancel,onApplied:()=>{
       const latest=latestWorkspace.current,view=latest?.viewEditors.find(item=>item.view.id===pin.viewId)?.view;
       const point=(view?.contextLayouts as Record<string,{fixed?:Record<string,{x:number;y:number}>}>|undefined)?.[pin.contextId]?.fixed?.[pin.recordId];
       if(!point)return;for(const axis of ['x','y'] as const){if(axis===pin.axis)continue;const otherKey=JSON.stringify([draftSession,pin.viewId,pin.contextId,pin.recordId,axis]),other=pinInputs.current.receipt(otherKey);
         if(!other||other.sequence>=input.sequence||pinInputs.current.state(otherKey)!=='failed')continue;
         try{const old=(JSON.parse(other.value) as {pin:LiveContextPin}).pin,raw=axis==='x'?old.rawX:old.rawY;if(raw.trim()&&Number.isFinite(Number(raw))&&Number(raw)===point[axis])pinInputs.current.settle(other,'applied');}catch{/* Preserve malformed input. */}}
-    });
+    }});
   }
   function contextChangedPaths(before:ResearchContextDocument,after:ResearchContextDocument):string[]{
     const clean=(value:ResearchContextDocument)=>{const copy=structuredClone(value);delete (copy.context as unknown as Record<string,unknown>).version;delete (copy.context as unknown as Record<string,unknown>).updatedAt;delete (copy.context as unknown as Record<string,unknown>).revisionHistory;return copy;};
@@ -1809,7 +1813,6 @@ function App(){
     const editSession=JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
     const draftRevision=draftClock.current;
     const batchGroup=action.kind==='edit'&&action.groupId&&(batchIntent?.historyId??batchIntent?.id)===action.groupId?batchIntent:action.kind==='edit'&&action.groupId&&(searchBatchGroup.current?.historyId??searchBatchGroup.current?.id)===action.groupId?searchBatchGroup.current:undefined;
-    const viewGroup=action.kind==='edit'&&action.groupId?liveViewGroups.current.get(action.groupId):undefined,viewTarget=viewGroup?.recovery;
     const contextGroup=action.kind==='edit'&&action.groupId?liveContextGroups.current.get(action.groupId):undefined;
     const contextOperation=action.kind==='edit'&&action.groupId?action.operations.find(item=>item&&typeof item==='object'&&'type' in item&&item.type==='context.upsert'&&'document' in item) as {document?:{context?:{id?:unknown}}}|undefined:undefined;
     const positionGroup=action.kind==='edit'&&action.groupId&&(positionIntent?.historyId??positionIntent?.id)===action.groupId?positionIntent:action.kind==='edit'&&action.groupId&&(batchPositionGroup.current?.historyId??batchPositionGroup.current?.id)===action.groupId?batchPositionGroup.current:undefined;
@@ -1865,9 +1868,13 @@ function App(){
         if(error.originating&&contextGroup&&action.kind==='edit'&&action.groupId&&typeof contextTarget==='string'&&(!outcomeContext.current||outcomeContext.current.session!==editSession))outcomeContext.current={session:editSession,viewId:current.view.id,id:contextTarget,draftRevision,groupId:action.groupId,group:contextGroup,input:inputIntent as LiveInputReceipt<string>|undefined};
         if(error.originating&&positionGroup&&(!outcomePosition.current||outcomePosition.current.session!==editSession))outcomePosition.current={session:editSession,viewId:positionGroup.viewId,group:positionGroup,draftRevision,input:inputIntent as LiveInputReceipt<string>|undefined};
         if(error.originating&&singlePositionIntent&&(!outcomeSinglePosition.current||outcomeSinglePosition.current.session!==editSession))outcomeSinglePosition.current=singlePositionIntent;
-        if(error.originating&&viewTarget&&viewGroup&&action.kind==='edit'&&action.groupId&&(!outcomeView.current||outcomeView.current.session!==editSession))outcomeView.current={session:editSession,viewId:viewTarget.viewId,layerId:viewTarget.id,draftRevision,groupId:action.groupId,group:viewGroup,input:inputIntent as LiveInputReceipt<string>|undefined};
-        if(error.originating&&inputIntent?.target.kind==='style'&&viewGroup&&action.kind==='edit'&&action.groupId&&(!outcomeStyle.current||outcomeStyle.current.session!==editSession))outcomeStyle.current={session:editSession,viewId:String(inputIntent.target.path[0]),groupId:action.groupId,group:viewGroup,input:inputIntent as LiveInputReceipt<string>};
-        if(error.originating&&inputIntent?.target.kind==='context-pin'&&viewGroup&&action.kind==='edit'&&action.groupId&&(!outcomePin.current||outcomePin.current.session!==editSession))outcomePin.current={session:editSession,viewId:String(inputIntent.target.path[0]),groupId:action.groupId,group:viewGroup,input:inputIntent as LiveInputReceipt<string>};
+        if(error.originating&&action.kind==='edit'&&action.groupId&&inputIntent){
+          const {kind,path}=inputIntent.target;
+          const outcome={session:editSession,viewId:String(path[0]),historyId:action.groupId,input:inputIntent as LiveInputReceipt<string>};
+          if(kind==='layer'&&outcomeView.current?.session!==editSession)outcomeView.current={...outcome,layerId:String(path[1])};
+          if(kind==='style'&&outcomeStyle.current?.session!==editSession)outcomeStyle.current=outcome;
+          if(kind==='context-pin'&&outcomePin.current?.session!==editSession)outcomePin.current=outcome;
+        }
         setHistoryOutcome({session:editSession,message:error.message});
       }
       throw error;
@@ -2022,19 +2029,16 @@ function App(){
           if(!contextDraft.input)resumedContext.current={session,id:contextDraft.id,groupId:contextDraft.groupId,latest:structuredClone(latest),paths:contextChangedPaths(base,latest)};}}
       if(blockedEntities.some(item=>item.kind==='record'))liveRecordGroup.current=undefined;
       if(blockedEntities.some(item=>item.kind==='relation'))liveRelationGroup.current=undefined;
-      liveViewGroups.current.clear();livePositionGroups.current.clear();
+      livePositionGroups.current.clear();
       if(trackedSingle&&singlePosition){if(refreshed.outcome==='committed'&&singlePosition.input){const view=refreshed.workspace.viewEditors.find(item=>item.view.id===singlePosition.viewId)?.view,inspection=view&&inspectAuthoredDisplay(view),published=singlePosition.displayId&&inspection?.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===singlePosition.displayId&&item.entityId===singlePosition.recordId)?.position:view?.positions[singlePosition.recordId];if(published)invalidPositionValues.current.confirmIncluded(singlePosition.input,published);liveInputs.current.settle(singlePosition.input,'applied');}
         if(refreshed.outcome==='committed'&&refreshed.focusContinues){singlePosition.group.committed=true;if(singlePosition.input)liveInputs.current.bindFocus(singlePosition.input.groupId,livePositionGroups.current,singlePosition.groupId,singlePosition.group);
           else livePositionGroups.current.set(singlePosition.groupId,singlePosition.group);}else liveInputs.current.rebase(singlePosition.groupId);}
-      if(trackedView&&viewDraft){if(refreshed.outcome==='committed'&&refreshed.focusContinues){viewDraft.group.committed=true;liveViewGroups.current.set(viewDraft.groupId,viewDraft.group);liveInputs.current.markCommitted(viewDraft.groupId,true);}else liveInputs.current.rebase(viewDraft.groupId);}
-      if(trackedStyle&&styleDraft){if(refreshed.outcome==='committed')liveInputs.current.settle(styleDraft.input,'applied');
-        if(refreshed.outcome==='committed'){styleDraft.group.committed=true;liveViewGroups.current.set(styleDraft.groupId,styleDraft.group);if(refreshed.focusContinues)liveInputs.current.markCommitted(styleDraft.groupId,true);else liveInputs.current.rebase(styleDraft.groupId);}else liveInputs.current.rebase(styleDraft.groupId);}
-      if(trackedPin&&pinDraft){if(refreshed.outcome==='committed')liveInputs.current.settle(pinDraft.input,'applied');
-        if(refreshed.outcome==='committed'){pinDraft.group.committed=true;liveViewGroups.current.set(pinDraft.groupId,pinDraft.group);if(refreshed.focusContinues)liveInputs.current.markCommitted(pinDraft.groupId,true);else liveInputs.current.rebase(pinDraft.groupId);}else liveInputs.current.rebase(pinDraft.groupId);}
+      if(trackedView&&viewDraft)recoverViewInput(liveInputs.current,viewDraft,refreshed);
+      if(trackedStyle&&styleDraft)recoverViewInput(liveInputs.current,styleDraft,refreshed);
+      if(trackedPin&&pinDraft)recoverViewInput(liveInputs.current,pinDraft,refreshed);
       if(trackedBatch&&batch){searchBatchGroup.current=undefined;if(refreshed.outcome==='committed'&&batch.input)liveInputs.current.settle(batch.input,'applied');
         if(refreshed.outcome==='committed'&&refreshed.focusContinues)batch.group.committed=true;else{batch.group.bases=undefined;batch.group.committed=false;}
         recoveredBatchGroup.current=batch.group;}
-      if(trackedView&&viewDraft&&refreshed.outcome==='committed'&&viewDraft.draftRevision===draftRevision)invalidLayerNames.current.delete(JSON.stringify([session,viewDraft.viewId,viewDraft.layerId]));
       if(tracked&&pending&&literature&&literature.session===session&&pending.kind==='record'&&literature.recordId===pending.id&&refreshed.outcome==='committed'){
         const key=JSON.stringify([session,literature.recordId,literature.fieldId]);setConfirmedLiterature(previous=>({...previous,[key]:literature.title}));
       }
@@ -5144,9 +5148,9 @@ function App(){
       nameDrafts={invalidLayerNames.current} nameDraftKey={id=>JSON.stringify([draftSession,ws.view.id,id])}
       positionDrafts={invalidPositionValues.current} positionDraftKey={display=>JSON.stringify([draftSession,ws.view.id,display.entityId,display.id])}
       onPosition={(display,position,group,cancel,axis,input)=>queuePosition(position,group,cancel,ws.view.id,display.entityId,display.id,axis,input)}
-      onUnfix={display=>queueViewEdit(ws.view.id,crypto.randomUUID(),false,()=>[{type:'view.edit',viewId:ws.view.id,operations:[{type:'node-displays.position',layerId:display.layerId,items:[{id:display.id,position:null}]}]}])}
-      onReorderLayer={(layerId,index)=>queueViewEdit(ws.view.id,crypto.randomUUID(),false,base=>[{type:'view.edit',viewId:base.id,operations:[{type:'layer.move',id:layerId,index}]}])}
-      onRenameLayer={(layerId,_name,group,cancel,input)=>queueViewEdit(ws.view.id,group,cancel,()=>[],{kind:'layer-name',id:layerId,viewId:ws.view.id},input)}
+      onUnfix={display=>queueViewEdit({viewId:ws.view.id,operations:[{type:'view.edit',viewId:ws.view.id,operations:[{type:'node-displays.position',layerId:display.layerId,items:[{id:display.id,position:null}]}]}]})}
+      onReorderLayer={(layerId,index)=>queueViewEdit({viewId:ws.view.id,operations:[{type:'view.edit',viewId:ws.view.id,operations:[{type:'layer.move',id:layerId,index}]}]})}
+      onRenameLayer={(_layerId,_name,_group,cancel,input)=>input?queueViewEdit({input,cancel}):Promise.reject(Error('图层输入已失效，请重新编辑。'))}
       recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={canvasRoleName}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
       relationEvidence={id=>{const relation=snapshot.relations.get(id);return relation?moveRelationEvidence({relation,
@@ -5507,14 +5511,14 @@ function App(){
       roleName={(role,relation)=>canvasRoleName(relation.id,role)}
       relationTypeName={id=>relationTypes.find(type=>type.id===id)?.label??'未命名关系类型'}
       relationFieldName={(typeId,fieldId)=>relationTypes.find(type=>type.id===typeId)?.fields.find(field=>field.id===fieldId)?.label??'未命名字段'}
-      onLive={queueStyleEdit} onRaw={queueStyleRaw} canUndo={styleHistoryReady&&canPanelUndo} canRedo={styleHistoryReady&&canPanelRedo} onDraftChange={setEdgeHistoryDraft}
+      inputGroups={liveInputs.current} onLive={queueStyleEdit} onRaw={queueStyleRaw} canUndo={styleHistoryReady&&canPanelUndo} canRedo={styleHistoryReady&&canPanelRedo} onDraftChange={setEdgeHistoryDraft}
       onHistory={applyStyleHistory} onClose={()=>{setRequestedStyle(undefined);setStylePanelOpen(false);}}/>}
     {import.meta.env.DEV&&inspectOpen&&<InspectPanel selection={inspectSelection()} onClose={()=>setInspectOpen(false)}
       camera={()=>spatialControls.current?.snapshot().camera}
       canvas={()=>document.querySelector<HTMLCanvasElement>('.spatial-canvas-host canvas')??undefined}/>}
     {nodeStyleOpen&&ws&&snapshot&&<AuthoredNodeStylePanel view={styleDraftView(ws.view)} snapshot={snapshot} schema={ws.editor.schema.toJSON()}
       nodeDisplayId={selectedStyleNode?.nodeDisplayId??latestNodeDisplay.current??''} workspaceToken={ws.editor} sessionKey={draftSession} requestedScope={requestedStyle?.kind==='node'?requestedStyle:undefined} outcomePending={historyOutcome?.session===draftSession}
-      onLive={queueStyleEdit} onRaw={queueStyleRaw}
+      inputGroups={liveInputs.current} onLive={queueStyleEdit} onRaw={queueStyleRaw}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
       canUndo={styleHistoryReady&&canPanelUndo} canRedo={styleHistoryReady&&canPanelRedo} onDraftChange={setNodeHistoryDraft}
       onHistory={applyStyleHistory} onClose={()=>{setRequestedStyle(undefined);setNodeStyleOpen(false);}}/>}
