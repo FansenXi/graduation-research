@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Worker,parentPort,workerData} from 'node:worker_threads';
+import {createWorkspaceHistoryApi,inspectWorkspaceHistorySession} from '../../dist/workspace-commands/src/index.js';
+import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
+
+const workspaceId='depth:session',edits=35;
+const groupId='name-field',cancel={kind:'edit',groupId,cancelGroup:true,operations:[]};
+const checkpointRequest={expectedRevision:14,requestId:'save',name:'第一次校订'};
+const initial={
+  format:'mailuo-workspace',formatVersion:'0.5.3',id:'depth:document',exchange:{format:'mailuo-exchange',version:1},
+  schema:{recordTypes:[{id:'person',version:1,label:'人物',fields:[{id:'name',label:'名称',dataType:'string',required:true}]}],relationTypes:[]},
+  records:[{id:'a',typeId:'person',schemaVersion:1,fields:{name:'原稿'}}],
+  relations:[],sources:[],views:[],
+};
+function expected(n){
+  return n===0?initial:{...initial,records:[{...initial.records[0],revision:n,fields:{name:'第 '+n+' 版'}}]};
+}
+function rename(n){
+  return {kind:'edit',operations:[{type:'record.upsert',expectedRevision:n-1,
+    value:{...expected(n-1).records[0],fields:{name:'第 '+n+' 版'}}}]};
+}
+function restore(checkpoint){
+  return {kind:'restore-checkpoint',checkpointId:checkpoint.id,checkpointDigest:checkpoint.digest};
+}
+
+// Each phase starts with a fresh module graph. Opening another store in the
+// writer's isolate could otherwise hit its last verified generation in memory.
+async function restart(directory,phase,previous){
+  const worker=new Worker(new URL(import.meta.url),{workerData:{historyDepth:true,directory,phase,previous}});
+  let result;
+  worker.once('message',message=>{result=message});
+  const [code]=await once(worker,'exit');
+  assert.equal(code,0,phase);
+  assert.ok(result,phase);
+  return result;
+}
+
+async function runPhase({directory,phase,previous}){
+  const store=createNodeWorkspaceHistoryStore(directory),api=createWorkspaceHistoryApi(store);
+  let session=previous?await api.loadWorkspaceSession(workspaceId):await api.startWorkspaceSession(workspaceId,initial);
+  let checkpoint=previous?.checkpoint;
+  async function inspect(){
+    const serialized=api.serializeWorkspaceSession(session),{record,inspection}=await store.inspect();
+    const digest=createHash('sha256').update(serialized).digest('hex');
+    assert.deepEqual(await store.read(workspaceId),{revision:session.revision,serialized});
+    assert.equal(record.serialized,serialized);
+    assert.equal(inspection.digest,digest);
+    assert.deepEqual(inspection.workspace,session.workspace);
+    assert.equal(inspection.revision,session.revision);
+    assert.deepEqual(inspection.untrustedRequestIds,[]);
+    const envelope=JSON.parse(serialized);
+    assert.equal(envelope.format,'mailuo-workspace-history-session');
+    assert.equal(envelope.version,2);
+    assert.equal(envelope.state.receipts.length,session.revision);
+    assert.deepEqual(inspection.receipts,envelope.state.receipts);
+    assert.equal(record.sequence,session.revision+(checkpoint?1:0));
+    return {digest,past:envelope.state.past.length,future:envelope.state.future.length};
+  }
+  if(previous)assert.deepEqual(await inspect(),previous.snapshot,'cold reload must reproduce the previous serialized history');
+
+  async function apply(requestId,action,expectedRevision=session.revision){
+    const request={workspaceId,requestId,action,expectedRevision};
+    const plan=await api.prepareHistoryAction(session,request);
+    const result=await api.commitHistoryAction(session,plan);
+    const replayed=expectedRevision!==session.revision;
+    assert.deepEqual(result.receipt,{requestId,committedRevision:expectedRevision+1,replayed});
+    if(replayed)assert.equal(api.serializeWorkspaceSession(result.session),api.serializeWorkspaceSession(session));
+    else assert.equal(result.session.revision,session.revision+1);
+    session=result.session;
+  }
+
+  if(phase==='read')return previous;
+  if(phase==='foreign'){
+    const {state}=JSON.parse(api.serializeWorkspaceSession(session));
+    assert.equal(state.past.at(-1).displacedFuture.length,edits);
+    await assert.rejects(api.prepareHistoryAction(session,{workspaceId,requestId:'foreign',expectedRevision:session.revision,action:cancel}),
+      /group is no longer current/);
+    return previous;
+  }
+  if(phase==='write'){
+    for(let n=1;n<=edits;n++){
+      await apply('edit:'+n,rename(n));
+      assert.deepEqual(session.workspace,expected(n));
+      if(n===checkpointRequest.expectedRevision){
+        const saved=await store.checkpoint(checkpointRequest);
+        assert.equal(saved.replayed,false);
+        checkpoint=saved.checkpoint;
+        assert.equal(checkpoint.name,checkpointRequest.name);
+        assert.equal(checkpoint.revision,n);
+      }
+      // Saving the checkpoint advances the file sequence but not the edit
+      // revision. Check the two periodic generations and their successors.
+      if([16,17,32,33].includes(n+1))await restart(directory,'read',{checkpoint,snapshot:await inspect()});
+    }
+  }else if(phase==='undo'){
+    await apply('edit:1',rename(1),0);
+    await assert.rejects(api.prepareHistoryAction(session,{workspaceId,requestId:'edit:1',expectedRevision:0,action:rename(2)}),
+      /reused with different content/);
+    assert.deepEqual(await store.checkpoint(checkpointRequest),{checkpoint,revision:edits,replayed:true});
+    for(let n=edits-1;n>=0;n--){
+      await apply('undo:'+n,{kind:'undo'});
+      assert.deepEqual(session.workspace,expected(n));
+      assert.equal(session.canUndo,n>0);
+      assert.equal(session.canRedo,true);
+    }
+  }else if(phase==='cancel'){
+    // Start at generation 71. Keep this API's focus owner through generation
+    // 80, including the in-progress group's displaced redo branch.
+    for(let n=1;n<=10;n++){
+      const value={...initial.records[0],fields:{name:'暂存 '+n}};
+      await apply('typing:'+n,{kind:'edit',groupId,operations:[{type:'record.upsert',expectedRevision:0,value}]});
+      assert.equal(session.workspace.records[0].fields.name,value.fields.name);
+      assert.equal(session.canRedo,false);
+    }
+    const snapshot=await inspect();
+    assert.equal(snapshot.past,1);
+    await restart(directory,'foreign',{checkpoint,snapshot});
+    await apply('cancel',cancel);
+    assert.deepEqual(session.workspace,initial);
+    assert.equal(session.canUndo,false);
+    assert.equal(session.canRedo,true);
+    assert.equal((await inspect()).future,edits);
+  }else if(phase==='redo'){
+    for(let n=1;n<=edits;n++){
+      await apply('redo:'+n,{kind:'redo'});
+      assert.deepEqual(session.workspace,expected(n));
+      assert.equal(session.canUndo,true);
+      assert.equal(session.canRedo,n<edits);
+    }
+  }else if(phase==='restore'){
+    assert.deepEqual(session.workspace,expected(edits));
+    const saved=await store.readCheckpoint(workspaceId,checkpoint.id);
+    assert.equal(saved.digest,checkpoint.digest);
+    assert.deepEqual(saved.workspace,expected(checkpointRequest.expectedRevision));
+    await apply('restore',restore(checkpoint));
+    assert.deepEqual(session.workspace,saved.workspace);
+  }else if(phase==='retry'){
+    const revision=session.revision;
+    await apply('undo-restore',{kind:'undo'});
+    assert.deepEqual(session.workspace,expected(edits));
+    await apply('restore',restore(checkpoint),revision-1);
+    assert.deepEqual(session.workspace,expected(edits));
+    await apply('redo-restore',{kind:'redo'});
+    assert.deepEqual(session.workspace,expected(checkpointRequest.expectedRevision));
+    // An exported envelope must still replay on its own. Importing it
+    // cannot promote its receipts into evidence of a local commit.
+    const exported=await inspectWorkspaceHistorySession(api.serializeWorkspaceSession(session),store.readCheckpoint);
+    assert.deepEqual(exported.workspace,session.workspace);
+    assert.deepEqual(exported.untrustedRequestIds,exported.receipts.map(receipt=>receipt.requestId));
+  }else assert.fail('unknown phase '+phase);
+  return {checkpoint,snapshot:await inspect()};
+}
+
+if(workerData?.historyDepth){
+  parentPort.postMessage(await runPhase(workerData));
+}else test('deep disk history survives cold reloads, grouped cancellation, full undo/redo and checkpoint retries',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-history-depth-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const directory=join(root,'history');
+  let previous;
+  for(const phase of ['write','undo','cancel','redo','restore','retry'])previous=await restart(directory,phase,previous);
+  assert.equal(previous.snapshot.past,edits+1);
+  assert.equal(previous.snapshot.future,0);
+});
