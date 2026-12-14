@@ -174,3 +174,51 @@ test('both display-copy paths perform complete domain and reference validation',
     await assert.rejects(projection.parseWorkspace(text.replace('"revision":1','"revision":-0')),/cannot be preserved/);
   }
 });
+
+test('single-row reads and canvas plans never request a public graph copy or expose the private graph',async()=>{
+  const text=JSON.stringify(input),first=await projection.parseWorkspace(text);
+  const selected=projection.selectWorkspaceView(first,input.views[1].id),before=first.editor.snapshot;
+  const original=Object.getOwnPropertyDescriptor(first.editor,'snapshot');
+  Object.defineProperty(first.editor,'snapshot',{get(){throw Error('full graph read');},configurable:true});
+  for(const [key,read] of [['records',projection.workspaceRecord],['relations',projection.workspaceRelation],['sources',projection.workspaceSource]]){
+    const row=input[key][0];
+    assert.equal(projection.workspaceHas(selected,key,row.id),true);
+    assert.equal(projection.workspaceHas(undefined,key,row.id),false);
+    assert.equal(read(null,row.id),undefined);
+    assert.equal(read(first,'missing'),undefined);
+    const copy=read(first,row.id);
+    assert.deepEqual(copy,row);
+    copy.id='changed';
+    if(key==='records')copy.fields.name='changed';
+    if(key==='relations')copy.roles.writer.length=0;
+    assert.deepEqual(read(selected,row.id),row);
+  }
+  const requestId=crypto.randomUUID();
+  const make=()=>projection.planWorkspaceNode(first,{target:{kind:'existing',layerId:'layer1',visible:true},position:{x:0,y:5},name:'点'},requestId);
+  const planned=make();planned.input.graphOperations.at(-1).value.fields.name='changed';
+  assert.equal(make().input.graphOperations.at(-1).value.fields.name,'点');
+  assert.deepEqual(first.exchangeState.raw,input);
+  Object.defineProperty(first.editor,'snapshot',original);
+  assert.deepEqual(first.editor.snapshot,before);
+
+  const later=structuredClone(input);later.records[0].fields.name='另一次提交';
+  const other=await projection.parseWorkspace(JSON.stringify(later));
+  assert.equal(projection.workspaceRecord(other,later.records[0].id).fields.name,'另一次提交');
+  assert.deepEqual(projection.workspaceRecord(selected,input.records[0].id),input.records[0]);
+});
+
+test('a default link uses the same isolated graph for candidate and schema checks',async()=>{
+  const view=structuredClone(input.views[0]);
+  view.authoredDisplay.relationDisplays=[];
+  const raw={format:'mailuo-workspace',formatVersion:'0.5.3',id:'connected',exchange:{format:'mailuo-exchange',version:1},
+    schema:{recordTypes:[{id:'item',version:1,fields:[]}],relationTypes:[]},records:input.records.map(({id})=>({id,typeId:'item',schemaVersion:1,fields:{}})),
+    relations:[],sources:[],views:[view]};
+  const workspace=await projection.parseWorkspace(JSON.stringify(raw));
+  Object.defineProperty(workspace.editor,'snapshot',{get(){throw Error('full graph read');}});
+  const requestId=crypto.randomUUID(),intent={viewId:view.id,sourceDisplayId:'display1',targetDisplayId:'display3',selection:{kind:'new'}};
+  const make=()=>projection.planWorkspaceLink(workspace,intent,requestId);
+  const plan=make();
+  plan.graphOperations.at(-1).value.roles.source.push('changed');
+  assert.deepEqual(make().graphOperations.at(-1).value.roles,{source:['p1'],target:['p3']});
+  assert.deepEqual(workspace.exchangeState.raw,raw);
+});

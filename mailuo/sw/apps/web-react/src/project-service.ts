@@ -5,7 +5,7 @@ import {relationCandidatesFor} from '../../../packages/workspace-commands/src/re
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
-import {parseWorkspace,selectWorkspaceView,type Workspace} from './workspace.js';
+import {parseWorkspace,planWorkspaceLink,planWorkspaceNode,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
@@ -18,9 +18,9 @@ import type {RelationDeletionPreview} from '../../../packages/workspace-commands
 import type {RecordFusionOperation,RecordFusionPreview} from '../../../packages/workspace-commands/src/record-fusion.js';
 import type {ContextIntent} from '../../../packages/workspace-commands/src/context-intent-plan.js';
 import type {ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
-import {canvasNodeRequestIds,planCanvasNodeIntent,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {canvasLinkRequestIds,planDirectCanvasLink,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
-import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {canvasNodeRequestIds,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
+import {canvasLinkRequestIds,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
+import {checkAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import type {previewNodeDisplayMove,NodeDisplayMoveOp} from '../../../packages/view-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {LayerEditorAction} from './AuthoredLayerEditor.js';
@@ -247,7 +247,7 @@ export class ProjectService {
     if(remote.directNodes&&remote.snapshot.capabilities?.directCanvasNode===true&&globalThis.crypto?.subtle){
       if(!current||this.#host().readOnly||current.view.id!==viewId||!matchesSnapshot(current,remote.snapshot)||ownsInput&&!ownsInput())throw Error('画布已变化，请重新选择位置。');
       const snapshot=remote.snapshot,intent=structuredClone({viewId,input});
-      const plan=planCanvasNodeIntent(current.editor,current.view,intent.input,canvasNodeRequestIds(requestId));
+      const plan=planWorkspaceNode(current,intent.input,requestId);
       const record=plan.input.graphOperations.find(operation=>operation.type==='record.upsert');
       if(!record||record.type!=='record.upsert')throw Error('节点计划无效');
       const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
@@ -456,7 +456,7 @@ export class ProjectService {
       const current=host.workspace,snapshot=remote.snapshot;
       if(!matchesSnapshot(current,snapshot)||!automatic.ownsInput())throw Error('项目或选择已变化，请重新选择两端。');
       const captured=structuredClone(intent);
-      const plan=planDirectCanvasLink(current.editor,current.view,captured,current.exchangeState.raw.mailuoEditorPreferences,requestId);
+      const plan=planWorkspaceLink(current,captured,requestId);
       if(plan){
         const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
         if(this.#remote!==remote||remote.snapshot!==snapshot||this.#host().workspace!==current||this.#host().readOnly||
@@ -798,12 +798,17 @@ export class ProjectService {
 }
 
 
+// Read only from the just-decoded response. Validate in place, and never
+// retain the borrowed configuration beyond this synchronous check.
+function committedDisplay(workspace:Workspace,viewId:string){
+  const view=workspace.viewEditors.find(item=>item.view.id===viewId)?.view;
+  return view&&Object.hasOwn(view,'authoredDisplay')&&checkAuthoredDisplay(view.authoredDisplay)?view.authoredDisplay:undefined;
+}
 function verifyDirectCanvasNode(workspace:Workspace,request:{requestId:string;intent:CanvasNodePlan['intent']},expected?:CanvasNodePlan):void{
   const ids=canvasNodeRequestIds(request.requestId),recordId=ids('record'),displayId=ids('node-display');
   const target=request.intent.input.target,layerId=target.kind==='initial'?ids('layer'):target.layerId;
-  const record=workspace.editor.snapshot.records.get(recordId),view=workspace.viewEditors.find(item=>item.view.id===request.intent.viewId)?.view;
-  const display=view&&inspectAuthoredDisplay(view);
-  const node=display?.status==='authored'?display.config.nodeDisplays.find(item=>item.id===displayId):undefined;
+  const record=workspaceRecord(workspace,recordId),config=committedDisplay(workspace,request.intent.viewId);
+  const node=config?.nodeDisplays.find(item=>item.id===displayId);
   if(!record||record.fields.name!==(request.intent.input.name.trim()||'未命名节点')||!node||node.entityId!==recordId||
     node.layerId!==layerId||node.fixed!==true||!sameValue(node.position,request.intent.input.position)||
     expected&&(expected.recordId!==recordId||expected.displayId!==displayId||expected.layerId!==layerId||
@@ -813,11 +818,10 @@ function verifyDirectCanvasNode(workspace:Workspace,request:{requestId:string;in
 
 function verifyDirectCanvasLink(workspace:Workspace,request:{requestId:string;intent:CanvasLinkIntent}):void{
   const ids=canvasLinkRequestIds(request.requestId),intent=request.intent;
-  const view=workspace.viewEditors.find(item=>item.view.id===intent.viewId)?.view,inspected=view&&inspectAuthoredDisplay(view);
-  const config=inspected?.status==='authored'?inspected.config:undefined;
+  const config=committedDisplay(workspace,intent.viewId);
   const source=config?.nodeDisplays.find(node=>node.id===intent.sourceDisplayId),target=config?.nodeDisplays.find(node=>node.id===intent.targetDisplayId);
   const typeId=intent.selection.kind==='type'?intent.selection.id:ids.typeId;
-  const type=workspace.editor.schema.getRelationType(typeId),relation=workspace.editor.snapshot.relations.get(ids.relationId);
+  const type=workspace.editor.schema.getRelationType(typeId),relation=workspaceRelation(workspace,ids.relationId);
   const display=config?.relationDisplays.find(item=>item.id===ids.displayId);
   const branches=source&&target?[{id:ids.sourceBranchId,role:'source',participantId:source.entityId,nodeDisplayId:source.id},
     {id:ids.targetBranchId,role:'target',participantId:target.entityId,nodeDisplayId:target.id}]:undefined;

@@ -3,6 +3,8 @@ import {parseResearchContextDocuments, type ResearchContextDocument} from '../..
 import {decodeWorkspaceProjectionV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
 import {resolvePresentation, type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
+import {canvasNodeRequestIds,planCanvasNodeIntent,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
+import {planDirectCanvasLink,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
 import type {ViewOp} from '../../../packages/view-engine/src/index.js';
 
 interface GraphProjection {
@@ -30,6 +32,39 @@ export interface Workspace {
 }
 
 export type WorkspaceViewEdit = ViewOp | 'undo' | 'redo';
+
+// The projection already owns a detached graph. Keep the lookup scoped to
+// that exact editor so that changing views is free and older revisions can
+// be collected. Neither callers nor plan results receive its mutable maps.
+const projectionData = new WeakMap<GraphProjection, Pick<Awaited<ReturnType<typeof decodeWorkspaceProjectionV3>>, 'snapshot' | 'schema'>>();
+function privateGraph(workspace: Workspace) {
+  return projectionData.get(workspace.editor)?.snapshot ?? workspace.editor.snapshot;
+}
+export function workspaceRecord(workspace: Workspace | null | undefined, id: string) {
+  const row = workspace && privateGraph(workspace).records.get(id);
+  return row ? structuredClone(row) : undefined;
+}
+export function workspaceRelation(workspace: Workspace | null | undefined, id: string) {
+  const row = workspace && privateGraph(workspace).relations.get(id);
+  return row ? structuredClone(row) : undefined;
+}
+export function workspaceSource(workspace: Workspace | null | undefined, id: string) {
+  const row = workspace && privateGraph(workspace).sources.get(id);
+  return row ? structuredClone(row) : undefined;
+}
+export function workspaceHas(workspace: Workspace | null | undefined, kind: 'records' | 'relations' | 'sources', id: string) {
+  return !!workspace && privateGraph(workspace)[kind].has(id);
+}
+function planningEditor(workspace: Workspace) {
+  const data = projectionData.get(workspace.editor);
+  return data ? {snapshot: data.snapshot, schema: new SchemaRegistry(data.schema)} : workspace.editor;
+}
+export function planWorkspaceNode(workspace: Workspace, input: CanvasNodeCreationInput, requestId: string) {
+  return planCanvasNodeIntent(planningEditor(workspace), workspace.view, input, canvasNodeRequestIds(requestId));
+}
+export function planWorkspaceLink(workspace: Workspace, intent: CanvasLinkIntent, requestId: string) {
+  return planDirectCanvasLink(planningEditor(workspace), workspace.view, intent, workspace.exchangeState.raw.mailuoEditorPreferences, requestId);
+}
 
 export function contextReferences(snapshot: GraphSnapshot) {
   return {
@@ -60,7 +95,7 @@ export function contextSaveProposal(workspace: Workspace, edited: ResearchContex
   const documents = structuredClone(workspace.exchangeState.raw.contexts ?? []);
   const index = workspace.contexts?.findIndex(item => item.context.id === edited.context.id) ?? -1;
   documents[index < 0 ? documents.length : index] = structuredClone(edited);
-  parseResearchContextDocuments(documents, contextReferences(workspace.editor.snapshot));
+  parseResearchContextDocuments(documents, contextReferences(privateGraph(workspace)));
   return documents;
 }
 
@@ -76,6 +111,7 @@ export async function parseWorkspace(text: string): Promise<Workspace> {
     get snapshot() { return structuredClone(graph); },
     get schema() { return new SchemaRegistry(schema); },
   };
+  projectionData.set(editor, {snapshot: graph, schema});
   const views = decoded.views.length ? decoded.views : [{id: 'default', positions: {}}];
   const viewEditors = views.map(view => ({view}));
   const viewEditor = viewEditors[0]!;
