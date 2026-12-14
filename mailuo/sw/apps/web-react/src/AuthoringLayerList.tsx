@@ -1,4 +1,5 @@
-import {EditButton} from './EditButton';
+import type {EditActivity} from './edit-activity';
+import {EditButton,GuardedButton} from './EditButton';
 import {useEffect,useId,useRef,useState} from 'react';
 import {describeLayerNameParts,describeLayerNames,initialLayerListState,observeLayerCount,setLayerListExpanded} from './AuthoringLayerListState';
 import {useDismissiblePopup} from './use-dismissible-popup';
@@ -26,6 +27,7 @@ export type AuthoringLayerListProps={
   selectedNodeDisplayIds?:ReadonlySet<string>;
   selectedRelationDisplayId?:string;
   contents?:ReadonlyMap<string,AuthoringLayerContent>;
+  blockedBy?:EditActivity;
   disabled?:boolean;
   draftPending?:boolean;
   docked?:boolean;
@@ -35,7 +37,7 @@ export type AuthoringLayerListProps={
 
 /** A controlled layer list. Remount it when switching to another view. */
 export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,
-  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,blockedBy,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const [openMenu,setOpenMenu]=useState<string>();
@@ -115,7 +117,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   </span>}
                 </button>
                 {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
-                <EditButton type="button" className="authoring-layer-list__visibility"
+                <EditButton blockedBy={blockedBy} type="button" className="authoring-layer-list__visibility"
                   aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
                   onAction={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</EditButton>}
                 <button type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
@@ -125,10 +127,10 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
             </div>
             {!preview&&temporary&&<div className="authoring-layer-list__temporary">
               <span>临时显示</span>
-              <EditButton type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
+              <EditButton blockedBy={blockedBy} type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
                 onAction={()=>onToggleVisibility(layer.id,true)}>保留显示</EditButton>
-              <button type="button" disabled={!onExitTemporary} aria-label={`退出临时显示「${name}」`}
-                onClick={()=>onExitTemporary?.(layer.id)}>退出</button>
+              <GuardedButton blockedBy={blockedBy} type="button" disabled={!onExitTemporary} aria-label={`退出临时显示「${name}」`}
+                onClick={()=>onExitTemporary?.(layer.id)}>退出</GuardedButton>
             </div>}
             {menuOpen&&<div className="authoring-layer-list__menu" role="menu" aria-label={`「${name}」的操作`} ref={menuRef}>
               <button type="button" role="menuitem" onClick={()=>{setOpenMenu(undefined);onEditLayer(layer.id);}}>编辑名称和定义</button>

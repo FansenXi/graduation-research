@@ -1,3 +1,5 @@
+import type {EditActivity} from './edit-activity';
+import {useEditPending} from './EditButton';
 import {createPortal} from 'react-dom';
 import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react';
 import {ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
@@ -7,6 +9,7 @@ import {projectTransferLabel,type FileWriteIssue} from './project-copy-state';
 import './project-file-controls.css';
 
 export interface ProjectFileControlsProps {
+  blockedBy?:EditActivity;
   open:boolean; service:ProjectService; saveHost?:HTMLElement|null; saveRef?:import('react').Ref<HTMLButtonElement>;
   onQuickSave?:()=>void; onDirtyChange?:(dirty:boolean)=>void; shouldWarnBeforeUnload?:()=>boolean; disabled?:boolean;
   onRefreshSession:()=>Promise<void>; refreshDisabled:boolean;
@@ -23,7 +26,8 @@ function detail(error:unknown){return error instanceof Error?error.message:Strin
 export function openFailure(error:unknown):string{return `无法打开项目：${detail(error)}`;}
 
 export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,onDirtyChange,shouldWarnBeforeUnload,
-  disabled=false,onRefreshSession,refreshDisabled}:ProjectFileControlsProps){
+  disabled:inactive=false,blockedBy,onRefreshSession,refreshDisabled}:ProjectFileControlsProps){
+  const disabled=useEditPending(blockedBy)||inactive;
   const [,refresh]=useState(0),[busy,setBusy]=useState(false),[switchRequest,setSwitchRequest]=useState<SwitchRequest>();
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[pickerFailed,setPickerFailed]=useState(false);
   const input=useRef<HTMLInputElement>(null),busyRef=useRef(false),choice=useRef<ProjectChoice|undefined>(undefined);
@@ -35,7 +39,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
   useEffect(()=>{setNotice('');},[model.revision]);
   useEffect(()=>{if(!open)setSwitchRequest(undefined);},[open]);
   useEffect(()=>{if(!dirty&&!model.pendingDraft)return;const onBefore=(event:BeforeUnloadEvent)=>{if(warn.current?.()===false)return;event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',onBefore);return()=>window.removeEventListener('beforeunload',onBefore);},[dirty,model.pendingDraft]);
-  function begin(){if(disabled||busyRef.current)return false;busyRef.current=true;setBusy(true);setError('');setNotice('');return true;}
+  function begin(){if(disabled||blockedBy?.pending()||busyRef.current)return false;busyRef.current=true;setBusy(true);setError('');setNotice('');return true;}
   function end(){busyRef.current=false;setBusy(false);refresh(x=>x+1);}
   async function adopt(file:File,handle:ProjectPickerHandle|undefined,expected:ProjectChoice){
     const bytes=new Uint8Array(await file.arrayBuffer());

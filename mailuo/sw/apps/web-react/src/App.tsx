@@ -1,4 +1,5 @@
-import {EditButton} from './EditButton';
+import {createEditActivity} from './edit-activity';
+import {EditButton,GuardedButton} from './EditButton';
 import {readPanelData,displayLabels,type EditorPanelData} from './editor-panel-data';
 import {evidenceStatusLabel} from './evidence-status';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -380,8 +381,7 @@ function App(){
   const [focusNewLayerName,setFocusNewLayerName]=useState(false);
   const [initialLayerPreview,setInitialLayerPreview]=useState<(ProjectInitialLayer&{scope:string})|undefined>();
   const layerEditorOpenRef=useRef(layerEditorOpen);layerEditorOpenRef.current=layerEditorOpen;
-  const [layerActionBusy,setLayerActionBusy]=useState(false);
-  const layerActionBusyRef=useRef(false);
+  const [layerActivity]=useState(createEditActivity);
   const [stylePanelOpen,setStylePanelOpen]=useState(false);
   const [nodeStyleOpen,setNodeStyleOpen]=useState(false);
   useEffect(()=>{if(mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection)setProjectPanelOpen(false);},[mode,layerEditorOpen,stylePanelOpen,nodeStyleOpen,copyPanelOpen,cutPanelOpen,fusionSelection]);
@@ -3170,7 +3170,7 @@ function App(){
     if(activeLine?.layerId===id||selectedUnboundDisplay?.layerId===id)clearRelationSelection();
   }
   function exitTemporaryLayer(id:string){
-    if(!canExitTemporary||!viewScopeId||!authoredConfig||!temporaryLayers.has(id))return;
+    if(layerActivity.pending()||!canExitTemporary||!viewScopeId||!authoredConfig||!temporaryLayers.has(id))return;
     if(authoringLayer?.id===id&&showLayerReturn&&previousLayerVisit.kind==='route'&&previousLayerVisit.layerId!==id&&canTravelLayer()&&
       canvasSelectionRef.current.length===1&&previousLayerVisit.landingDisplayId===selectedNodeDisplay?.nodeDisplayId&&
       !previousLayerVisit.selection.some(item=>authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id))){
@@ -3193,7 +3193,7 @@ function App(){
     setNotice('');
   }
   async function setLayerVisibility(id:string,visible:boolean){
-    if(!ws||!authoredConfig||projectReadOnly||layerWorkspaceMode==='preview'||restoreWriting||layerActionBusyRef.current)return;
+    if(!ws||!authoredConfig||projectReadOnly||layerWorkspaceMode==='preview'||restoreWriting||layerActivity.pending())return;
     const session=draftSession,viewId=ws.view.id;
     try{
       await commitLayerAction({type:'visibility',id,visible},authoredConfig,viewId,session,ws);
@@ -3498,8 +3498,8 @@ function App(){
     return disambiguateOptions([...result.values()]);
   }
   async function commitLayerAction(action:LayerEditorAction,initial:AuthoredDisplayConfig,viewId:string,session:string,original:Workspace):Promise<AuthoredDisplayConfig>{
-    if(layerActionBusyRef.current)throw Error('请等待当前图层操作完成。');
-    layerActionBusyRef.current=true;setLayerActionBusy(true);
+    const release=layerActivity.acquire();
+    if(!release)throw Error('请等待当前图层操作完成。');
     try{
       await liveQueue.current;
       const current=latestWorkspace.current;
@@ -3538,7 +3538,7 @@ function App(){
         setNotice(`已新建「${action.name}」，并设为当前编辑层。`);
       }
       return result.config;
-    }finally{layerActionBusyRef.current=false;setLayerActionBusy(false);}
+    }finally{release();}
   }
   async function optionallyDelete(operation:GraphDeletion,label:string){
     if(!ws||writingWorkspace.current||deleteBusy)return;
@@ -4224,7 +4224,7 @@ function App(){
   }
   const canReturn=showLayerReturn&&canTravelLayer(previewReading?'reading-selection':undefined);
   const previewTools=singleReader&&!!authoredConfig&&!!readingSelectedDisplay&&layerWorkspaceMode==='preview'&&canTravelLayer();
-  const canExitTemporary=layerWorkspaceMode==='edit'&&!layerActionBusy&&!restoreWriting&&!savingRelation&&canTravelLayer('relation');
+  const canExitTemporary=layerWorkspaceMode==='edit'&&!restoreWriting&&!savingRelation&&canTravelLayer('relation');
   const layerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
@@ -4233,14 +4233,14 @@ function App(){
     if(!projectSessionId||startPage)return;
     let active=true,checking=false;
     const check=async()=>{
-      if(checking||writingWorkspace.current||livePendingRef.current)return;
+      if(checking||layerActivity.pending()||writingWorkspace.current||livePendingRef.current)return;
       checking=true;
       try{
         const changed=await projectService.hasNewRevision();
-        if(!active)return;
+        if(!active||layerActivity.pending()||writingWorkspace.current||livePendingRef.current)return;
         setServiceUnavailable(false);setExternalRevision(changed);
         if(changed&&!historyOutcome&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
-          !canvasCreateDraft&&!layerActionBusy&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing)
+          !canvasCreateDraft&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing)
           await refreshProjectFromService();
       }catch{if(active)setServiceUnavailable(true);}
       finally{checking=false;}
@@ -4248,11 +4248,11 @@ function App(){
     void check();const timer=window.setInterval(()=>void check(),3000);
     return ()=>{active=false;window.clearInterval(timer);};
   },[projectSessionId,startPage,historyOutcome,historyDraftBlocked,recoveredLiveDraft,hasBatchPositionDraft,fusionDraftDirty,
-    canvasCreateDraft,layerActionBusy,stylePanelOpen,nodeStyleOpen,copyPanelOpen,projectPreparing,projectService]);
+    canvasCreateDraft,layerActivity,stylePanelOpen,nodeStyleOpen,copyPanelOpen,projectPreparing,projectService]);
   contextRestoreDraftGuard.current=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||
-    hasBatchPositionDraft||!!canvasCreateDraft||layerActionBusy||projectPreparing;
+    hasBatchPositionDraft||!!canvasCreateDraft||projectPreparing;
   const hasContextRestoreDraft=(session:string)=>{
-    if(contextRestoreDraftGuard.current||livePendingRef.current>0)return true;
+    if(layerActivity.pending()||contextRestoreDraftGuard.current||livePendingRef.current>0)return true;
     return [invalidRecordValues.current,invalidRelationValues.current,invalidSourceValues.current,invalidPositionValues.current,invalidLayerNames.current].some(map=>
       [...map.keys()].some(key=>{try{return JSON.parse(key)[0]===session;}catch{return true;}}));
   };
@@ -4493,11 +4493,11 @@ function App(){
         {readingHistory}
       </div>}
       <nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
-        {!previewReading?.fromFile&&<><EditButton ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" key={draftSession+':undo'} onAction={()=>updateUndo('undo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</EditButton><EditButton ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" key={draftSession+':redo'} onAction={()=>updateUndo('redo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</EditButton>
+        {!previewReading?.fromFile&&<><EditButton blockedBy={layerActivity} ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" key={draftSession+':undo'} onAction={()=>updateUndo('undo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</EditButton><EditButton blockedBy={layerActivity} ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" key={draftSession+':redo'} onAction={()=>updateUndo('redo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</EditButton>
           <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} initialCheckpoint={checkpointTarget.current?.sessionId===projectSessionId?checkpointTarget.current?.id:undefined}
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
-      {<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
+      {<><GuardedButton blockedBy={layerActivity} type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</GuardedButton>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">{transferLabel}</span>}
         {!previewReading?.fromFile&&<button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button>}</>}
     </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
@@ -4532,16 +4532,16 @@ function App(){
           })}
         </select>
       </label>}
-      {ws&&!projectReadOnly&&layerWorkspaceMode==='edit'&&<button className="view-actions-open" type="button"
+      {ws&&!projectReadOnly&&layerWorkspaceMode==='edit'&&<GuardedButton blockedBy={layerActivity} className="view-actions-open" type="button"
         title="管理视图" aria-label="管理视图" aria-haspopup="dialog"
         disabled={projectPreparing||restoreWriting||historyDraftBlocked||Boolean(historyOutcome)||livePending||
           !!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!cutMark||
-          !!fusionSelection||!!reveal||layerActionBusy||canvasLinkMode||canvasMoveMode||canvasCreateMode}
+          !!fusionSelection||!!reveal||canvasLinkMode||canvasMoveMode||canvasCreateMode}
         onClick={()=>changeMode('explore',false,()=>{setProjectPanelOpen(false);setManageViews(true);})}>
         {availableViews.length===1&&'视图'}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
           <circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/>
         </svg>
-      </button>}
+      </GuardedButton>}
     </nav></header>
     {manageViews&&ws&&<ViewManager key={viewScopeId} views={availableViews} current={ws.view}
       emptyStart={ws.implicitView&&!ws.exchangeState.raw.records.length} onApply={applyViewOperation} onClose={()=>setManageViews(false)}/>}
@@ -4552,9 +4552,9 @@ function App(){
     </div>}
     {<div className="project-file-panel" ref={projectPanelRef} hidden={!projectPanelOpen}>
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
-      <ProjectFileControls open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
+      <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
-        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>
@@ -4736,7 +4736,7 @@ function App(){
         </select>}
       </div>
       {authoredConfig&&<div className="authoring-layer-dock" role="group" aria-label="当前视图图层">
-        <AuthoringLayerList key={viewScopeId} layers={authoredConfig.layers} currentLayerId={authoringLayer?.id??null}
+        <AuthoringLayerList blockedBy={layerActivity} key={viewScopeId} layers={authoredConfig.layers} currentLayerId={authoringLayer?.id??null}
           docked contents={layerContents} selectedNodeDisplayIds={new Set(canvasSelection.flatMap(item=>item.nodeDisplayId?[item.nodeDisplayId]:[]))}
           selectedRelationDisplayId={activeLine?.displayId??selectedUnboundDisplay?.id}
           onNode={(id,additive,center)=>{
