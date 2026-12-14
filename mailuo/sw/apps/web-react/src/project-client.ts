@@ -2,7 +2,7 @@ import {commitHeaders,readCommitReply,type CommitWorkspaceText} from './commit-w
 import type {HistoryAction} from '../../../packages/workspace-commands/src/history-contract';
 
 export interface RemoteProjectSnapshot {
-  capabilities?:{directFieldIntent?:boolean;directCanvasNode?:boolean;directCanvasLink?:boolean;directPositionOffset?:boolean};
+  capabilities?:{directFieldIntent?:boolean;directCanvasNode?:boolean;directCanvasLink?:boolean;directPositionOffset?:boolean;directPositionOffsetFreeze?:boolean};
   defaultViewId?:string;
   projectId:string;
   name:string;

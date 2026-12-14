@@ -10,7 +10,7 @@ import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 import {createProjectServer} from '../../tools/local-project-server.mjs';
 import {migrateWorkspaceV2ToV3,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {encodeProject,decodeProject,replaceEditedProjectWorkspace} from '../../dist/project-files/src/project-codec.js';
-import {prepareAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 async function project(modify=()=>{}){
   const old=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -93,7 +93,7 @@ test('same-revision valid replacement and independent CAS reject stale direct in
 const root=fileURLToPath(new URL('../..',import.meta.url));
 const bundle=await build({stdin:{contents:"export * from './apps/web-react/src/project-service.ts'; export * from './apps/web-react/src/project-client.ts';",resolveDir:root,sourcefile:'direct-offset-client.ts'},bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const {ProjectService,ProjectClient,ProjectEditOutcomeError}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
-async function httpFixture(t,{old=false,modify=()=>{}}={}){
+async function httpFixture(t,{old=false,legacyFreeze=false,modify=()=>{}}={}){
   const directory=await mkdtemp(join(tmpdir(),'mailuo-direct-offset-http-')),token=randomUUID(),server=await createProjectServer({root:directory,token});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${server.address().port}`,nativeFetch=globalThis.fetch,storage=new Map(),calls=[];let loss;
@@ -109,7 +109,7 @@ async function httpFixture(t,{old=false,modify=()=>{}}={}){
     return response;
   }});
   t.after(async()=>{for(const [key,descriptor] of Object.entries(originals))if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
-  const sample=await project(modify),opened=await ProjectClient.open(sample.bytes),snapshot=old?{...opened.snapshot,capabilities:{directFieldIntent:true,directCanvasNode:true,directCanvasLink:true}}:opened.snapshot;
+  const sample=await project(modify),opened=await ProjectClient.open(sample.bytes),snapshot=old?{...opened.snapshot,capabilities:{directFieldIntent:true,directCanvasNode:true,directCanvasLink:true}}:legacyFreeze?{...opened.snapshot,capabilities:{...opened.snapshot.capabilities,directPositionOffsetFreeze:false}}:opened.snapshot;
   const host={sessionId:opened.client.sessionId,cacheKey:'project',revision:0,draftRevision:0,pendingDraft:false,readOnly:false,outcome:()=>{}};
   const service=new ProjectService(()=>host);host.workspace=await service.bindRemote(opened.client,snapshot,snapshot.name);calls.length=0;
   return {service,host,opened,sample,calls,storage,directory,lose:mode=>{loss=mode;}};
@@ -124,7 +124,7 @@ test('a manual offset uses one authenticated HTTP commit without copying a full 
 });
 
 test('old services and missing transforms retain the preview and commit route',async t=>{
-  for(const options of [{old:true},{modify:w=>{delete w.views[0].authoredDisplay.layers[0].mailuoLayerSpace;}}]){
+  for(const options of [{old:true},{legacyFreeze:true,modify:w=>{delete w.views[0].authoredDisplay.layers[0].mailuoLayerSpace;}}]){
     const s=await httpFixture(t,options),plan=await s.service.previewPositionOffset(makeIntent(s.sample.workspace));
     assert.equal(plan.direct,undefined);await s.service.commitPositionOffset(plan,true);
     assert.deepEqual(s.calls.map(x=>x.operation),['preview-position-offset','commit-position-offset']);
@@ -183,7 +183,7 @@ test('in-flight input, session and permission changes preserve the committed rec
 
 test('a focus continues directly after the first edit freezes a missing space',async t=>{
   const s=await httpFixture(t,{modify:w=>{delete w.views[0].authoredDisplay.layers[0].mailuoLayerSpace;}}),groupId=randomUUID();
-  const initial=makeIntent(s.sample.workspace,groupId,[ids[0]]),preview=await s.service.previewPositionOffset(initial,()=>true);assert.equal(preview.direct,undefined);
+  const initial=makeIntent(s.sample.workspace,groupId,[ids[0]]),preview=await s.service.previewPositionOffset(initial,()=>true);assert.equal(preview.direct,true);
   const first=await s.service.commitPositionOffset(preview,true),space=first.workspace.view.authoredDisplay.layers[0].mailuoLayerSpace;
   assert.ok(space);s.host.workspace=first.workspace;s.host.revision=1;s.calls.length=0;
   const next=makeIntent(first.workspace.exchangeState.raw,groupId,[ids[0]]);next.items[0].position=initial.items[0].position;next.delta={x:13,y:2};
@@ -282,4 +282,91 @@ test('a same-revision reordering of opaque fields or the display property blocks
     }
     await assert.rejects(()=>s.service.commitPositionOffset(plan),/变化/);assert.deepEqual(s.calls,[]);
   }
+});
+
+async function scene(workspace){
+  const decoded=await decodeWorkspaceV3(JSON.stringify(workspace));
+  const prepared=await prepareAuthoredSpatial({view:decoded.views[0],snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
+  return composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:true,useAuthoredLayerSpace:true,
+    sessionRevealedLayerIds:new Set(decoded.views[0].authoredDisplay.layers.map(layer=>layer.id))});
+}
+
+test('first manual offset freezes exactly the same multi-layer spaces and workspace as the legacy preview',async t=>{
+  for(const mode of ['none','partial']){
+    const s=await setup(t,w=>{const config=w.views[0].authoredDisplay;config.layers[1].visible=false;
+      for(const [i,layer] of config.layers.entries())if(mode==='none'||i===0)delete layer.mailuoLayerSpace;});
+    const peer=await s.authority.open(s.sample.bytes),intent=makeIntent(s.opened.workspace,undefined,ids),before=await scene(s.opened.workspace);
+    const requestId=randomUUID(),preview=await s.authority.previewPositionOffset(s.opened.sessionId,s.opened.clientId,{expectedRevision:0,requestId,intent});
+    assert.deepEqual(preview.requiresConfirmation,[]);
+    const expected=await s.authority.commitPositionOffset(s.opened.sessionId,s.opened.clientId,{expectedRevision:0,requestId,previewId:preview.previewId,intent:preview.intent});
+    const request=direct(peer.workspace,0,intent),result=await s.authority.commitPositionOffset(peer.sessionId,peer.clientId,request);
+    assert.deepEqual(result.workspace,expected.workspace);assert.equal(result.receipt.committedRevision,1);
+    assert.deepEqual(result.workspace.opaque,s.opened.workspace.opaque);
+    assert.deepEqual(result.workspace.views[0].authoredDisplay.relationDisplays,s.opened.workspace.views[0].authoredDisplay.relationDisplays);
+    assert.deepEqual(result.workspace.views[0].authoredDisplay.transitions,s.opened.workspace.views[0].authoredDisplay.transitions);
+    assert.deepEqual(result.workspace.views[0].authoredDisplay.layers.map(layer=>layer.visible),s.opened.workspace.views[0].authoredDisplay.layers.map(layer=>layer.visible));
+    const after=await scene(result.workspace),positions=new Map(after.projection.nodes.filter(n=>n.kind==='record').map(n=>[n.nodeDisplayId,n.position]));
+    for(const original of before.projection.nodes.filter(n=>n.kind==='record'&&!ids.includes(n.nodeDisplayId)))
+      assert.deepEqual(positions.get(original.nodeDisplayId),original.position);
+    const replay=await s.authority.commitPositionOffset(peer.sessionId,peer.clientId,request);assert.equal(replay.receipt.replayed,true);
+    const undo=await s.authority.commit(peer.sessionId,peer.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});assert.deepEqual(undo.workspace,peer.workspace);
+    const redo=await s.authority.commit(peer.sessionId,peer.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});assert.deepEqual(redo.workspace,result.workspace);
+    const archive=await s.authority.export(peer.sessionId,peer.clientId,3),reopened=await s.authority.open(archive.bytes);assert.deepEqual(reopened.workspace,result.workspace);
+  }
+});
+
+test('first manual offset is one HTTP commit and survives a lost response and refresh',async t=>{
+  const s=await httpFixture(t,{modify:w=>w.views[0].authoredDisplay.layers.forEach(layer=>delete layer.mailuoLayerSpace)});
+  const intent=makeIntent(s.sample.workspace),plan=await s.service.previewPositionOffset(intent);assert.equal(plan.direct,true);assert.deepEqual(s.calls,[]);
+  s.lose('after');await assert.rejects(()=>s.service.commitPositionOffset(plan),ProjectEditOutcomeError);
+  assert.deepEqual(s.calls.map(x=>x.operation),['commit-position-offset']);
+  const resumed=await ProjectClient.resume(s.opened.client.sessionId),host={sessionId:resumed.client.sessionId,cacheKey:'project',revision:resumed.snapshot.revision,draftRevision:0,pendingDraft:false,readOnly:false,outcome:()=>{}};
+  const service=new ProjectService(()=>host);host.workspace=await service.bindRemote(resumed.client,resumed.snapshot,resumed.snapshot.name);
+  const recovered=await service.recoverEditOutcome(()=>true);assert.equal(recovered.outcome,'committed');assert.equal(resumed.client.pending(),undefined);
+  assert.ok(recovered.workspace.view.authoredDisplay.layers.every(layer=>layer.mailuoLayerSpace));
+  assert.equal(recovered.workspace.view.authoredDisplay.nodeDisplays.find(node=>node.id===ids[0]).position.x,intent.items[0].position.x+8);
+});
+
+test('first direct move checks same-revision replacement and refuses unconfirmed automatic layouts',async t=>{
+  const s=await setup(t,w=>w.views[0].authoredDisplay.layers.forEach(layer=>delete layer.mailuoLayerSpace)),request=direct(s.opened.workspace,0,makeIntent(s.opened.workspace));
+  const archive=await s.authority.export(s.opened.sessionId,s.opened.clientId,0),projectFile=await decodeProject(archive.bytes),changed=structuredClone(s.opened.workspace);changed.opaque.example='外部替换';
+  const replacement=await s.authority.open(await encodeProject(await replaceEditedProjectWorkspace(projectFile,changed))),filename='0000000000000000.json';
+  await copyFile(join(s.directory,replacement.sessionId,'history',filename),join(s.directory,s.opened.sessionId,'history',filename));
+  await assert.rejects(()=>s.authority.commitPositionOffset(s.opened.sessionId,s.opened.clientId,request),/失效/);
+  assert.deepEqual((await s.authority.snapshot(s.opened.sessionId,s.opened.clientId)).workspace,changed);
+  const automatic=await setup(t,w=>{const c=w.views[0].authoredDisplay;c.layers.forEach(layer=>delete layer.mailuoLayerSpace);c.layers[1].mailuoLayoutMode='auto';});
+  await assert.rejects(()=>automatic.authority.commitPositionOffset(automatic.opened.sessionId,automatic.opened.clientId,direct(automatic.opened.workspace,0,makeIntent(automatic.opened.workspace,undefined,[ids[0]]))),/预览或确认/);
+});
+
+test('missing positions and unrelated automatic layers fall back to the existing preview',async t=>{
+  for(const modify of [w=>{const c=w.views[0].authoredDisplay;c.layers.forEach(layer=>delete layer.mailuoLayerSpace);delete c.nodeDisplays.find(n=>n.id===ids[2]).position;},
+    w=>{const c=w.views[0].authoredDisplay;c.layers.forEach(layer=>delete layer.mailuoLayerSpace);c.layers[1].mailuoLayoutMode='auto';}]){
+    const s=await httpFixture(t,{modify}),intent=makeIntent(s.sample.workspace,undefined,[ids[0]]);
+    const preview=await s.service.previewPositionOffset(intent);assert.equal(preview.direct,undefined);assert.deepEqual(s.calls.map(x=>x.operation),['preview-position-offset']);
+  }
+});
+
+test('an older direct-offset service still receives only safe locked-space direct requests',async t=>{
+  const s=await httpFixture(t,{legacyFreeze:true}),intent=makeIntent(s.sample.workspace),plan=await s.service.previewPositionOffset(intent);
+  assert.equal(plan.direct,true);await s.service.commitPositionOffset(plan,true);
+  assert.deepEqual(s.calls.map(x=>x.operation),['commit-position-offset']);
+});
+
+test('first direct move never bypasses confirmation for an explicit automatic target',async t=>{
+  const s=await setup(t,w=>{const config=w.views[0].authoredDisplay;config.layers.forEach(layer=>delete layer.mailuoLayerSpace);config.layers[0].mailuoLayoutMode='auto';});
+  const decoded=await decodeWorkspaceV3(JSON.stringify(s.opened.workspace)),prepared=await prepareAuthoredSpatial({view:decoded.views[0],snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
+  const node=s.opened.workspace.views[0].authoredDisplay.nodeDisplays.find(item=>item.id===ids[0]);
+  const intent={viewId:s.opened.workspace.views[0].id,items:[{node,position:prepared.layout.nodePositions.get(node.id)}],delta:{x:5,y:4}};
+  await assert.rejects(()=>s.authority.commitPositionOffset(s.opened.sessionId,s.opened.clientId,direct(s.opened.workspace,0,intent)),/预览或确认/);
+  const requestId=randomUUID(),preview=await s.authority.previewPositionOffset(s.opened.sessionId,s.opened.clientId,{expectedRevision:0,requestId,intent});
+  assert.deepEqual(preview.requiresConfirmation.map(item=>item.id),[node.layerId]);
+  await assert.rejects(()=>s.authority.commitPositionOffset(s.opened.sessionId,s.opened.clientId,{expectedRevision:0,requestId,intent:preview.intent,previewId:preview.previewId}),/请先确认/);
+  assert.deepEqual((await s.authority.snapshot(s.opened.sessionId,s.opened.clientId)).workspace,s.opened.workspace);
+});
+
+test('first direct move refuses an occupied layer-space extension',async t=>{
+  const s=await setup(t,w=>{const c=w.views[0].authoredDisplay;c.layers[0].mailuoLayerSpace={format:'other-plugin',version:1,keep:true};delete c.layers[1].mailuoLayerSpace;});
+  const intent=makeIntent(s.opened.workspace,undefined,[ids[0]]);
+  await assert.rejects(()=>s.authority.commitPositionOffset(s.opened.sessionId,s.opened.clientId,direct(s.opened.workspace,0,intent)),/预览或确认|space|空间/);
+  assert.deepEqual((await s.authority.snapshot(s.opened.sessionId,s.opened.clientId)).workspace,s.opened.workspace);
 });

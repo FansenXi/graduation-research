@@ -92,7 +92,7 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directLinks:boolean;directOffsets:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #directCanvasPlans=new WeakMap<ProjectCanvasNodePreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasNodePlan['intent']};
      publicPlan:ProjectCanvasNodePreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directLinkPlans=new WeakMap<ProjectCanvasLinkPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasLinkIntent};
@@ -174,7 +174,7 @@ export class ProjectService {
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
-    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true};
+    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true,directOffsetFreeze:snapshot.capabilities?.directPositionOffsetFreeze===true};
     const pending=client.pending();
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
@@ -331,7 +331,7 @@ export class ProjectService {
     if(remote.directOffsets&&snapshot.capabilities?.directPositionOffset===true&&globalThis.crypto?.subtle){
       if(!current||this.#host().readOnly||!this.#previewCurrent(choice,snapshot.revision,ownsInput)||!matchesPositionSnapshot(current,snapshot))
         throw Error('工作区已变化，请重新移动。');
-      const captured=structuredClone(intent),positions=directPositionTargets(current,captured);
+      const captured=structuredClone(intent),positions=directPositionTargets(current,captured,remote.directOffsetFreeze&&snapshot.capabilities?.directPositionOffsetFreeze===true);
       if(positions){
         const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
         if(this.#remote!==remote||remote.snapshot!==snapshot||this.#host().workspace!==current||this.#host().readOnly||
@@ -855,7 +855,7 @@ function committedDisplay(workspace:Workspace,viewId:string){
 function matchesPositionSnapshot(workspace:Workspace,snapshot:RemoteProjectSnapshot):boolean{
   return sameOrderedJson(workspace.exchangeState.raw,snapshot.workspace);
 }
-function directPositionTargets(workspace:Workspace,intent:ProjectPositionOffsetIntent):{id:string;position:{x:number;y:number}}[]|undefined{
+function directPositionTargets(workspace:Workspace,intent:ProjectPositionOffsetIntent,allowFreeze=false):{id:string;position:{x:number;y:number}}[]|undefined{
   const {viewId,items,delta,groupId}=intent??{};
   if(typeof viewId!=='string'||!viewId.trim()||!Array.isArray(items)||!items.length||
     groupId!==undefined&&(typeof groupId!=='string'||!groupId.trim())||!delta||!Number.isFinite(delta.x)||!Number.isFinite(delta.y)||
@@ -864,9 +864,15 @@ function directPositionTargets(workspace:Workspace,intent:ProjectPositionOffsetI
   const view=workspace.exchangeState.raw.views.find(item=>item.id===viewId);
   if(!view||!checkAuthoredDisplay(view.authoredDisplay))return;
   const config=view.authoredDisplay,spaces=inspectAuthoredLayerSpaces(config);
-  if(spaces.issues.length||inspectAuthoredLayerDepths(config).issues.length||config.nodeDisplays.some(node=>!spaces.spaces.has(node.layerId)))return;
+  if(spaces.issues.length||inspectAuthoredLayerDepths(config).issues.length)return;
+  const needsFreeze=config.nodeDisplays.some(node=>!spaces.spaces.has(node.layerId));
+  if(needsFreeze&&(!allowFreeze||config.nodeDisplays.some(node=>!node.position)))return;
   const byId=new Map(config.nodeDisplays.map(node=>[node.id,node])),byLayer=new Map<string,AuthoredViewNodeDisplay[]>();
   for(const node of config.nodeDisplays){const group=byLayer.get(node.layerId)??[];group.push(node);byLayer.set(node.layerId,group);}
+  if(needsFreeze)for(const [id,nodes] of byLayer){
+    const layer=config.layers.find(item=>item.id===id);
+    if(!layer||authoredLayerLayoutMode(layer,nodes)!=='manual')return;
+  }
   const selected=new Set<string>(),groups=new Map<string,{id:string;position:{x:number;y:number}}[]>();
   for(const item of items){
     const node=byId.get(item?.node?.id),point=item?.position;

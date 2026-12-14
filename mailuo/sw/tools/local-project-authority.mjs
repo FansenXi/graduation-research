@@ -43,7 +43,7 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
-const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true,directPositionOffset:true});
+const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
 // Only the local HTTP adapter can pass these symbols. Every workspace given to
 // authorityReply comes directly from this authority's history API, which has
 // already validated and deeply frozen it. The adapter immediately serializes
@@ -485,8 +485,13 @@ async function planPositionOffset(api,current,intent){
   // The small position operation preserves opaque point metadata and display
   // order. A full setting is still required when layout, spaces, mode or
   // existing depth diagnostics can change the semantics of the edit.
-  const directSafe=!prepared&&!requiresConfirmation.length&&!inspectAuthoredLayerDepths(config).issues.length;
-  let granular=directSafe;
+  // A first manual edit may need to pin adaptive spaces. It can still be
+  // submitted directly when all populated layers already have authored
+  // positions: the same planner freezes them without changing layout mode.
+  const directSafe=!requiresConfirmation.length&&!inspectAuthoredLayerDepths(config).issues.length&&
+    (!prepared||spaces.issues.length===0&&config.nodeDisplays.every(node=>node.position)&&
+      [...nodesByLayer.keys()].every(id=>modes.get(id)==='manual'));
+  let granular=!prepared&&directSafe;
   const targetPositions=[],viewOperations=[];
   for(const [layerId,ids] of groups){
     const op=planNodeDisplayOffset(view,ids,positions,intent.delta);
