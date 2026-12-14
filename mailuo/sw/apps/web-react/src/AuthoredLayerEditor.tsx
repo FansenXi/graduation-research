@@ -1,3 +1,4 @@
+import {EditButton} from './EditButton';
 import {useViewInputFocus} from './useViewInputFocus';
 import {ProjectEditOutcomeError,projectEditFailureMessage,type ProjectLayerRemovalSummary} from './project-service';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -307,7 +308,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
           <legend>图层</legend>
           <label className="field">新图层名称<input autoFocus={focusNewLayerName} value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
           <label><input type="checkbox" checked={newLayerAutoLayout} onChange={event=>setNewLayerAutoLayout(event.target.checked)}/>默认为节点自动选择最优位置</label>
-          <button type="button" className="zoom-chip" disabled={!newName.trim()} onClick={addLayer}>添加图层</button>
+          <EditButton type="button" className="zoom-chip" disabled={!newName.trim()} onAction={addLayer}>添加图层</EditButton>
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
@@ -349,7 +350,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             <legend>节点显示</legend>
             <ReferenceSelect label="引用已有对象" value={recordId} onChange={setRecordId} placeholder="选择对象"
               options={recordOptions}/>
-            <button type="button" className="zoom-chip" disabled={!recordId} onClick={addObject}>添加节点显示</button>
+            <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>
               <option value="">选择节点显示</option>
               {layerNodes.map(item=><option key={item.id} value={item.id}>
@@ -368,7 +369,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                   void onUnfix(node).catch(cause=>setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`)));
                 }else savePosition(false);
               }}>解除固定</button>}
-              <button type="button" className="zoom-chip" onClick={removeNode}>移除节点显示</button>
+              <EditButton type="button" className="zoom-chip" onAction={removeNode}>移除节点显示</EditButton>
               {draft.layers.length>1&&<fieldset className="layer-editor-group">
                 <legend>移动到其他图层</legend>
                 <label className="field">目标图层<select value={moveTarget} onChange={event=>{setMoveTarget(event.target.value);setMovePlan(undefined);}}>
@@ -379,7 +380,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                   <label className="field">目标横坐标<input type="number" step="any" value={moveX} onChange={event=>{setMoveX(event.target.value);setMovePlan(undefined);}}/></label>
                   <label className="field">目标纵坐标<input type="number" step="any" value={moveY} onChange={event=>{setMoveY(event.target.value);setMovePlan(undefined);}}/></label>
                 </div>
-                <button type="button" className="zoom-chip" onClick={()=>void previewMove()}>预览移动</button>
+                <EditButton type="button" className="zoom-chip" onAction={()=>previewMove()}>预览移动</EditButton>
                 {movePlan&&<section aria-label="移动影响预览">
                   <p>{movePlan.preview.entityLabel}：{movePlan.preview.sourceLayerLabel} → {movePlan.preview.targetLayerLabel}。</p>
                   <p>关联 {movePlan.preview.relations.length} 条关系、{movePlan.preview.transitions.length} 条层间对应；节点资料和来源保留。</p>
@@ -410,7 +411,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                     移除移动后处于同层的导航对应：{transitionLabel(conflict.transitionId)}
                   </label>:<p role="alert" key={conflict.id}>{relationMoveConflict(conflict,relationName(conflict.relationId),draft.layers)}</p>)}
                   {!movePlan.preview.canCommit&&<p>选择处理方式后再次预览，或取消移动。</p>}
-                  <button type="button" className="primary" disabled={!movePlan.preview.canCommit} onClick={()=>void commitMove()}>确认移动</button>
+                  <EditButton type="button" className="primary" disabled={!movePlan.preview.canCommit} onAction={()=>commitMove()}>确认移动</EditButton>
                 </section>}
               </fieldset>}
             </>}
@@ -430,7 +431,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                 </option>)}
               </select>
             </label>)}
-            <button type="button" className="zoom-chip" disabled={!relationId||!Object.values(bindings).some(Boolean)} onClick={addRelation}>添加关系显示</button>
+            <EditButton type="button" className="zoom-chip" disabled={!relationId||!Object.values(bindings).some(Boolean)} onAction={addRelation}>添加关系显示</EditButton>
             {!!layerRelations.length&&<ul className="layer-display-list">
               {layerRelations.map(display=><li key={display.id}>
                 {relationName(display.relationId)} · {display.branches.length} 条分支{' '}
@@ -447,8 +448,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
       {error&&<p role="alert">{error}</p>}
       <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
       {!confirmRemoval&&inspection.status==='authored'&&!hasChanges&&<>
-        <button type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
-        <button type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
+        <EditButton type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canUndo} onAction={()=>restore('undo')}>撤销上一步</EditButton>
+        <EditButton type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canRedo} onAction={()=>restore('redo')}>重做上一步</EditButton>
       </>}
     </footer>
   </aside>;

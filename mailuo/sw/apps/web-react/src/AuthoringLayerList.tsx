@@ -1,3 +1,4 @@
+import {EditButton} from './EditButton';
 import {useEffect,useId,useRef,useState} from 'react';
 import {describeLayerNameParts,describeLayerNames,initialLayerListState,observeLayerCount,setLayerListExpanded} from './AuthoringLayerListState';
 import {useDismissiblePopup} from './use-dismissible-popup';
@@ -9,7 +10,7 @@ export type AuthoringLayerListProps={
   layers:readonly AuthoringLayer[];
   currentLayerId:string|null;
   onSelect:(id:string,options:{additive:boolean})=>void;
-  onToggleVisibility:(id:string,visible:boolean)=>void;
+  onToggleVisibility:(id:string,visible:boolean)=>void|Promise<void>;
   onEditLayer:(id:string)=>void;
   onCreateRecord?:(id:string)=>void;
   createRecordDisabled?:boolean;
@@ -114,9 +115,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   </span>}
                 </button>
                 {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
-                <button type="button" className="authoring-layer-list__visibility"
+                <EditButton type="button" className="authoring-layer-list__visibility"
                   aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
-                  onClick={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</button>}
+                  onAction={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</EditButton>}
                 <button type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
                   aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}
                   onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</button>
@@ -124,8 +125,8 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
             </div>
             {!preview&&temporary&&<div className="authoring-layer-list__temporary">
               <span>临时显示</span>
-              <button type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
-                onClick={()=>onToggleVisibility(layer.id,true)}>保留显示</button>
+              <EditButton type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
+                onAction={()=>onToggleVisibility(layer.id,true)}>保留显示</EditButton>
               <button type="button" disabled={!onExitTemporary} aria-label={`退出临时显示「${name}」`}
                 onClick={()=>onExitTemporary?.(layer.id)}>退出</button>
             </div>}

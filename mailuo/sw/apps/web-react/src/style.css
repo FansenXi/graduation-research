@@ -1748,3 +1748,19 @@ details.project-row[open] > summary::before { content:"▾"; }
   .empty-workspace h1 { font-size:14px; }
   .canvas-link-status { max-width:100%; }
 }
+
+/* Busy controls keep their label, keyboard focus and hit box. */
+button[data-edit-pending][aria-busy="true"] {
+  cursor:progress;
+  box-shadow:inset 0 -2px 0 var(--ml-accent,#75b6ff);
+  background-image:linear-gradient(90deg,transparent,#89c6ff40,transparent);
+  background-size:180% 100%;
+  animation:edit-activity 900ms ease-in-out infinite alternate;
+}
+@keyframes edit-activity {
+  from {background-position:100% 50%}
+  to {background-position:0% 50%}
+}
+@media (prefers-reduced-motion:reduce) {
+  button[data-edit-pending][aria-busy="true"] {animation:none}
+}

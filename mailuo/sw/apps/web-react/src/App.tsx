@@ -1,3 +1,4 @@
+import {EditButton} from './EditButton';
 import {readPanelData,displayLabels,type EditorPanelData} from './editor-panel-data';
 import {evidenceStatusLabel} from './evidence-status';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -3667,12 +3668,14 @@ function App(){
       setSelected(id);setValues({});setRecordDraftTarget(undefined);clearEditorDraft();setNotice('已创建节点');
     }catch(error){setNotice(error instanceof ProjectEditOutcomeError?error.message:`节点未创建：${error instanceof Error?error.message:String(error)}`);}
   };
+  const createRecordButton=useRef<HTMLButtonElement>(null);
+  const createSourceButton=useRef<HTMLButtonElement>(null);
   function createRecordOnEnter(event:ReactKeyboardEvent<HTMLElement>){
     if(recordDraftTarget||projectReadOnly)return;
     const target=event.target;
     if(!(target instanceof HTMLTextAreaElement)&&(!(target instanceof HTMLInputElement)||!['text','number'].includes(target.type)))return;
     if(!isSubmitEnter(event,composingInput.current,target instanceof HTMLTextAreaElement))return;
-    event.preventDefault();event.stopPropagation();void createRecord();
+    event.preventDefault();event.stopPropagation();createRecordButton.current?.click();
   }
   function resumeFieldOnEnter(event:ReactKeyboardEvent<HTMLElement>,field:FieldDefinition,kind:'record'|'relation'){
     const target=event.target;
@@ -3914,17 +3917,17 @@ function App(){
     setSourceTitle(invalidSourceValues.current.get(JSON.stringify([draftSession,id,'title']))??(typeof source?.title==='string'?source.title:''));
     setSourceUri(invalidSourceValues.current.get(JSON.stringify([draftSession,id,locator]))??(typeof source?.[locator]==='string'?source[locator]:''));
   }
-  const saveSource=()=>{
+  const saveSource=async()=>{
     const current=latestWorkspace.current,session=draftSession;if(!current||projectReadOnly)return;
     const title=sourceTitle,location=sourceUri,source=editingSource,locator=source?.locator??'uri',revision=draftClock.current;
-    void (async()=>{try{
+    try{
       const plan=await projectService.previewSourceAuthoring({kind:'source-save',value:{...(source?{id:source.id}:{}),title,locator,location}});
       const stillCurrent=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&current===latestWorkspace.current&&draftClock.current===revision;
       if(!stillCurrent())throw Error('项目或输入已变化，请重新操作');
       const id=plan.summary.sourceId;if(!id)throw Error('来源身份不可用');
       await commitUnifiedHistory(current,{kind:'edit',operations:[]},stillCurrent,undefined,undefined,undefined,undefined,()=>projectService.commitSourceAuthoring(plan),{kind:'source',id,typeId:source?.locator??'',fieldIds:['title',locator],wasNew:!source});
       loadSource('');clearEditorDraft();setNotice('已更新工作区');
-    }catch(error){setNotice(editFailureMessage(error,`操作未执行：${String(error)}`));}})();
+    }catch(error){setNotice(editFailureMessage(error,`操作未执行：${String(error)}`));}
   };
   function createSourceOnEnter(event:ReactKeyboardEvent<HTMLInputElement>,field:'title'|'url'|'uri'|'archive_id'){
     if(projectReadOnly||!isSubmitEnter(event,composingInput.current))return;
@@ -3932,7 +3935,7 @@ function App(){
       const input=invalidSourceValues.current.receipt(JSON.stringify([draftSession,editingSource.id,field]));if(!input)return;
       event.preventDefault();event.stopPropagation();queueSourceField(field,event.currentTarget.value,input);return;
     }
-    event.preventDefault();event.stopPropagation();saveSource();
+    event.preventDefault();event.stopPropagation();createSourceButton.current?.click();
   }
   async function updateUndo(direction:'undo'|'redo'){
     if(layerWorkspaceMode==='preview')return;
@@ -4489,7 +4492,7 @@ function App(){
         {readingHistory}
       </div>}
       <nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
-        {!previewReading?.fromFile&&<><button ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>updateUndo('undo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</button><button ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>updateUndo('redo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</button>
+        {!previewReading?.fromFile&&<><EditButton ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" key={draftSession+':undo'} onAction={()=>updateUndo('undo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</EditButton><EditButton ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" key={draftSession+':redo'} onAction={()=>updateUndo('redo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</EditButton>
           <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} initialCheckpoint={checkpointTarget.current?.sessionId===projectSessionId?checkpointTarget.current?.id:undefined}
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
@@ -4638,9 +4641,9 @@ function App(){
       </div>
       {choiceTarget&&<p className="semantic-target">{layerName(relationChoice.layerId)} · {alreadyShown?'已引用':'未引用'}</p>}
       {relationChoice.error&&<p role="alert">{relationChoice.error}</p>}
-      <footer><button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown} onClick={()=>void acceptRelationChoice('reference')}>引用已有关系</button>{' '}
+      <footer><EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown} onAction={()=>acceptRelationChoice('reference')}>引用已有关系</EditButton>{' '}
       {directChoices.length?<button type="button" className="primary" disabled={relationChoiceBusy||!!relationChoice.outcome||!choiceTarget}
-        onClick={addFromChoice}>添加语义</button>:<button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onClick={()=>void acceptRelationChoice('new')}>新建独立关系</button>}{' '}
+        onClick={addFromChoice}>添加语义</button>:<EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onAction={()=>acceptRelationChoice('new')}>新建独立关系</EditButton>}{' '}
       <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button></footer>
     </RelationChoiceDialog>}
     {participantReview&&<RelationChoiceDialog title="关系参与者影响">
@@ -4660,7 +4663,7 @@ function App(){
       {participantReview.error&&<p role="alert">{participantReview.error}</p>}
       <footer>
         <button type="button" onClick={()=>setParticipantReview(undefined)}>取消</button>
-        <button type="button" className="primary" onClick={()=>void confirmParticipantEdit()}>确认修改</button>
+        <EditButton type="button" className="primary" onAction={()=>confirmParticipantEdit()}>确认修改</EditButton>
       </footer>
     </RelationChoiceDialog>}
     <aside id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
@@ -4749,7 +4752,7 @@ function App(){
           disabled={previewReading?!canTravelLayer('reading-selection')||spatialProjectionPending||!spatialReady:
             projectReadOnly||projectPreparing||!!canvasCreateDraft||(mode!=='explore'&&mode!=='record'&&mode!=='position')||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
           draftPending={editorDraftDirty||positionHistoryDraft}
-          onSelect={selectAuthoringLayer} onToggleVisibility={(id,visible)=>void setLayerVisibility(id,visible)}
+          onSelect={selectAuthoringLayer} onToggleVisibility={setLayerVisibility}
           revealedLayerId={revealedEditingLayer??null}
           focusedDisplayIdsByLayer={scopedDisplays}
           temporaryLayers={temporaryLayers} preview={layerWorkspaceMode==='preview'} onExitTemporary={canExitTemporary?exitTemporaryLayer:undefined}
@@ -4913,7 +4916,7 @@ function App(){
           </>:null}
           {selectionDelete.error&&<p role="alert">{selectionDelete.error}</p>}
         </div>
-        <div>{!selectionDelete.pending&&!selectionDelete.error&&(selectionDelete.displayPreview||selectionDelete.sharedPreview?.canCommit)&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void confirmSelectionDelete()}>确认{selectionDelete.mode==='display'?'移除显示':'删除节点'}</button>}{' '}
+        <div>{!selectionDelete.pending&&!selectionDelete.error&&(selectionDelete.displayPreview||selectionDelete.sharedPreview?.canCommit)&&<EditButton type="button" className="zoom-chip destructive-action" onAction={()=>confirmSelectionDelete()}>确认{selectionDelete.mode==='display'?'移除显示':'删除节点'}</EditButton>}{' '}
           <button type="button" className="zoom-chip" disabled={selectionDelete.pending} onClick={()=>setSelectionDelete(undefined)}>取消</button></div>
       </section>}
       {deletePrompt&&<section className="graph-deletion-confirm" aria-label="删除确认">
@@ -4958,7 +4961,7 @@ function App(){
             {deletePrompt.preview&&<pre>{JSON.stringify({citations:deletePrompt.preview.citations,fieldReferences:deletePrompt.preview.fieldReferences},null,2)}</pre>}
           </details>}
         </div>
-        <div>{!deletePrompt.error&&!deletePrompt.pending&&<button type="button" className="zoom-chip destructive-action" disabled={deleteBusy} onClick={()=>void confirmDeletion()}>确认删除</button>}{' '}
+        <div>{!deletePrompt.error&&!deletePrompt.pending&&<EditButton type="button" className="zoom-chip destructive-action" disabled={deleteBusy} onAction={()=>confirmDeletion()}>确认删除</EditButton>}{' '}
         <button type="button" className="zoom-chip" disabled={deleteBusy} onClick={()=>setDeletePrompt(undefined)}>{deletePrompt.error?'关闭':'取消'}</button></div>
       </section>}
       {empty?<section className="empty-workspace" aria-label="空工作区">
@@ -5389,7 +5392,7 @@ function App(){
             {currentRecord&&(literature?<FieldLiterature key={literatureKey} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly} title={literatureDrafts[literatureKey]??''} confirmedTitle={confirmedLiterature[literatureKey]} outcomePending={historyOutcome?.session===draftSession} onTitleChange={value=>{if(confirmedLiterature[literatureKey]!==undefined&&value!==confirmedLiterature[literatureKey])setConfirmedLiterature(previous=>{const next={...previous};delete next[literatureKey];return next;});changeLiteratureDraft(literatureKey,value);}} onRequestClose={close=>{requestDraftAction({kind:'record',session:draftSession,recordId:currentRecord.id},!!literatureDrafts[literatureKey]?.trim(),'close',()=>{changeLiteratureDraft(literatureKey,'');close();});}} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
           </div>;
         }):<label className="field">名称<input value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
-        {!recordDraftTarget&&<button className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!(explicitRecordLayer?.visible||recordLayerId===revealedEditingLayer)} onClick={()=>void createRecord()}>创建新记录</button>}
+        {!recordDraftTarget&&<EditButton className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!(explicitRecordLayer?.visible||recordLayerId===revealedEditingLayer)} ref={createRecordButton} onAction={createRecord}>创建新记录</EditButton>}
         {recordDraftTarget&&selectedRecord&&!semanticConfig&&selectedNodeDisplay&&<p className="help">下方坐标仅影响「{layerName(selectedNodeDisplay.layerId)}」中的此处显示。</p>}
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={selectedNodeDisplay&&authoredConfig?authoredConfig.nodeDisplays.find(node=>node.id===selectedNodeDisplay.nodeDisplayId)?.position:ws.view.positions[selectedRecord.id]}
@@ -5475,14 +5478,14 @@ function App(){
             onChange={value=>{if(editingRelation)queueRelationField(f,value,discrete);else{setRelationValues(old=>({...old,[f.id]:value}));}}}/></div>;
         })}
         </fieldset>
-        {(!editingRelation||editorDraftDirty)&&<footer className="relation-save-footer"><button className="primary" disabled={savingRelation||historyOutcome?.session===draftSession}
-          onClick={()=>void createRelation()}>{editingRelation?'保存参与者':'建立关系'}</button></footer>}
+        {(!editingRelation||editorDraftDirty)&&<footer className="relation-save-footer"><EditButton className="primary" disabled={savingRelation||historyOutcome?.session===draftSession}
+          onAction={()=>createRelation()}>{editingRelation?'保存参与者':'建立关系'}</EditButton></footer>}
         </>}
       </div>}
       {mode==='source'&&<div className="form"><label className="field">来源标题<input data-live-property={editingSource?'true':undefined} value={sourceTitle} onKeyDown={event=>createSourceOnEnter(event,'title')} onFocus={()=>beginSourceField('title')} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField('title',e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField('title',e.target.value):setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input data-live-property={editingSource?'true':undefined} value={sourceUri} onKeyDown={event=>createSourceOnEnter(event,editingSource?.locator??'uri')} onFocus={()=>{if(editingSource)beginSourceField(editingSource.locator);}} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField(editingSource.locator,e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField(editingSource.locator,e.target.value):setSourceUri(e.target.value)}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
         .filter(claim=>claim.evidence.sourceIds.includes(editingSource.id))
         .map(claim=><li key={claim.id}>{document.context.label} · {claim.statement}</li>))}</ul></details>}
-        {!editingSource&&<button className="primary" onClick={saveSource}>创建来源</button>}
+        {!editingSource&&<EditButton className="primary" ref={createSourceButton} onAction={saveSource}>创建来源</EditButton>}
         {editingSource&&<button onClick={()=>loadSource('')}>新建来源</button>}
         <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button onClick={importSources}>导入来源</button></details>
         <h2>来源目录</h2>
