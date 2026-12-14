@@ -1,0 +1,57 @@
+type HistoryRoots={
+  workspace:object;
+  past:readonly {before:object;after:object}[];
+  future:readonly {before:object;after:object}[];
+};
+
+/** An upper bound for a private, immutable JSON history graph. Count each
+ * object once, and charge arrays for *all* their reference slots.
+ *
+ * A publication starts with its predecessor's entire charge. Only identical
+ * subtrees can then be skipped. Deleted data is intentionally not deducted:
+ * another path may still retain it. If the bound stops fitting, measure the
+ * actual graph afresh before making the admission decision.
+ */
+export function createHistoryFootprint(){
+  const sizes=new WeakMap<HistoryRoots,number>();
+  function measure(state:HistoryRoots,limit:number,base?:HistoryRoots,used=0){
+    const seen=new WeakSet<object>();
+    if(base){
+      // The tail moves between stacks during undo/redo. These snapshots are
+      // already accounted for even though their path through the graph changes.
+      seen.add(base.workspace);
+      for(const stack of [base.past,base.future]){
+        const last=stack.at(-1);
+        if(last){seen.add(last.before);seen.add(last.after);}
+      }
+    }
+    function visit(value:unknown,previous?:unknown):void{
+      if(typeof value==='string'){used+=16+2*value.length;return;}
+      if(!value||typeof value!=='object'||value===previous||seen.has(value))return;
+      seen.add(value);
+      used+=64;
+      if(Array.isArray(value)){
+        used+=value.length*8;
+        const old=Array.isArray(previous)?previous:undefined;
+        for(let i=0;i<value.length&&used<=limit;i++)visit(value[i],old?.[i]);
+      }else{
+        const old=previous&&typeof previous==='object'?previous as Record<string,unknown>:undefined;
+        for(const key of Object.keys(value)){
+          if(used>limit)break;
+          used+=32+2*key.length;
+          visit((value as Record<string,unknown>)[key],old&&Object.hasOwn(old,key)?old[key]:undefined);
+        }
+      }
+    }
+    visit(state,base);
+    return used;
+  }
+  return function fits(state:HistoryRoots,limit:number,base?:HistoryRoots):boolean{
+    const prior=base&&sizes.get(base);
+    const bound=sizes.get(state)??(prior!==undefined&&prior<limit?measure(state,limit,base,prior):Infinity);
+    const bytes=bound<=limit?bound:measure(state,limit);
+    if(!(bytes<=limit))return false;
+    sizes.set(state,bytes);
+    return true;
+  };
+}

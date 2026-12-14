@@ -1,3 +1,4 @@
+import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson} from '../../package-io/src/index.js';
@@ -214,34 +215,15 @@ let recent:WeakRef<CapturedSession>|undefined;
 // weak handle here. Unrelated sessions must never keep that generation alive.
 let retained:WeakRef<CapturedSession>|undefined;
 // Do not expose writable history state or permit an arbitrary cache seed.
+const withinBudget=createHistoryFootprint();
 const pins=new WeakMap<object,CapturedSession>();
 export function pinHistoryForStore(serialized:string,budget:number):object|undefined{
   const active=publishing?.deref();
   const capture=[active?.next,active?.base,recent?.deref(),retained?.deref()].find(item=>item?.serialized===serialized);
-  if(capture)return pinCapture(capture,budget);
+  if(capture)return pinCapture(capture,budget,capture===active?.next?active.base.state:undefined);
 }
-function pinCapture(capture:CapturedSession,budget:number):object|undefined{
-  // Budget shared nodes once, but count every reference slot. A tiny field
-  // delta in a large array still retains a fresh array of pointers.
-  const seen=new WeakSet<object>();
-  function account(value:unknown):void{
-    if(typeof value==='string'){budget-=16+2*value.length;return;}
-    if(!value||typeof value!=='object'||seen.has(value))return;
-    seen.add(value);
-    budget-=64;
-    if(Array.isArray(value)){
-      budget-=value.length*8;
-      for(const item of value){if(budget<0)break;account(item);}
-    }else{
-      for(const name of Object.keys(value)){
-        if(budget<0)break;
-        budget-=32+2*name.length;
-        account((value as Workspace)[name]);
-      }
-    }
-  }
-  account(capture.state);
-  if(budget<0)return;
+function pinCapture(capture:CapturedSession,budget:number,base?:State):object|undefined{
+  if(!withinBudget(capture.state,budget,base))return;
   const key={};pins.set(key,capture);
   retained=new WeakRef(capture);
   return key;
