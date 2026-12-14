@@ -1,7 +1,7 @@
 import type {WorkspaceEditor,EditOperation} from '../../command-engine/src/index.js';
-import type {AuthoredDisplayConfig,TypeDefinition,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {createInitialAuthoredLayer,inspectAuthoredDisplay,type ViewEditor} from '../../view-engine/src/index.js';
-import {defaultNodeOperations} from './default-authoring.js';
+import {planQuickRecord} from './default-authoring.js';
 import {stageLayerAuthoring,type LayerCreationInput} from './layer-authoring.js';
 import {sameValue} from './value-equality.js';
 
@@ -31,13 +31,6 @@ function randomId(kind:CanvasNodeIdKind):string{
   if(!globalThis.crypto?.randomUUID)throw Error('无法生成节点标识，请重试。');
   const id=globalThis.crypto.randomUUID();
   return kind==='type'?`record.default.${id}`:kind==='record'?`user:${id}`:`${kind}:${id}`;
-}
-
-/** Only the untouched default schema can safely be reused without asking for additional fields. */
-function isReusableDefault(type:TypeDefinition):boolean{
-  const field=type.fields[0];
-  return type.id.startsWith('record.default.')&&type.label==='默认空类型'&&type.fields.length===1&&
-    field?.id==='name'&&field.dataType==='string'&&!field.required&&!field.validation;
 }
 
 /** Prepare the same graph-and-display transaction used by the layer authoring form, without mutating either editor. */
@@ -83,12 +76,11 @@ export function planCanvasNodeIntent(editor:Pick<WorkspaceEditor,'snapshot'|'sch
   if(graph.records.has(recordId))throw Error('生成的节点标识已存在，请重试。');
   const config=inspection.status==='authored'?inspection.config:initialConfig!;
   if(config.nodeDisplays.some(item=>item.id===displayId))throw Error('生成的节点显示标识已存在，请重试。');
-  const existing=editor.schema.listRecordTypes().find(isReusableDefault);
-  const typeId=existing?.id??nextId('type');
-  const name=input.name.trim()||'未命名节点';
-  const graphOperations:EditOperation[]=existing
-    ?[{type:'record.upsert',value:{id:recordId,typeId,schemaVersion:existing.version,fields:{name}}}]
-    :defaultNodeOperations(editor,{recordId,typeId,name});
+  const {record,definition}=planQuickRecord(editor.schema.listRecordTypes(),recordId,input.name,()=>nextId('type'));
+  const typeId=record.typeId;
+  const graphOperations:EditOperation[]=[];
+  if(definition)graphOperations.push({type:'schema.publish',value:definition});
+  graphOperations.push({type:'record.upsert',value:record});
   return {recordId,displayId,layerId,typeId,input:{graphOperations,
     ...(initialConfig?{initialConfig}:{}),
     display:{kind:'node',id:displayId,recordId,layerId,position:{x:position.x,y:position.y},fixed:true}}};
