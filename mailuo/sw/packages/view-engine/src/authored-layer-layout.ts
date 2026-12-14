@@ -28,7 +28,8 @@ export function explicitAuthoredLayerLayoutMode(layer:AuthoredLayer):AuthoredLay
   return value;
 }
 
-function layerNodes(config:AuthoredDisplayConfig,layerId:string):readonly AuthoredViewNodeDisplay[]{
+type LayerSettings=Pick<AuthoredDisplayConfig,'layers'|'nodeDisplays'>;
+function layerNodes(config:LayerSettings,layerId:string):readonly AuthoredViewNodeDisplay[]{
   return config.nodeDisplays.filter(node=>node.layerId===layerId);
 }
 
@@ -45,6 +46,17 @@ export function authoredLayerModeOf(config:AuthoredDisplayConfig,layerId:string)
  */
 export function planAuthoredLayerLayout(config:AuthoredDisplayConfig,layerId:string,mode:AuthoredLayerLayoutMode,
   positions?:ReadonlyMap<string,Position>):AuthoredDisplayConfig {
+  const settings=planAuthoredLayerSettings(config,layerId,mode,positions);
+  // Clone the remaining properties including extensions which may themselves
+  // refer to the two original arrays.
+  const remainder={...config,nodeDisplays:[],layers:[]};
+  return {...structuredClone(remainder),...settings};
+}
+
+/** Geometry-only callers use the same mode and coordinate rules without
+ * copying relations or view extensions into a speculative layout. */
+export function planAuthoredLayerSettings(config:LayerSettings,layerId:string,mode:AuthoredLayerLayoutMode,
+  positions?:ReadonlyMap<string,Position>):LayerSettings {
   const layer=config.layers.find(item=>item.id===layerId);
   if(!layer)throw Error('图层已不存在');
   authoredLayerLayoutMode(layer,layerNodes(config,layerId));
@@ -63,10 +75,7 @@ export function planAuthoredLayerLayout(config:AuthoredDisplayConfig,layerId:str
     const {position:_,fixed:__,...rest}=structuredClone(node);
     return rest;
   });
-  // These two arrays are copied separately below. Clone all other properties,
-  // including extensions that may themselves refer to the original arrays.
-  const remainder={...config,nodeDisplays:[],layers:[]};
-  return {...structuredClone(remainder),nodeDisplays,
+  return {nodeDisplays,
     layers:config.layers.map(item=>item.id===layerId?{...structuredClone(item),[AUTHORED_LAYER_LAYOUT_KEY]:mode}:structuredClone(item))};
 }
 

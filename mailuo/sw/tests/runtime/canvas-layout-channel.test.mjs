@@ -105,7 +105,9 @@ test('idle preparation uses exactly the committed geometry, never mutates a manu
   const plan=makePlan(),canvas={plan,labels},before=structuredClone(plan.base.config);
   const {channel,read,complete}=fake();
   t.after(()=>channel.close());
-  const prepared=channel.prepareAutomatic(canvas,layer);
+  const geometryOnly={...plan.base.config};
+  Object.defineProperty(geometryOnly,'relationDisplays',{enumerable:true,get(){assert.fail('copied unrelated relation data');}});
+  const prepared=channel.prepareAutomatic({...canvas,plan:{...plan,base:{...plan.base,config:geometryOnly}}},layer);
   assert.equal(channel.prepareAutomatic(canvas,config.layers[1].id),undefined);
   assert.equal(prepared.layout,undefined);
   assert.deepEqual(plan.base.config,before);

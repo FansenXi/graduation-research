@@ -1,6 +1,6 @@
 import type {AuthoredDisplayLayout} from '../../../packages/layout-engine/src/authored-layout.js';
 import {authoredLayoutKey,type AuthoredLayoutTask} from '../../../packages/spatial-engine/src/authored-layout-task.js';
-import {planAuthoredLayerLayout} from '../../../packages/view-engine/src/authored-layer-layout.js';
+import {planAuthoredLayerSettings} from '../../../packages/view-engine/src/authored-layer-layout.js';
 import type {CanvasPlan} from './visibility-plan.js';
 
 export type LayoutRequest={id:number;task:AuthoredLayoutTask};
@@ -10,7 +10,8 @@ type Pending={id:number;key:string;result:Promise<Outcome>;resolve:(value:Outcom
 
 /** The projection already contains complete hub membership. Drop workspace
  * data, label text, style metadata and opaque extension payloads at the port. */
-export function canvasLayoutTask({plan:{base,registry},labels}:CanvasPlan,config=base.config):AuthoredLayoutTask{
+export function canvasLayoutTask({plan:{base,registry},labels}:CanvasPlan):AuthoredLayoutTask{
+  const {config}=base;
   const {nodes,edges}=registry.projection;
   const layers=config.layers.map(layer=>{
     const {id,name,visible,mailuoLayoutMode}=layer;
@@ -39,12 +40,13 @@ export class CanvasLayoutChannel {
   private closed=false;
   constructor(private readonly create:()=>Worker){}
 
-  /** While a confirmed preview is on screen, the idle solver can work on
+  /** While a layout preview awaits confirmation, the idle solver can work on
    * its geometry. The job has no authority to publish a scene or an edit. */
   prepareAutomatic(canvas:CanvasPlan,layerId:string):PreparedLayout|undefined{
     if(this.closed||this.active||this.waiting)return;
-    const config=planAuthoredLayerLayout(canvas.plan.base.config,layerId,'auto');
-    const task=canvasLayoutTask(canvas,config),key=authoredLayoutKey(task);
+    const task=canvasLayoutTask(canvas);
+    task.config=planAuthoredLayerSettings(task.config,layerId,'auto');
+    const key=authoredLayoutKey(task);
     if(key===canvas.plan.base.layoutKey)return;
     const prepared:PreparedLayout={key,result:this.run(key,()=>task)};
     // A matching committed render consumes the original promise, including
