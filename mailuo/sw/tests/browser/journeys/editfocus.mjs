@@ -7,7 +7,17 @@ export async function run({page,step,button,openProject}){
   const people=button('选择「人物」',layers);
   const search=page.getByLabel('搜索知识对象');
   const canvas=page.getByRole('main');
-  const count=n=>canvas.getByText(new RegExp('^'+n+' 个可见节点')).waitFor({timeout:20000});
+  // The camera may crop a whole layer. Require the exact total in the
+  // status bar AND the current projection, not a transient visible subset.
+  async function count(n){
+    await page.waitForFunction(expected=>{
+      const text=document.querySelector('main .canvas-status-count')?.textContent?.trim()??'';
+      const match=text.match(/^(\d+) 个可见节点(?: \/ 共 (\d+) 个)?$/);
+      if(!match||+match[1]===0||+(match[2]??match[1])!==expected)return false;
+      const frame=window.__spatialDebug?.diagnose();
+      return frame?.currentFrameSerial!=null&&frame.nodes.filter(item=>item.kind==='record'&&item.frame?.visible).length===expected;
+    },n,{timeout:20000});
+  }
   const showLayers=()=>page.getByRole('tab',{name:'图层',exact:true}).click();
   const travel=async()=>{
     await page.getByRole('button',{name:/^前往 小事件 · 1705 年预言彗星回归/}).click();
