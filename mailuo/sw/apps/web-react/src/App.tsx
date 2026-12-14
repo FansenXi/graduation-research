@@ -1959,8 +1959,8 @@ function App(){
       throw error;
     }finally{writingWorkspace.current=false;}
   }
-  async function recoverHistoryOutcome(){
-    if(livePendingRef.current){setNotice('请等待当前输入处理完成。');return;}
+  async function recoverHistoryOutcome(fail:(message:string)=>void=setNotice){
+    if(livePendingRef.current){fail('请等待当前输入处理完成。');return;}
     const session=draftSession,draftRevision=draftClock.current,current=latestWorkspace.current;
     if(!current)return;
     const originalInput=liveInputs.current.uncertain(session),originalKind=originalInput?.target.kind,originalId=originalInput?.target.path[0],originalField=originalInput?.target.path[1];
@@ -2002,7 +2002,7 @@ function App(){
     const trackedDetached=!!pending&&!tracked&&!pending.wasNew&&!pending.canvasDraft&&pending.session===session&&!!pending.input&&liveInputs.current.pending(session).some(item=>item.target.kind===pending.kind&&item.target.path[0]===pending.id);
     const hasOtherDraft=()=>{const draft=recoveryOtherDraftRef.current;return draft.positionHistoryDraft&&!allPositionInputs.length||draft.contextHistoryDraft&&!trackedContext&&(!pendingPins.length||liveInputs.current.pending(session).some(item=>item.target.kind==='context'))||draft.nodeHistoryDraft||draft.edgeHistoryDraft||draft.hasBatchPositionDraft&&[...batchPositionDrafts.current.keys()].some(key=>key.startsWith(`[${JSON.stringify(session)},`)&&!allBatchPositions.some(([draftKey])=>draftKey===key))||
       draft.layerHistoryDraft&&draft.layerUntrackedDraft||!!draft.canvasCreateDraft&&!(tracked&&pending?.canvasDraft);};
-    if((pending&&!tracked&&!trackedDetached)||(batch&&!trackedBatch)||(viewDraft&&!trackedView)||(styleDraft&&!trackedStyle)||(pinDraft&&!trackedPin)||(positionDraft&&!trackedPosition)||(singlePosition&&!trackedSingle)||(contextDraft&&!trackedContext)||(editorDraftDirtyRef.current&&!tracked&&!trackedBatch&&!trackedView&&!trackedStyle&&!trackedPin&&!trackedPosition&&!trackedSingle&&!trackedContext)||hasOtherDraft()){setNotice('请保留当前输入；此操作的草稿目标无法安全核对。');return;}
+    if((pending&&!tracked&&!trackedDetached)||(batch&&!trackedBatch)||(viewDraft&&!trackedView)||(styleDraft&&!trackedStyle)||(pinDraft&&!trackedPin)||(positionDraft&&!trackedPosition)||(singlePosition&&!trackedSingle)||(contextDraft&&!trackedContext)||(editorDraftDirtyRef.current&&!tracked&&!trackedBatch&&!trackedView&&!trackedStyle&&!trackedPin&&!trackedPosition&&!trackedSingle&&!trackedContext)||hasOtherDraft()){fail('请保留当前输入；此操作的草稿目标无法安全核对。');return;}
     const recoveryMode=modeRef.current,recoverySelection=structuredClone(canvasSelectionRef.current),recoverySelected=selectedRecordRef.current;
     const canAdopt=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&draftClock.current===draftRevision&&latestWorkspace.current===current&&modeRef.current===recoveryMode&&selectedRecordRef.current===recoverySelected&&sameValue(canvasSelectionRef.current,recoverySelection)&&
       (!tracked||targetMatches())&&(!trackedBatch||batchMatches())&&(!trackedView||viewMatches())&&(!trackedStyle||styleMatches())&&(!trackedPin||pinMatches())&&(!trackedPosition||positionMatches())&&(!trackedSingle||singleMatches())&&(!trackedContext||contextMatches())&&!hasOtherDraft();
@@ -2125,6 +2125,7 @@ function App(){
         const key=JSON.stringify([session,literature.recordId,literature.fieldId]);setConfirmedLiterature(previous=>({...previous,[key]:literature.title}));
       }
       setWs(refreshed.workspace);
+      setExternalRevision(false);setServiceUnavailable(false);
       setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
       outcomeDraft.current=undefined;
       outcomeBatch.current=undefined;
@@ -2139,7 +2140,8 @@ function App(){
       if(!tracked||refreshed.outcome==='committed'){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);}
       setNotice((refreshed.outcome==='committed'?'已确认操作提交':'已确认操作未提交')+(refreshed.previewExpired?'；原预览已失效，请重新预览。':liveInputs.current.pending(session).length?'；正在按顺序处理保留的输入。':'，可以继续操作。'));refreshLiveInputs();
       inputResume.current={session,workspace:refreshed.workspace,original:pending?.input??batch?.input??singlePosition?.input??positionDraft?.input??contextDraft?.input??viewDraft?.input??styleDraft?.input??pinDraft?.input,outcome:refreshed.outcome};
-    }catch(error){setNotice(error instanceof Error?error.message:String(error));}
+      return {outcome:refreshed.outcome,revision:revisionClock.current,config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
+    }catch(error){fail(error instanceof Error?error.message:String(error));}
   }
   useLayoutEffect(()=>{
     const resume=inputResume.current;if(!resume||workspace!==resume.workspace)return;
@@ -4366,7 +4368,9 @@ function App(){
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
   const explicitRecordLayer=recordLayerId?authoredConfig?.layers.find(layer=>layer.id===recordLayerId):undefined;
   useEffect(()=>{
-    if(!projectSessionId||startPage)return;
+    // A revision poll cannot resolve a lost reply. Only the original
+    // request can do that. Resume polling once its receipt is settled.
+    if(!projectSessionId||startPage||historyOutcome)return;
     let active=true,checking=false;
     const check=async()=>{
       if(checking||layerActivity.pending()||writingWorkspace.current||livePendingRef.current)return;
@@ -4375,7 +4379,7 @@ function App(){
         const changed=await projectService.hasNewRevision();
         if(!active||layerActivity.pending()||writingWorkspace.current||livePendingRef.current)return;
         setServiceUnavailable(false);setExternalRevision(changed);
-        if(changed&&!historyOutcome&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
+        if(changed&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
           !canvasCreateDraft&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing)
           await refreshProjectFromService();
       }catch{if(active)setServiceUnavailable(true);}
@@ -4598,12 +4602,16 @@ function App(){
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
     onCopy:()=>{if(cutMark){projectService.cancelCut();setCutMark(undefined);}},
-    onCommit:async(op,displayId)=>{
+    recovery:historyOutcome?.session===draftSession?{busy:livePending,message:historyOutcome.message,run:recoverHistoryOutcome}:undefined,
+    onCommit:async op=>{
       if(!ws||layerActivity.pending()||writingWorkspace.current)throw Error('请等待当前编辑完成。');
       const current=()=>latestWorkspace.current===ws&&revisionClock.current===revision&&
         draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
         sameValue(canvasSelectionRef.current,canvasSelection);
       await commitUnifiedHistory(ws,{kind:'edit',operations:[op]},current);
+      return revisionClock.current;
+    },
+    onCommitted:(op,displayId)=>{
       const next=latestWorkspace.current;
       if(next&&next.view.id===op.viewId&&draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){
         const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
@@ -4614,7 +4622,6 @@ function App(){
           else setNotice('');
         }
       }
-      return revisionClock.current;
     },
   });
   const topicDialogOpen=!!topicTools.prompt;
@@ -4658,9 +4665,9 @@ function App(){
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
   const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
-  return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
+  return <>{historyOutcome?.session===draftSession&&!topicDialogOpen&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
-    {externalRevision&&<div role="status">当前会话有新修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取会话更新。':'正在读取会话更新。'}</div>}
+    {externalRevision&&!historyOutcome&&<div role="status">当前会话有新修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取会话更新。':'正在读取会话更新。'}</div>}
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
       {pendingBannerItems.map((item,index)=>{
         const id=typeof item.target.path[0]==='string'?item.target.path[0]:'',field=typeof item.target.path[1]==='string'?item.target.path[1]:'';
