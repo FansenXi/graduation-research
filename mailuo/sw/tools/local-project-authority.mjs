@@ -404,6 +404,102 @@ export class ProjectOutcomeUnknown extends Error {
 }
 
 /** The store owns the document and history; a client owns only its focus groups. */
+// Preview and direct offset publication must use the same checked plan.
+function sameOrderedJson(left,right){
+  if(left===right)return true;
+  if(Array.isArray(left)||Array.isArray(right))return Array.isArray(left)&&Array.isArray(right)&&
+    left.length===right.length&&left.every((value,i)=>sameOrderedJson(value,right[i]));
+  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+  const a=Object.keys(left),b=Object.keys(right);
+  return a.length===b.length&&a.every((key,i)=>key===b[i]&&sameOrderedJson(left[key],right[key]));
+}
+
+export function offsetMatchesFocus(focus,viewId,config,operations){
+  const before=focus.views.find(view=>view.id===viewId)?.authoredDisplay;
+  if(!before||!Array.isArray(before.nodeDisplays))return false;
+  const {nodeDisplays:oldNodes,...oldRest}=before,{nodeDisplays:newNodes,...newRest}=config;
+  if(oldNodes.length!==newNodes.length||!sameOrderedJson(oldRest,newRest))return false;
+  const targets=new Map(operations.flatMap(op=>op.items.map(item=>[item.id,item.position])));
+  for(let i=0;i<oldNodes.length;i++){
+    const old=oldNodes[i],node=newNodes[i];if(old.id!==node.id)return false;
+    const point=targets.get(node.id);
+    const moved=value=>point?{...value,fixed:true,position:{...value.position,...point}}:value;
+    if(!sameOrderedJson(moved(old),moved(node)))return false;
+  }
+  return true;
+}
+
+async function planPositionOffset(api,current,intent){
+  const decoded=projectSession(current),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
+  const inspection=view&&inspectAuthoredDisplay(view);
+  if(!view||inspection?.status!=='authored'||!Array.isArray(intent.items)||!intent.items.length)throw Error('节点显示不可用');
+  const {config}=inspection,byId=new Map(config.nodeDisplays.map(node=>[node.id,node]));
+  const positions=new Map(),groups=new Map();
+  for(const item of intent.items){
+    const node=byId.get(item?.nodeDisplayId??item?.node?.id);
+    if(!node||item.node&&!sameValue(node,item.node))throw Error('选中节点的位置已变化，请重新输入');
+    positions.set(node.id,item.position);
+    const ids=groups.get(node.layerId)??[];ids.push(node.id);groups.set(node.layerId,ids);
+  }
+  // A manual drag supplies the positions already on screen. Only automatic
+  // placement, a missing point or a missing layer transform requires ELK.
+  const spaces=inspectAuthoredLayerSpaces(config);
+  const nodesByLayer=new Map();
+  for(const node of config.nodeDisplays){
+    const nodes=nodesByLayer.get(node.layerId)??[];
+    nodes.push(node);nodesByLayer.set(node.layerId,nodes);
+  }
+  const modes=new Map(config.layers.map(layer=>[layer.id,authoredLayerLayoutMode(layer,nodesByLayer.get(layer.id))]));
+  const needsLayout=spaces.issues.length>0||config.nodeDisplays.some(node=>!spaces.spaces.has(node.layerId))||
+    [...groups.keys()].some(id=>modes.get(id)!=='manual')||[...positions.values()].some(point=>point==null);
+  let prepared;
+  if(needsLayout){
+    prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+    if(prepared.status!=='authored')throw Error('图层排布不可用');
+  }else{
+    parseSpatialConfig(view);parseVisuals(view);resolvePresentation(decoded.schema.toJSON(),view);
+  }
+  for(const [id,point] of positions){
+    const currentPoint=point??prepared.layout.nodePositions.get(id);
+    if(!currentPoint)throw Error('节点的当前排布不可用');
+    positions.set(id,currentPoint);
+  }
+  if(!intent.delta||!Number.isFinite(intent.delta.x)||!Number.isFinite(intent.delta.y))throw Error('位移无效');
+  if(intent.delta.x===0&&intent.delta.y===0)return {intent,positions:[],unchanged:true,requiresConfirmation:[]};
+  let next=prepared?lockMissingLayerSpaces(config,prepared):config;const requiresConfirmation=[];
+  for(const [layerId,ids] of groups){
+    const layer=next.layers.find(item=>item.id===layerId);
+    if(!layer)throw Error('图层已不存在');
+    if(modes.get(layer.id)==='auto'){
+      for(const id of ids)if(!sameValue(positions.get(id),prepared.layout.nodePositions.get(id)))throw Error('节点的当前排布已变化，请重新移动');
+      requiresConfirmation.push({id:layer.id,name:layer.name});
+      next=planAuthoredLayerLayout(next,layerId,'manual',prepared.layout.nodePositions);
+    }
+  }
+  // The small position operation preserves opaque point metadata and display
+  // order. A full setting is still required when layout, spaces, mode or
+  // existing depth diagnostics can change the semantics of the edit.
+  let granular=!prepared&&!requiresConfirmation.length&&!inspectAuthoredLayerDepths(config).issues.length;
+  const targetPositions=[],viewOperations=[];
+  for(const [layerId,ids] of groups){
+    const op=planNodeDisplayOffset(view,ids,positions,intent.delta);
+    viewOperations.push(op);
+    targetPositions.push(...op.items);
+  }
+  // Grouped edits replay against the focus baseline, not the last result.
+  // Retain the full setting if earlier input also changed a layer transform,
+  // layout mode, or any display outside the current selection.
+  const focus=granular&&intent.groupId?activeEditBaselineForSession(api,current,intent.groupId,current.revision):undefined;
+  if(focus&&!offsetMatchesFocus(focus,view.id,config,viewOperations))granular=false;
+  if(!granular)for(const op of viewOperations){
+    const changed=new Map(op.items.map(item=>[item.id,item.position]));
+    next={...next,nodeDisplays:next.nodeDisplays.map(node=>changed.has(node.id)?{...node,fixed:true,position:{...node.position,...changed.get(node.id)}}:node)};
+  }
+  const action={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:
+    granular?viewOperations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
+  return {intent,action,positions:targetPositions,requiresConfirmation};
+}
+
 export class LocalProjectAuthority {
   #root;
   #sessions = new Map();
@@ -873,63 +969,12 @@ export class LocalProjectAuthority {
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新移动。');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'position offset');
-      const decoded=projectSession(current),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
-      const inspection=view&&inspectAuthoredDisplay(view);
-      if(!view||inspection?.status!=='authored'||!Array.isArray(intent.items)||!intent.items.length)throw Error('节点显示不可用');
-      const {config}=inspection,byId=new Map(config.nodeDisplays.map(node=>[node.id,node]));
-      const positions=new Map(),groups=new Map();
-      for(const item of intent.items){
-        const node=byId.get(item?.nodeDisplayId??item?.node?.id);
-        if(!node||item.node&&!sameValue(node,item.node))throw Error('选中节点的位置已变化，请重新输入');
-        positions.set(node.id,item.position);
-        const ids=groups.get(node.layerId)??[];ids.push(node.id);groups.set(node.layerId,ids);
-      }
-      // A manual drag supplies the positions already on screen. Only automatic
-      // placement, a missing point or a missing layer transform requires ELK.
-      const spaces=inspectAuthoredLayerSpaces(config);
-      const nodesByLayer=new Map();
-      for(const node of config.nodeDisplays){
-        const nodes=nodesByLayer.get(node.layerId)??[];
-        nodes.push(node);nodesByLayer.set(node.layerId,nodes);
-      }
-      const modes=new Map(config.layers.map(layer=>[layer.id,authoredLayerLayoutMode(layer,nodesByLayer.get(layer.id))]));
-      const needsLayout=spaces.issues.length>0||config.nodeDisplays.some(node=>!spaces.spaces.has(node.layerId))||
-        [...groups.keys()].some(id=>modes.get(id)!=='manual')||[...positions.values()].some(point=>point==null);
-      let prepared;
-      if(needsLayout){
-        prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
-        if(prepared.status!=='authored')throw Error('图层排布不可用');
-      }else{
-        parseSpatialConfig(view);parseVisuals(view);resolvePresentation(decoded.schema.toJSON(),view);
-      }
-      for(const [id,point] of positions){
-        const currentPoint=point??prepared.layout.nodePositions.get(id);
-        if(!currentPoint)throw Error('节点的当前排布不可用');
-        positions.set(id,currentPoint);
-      }
-      if(!intent.delta||!Number.isFinite(intent.delta.x)||!Number.isFinite(intent.delta.y))throw Error('位移无效');
-      if(intent.delta.x===0&&intent.delta.y===0)return {revision:current.revision,intent,positions:[],unchanged:true,requiresConfirmation:[]};
-      let next=prepared?lockMissingLayerSpaces(config,prepared):config;const requiresConfirmation=[];
-      for(const [layerId,ids] of groups){
-        const layer=next.layers.find(item=>item.id===layerId);
-        if(!layer)throw Error('图层已不存在');
-        if(modes.get(layer.id)==='auto'){
-          for(const id of ids)if(!sameValue(positions.get(id),prepared.layout.nodePositions.get(id)))throw Error('节点的当前排布已变化，请重新移动');
-          requiresConfirmation.push({id:layer.id,name:layer.name});
-          next=planAuthoredLayerLayout(next,layerId,'manual',prepared.layout.nodePositions);
-        }
-      }
-      const targetPositions=[];
-      for(const [layerId,ids] of groups){
-        const op=planNodeDisplayOffset(view,ids,positions,intent.delta);
-        const changed=new Map(op.items.map(item=>[item.id,item.position]));
-        next={...next,nodeDisplays:next.nodeDisplays.map(node=>changed.has(node.id)?{...node,fixed:true,position:{...node.position,...changed.get(node.id)}}:node)};
-        targetPositions.push(...op.items);
-      }
-      const action={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
+      const plan=await planPositionOffset(api,current,intent);
+      if(plan.unchanged)return {revision:current.revision,...plan};
+      const {action,positions,requiresConfirmation}=plan;
       await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();registerPreview(session,previewId,{kind:'position-offset',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,requiresConfirmation});
-      return {previewId,revision:current.revision,intent,positions:targetPositions,requiresConfirmation};
+      return {previewId,revision:current.revision,intent,positions,requiresConfirmation};
     });
   }
 
