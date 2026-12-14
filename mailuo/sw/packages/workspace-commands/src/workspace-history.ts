@@ -510,7 +510,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     return {state:next,changes:[{kind:'cancel-edit-group'}]};
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
-  let checkedBatch=false;
+  let checkedBatch=false,ownedChanges=false;
   if(action.kind==='edit'){
     if(preparedWorkspace){
       // Only verification supplies this result. It independently rebuilds
@@ -531,6 +531,9 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
       // Other batch results still require a check after structural sharing.
       checkedBatch=validatedBatchOutput(result);
       after=result.workspace;changes=result.changes;
+      // Returned only by our private finalizer. The changes and their input
+      // belong to this call and the plan is deeply frozen before it escapes.
+      ownedChanges=checkedBatch&&checkedWorkspaces.has(after)&&deeplyFrozen.has(after);
     }
   }else if(action.kind==='copy-selection'){
     const result=await commitWorkspaceSelectionCopy(next.workspace as VersionedCopyWorkspace,action.plan as CitationPreservingCopyPlan);
@@ -559,7 +562,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   next.future=[];next.workspace=after;
   if(action.kind==='edit'&&action.groupId){next.activeGroupId=action.groupId;next.activeGroupOwner=focusOwner;}
   else{delete next.activeGroupId;delete next.activeGroupOwner;}
-  return {state:next,changes:clone(changes)};
+  return {state:next,changes:ownedChanges?changes:clone(changes)};
 }
 // Session/inspection workspaces are deeply read-only by contract. Freeze
 // private snapshots in place, visiting each shared subtree once. A caller's

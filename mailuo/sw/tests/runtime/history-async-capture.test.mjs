@@ -156,3 +156,33 @@ test('publishing types with a record, a view edit and preferences isolates the p
   assert.deepEqual(redone.workspace,expected);
   assert.deepEqual((await commands.inspectWorkspaceHistorySession(api.serializeWorkspaceSession(redone))).workspace,expected);
 });
+
+test('only a frozen history preview shares view rows, including after restored position metadata',async()=>{
+  const workspace=await initial(),api=commands.createWorkspaceHistoryApi(),workspaceId='history:test';
+  const view=workspace.views[0],id=workspace.records[0].id;
+  view.positions[id]={x:42,y:14,vendor:{keep:[1,'位置']}};
+  const session=await api.startWorkspaceSession(workspaceId,workspace);
+  const layer=view.authoredDisplay.layers[0],operations=[{type:'view.edit',viewId:view.id,operations:[
+    {type:'layer.visibility.set',id:layer.id,visible:!layer.visible},
+    {type:'position.set',id,x:50,y:45},
+  ]}];
+  const publicBatch=await commands.prepareVersionedWorkspaceBatch(session.workspace,operations);
+  const input={...request(workspace),action:{kind:'edit',operations}};
+  const preview=await api.prepareHistoryAction(session,input);
+  assert.equal(JSON.stringify(preview.changes),JSON.stringify(publicBatch.changes));
+  const change=preview.changes.find(op=>op.kind==='view');
+  assert.equal(change.before.value,session.workspace.views[0]);
+  assert.deepEqual(change.after.value.positions[id],{x:50,y:45,vendor:{keep:[1,'位置']}});
+  assert.throws(()=>{change.after.value.positions[id].vendor.keep[0]=9;},TypeError);
+  assert.throws(()=>{change.before.value.authoredDisplay.layers[0].visible=false;},TypeError);
+  operations[0].operations[0].visible=layer.visible;
+  const copy=publicBatch.changes.find(op=>op.kind==='view');
+  copy.before.value.authoredDisplay.layers[0].name='mutated';
+  copy.after.value.positions[id].vendor.keep.length=0;
+  assert.equal(session.workspace.views[0].authoredDisplay.layers[0].name,layer.name);
+  assert.deepEqual(publicBatch.workspace.views[0].positions[id],change.after.value.positions[id]);
+  assert.equal(change.after.value.authoredDisplay.layers[0].visible,!layer.visible);
+  const saved=await api.commitHistoryAction(session,preview);
+  assert.deepEqual(saved.session.workspace,publicBatch.workspace);
+  assert.equal((await api.commitHistoryAction(saved.session,preview)).receipt.replayed,true);
+});

@@ -681,7 +681,7 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
 // Both publication boundaries validate the final V3 data, including any
 // metadata retained after this graph/view stage. This result is still private.
 async function stageDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknown,
-  options:{preview?:boolean}):Promise<PreparedWorkspace>{
+  options:{preview?:boolean},history=false):Promise<PreparedWorkspace>{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
     (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
@@ -710,7 +710,7 @@ async function stageDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknown,
   const marker=document.mailuoLocalSnapshot;
   if(!options.preview&&marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
     throw Error('named snapshot must be restored by the browser before editing');
-  const prepared=prepareWorkspaceOperations(document as unknown as Record<string,unknown>,raw,options,transactionInput(document));
+  const prepared=prepareWorkspaceOperations(document as unknown as Record<string,unknown>,raw,options,transactionInput(document),history);
   if(!prepared.blocked){
     const structuralPreviews:NonNullable<PreparedWorkspace['structuralPreviews']>=[];
     const viewIds=new Set<string>(raw.flatMap(item=>item&&typeof item==='object'&&item.type==='view.edit'&&typeof item.viewId==='string'?[item.viewId]:[]));
@@ -724,7 +724,7 @@ async function stageDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknown,
       }
       const change=prepared.changes.find(item=>item.kind==='view'&&item.id===viewId);
       const view=(prepared.workspace.views as ViewDefinition[]).find(item=>item.id===viewId);
-      if(change?.kind==='view'&&view)change.after={present:true,value:structuredClone(view)};
+      if(change?.kind==='view'&&view)change.after={present:true,value:history?view:structuredClone(view)};
     }
     if(structuralPreviews.length)prepared.structuralPreviews=structuralPreviews;
     const relationIds=new Set(raw.flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.type==='relation.upsert'&&
@@ -815,7 +815,7 @@ function transactionInput(document:PortablePackV3):TransactionInput{
 }
 
 function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,options:{preview?:boolean}={},
-  imported?:TransactionInput):PreparedWorkspace{
+  imported?:TransactionInput,history=false):PreparedWorkspace{
   // The validated document belongs exclusively to this preparation.
   // Graph and view editors replace rows. Only schema publication and
   // semantic display synchronization mutate nested output structures.
@@ -938,8 +938,10 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       const next=editor.view;
       if(same(previous,next))continue;
       changedViews.set(id,next);
-      changes.push({kind:'view',id,before:implicit?{present:false}:{present:true,value:structuredClone(previous)},
-        after:{present:true,value:structuredClone(next)}});
+      // Only the history finalizer can borrow the old immutable view and
+      // the privately staged result. Public batches own mutable copies.
+      changes.push({kind:'view',id,before:implicit?{present:false}:{present:true,value:history?previous:structuredClone(previous)},
+        after:{present:true,value:history?next:structuredClone(next)}});
     }
     if(changedViews.size){
       if(implicit)workspace.views=[changedViews.get('default')!];

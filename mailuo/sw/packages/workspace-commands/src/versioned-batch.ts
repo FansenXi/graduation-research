@@ -212,7 +212,7 @@ function retainPositionMetadata(before:JsonObject,prepared:any,operations:unknow
     // Without any restored position the change already owns the edited view.
     if(!restored)continue;
     const change=prepared.changes.find((item:any)=>item.kind==='view'&&item.id===view.id);
-    if(change?.after?.present)change.after.value=structuredClone(view);
+    if(change?.after?.present&&change.after.value!==view)change.after.value=structuredClone(view);
   }
 }
 function guardCitationReferences(before:JsonObject,after:JsonObject,deletionPreviews:any[]=[]):void{
@@ -243,7 +243,7 @@ function guardCitationReferences(before:JsonObject,after:JsonObject,deletionPrev
 
 export {prepareVersionedWorkspaceBatch} from './index.js';
 type PrepareV3=(raw:PortablePackV3,operations:unknown,
-  options:{preview?:boolean})=>Promise<PreparedWorkspace>;
+  options:{preview?:boolean},history:boolean)=>Promise<PreparedWorkspace>;
 
 /** Capture inputs before asynchronous validation and never return a stale transaction. */
 export async function prepareVersionedBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
@@ -419,7 +419,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     }else{
       const retained=retainOperationData(raw,otherOps);
       assertPreservableJson(retained,'operations');
-      prepared=await prepareV3(raw,retained,options);
+      prepared=await prepareV3(raw,retained,options,!!finishHistory);
       // A second validation is needed only when another step can overwrite
       // part of the staged document before final publication.
       if(!prepared.blocked&&(resourceOps.length||preferenceOps.length||linkTypeOps.length||
