@@ -37,7 +37,7 @@ import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
 import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
-import {prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
+import {planAuthoredSpatial,prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
 import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings} from './project-directory.mjs';
 
 export {projectSessionIds};
@@ -115,6 +115,28 @@ function lockMissingLayerSpaces(config,prepared,targetLayerId){
     transforms.set(id,{scale,originX:originX===0?0:originX,originY:originY===0?0:originY});
   }
   return ensureAuthoredLayerSpaces(config,transforms);
+}
+
+// Only a missing transform or a requested automatic point depends on the
+// solver. A conversion to automatic placement discards the target's points.
+// Manual moves need the target plane, even when other layers are automatic.
+async function readLayerGeometry(decoded,view,config,{positionsFor,lockFor}){
+  const input={view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()};
+  const {spaces,issues}=inspectAuthoredLayerSpaces(config);
+  const pinned=lockFor===undefined||(spaces.has(lockFor)&&config.nodeDisplays.every(node=>spaces.has(node.layerId)));
+  const wanted=new Set(positionsFor);
+  const requested=config.nodeDisplays.filter(node=>wanted.has(node.layerId));
+  if(!issues.length&&pinned&&requested.every(node=>node.position)&&
+      config.layers.every(layer=>!wanted.has(layer.id)||authoredLayerModeOf(config,layer.id)==='manual')){
+    // Validate projection, presentation and label inputs against this exact
+    // session before using the fixed coordinates. Do not start layout.
+    if(planAuthoredSpatial(input).status!=='authored')throw Error('图层排布不可用');
+    return {config,positions:new Map(requested.map(node=>[node.id,node.position]))};
+  }
+  const prepared=await prepareAuthoredLayerPositions(input);
+  if(prepared.status!=='authored')throw Error('图层排布不可用');
+  return {config:lockFor===undefined?config:lockMissingLayerSpaces(config,prepared,lockFor),
+    positions:prepared.layout.nodePositions};
 }
 // A connected project needs its identity and access mode, not a second
 // workspace plus all attachments. Reopen only the original, verified source
@@ -275,9 +297,9 @@ async function planLayerAction(session,clientId,current,intent){
     next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true,mailuoLayoutMode:action.autoLayout===false?'manual':'auto'}]};
   }else if(action.type==='set-layout'){
     if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
-    const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
-    if(prepared.status!=='authored')throw Error('图层排布不可用。');
-    next=planAuthoredLayerLayout(lockMissingLayerSpaces(before,prepared,action.id),action.id,action.mode,prepared.layout.nodePositions);
+    const {config,positions}=await readLayerGeometry(decoded,view,before,{
+      positionsFor:action.mode==='manual'?[action.id]:[],lockFor:action.id});
+    next=planAuthoredLayerLayout(config,action.id,action.mode,positions);
   }else if(action.type==='visibility'){
     if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
     // Relative operations require the current stored view as their base.
@@ -1102,15 +1124,13 @@ export class LocalProjectAuthority {
       const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')throw Error('图层不可用');
       const op=intent.operation,move=previewNodeDisplayMove(view,decoded.snapshot,op);
       const layer=inspected.config.layers.find(item=>item.id===op.targetLayerId);if(!layer)throw Error('目标图层不存在');
-      const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
-      if(prepared.status!=='authored')throw Error('图层排布不可用');
-      const source=inspected.config.nodeDisplays.find(item=>item.id===op.id),point=source&&prepared.layout.nodePositions.get(source.id);
+      const {config:spaced,positions}=await readLayerGeometry(decoded,view,inspected.config,{positionsFor:[layer.id],lockFor:layer.id});
+      const source=inspected.config.nodeDisplays.find(item=>item.id===op.id),point=source&&positions.get(source.id);
       if(move.canCommit&&source?.layerId===op.targetLayerId&&point&&point.x===op.x&&point.y===op.y)
         return {revision:current.revision,intent,move,requiresConfirmation:[],unchanged:true};
       const required=authoredLayerModeOf(inspected.config,layer.id)==='auto'?[{id:layer.id,name:layer.name}]:[];
       const edits=[];
-      const spaced=lockMissingLayerSpaces(inspected.config,prepared,op.targetLayerId);
-      const setting=required.length?planAuthoredLayerLayout(spaced,layer.id,'manual',prepared.layout.nodePositions):spaced;
+      const setting=required.length?planAuthoredLayerLayout(spaced,layer.id,'manual',positions):spaced;
       if(required.length||!sameValue(setting,inspected.config))
         edits.push({type:'view.setting',key:'authoredDisplay',value:setting});
       edits.push(op);
@@ -1625,17 +1645,18 @@ export class LocalProjectAuthority {
       const decoded=projectSession(current);
       const targetViewId=intent.targetViewId??intent.selection.viewId,targetView=decoded.views.find(view=>view.id===targetViewId);
       const inspected=targetView&&inspectAuthoredDisplay(targetView);if(!targetView||inspected?.status!=='authored')throw Error('目标图层不可用');
-      const prepared=await prepareAuthoredLayerPositions({view:targetView,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});if(prepared.status!=='authored')throw Error('目标图层排布不可用');
+      const targets=new Set(intent.targets.map(target=>target.targetLayerId));
+      const {positions}=await readLayerGeometry(decoded,targetView,inspected.config,{positionsFor:targets});
       const required=[];let config=inspected.config;
-      for(const layerId of new Set(intent.targets.map(target=>target.targetLayerId))){
+      for(const layerId of targets){
         const layer=config.layers.find(item=>item.id===layerId);if(!layer)throw Error('目标图层已不存在');
         if(authoredLayerModeOf(config,layer.id)!=='auto')continue;
         const changed=intent.targets.some(target=>{
           if(target.targetLayerId!==layerId)return false;
-          const node=config.nodeDisplays.find(item=>item.id===target.id),point=node&&prepared.layout.nodePositions.get(node.id);
+          const node=config.nodeDisplays.find(item=>item.id===target.id),point=node&&positions.get(node.id);
           return intent.selection.viewId!==targetViewId||!node||node.layerId!==layerId||!point||point.x!==target.x||point.y!==target.y;
         });
-        if(changed){required.push({id:layer.id,name:layer.name});config=planAuthoredLayerLayout(config,layerId,'manual',prepared.layout.nodePositions);}
+        if(changed){required.push({id:layer.id,name:layer.name});config=planAuthoredLayerLayout(config,layerId,'manual',positions);}
       }
       const preludeOperations=required.length?[{type:'view.edit',viewId:targetView.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]:[];
       const preview = await controller.preview({sessionKey:sessionId,session:current,requestId:input.requestId,

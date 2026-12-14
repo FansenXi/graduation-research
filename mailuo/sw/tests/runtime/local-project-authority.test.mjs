@@ -10,6 +10,7 @@ import {migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/workspace-history.js';
 import {inspectLiveStyle} from '../../dist/workspace-commands/src/live-style-intent.js';
 import {inspectLiveContextPin} from '../../dist/workspace-commands/src/live-context-pin.js';
+import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 
 const encoder = new TextEncoder();
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -739,6 +740,66 @@ test('manual to auto preview requires confirmation and rejected commits change n
   assert.deepEqual(undone.workspace,before.workspace);
   const redone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});
   assert.equal(redone.workspace.views[0].authoredDisplay.layers.find(item=>item.id==='layer:letters').mailuoLayoutMode,'auto');
+});
+
+test('stored spaces avoid solving an unrelated automatic layer for layout, move and cut previews',async t=>{
+  const calls=t.mock.method(layeredLayout,'layout');
+  const sample=await fixture(config=>{
+    config.relationDisplays=[];
+    for(const [i,layer] of config.layers.entries()){
+      layer.mailuoLayerSpace={format:'mailuo-authored-layer-space',version:1,scale:.01+i,originX:5*i,originY:20};
+      layer.mailuoLayoutMode=i?'auto':'manual';
+      if(i)layer.visible=false;
+    }
+    for(const node of config.nodeDisplays)if(node.layerId==='layer:people'){delete node.position;delete node.fixed;}
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-read-')));
+  const {sessionId,clientId,workspace}=await authority.open(sample.bytes);
+  const viewId='view:layers',targetLayerId='layer:letters';
+  const params=()=>({expectedRevision:0,requestId:randomUUID()});
+  const intent={viewId,action:{type:'set-layout',id:targetLayerId,mode:'auto'}};
+  const request={...params(),intent};
+  const plan=await authority.previewLayerAction(sessionId,clientId,request);
+  assert.deepEqual(plan.requiresConfirmation,[{id:targetLayerId,name:'通信'}]);
+  assert.equal(calls.mock.callCount(),0,'automatic placement discards the old coordinates after confirmation');
+  const move=await authority.previewDisplayMove(sessionId,clientId,{...params(),intent:{viewId,
+    operation:{type:'node-display.move',id:'node:a:letters',targetLayerId,x:10,y:20,expectedEntityId:'person:a',duplicate:'keep-both'}}});
+  assert.equal(move.unchanged,true);
+  await authority.markCut(sessionId,clientId,{expectedRevision:0,viewId,displayIds:['node:b:letters']});
+  const cut=await authority.previewCut(sessionId,clientId,{...params(),targets:[{id:'node:b:letters',targetLayerId,x:140,y:40}]});
+  assert.deepEqual(cut.requiresConfirmation,[]);assert.equal(cut.canCommit,true);
+  assert.equal(calls.mock.callCount(),0,'a change on the manual plane never needs the hidden automatic coordinates');
+  await authority.previewLayerAction(sessionId,clientId,{...params(),intent:{viewId,action:{type:'set-layout',id:'layer:people',mode:'manual'}}});
+  assert.ok(calls.mock.callCount()>0,'freezing automatic positions still solves the full geometry');
+  await assert.rejects(authority.commitLayerAction(sessionId,clientId,{...request,previewId:plan.previewId,confirmManualLayout:true}),/操作预览已失效/);
+  const retry={...params(),intent};
+  const fresh=await authority.previewLayerAction(sessionId,clientId,retry);
+  const commit={...retry,previewId:fresh.previewId};
+  await assert.rejects(authority.commitLayerAction(sessionId,clientId,commit),/请先确认/);
+  const changed=await authority.commitLayerAction(sessionId,clientId,{...commit,confirmManualLayout:true});
+  const result=changed.workspace.views[0].authoredDisplay;
+  assert.deepEqual(result.layers.map(l=>l.mailuoLayerSpace),workspace.views[0].authoredDisplay.layers.map(l=>l.mailuoLayerSpace));
+  assert.ok(result.nodeDisplays.every(n=>!n.position));
+  const undo=await authority.commit(sessionId,clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undo.workspace,workspace);
+});
+
+test('missing spaces on a hidden layer still require the full pre-edit geometry',async t=>{
+  const calls=t.mock.method(layeredLayout,'layout');
+  const sample=await fixture(config=>{
+    config.layers[0].mailuoLayerSpace={format:'mailuo-authored-layer-space',version:1,scale:.02,originX:7,originY:99};
+    config.layers[1].visible=false;config.layers[1].mailuoLayoutMode='auto';
+    for(const node of config.nodeDisplays)if(node.layerId==='layer:people'){delete node.position;delete node.fixed;}
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-unpinned-')));
+  const {sessionId,clientId,workspace}=await authority.open(sample.bytes);
+  const request={expectedRevision:0,requestId:randomUUID(),intent:{viewId:'view:layers',action:{type:'set-layout',id:'layer:letters',mode:'auto'}}};
+  const plan=await authority.previewLayerAction(sessionId,clientId,request);
+  assert.ok(calls.mock.callCount()>0);
+  const committed=await authority.commitLayerAction(sessionId,clientId,{...request,previewId:plan.previewId,confirmManualLayout:true});
+  const layers=committed.workspace.views[0].authoredDisplay.layers;
+  assert.deepEqual(layers[0].mailuoLayerSpace,workspace.views[0].authoredDisplay.layers[0].mailuoLayerSpace);
+  assert.ok(layers[1].mailuoLayerSpace.scale>0);
 });
 
 test('layout confirmation is required only when author positions would be removed',async()=>{
