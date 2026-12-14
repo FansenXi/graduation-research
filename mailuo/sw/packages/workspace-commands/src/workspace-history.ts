@@ -125,13 +125,19 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
   requireJsonValue(workspace,'checkpoint workspace');
   return digest(canonical({workspaceId,checkpointId,workspace}));
 }
-async function sessionEnvelope(state:State,compact=false,fragments=compact):Promise<Envelope>{
+// Only an internally validated, deeply frozen list can prove its prefix on
+// the next publication. Bind its provenance as well as its receipt entries.
+const verifiedReceipts=new WeakMap<StoredReceipt[],string[]>();
+interface EnvelopeOptions {compact?:boolean;fragments?:boolean;previous?:StoredReceipt[];}
+async function sessionEnvelope(state:State,{compact=false,fragments=compact,previous}:EnvelopeOptions={}):Promise<Envelope>{
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
-  validateState(saved);
+  validateState(saved,previous);
   const payload=compact?freeze(packHistory(saved)):saved;
+  if(compact&&saved.untrustedRequestIds&&deeplyFrozen.has(saved.receipts)&&deeplyFrozen.has(saved.untrustedRequestIds))
+    verifiedReceipts.set(saved.receipts,saved.untrustedRequestIds);
   const compactParts=fragments?canonicalCompact(payload):undefined;
   const checksum=compactParts?await digestHistoryParts(compactParts.parts,compactParts.length):await digest(canonical(payload));
   return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
@@ -193,24 +199,42 @@ export async function digestHistoryRequest(request:unknown):Promise<string>{
   if(!sameValue(request,captured))throw Error('history request changed during digest');
   return result;
 }
-function validateState(value:unknown):asserts value is State{
-  if(!object(value)||!nonempty(value.workspaceId)||!safeRevision(value.revision)||!object(value.workspace)||
-    !Array.isArray(value.past)||!Array.isArray(value.future)||!Array.isArray(value.receipts))throw Error('invalid history session');
-  const state=value as unknown as State;
-  if(state.receipts.length!==state.revision)throw Error('invalid history session receipts');
+function validReceipt(item:StoredReceipt){
+  return object(item)&&nonempty(item.requestId)&&typeof item.requestDigest==='string'&&sha256Pattern.test(item.requestDigest)&&
+    safeRevision(item.committedRevision);
+}
+function checkedAppend(state:State,previous:StoredReceipt[]){
+  if(previous.length+1!==state.revision||!state.untrustedRequestIds||
+    verifiedReceipts.get(previous)!==state.untrustedRequestIds)return false;
+  const added=state.receipts[previous.length]!;
+  if(!validReceipt(added)||added.committedRevision!==state.revision)return false;
+  for(let i=0;i<previous.length;i++){
+    const receipt=previous[i]!;
+    if(state.receipts[i]!==receipt||receipt.requestId===added.requestId)return false;
+  }
+  return true;
+}
+function validateReceipts(state:State,previous?:StoredReceipt[]){
+  if(previous&&checkedAppend(state,previous))return;
   // The length is checked first. Revision numbers must cover 1..N once
   // each, but the serialized receipts can legitimately be out of order.
   const ids=new Set<string>(),revisions=new Uint8Array(state.receipts.length);
   for(let i=0;i<state.receipts.length;i++){
     const item=state.receipts[i]!;
-    if(!object(item)||!nonempty(item.requestId)||typeof item.requestDigest!=='string'||!sha256Pattern.test(item.requestDigest)||
-      !safeRevision(item.committedRevision)||item.committedRevision<1||item.committedRevision>state.revision||
+    if(!validReceipt(item)||item.committedRevision<1||item.committedRevision>state.revision||
       ids.has(item.requestId)||revisions[item.committedRevision-1])throw Error('invalid history session receipt');
     ids.add(item.requestId);revisions[item.committedRevision-1]=1;
   }
   if(state.untrustedRequestIds!==undefined&&(!Array.isArray(state.untrustedRequestIds)||
     new Set(state.untrustedRequestIds).size!==state.untrustedRequestIds.length||state.untrustedRequestIds.some(id=>!ids.has(id))))
     throw Error('invalid untrusted history receipts');
+}
+function validateState(value:unknown,previous?:StoredReceipt[]):asserts value is State{
+  if(!object(value)||!nonempty(value.workspaceId)||!safeRevision(value.revision)||!object(value.workspace)||
+    !Array.isArray(value.past)||!Array.isArray(value.future)||!Array.isArray(value.receipts))throw Error('invalid history session');
+  const state=value as unknown as State;
+  if(state.receipts.length!==state.revision)throw Error('invalid history session receipts');
+  validateReceipts(state,previous);
   if((state.activeGroupId===undefined)!==(state.activeGroupOwner===undefined))throw Error('invalid active history group owner');
   if(state.activeGroupId!==undefined&&(!nonempty(state.activeGroupId)||!nonempty(state.activeGroupOwner)||state.future.length!==0||
     state.past.at(-1)?.action.kind!=='edit'||(state.past.at(-1)?.action as {groupId?:string}).groupId!==state.activeGroupId))
@@ -527,7 +551,7 @@ export async function inspectTrustedWorkspaceHistorySession(serialized:string,re
 async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,preparedWorkspace?:Workspace):Promise<{state:State;changes:unknown[]}>{
   // Entries are private snapshots. Only the active tail or the entry moving
   // between stacks may change. Keep the input untouched even if planning fails.
-  const next={...state,past:[...state.past],future:[...state.future],receipts:[...state.receipts]};
+  const next={...state,past:[...state.past],future:[...state.future]};
   if(action.kind==='edit'&&action.groupId&&!nonempty(focusOwner))throw Error('history focus owner is missing');
   if(action.kind==='undo'||action.kind==='redo'){
     delete next.activeGroupId;
@@ -678,7 +702,7 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   const requestDigest=known?.requestDigest??await digest(canonical(saved));
   const applied=await applyAction(current,saved.action,focusOwner,readCheckpoint,reusable);
   applied.state.revision++;
-  applied.state.receipts.push({requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
+  applied.state.receipts=[...applied.state.receipts,{requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision}];
   if((!known&&requireJsonValue(request,'history request')!==requestText)||!sameValue(applied.state,next))throw Error('history transition does not match the complete request');
   const [before,after]=await Promise.all([inspection(current,currentSerialized,true),inspection(next,nextSerialized,true)]);
   if(!known&&JSON.stringify(request)!==requestText)throw Error('history request changed during verification');
@@ -763,7 +787,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         await validateHistoryWorkspaceV3(freeze(state).workspace);
       }else await validateWorkspace(initial,text);
       checkedWorkspaces.add(state.workspace);
-      const serialized=JSON.stringify(await sessionEnvelope(state,false,compact));
+      const serialized=JSON.stringify(await sessionEnvelope(state,{fragments:compact}));
       if(compact&&!('toJSON' in Array.prototype||'toJSON' in Object.prototype)){
         // The store can inspect these exact bytes through the ordinary weak
         // capture. No session escapes a failed, incomplete or conflicting create.
@@ -849,7 +873,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const revision=candidate.revision+1;
       const successor:State={...candidate,revision,receipts:[...candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
-      const envelope=await sessionEnvelope(successor,store.compactHistory);
+      const envelope=await sessionEnvelope(successor,{compact:store.compactHistory,previous:plan.base.state.receipts});
       const limit=envelope.version===3?historyWireLimit():0;
       const stream:{limit:number;parts?:readonly string[]}|undefined=limit?{limit}:undefined;
       const nextSerialized=writeEnvelope(envelope,successor,plan.base,undefined,stream);

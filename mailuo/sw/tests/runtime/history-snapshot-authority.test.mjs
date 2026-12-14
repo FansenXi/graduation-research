@@ -114,3 +114,33 @@ test('a request action must use an actual known string kind and own allowed keys
   }
   assert.match(await digestHistoryRequest({...request,action:{kind:'undo'}}),/^[a-f0-9]{64}$/);
 });
+
+test('compact appends preserve reordered imported receipts, provenance and earlier snapshots',async()=>{
+  const original=JSON.parse(await prepareTrustedE7HistoryMigration(await fixture('history-ordinary-future.json')));
+  original.state.receipts.sort((a,b)=>b.committedRevision-a.committedRevision);
+  const prior=original.state.receipts,external=prior.map(r=>r.requestId);
+  const store=createInMemoryWorkspaceHistoryStore();
+  store.compactHistory=true;
+  const api=createWorkspaceHistoryApi(store);
+  let session=await api.restoreWorkspaceSession(encode(original));
+  const start=session.workspace;
+  for(let i=0;i<6;i++){
+    const before=session,serialized=api.serializeWorkspaceSession(before);
+    session=await move(api,before,i%2?'undo':'redo','local-'+i);
+    assert.equal(api.serializeWorkspaceSession(before),serialized);
+    const text=api.serializeWorkspaceSession(session),data=JSON.parse(text);
+    assert.equal(data.version,3);
+    assert.deepEqual(data.state.receipts.slice(0,2),prior);
+    assert.deepEqual(data.state.receipts.slice(2).map(r=>r.committedRevision),Array.from({length:i+1},(_,k)=>3+k));
+    assert.deepEqual(data.state.untrustedRequestIds,external);
+    assert.equal(data.checksum,createHash('sha256').update(canonical(data.state)).digest('hex'));
+  }
+  assert.deepEqual(session.workspace,start);
+  await assert.rejects(move(api,session,'redo',external[0]),/结果未知/);
+  const damaged=JSON.parse(api.serializeWorkspaceSession(session));
+  damaged.state.receipts[0].requestDigest='x'.repeat(64);
+  await assert.rejects(inspectTrustedWorkspaceHistorySession(encode(damaged)),/invalid history session receipt/);
+  damaged.state.receipts[0]=prior[0];
+  damaged.state.untrustedRequestIds.push('unknown');
+  await assert.rejects(inspectTrustedWorkspaceHistorySession(encode(damaged)),/invalid untrusted history receipts/);
+});
