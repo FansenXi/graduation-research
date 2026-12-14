@@ -23,6 +23,12 @@ export interface ResolvedLabel {
   /** True only when no field produced text and the label-level fallback supplied it. */
   fallbackUsed:boolean;
 }
+/** Only the fields needed to size a node caption; values are detached from the resolver cache. */
+export interface AuthoredLayoutNodeLabel {
+  fields:ResolvedLabel['fields'];separator:string;
+}
+/** Only the style properties that contribute text to a relation caption. */
+export interface AuthoredLayoutEdgeLabel {name?:string;roleLabels?:boolean;}
 export type EdgeStyleResolution=
   |{status:'missing-display'|'missing-branch'|'missing-relation'}
   |{status:'invalid-target';issues:AuthoredDisplayIssue[]}
@@ -38,7 +44,9 @@ export type PreparedAuthoredStyles=
   |{status:'absent'}|{status:'occupied';value:unknown}
   |{status:'ready';issues:AuthoredStyleIssue[];invalidatedTargets:AuthoredStyleTarget[];
     resolveEdge:(target:{displayId:string;branchId?:string})=>EdgeStyleResolution;
-    resolveNode:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>NodeStyleResolution};
+    resolveNode:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>NodeStyleResolution;
+    layoutEdgeLabel:(target:{displayId:string;branchId?:string})=>AuthoredLayoutEdgeLabel|undefined;
+    layoutNodeLabel:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>AuthoredLayoutNodeLabel|undefined};
 export interface AuthoredStylePreparationOptions {
   invalidatedTargets?:readonly AuthoredStyleTarget[];
   /** Optional declared types enable date-range, quantity and scalar-array formatting. */
@@ -83,13 +91,19 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const edgeRules=ordered(styles.edge?.rules??[]),nodeRules=ordered(styles.node?.rules??[]);
   const edgeCache=new Map<string,EdgeStyleResolution>(),nodeCache=new Map<string,NodeStyleResolution>();
 
-  function resolveEdge(target:{displayId:string;branchId?:string}):EdgeStyleResolution{
+  function cachedEdge(target:{displayId:string;branchId?:string}):EdgeStyleResolution{
     if(typeof target?.displayId!=='string'||!target.displayId.trim()||
       (target.branchId!==undefined&&(typeof target.branchId!=='string'||!target.branchId.trim())))throw Error('invalid edge style target');
     const key=JSON.stringify([target.displayId,target.branchId??null]);
     let result=edgeCache.get(key);
     if(!result){result=resolveEdgeUncached(target);edgeCache.set(key,result);}
-    return structuredClone(result);
+    return result;
+  }
+  function resolveEdge(target:{displayId:string;branchId?:string}):EdgeStyleResolution{return structuredClone(cachedEdge(target));}
+  function layoutEdgeLabel(target:{displayId:string;branchId?:string}):AuthoredLayoutEdgeLabel|undefined{
+    const result=cachedEdge(target);
+    if(result.status!=='resolved')return;
+    return {name:result.style.name,roleLabels:result.style.roleLabels};
   }
   function resolveEdgeUncached(target:{displayId:string;branchId?:string}):EdgeStyleResolution{
     const display=displays.get(target.displayId);
@@ -136,13 +150,20 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     return {status:'resolved',viewId:viewCopy.id,displayId:display.id,...(branch?{branchId:branch.id,role:branch.role,participantId:branch.participantId}:{}),
       layerId:display.layerId,relationId:display.relationId,style,sources,effectiveColor,direction};
   }
-  function resolveNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
+  function cachedNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
     if(typeof target?.nodeDisplayId!=='string'||!target.nodeDisplayId.trim())throw Error('invalid node style target');
     if(!labelStages.includes(target.stage))throw Error('invalid label stage');
     const key=JSON.stringify([target.nodeDisplayId,target.stage]);
     let result=nodeCache.get(key);
     if(!result){result=resolveNodeUncached(target);nodeCache.set(key,result);}
-    return structuredClone(result);
+    return result;
+  }
+  function resolveNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{return structuredClone(cachedNode(target));}
+  function layoutNodeLabel(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):AuthoredLayoutNodeLabel|undefined{
+    const result=cachedNode(target);
+    if(result.status!=='resolved'||!result.label)return;
+    return {fields:result.label.fields.map(field=>({...field})),
+      separator:result.style.labels?.[result.label.sourceStage]?.separator??' · '};
   }
   function resolveNodeUncached(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
     const node=nodes.get(target.nodeDisplayId);
@@ -171,7 +192,8 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     const label=sourceStage?resolveLabel(style.labels![sourceStage]!,record.fields,target.stage,sourceStage,fieldTypes.get(record.typeId)):undefined;
     return {status:'resolved',viewId:viewCopy.id,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources,...(label?{label}:{})};
   }
-  return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode};
+  return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode,
+    layoutEdgeLabel,layoutNodeLabel};
 }
 
 function styleTargets(styles:AuthoredStylesConfig):Map<string,AuthoredStyleTarget>{

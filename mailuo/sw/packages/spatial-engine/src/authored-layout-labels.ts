@@ -27,10 +27,9 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
   const sources=(snapshot as Partial<GraphSnapshot>).sources;
   for(const node of graph.nodes){
     if(node.kind!=='record')continue;
-    const record=snapshot.records.get(node.entityId),resolved=styles.status==='ready'?styles.resolveNode({nodeDisplayId:node.nodeDisplayId,stage:'overview'}):undefined;
+    const record=snapshot.records.get(node.entityId),custom=styles.status==='ready'?styles.layoutNodeLabel({nodeDisplayId:node.nodeDisplayId,stage:'overview'}):undefined;
     const raw=resolveRecordLabel(record,presentation),title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
     const name=raw&&raw!==node.entityId?raw:title||'未命名记录';
-    const custom=resolved?.status==='resolved'?resolved.label:undefined;
     const type=schema?.recordTypes.find(item=>item.id===record?.typeId);
     const values=custom?.fields.map(field=>{
       if(field.fallbackUsed||!record)return field.value;
@@ -40,7 +39,7 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
       if(dataType==='source-reference-list'&&Array.isArray(raw))return raw.map(id=>typeof id==='string'?sources?.get(id)?.title??'找不到原来源':String(id)).join('、');
       return field.value;
     })??[];
-    const customText=custom&&resolved?.status==='resolved'?values.join(resolved.style.labels?.[custom.sourceStage]?.separator??' · '):'';
+    const customText=custom?values.join(custom.separator):'';
     const content=customText?(customText===name||values.includes(name)?customText:`${name} · ${customText}`):name;
     const layerName=(counts.get(node.entityId)??0)>1?layers.find(layer=>layer.id===node.layerId)?.name:undefined;
     const text=[content,layerName].filter(Boolean).join(' · ');
@@ -51,8 +50,8 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
     nodes.set(node.renderId,{text,width:Math.max(width(text,13,180,7),secondary?width(secondary,11,180,7):0),height:13*1.25+(secondary?12:0)});
   }
   for(const edge of graph.edges){
-    const resolved=styles.status==='ready'?styles.resolveEdge({displayId:edge.displayId,branchId:edge.branchId}):undefined;
-    const style=resolved?.status==='resolved'?resolved.style:undefined;if(!style)continue;
+    const style=styles.status==='ready'?styles.layoutEdgeLabel({displayId:edge.displayId,branchId:edge.branchId}):undefined;
+    if(!style)continue;
     const relation=snapshot.relations.get(edge.relationId);
     // The canvas replaces multiple captions with one display-level count, anchored at its hub.
     if((relation?.mailuoSemantics?.items.length??0)>1)continue;
