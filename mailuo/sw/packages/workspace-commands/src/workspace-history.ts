@@ -1,3 +1,4 @@
+import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
@@ -735,10 +736,20 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       return session;
     },
     async prepareHistoryAction(session,request){
-      const base=captured(session),{captured:saved}=captureJson(request,'history request');
+      const base=captured(session),{captured:input}=captureJson(request,'history request');
       if(!object(request)||request.workspaceId!==base.state.workspaceId||!nonempty(request.requestId)||
         !safeRevision(request.expectedRevision))throw Error('history request workspace or revision is invalid');
       validateAction(request.action);
+      // A full display setting often replaces just one layer or position.
+      // Compare the detached capture with the validated session before
+      // staging. Keep incoming key order, including intermediate settings.
+      // The original request stays mutable and is checked again after await.
+      const saved=base.state.workspace.formatVersion==='0.5.3'&&input.action.kind==='edit'?
+        {...input,action:mapDisplayValues(input.action,base.state.workspace,(prior,value)=>{
+          const shared=freeze(shareJson(prior,value));
+          assertFrozenJsonData(shared);
+          return shared;
+        }) as HistoryAction}:input;
       const requestDigest=await digest(canonical(saved));
       const receipt=base.state.receipts.find(item=>item.requestId===saved.requestId);
       if(receipt){

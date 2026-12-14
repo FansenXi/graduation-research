@@ -237,7 +237,7 @@ export function executeGraphBatch(editor:WorkspaceEditor,raw:unknown):Transactio
   return editor.transact(parseGraphOperations(raw));
 }
 
-function parseViewOperations(raw:unknown,where:string):ViewOp[]{
+function parseViewOperations(raw:unknown,where:string,history=false):ViewOp[]{
   if(!Array.isArray(raw)||!raw.length)throw Error(`${where} must be a nonempty array`);
   return raw.map((item,index)=>{
     const location=`${where}[${index}]`,op=object(item,location);
@@ -313,6 +313,9 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
         }
       }
     }
+    // Only the private history path owns the captured operations. Public
+    // callers are always detached, even when passing a previous preview.
+    if(history&&op.type==='view.setting')return op as ViewOp;
     return structuredClone(op) as ViewOp;
   });
 }
@@ -365,7 +368,7 @@ export function applyViewNodeRuleOperation(editor:ViewTransaction,op:ViewNodeRul
   editor.transact([{type:'view.setting',key:AUTHORED_STYLES_KEY,value:next}],graph);
 }
 
-function parseWorkspaceOperations(raw:unknown):OrdinaryWorkspaceOperation[]{
+function parseWorkspaceOperations(raw:unknown,history:boolean):OrdinaryWorkspaceOperation[]{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   return raw.map((item,index)=>{
     const where=`operations[${index}]`,op=object(item,where);
@@ -392,7 +395,7 @@ function parseWorkspaceOperations(raw:unknown):OrdinaryWorkspaceOperation[]{
     if(op.type!=='view.edit')return parseGraphOperation(op,where);
     validateKeys(op,where,viewEditCommand);
     nonempty(op.viewId,`${where}.viewId`);
-    return {type:'view.edit',viewId:op.viewId as string,operations:parseViewOperations(op.operations,`${where}.operations`)};
+    return {type:'view.edit',viewId:op.viewId as string,operations:parseViewOperations(op.operations,`${where}.operations`,history)};
   });
 }
 
@@ -822,7 +825,7 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   const workspace=imported&&'snapshot' in imported?{...input}:structuredClone(input);
   const source:TransactionInput=imported??importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const {views}=source;
-  const operations=parseWorkspaceOperations(raw);
+  const operations=parseWorkspaceOperations(raw,history);
   const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='view.style.rule.set'&&op.type!=='view.style.rule.remove'&&op.type!=='context.upsert');
   const before='snapshot' in source?source.snapshot:source.editor.snapshot;
   const schemaChanges=graphOperations.some(op=>op.type.startsWith('schema.'));

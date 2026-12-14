@@ -1,4 +1,5 @@
 ﻿import type {AuthoredDisplayConfig,ViewDefinition,ID} from '../../core-model/src/index.js';
+import {hasFrozenJsonProof} from '../../core-model/src/json-data.js';
 import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
 import {AUTHORED_STYLES_KEY,checkAuthoredStyles,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
@@ -168,7 +169,10 @@ function applyViewTransaction(base:ViewDefinition,ops:ViewOp[],graph:AuthoredDis
         throw Error('authoredDisplay field is occupied by an unrecognized value');
       if(op.key===AUTHORED_STYLES_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredStylesMarker(next[op.key])&&isAuthoredStylesMarker(op.value))
         throw Error('authoredStyles field is occupied by an unrecognized value');
-      next[op.key]=copy(op.value);ids.push(op.key);
+      // Only immutable data with a complete descriptor proof can be
+      // shared. Editor and prefix transactions keep their own copies.
+      next[op.key]=borrow&&hasFrozenJsonProof(op.value)?op.value:copy(op.value);
+      ids.push(op.key);
     }
   }
   validateDetachedView(next);
