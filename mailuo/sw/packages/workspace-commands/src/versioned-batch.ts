@@ -26,6 +26,14 @@ export interface VersionedWorkspaceBatchResult {
   typeRemovalPreview?:SchemaTypeRemovalPreview;
 }
 
+// Internal receipt for an immediately consumed private batch. This is not
+// a validation API for persisted, user-supplied or subsequently mutated data.
+// A receipt is consumed once and never keeps a returned object alive.
+const validatedOutputs=new WeakSet<VersionedWorkspaceBatchResult>();
+export function validatedBatchOutput(result:VersionedWorkspaceBatchResult):boolean{
+  return validatedOutputs.delete(result);
+}
+
 /** The snapshot session extension is owned by the browser snapshot writer. */
 export function assertGenericWritePreservesSnapshot(workspace:unknown):void{
   const marker=object(workspace)?workspace.mailuoLocalSnapshot:undefined;
@@ -392,6 +400,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     // previously checked result. Validate the final serialized value.
     await validateWorkspaceJson(requireJsonValue(prepared.workspace),'0.5.3');
     if(prepared.history)prepared.history.after=structuredClone(prepared.workspace);
+    validatedOutputs.add(prepared);
     return prepared;
   }
   if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
