@@ -5,8 +5,11 @@ const blockSize=16*1024;
 const reusableSpan=1024;
 // Bound the block index alongside the separate text length limit.
 export const maxWireParts=512;
+// A number is the UTF-16 length of a skipped block. Its content remains
+// in the exact predecessor string, never in a caller-provided buffer.
+export type WireRanges=readonly (string|number)[];
 
-export function createWireParts(source:string,previous:readonly string[]|undefined){
+export function createWireParts(source:string,previous:WireRanges|undefined){
   const parts:string[]=[],pending:string[]=[];
   let size=0,index=0,offset=0;
   // Keep a few boundaries at shared ranges. Without them a tiny change
@@ -54,8 +57,10 @@ export function createWireParts(source:string,previous:readonly string[]|undefin
     }
     if(start<offset){index=0;offset=0;}
     while(offset<end){
-      const part=previous[index]!,next=offset+part.length;
-      if(start<=offset&&next<=end){
+      const part=previous[index]!,next=offset+(typeof part==='number'?part:part.length);
+      if(typeof part==='number'){
+        if(start<next)append(source.slice(Math.max(start,offset),Math.min(end,next)),true);
+      }else if(start<=offset&&next<=end){
         if(part.length>=reusableSpan&&spare>0){flush();emit(part);}
         else append(part);
       }

@@ -1,5 +1,5 @@
 import {createHistoryPrefixIndex,type HistoryPrefix} from './history-hash-prefix.js';
-import {maxWireParts} from './history-wire-parts.js';
+import {maxWireParts,type WireRanges} from './history-wire-parts.js';
 import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
 import {decodeWorkspaceVersioned,validateFrozenWorkspaceV3,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
 
@@ -31,11 +31,43 @@ export function historyWireLimit(){
 type WireBlocks={encoded:Map<string,Uint8Array>;size:number};
 const wireByteBudget=8*1024*1024;
 let previousParts:WeakRef<readonly string[]>|undefined;
-let previousEncoding=new WeakMap<readonly string[],WireBlocks>();
+let fallbackParts:WeakRef<WireRanges>|undefined;
+let previousEncoding=new WeakMap<WireRanges,WireBlocks>();
+
+/** Retain a subset only when the whole ordered stream exceeds the store's
+ * remaining allowance. Prefer blocks that also own a reusable UTF-8 encoding.
+ * The new map shares their buffers, but must not hold any discarded strings. */
+export function retainHistoryWire(parts:readonly string[],budget:number):WireRanges|undefined{
+  let free=budget-256-128*parts.length;
+  if(!Number.isSafeInteger(free)||free<=0||previousParts?.deref()!==parts)return;
+  const source=previousEncoding.get(parts);
+  if(!source)return;
+  const ranges:(string|number)[]=parts.map(text=>text.length);
+  const encoded=new Map<string,Uint8Array>();
+  let size=0,kept=0;
+  for(const multibyte of [true,false]){
+    for(let i=0;i<parts.length;i++){
+      const text=parts[i]!,cost=text.length*2;
+      if(cost>free)continue;
+      const block=source.encoded.get(text);
+      if(!!block!==multibyte)continue;
+      ranges[i]=text;free-=cost;kept++;
+      if(block&&!encoded.has(text)){
+        encoded.set(text,block);
+        size+=block.buffer.byteLength+256;
+      }
+    }
+  }
+  if(!kept)return;
+  Object.freeze(ranges);
+  previousEncoding.set(ranges,{encoded,size});
+  fallbackParts=new WeakRef(ranges);
+  return ranges;
+}
 
 function wireInput(parts:readonly string[],byteLength:(text:string)=>number){
   const remember=Object.isFrozen(parts)&&parts.length<=maxWireParts;
-  const prior=remember?previousParts?.deref():undefined;
+  const prior=remember?(previousParts?.deref()??fallbackParts?.deref()):undefined;
   const known=prior&&previousEncoding.get(prior);
   const encoded=new Map<string,Uint8Array>(),input:(string|Uint8Array)[]=[];
   // Reserve space for the entire previous pass while issuing new buffers.
@@ -59,6 +91,7 @@ function wireInput(parts:readonly string[],byteLength:(text:string)=>number){
   }
   if(remember){
     previousParts=new WeakRef(parts);
+    fallbackParts=undefined;
     previousEncoding=new WeakMap([[parts,{encoded,size}]]);
   }
   return {input,bytes};

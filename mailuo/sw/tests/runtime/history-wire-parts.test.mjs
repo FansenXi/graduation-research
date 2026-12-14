@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createCompactWriter} from '../../dist/workspace-commands/src/history-wire.js';
 import {createWireParts} from '../../dist/workspace-commands/src/history-wire-parts.js';
-import {digestHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
+import {digestHistoryWire,retainHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 
 async function equalBytes(expected,parts){
@@ -22,6 +22,48 @@ test('a cold wire span keeps UTF-8 scalars intact at block boundaries',async()=>
   const {text,parts}=builder.finish(1024*1024);
   assert.equal(text,source);assert.ok(parts.length>=2);
   await equalBytes(source,parts);
+});
+
+test('a partial ordered stream prefers encoded blocks and replays gaps from the exact previous text',async()=>{
+  const ascii='a'.repeat(22000),multi='节点𠮷'.repeat(5000),tail='z'.repeat(25000);
+  const parts=Object.freeze([ascii,multi,tail]),source=parts.join('');
+  assert.equal(retainHistoryWire(parts,1000000),undefined);
+  await equalBytes(source,parts);
+  assert.equal(retainHistoryWire(parts,0),undefined);
+  assert.equal(retainHistoryWire(parts.slice(),1000000),undefined);
+  const budget=2*multi.length+1024;
+  const backup=retainHistoryWire(parts,budget);
+  assert.ok(Object.isFrozen(backup));
+  assert.deepEqual(backup,[ascii.length,multi,tail.length]);
+  const builder=createWireParts(source,backup);
+  const pieces=[[source.length-19995,source.length-5],[33,source.length-8],[500,510],[ascii.length,ascii.length+multi.length]];
+  let expected='';
+  for(const [a,b] of pieces){
+    builder.span(a,b);builder.append('、');
+    expected+=source.slice(a,b)+'、';
+  }
+  const {text,parts:next}=builder.finish(8*1024*1024);
+  assert.equal(text,expected);
+  await equalBytes(text,next);
+  assert.equal(retainHistoryWire(parts,budget),undefined,'a later owner replaces the private encoding generation');
+});
+
+test('only the owner of the last compact publication can retain partial ranges',async()=>{
+  const writer=createCompactWriter(retainHistoryWire);
+  const record=Object.freeze({id:'r',name:'对象 🪐'.repeat(4000)});
+  const other=Object.freeze({id:'s',name:'q'.repeat(30000)});
+  const state=Object.freeze({workspace:Object.freeze({records:Object.freeze([record,other])})});
+  const owner={},stream={limit:8*1024*1024};
+  const text=writer({version:3,state},owner,{state:{},serialized:''},undefined,stream);
+  await equalBytes(text,stream.parts);
+  assert.equal(writer.keep({},49000),undefined);
+  const ranges=writer.keep(owner,49000);
+  assert.ok(ranges.includes(JSON.stringify(record)));
+  assert.ok(ranges.includes(JSON.stringify(other).length));
+  assert.ok(ranges.reduce((n,x)=>n+(typeof x==='string'?2*x.length:0),0)<=49000);
+  const changed=writer({version:3,state},{},{state:owner,serialized:text+'!'},undefined,{limit:stream.limit});
+  assert.equal(changed,text);
+  assert.equal(writer.keep(owner,49000),undefined);
 });
 
 test('unchanged medium spans stay independent of the edited text on either side',async()=>{

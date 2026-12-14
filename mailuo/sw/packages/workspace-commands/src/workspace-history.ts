@@ -5,7 +5,7 @@ import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {copyHistoryWire,createPrivateHistoryDigest,digest,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {copyHistoryWire,createPrivateHistoryDigest,digest,digestHistoryWire,historyWireLimit,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -68,7 +68,7 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 const groupIndexes=historyWireLimit()?new Map(['past','future','receipts'].map(name=>[name,createHistoryGroupIndex()])):undefined;
 const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget-historyPrefixBudget:1024*1024;
 const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
-const writeEnvelope=createCompactWriter();
+const writeEnvelope=createCompactWriter(retainHistoryWire);
 const packHistory=createPrivateHistoryPacker();
 const digestCompact=createPrivateHistoryDigest();
 function canonicalCompact(payload:unknown){
@@ -305,6 +305,7 @@ let retained:WeakRef<CapturedSession>|undefined;
 // into a new array. No successor points at the old root containers.
 const withinBudget=createHistoryFootprint({exclusiveRootArrays:true});
 const pins=new WeakMap<object,CapturedSession>();
+const partialBlocks=new WeakMap<object,object>();
 export function pinHistoryForStore(serialized:string,budget:number):object|undefined{
   const active=publishing?.deref();
   const capture=[active?.next,active?.base,recent?.deref(),retained?.deref()].find(item=>item?.serialized===serialized);
@@ -314,11 +315,17 @@ function pinCapture(capture:CapturedSession,budget:number,base?:State):object|un
   // A host may flatten the public string. Budget for the extra UTF-16
   // storage even then. The writer itself retains only a weak block index.
   if(!withinBudget(capture.state,budget,base))return;
+  const key={};
   if(capture.wire){
     const cost=capture.serialized.length*2+128+capture.wire.parts.length*64;
-    if(cost>withinBudget.remaining(capture.state,budget))capture={state:capture.state,serialized:capture.serialized};
+    const remaining=withinBudget.remaining(capture.state,budget);
+    if(cost>remaining){
+      const blocks=writeEnvelope.keep(capture.state,remaining);
+      if(blocks)partialBlocks.set(key,blocks);
+      capture={state:capture.state,serialized:capture.serialized};
+    }
   }
-  const key={};pins.set(key,capture);
+  pins.set(key,capture);
   retained=new WeakRef(capture);
   return key;
 }

@@ -1,11 +1,11 @@
-import {createWireParts} from './history-wire-parts.js';
+import {createWireParts,type WireRanges} from './history-wire-parts.js';
 // Divide the history text allowance between canonical fragments and the
 // two offset tables that can coexist while preparing a new publication.
 export const offsetBudget=256*1024;
 const bytesPerPass=offsetBudget/2;
 type Index={rows:WeakRef<readonly unknown[]>;ends:Uint32Array};
 type WorkspaceIndex={value:WeakRef<object>;positions:Uint32Array};
-type Layout={text:string;parts?:WeakRef<readonly string[]>;arrays:Map<string,Index>;workspace?:WorkspaceIndex};
+type Layout={text:string;parts?:WeakRef<readonly string[]>;fallback?:WeakRef<WireRanges>;arrays:Map<string,Index>;workspace?:WorkspaceIndex};
 // Include the table's map entry, weak reference and key, in addition to its
 // backing buffer. Both the predecessor and successor are live for one pass.
 const indexCost=(key:string,length:number)=>128+2*key.length+length*Uint32Array.BYTES_PER_ELEMENT;
@@ -18,9 +18,16 @@ type Envelope={version:number;state:object};
  * arrays are frozen, dense, private JSON. Only identical rows at the same
  * position in the exact predecessor can share bytes. Imports never seed it.
  */
-export function createCompactWriter(){
+export function createCompactWriter(retain?:(parts:readonly string[],budget:number)=>WireRanges|undefined){
   let last=new WeakMap<object,Layout>();
-  return function write(envelope:Envelope,owner:object,base:{state:object;serialized:string},expected?:string,stream?:{limit:number;parts?:readonly string[]}):string{
+  function keep(owner:object,budget:number){
+    const layout=last.get(owner),parts=layout?.parts?.deref();
+    if(!layout||!parts||!retain)return;
+    const ranges=retain(parts,budget);
+    if(ranges)layout.fallback=new WeakRef(ranges);
+    return ranges;
+  }
+  function write(envelope:Envelope,owner:object,base:{state:object;serialized:string},expected?:string,stream?:{limit:number;parts?:readonly string[]}):string{
     if(stream)stream.parts=undefined;
     if(envelope.version!==3||!Object.isFrozen(envelope.state))return JSON.stringify(envelope);
     const hint=last.get(base.state);
@@ -43,7 +50,7 @@ export function createCompactWriter(){
     // Reopening a stored session must still compare the complete original.
     const output=stream&&expected===undefined&&base.serialized.length<=stream.limit&&
       !Object.hasOwn(Object.prototype,'toJSON')&&!Object.hasOwn(Array.prototype,'toJSON')
-      ?createWireParts(base.serialized,prior?.parts?.deref()):undefined;
+      ?createWireParts(base.serialized,prior?.parts?.deref()??prior?.fallback?.deref()):undefined;
     let length=0;
     const append=(text:string)=>{
       if(output)output.append(text);else chunks.push(text);
@@ -137,5 +144,6 @@ export function createCompactWriter(){
     if(expected===undefined||expected===text)
       last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex,parts:parts&&new WeakRef(parts)}]]);
     return text;
-  };
+  }
+  return Object.assign(write,{keep});
 }
