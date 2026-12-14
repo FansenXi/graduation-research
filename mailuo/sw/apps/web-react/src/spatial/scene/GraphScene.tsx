@@ -48,7 +48,6 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const directEdit=!!adapter.authoredLayers&&!props.readingContext;
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
-  const continuing=useRef(false);
   const currentIds=useMemo(()=>new Set(projection.nodes.map(node=>node.renderId)),[projection.nodes]);
   const topicLinks=useMemo(()=>{
     const links:TopicLink[]=[];
@@ -148,7 +147,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const dragPositions=runtime.dragFrames.forFrame(projection);
     const demand=state.frameloop==='demand';
     // On first paint after sleep R3F reports the idle interval as delta.
-    const waking=demand&&!continuing.current;
+    const waking=demand&&!runtime.continuing;
     const rawDelta=Math.min(1,Math.max(.0005,delta));
     const dt=Math.min(waking?1/60:.08,rawDelta);
     elapsedRef.current += dt;
@@ -295,7 +294,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       else edgeCache.current.delete(renderId);
     }
     if(demand&&transitioning)state.invalidate();
-    continuing.current=transitioning||!!camera.isMoving?.();
+    runtime.continuing=transitioning||!!camera.isMoving?.();
     runtime.publishFrames(projection,frames);
 
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));

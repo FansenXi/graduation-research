@@ -58,6 +58,9 @@ export class SpatialRuntime {
   showGuides=true;
   errors:string[]=[];
   frameSerial=0;
+  // GraphScene sets this before overlay passes. The final frame, even
+  // after a short or interrupted move, must publish unthrottled labels.
+  continuing=false;
   // setProjection can run before useFrame. A diagnostic must not combine
   // a new projection with positions from the previous frame.
   private frameProjection:SpatialProjection|null=null;
@@ -78,6 +81,13 @@ export class SpatialRuntime {
   }
   /** R3F coalesces requests before the next display frame. */
   requestFrame:()=>void=()=>{};
+  // A pointer can cross two roles without changing the hovered record or
+  // triggering a React render. An unchanged role requires no redraw.
+  setHoveredBranch(id:string|null):void{
+    if(this.hoveredBranchRenderId===id)return;
+    this.hoveredBranchRenderId=id;
+    this.requestFrame();
+  }
   /** Titles reserve space before badges, then relation labels. Publish the
    * three passes against the same camera, markers and picking geometry. */
   readonly overlays=new OverlayPasses();
@@ -103,7 +113,7 @@ export class SpatialRuntime {
     for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
   }
   reset():void{
-    this.dragFrames.reset();this.hoveredBranchRenderId=null;
+    this.dragFrames.reset();this.hoveredBranchRenderId=null;this.continuing=false;
     this.overheadFocus.clear();this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
     this.errors=[];this.projection=null;this.adapter=null;this.frameProjection=null;this.frameSerial=0;this.firstPublishedAt=null;
   }

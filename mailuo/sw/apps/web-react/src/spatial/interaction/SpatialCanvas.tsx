@@ -177,7 +177,8 @@ function SceneBridge(props:SceneBridgeProps){
     if(rig.updateSerial===seenSerial.current)rig.update(dt);
     seenSerial.current=rig.updateSerial;
     onFrame(dt);
-    props.runtime.overlays.render(performance.now(),state.frameloop==='always');
+    const continuous=state.frameloop==='always'||(!!props.readingContext&&props.runtime.continuing);
+    props.runtime.overlays.render(performance.now(),continuous);
   },-800);
   return <GraphScene
     runtime={props.runtime}
@@ -330,7 +331,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     propsRef.current.onHighlightDisplay?.(renderId??undefined);
   },[]);
   const clearHover=useCallback(()=>{
-    runtimeRef.current.hoveredBranchRenderId=null;
+    runtimeRef.current.setHoveredBranch(null);
     setHoveredHub(undefined);
     if(containerRef.current)containerRef.current.style.cursor='';
     publishHover(null);
@@ -807,7 +808,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       // Crossing onto a role button must not make that very button disappear.
       const button=(event.target as Element).closest<HTMLButtonElement>('button[data-authored-edge-label]');
       if(button&&current.readingContext?.scope==='focus'){
-        runtimeRef.current.hoveredBranchRenderId=button.dataset.authoredEdgeLabel??null;
+        runtimeRef.current.setHoveredBranch(button.dataset.authoredEdgeLabel??null);
         return;
       }
       if(!adapter||event.buttons||event.pointerType==='touch'||current.nodeDrag||current.placement||current.blankCreation||
@@ -823,7 +824,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
         focusPeer(record)||current.readingContext?.targetRenderIds.has(record));
       container.style.cursor=target||line||selectable?'pointer':'';
-      runtimeRef.current.hoveredBranchRenderId=current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null;
+      runtimeRef.current.setHoveredBranch(current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null);
       setHoveredHub(hub);
       publishHover(target??record);
     };
@@ -1618,6 +1619,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // ------------------------------------------------------------------ render
 
   const showCanvas=!fallback;
+  // Only the legacy time-driven edge shader and live diagnostics need
+  // continuous frames. A reading camera and authored transitions wake
+  // their own frames until they settle, just like editing gestures.
+  const demand=adapter.authoredLayers&&!debugOpen;
   // Reading preview: the HUD names the single layer the reading focus lives in (its label, never the bare id).
   const readingLayerId=props.readingContext?.layerId??null;
   const readingLayerLabel=readingLayerId?adapter.spatialConfig.layers.find(layer=>layer.id===readingLayerId)?.label:undefined;
@@ -1633,7 +1638,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         camera={cameraInstance}
         dpr={quality.pixelRatio}
         gl={{antialias:quality.antialias,alpha:false,stencil:false,depth:true,powerPreference:'high-performance'}}
-        frameloop={adapter.authoredLayers&&!props.readingContext&&!debugOpen?'demand':'always'}
+        frameloop={demand?'demand':'always'}
         onCreated={handleOnCreated}
         style={{position:'absolute',inset:0}}
       >

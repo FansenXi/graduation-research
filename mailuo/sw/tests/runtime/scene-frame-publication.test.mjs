@@ -46,3 +46,20 @@ test('publication time stays with the current projection until it is replaced or
   runtime.reset();
   assert.equal(runtime.firstPublishedAtFor(a),null);
 });
+
+test('switching a focused role wakes a sleeping scene without a React selection change',()=>{
+  const runtime=new SpatialRuntime();
+  const requests=[];
+  runtime.requestFrame=()=>requests.push(runtime.hoveredBranchRenderId);
+  runtime.setHoveredBranch(null);
+  runtime.setHoveredBranch('first');
+  runtime.setHoveredBranch('first');
+  runtime.setHoveredBranch('second');
+  runtime.setHoveredBranch(null);
+  runtime.setHoveredBranch(null);
+  assert.deepEqual(requests,['first','second',null]);
+  runtime.continuing=true;
+  runtime.reset();
+  assert.equal(runtime.continuing,false);
+  assert.equal(requests.length,3,'unmount does not wake the renderer');
+});
