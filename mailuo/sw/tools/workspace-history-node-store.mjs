@@ -151,14 +151,21 @@ async function readLatest(root,compactHistory){
   if(!compactHistory&&(record.serialized.startsWith(compactHeader)||envelope?.version===3))
     record={...record,serialized:await expandStoredHistory(record.serialized)};
   const {inspection,pin}=await inspectHistoryForStore(record.serialized,checkpointReader(record));
-  const externalIds=new Set();
   if(record.externalReceipts!==undefined&&!Array.isArray(record.externalReceipts))throw Error('invalid external request receipts');
-  for(const item of record.externalReceipts??[]){
-    if(!object(item)||!nonempty(item.requestId)||externalIds.has(item.requestId)||typeof item.digest!=='string'||
-      !/^[a-f0-9]{64}$/.test(item.digest)||!safe(item.committedRevision)||
-      !inspection.receipts.some(receipt=>receipt.requestId===item.requestId&&receipt.committedRevision===item.committedRevision)||
-      inspection.untrustedRequestIds.includes(item.requestId))throw Error('invalid external request receipt');
-    externalIds.add(item.requestId);
+  if(record.externalReceipts?.length){
+    // The inspector has already verified that request IDs in the session are
+    // unique. Index them once instead of scanning the full history for every
+    // external receipt when a store is first read or its cache is replaced.
+    const externalIds=new Set(),receiptsById=new Map();
+    for(const receipt of inspection.receipts)receiptsById.set(receipt.requestId,receipt.committedRevision);
+    const untrustedIds=new Set(inspection.untrustedRequestIds);
+    for(const item of record.externalReceipts){
+      if(!object(item)||!nonempty(item.requestId)||externalIds.has(item.requestId)||typeof item.digest!=='string'||
+        !/^[a-f0-9]{64}$/.test(item.digest)||!safe(item.committedRevision)||
+        receiptsById.get(item.requestId)!==item.committedRevision||
+        untrustedIds.has(item.requestId))throw Error('invalid external request receipt');
+      externalIds.add(item.requestId);
+    }
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
