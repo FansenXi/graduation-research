@@ -182,3 +182,27 @@ test('a previously validated text never bypasses descriptor checks on an owned h
   await assert.rejects(validateHistoryWorkspaceV3(Object.freeze(copy)),/JSON data property/);
   assert.equal(reads,0);
 });
+
+test('one frozen history pass rechecks changed schema, view, graph references, sources and metadata',async()=>{
+  const {createFrozenWorkspaceValidatorV3}=await import('../../dist/package-io/src/index.js');
+  const validate=createFrozenWorkspaceValidatorV3(),base=freezeData(fresh());
+  await validate(base);
+  const other=structuredClone(base.records[0]);
+  other.fields.name='另一版本';
+  const changed=freezeData({...base,records:[other,...base.records.slice(1)]});
+  await validate(changed);
+  for(const [change,reason] of [
+    [{records:base.records.slice(1)},/dangling ref/],
+    [{relations:[{...base.relations[0],roles:{sender:['missing']}}]},/relation/],
+    [{sources:[]},/source:letter/],
+    [{schema:{...base.schema,recordTypes:[]}},/unknown record type|unknown type|record person/],
+    [{views:[{...base.views[0],positions:{bad:{x:'no',y:3}}}]},/invalid position/],
+    [{contexts:[{}]},/context/i],
+    [{exchange:{...base.exchange,version:0}},/workspace.exchange/],
+  ]){
+    await assert.rejects(validate(freezeData({...base,...change})),reason);
+    await validate(changed);
+  }
+  await assert.rejects(validate(Object.freeze({...base,extra:{mutable:true}})),/immutable/);
+  assert.equal(base.records[0].fields.name,input.records[0].fields.name);
+});

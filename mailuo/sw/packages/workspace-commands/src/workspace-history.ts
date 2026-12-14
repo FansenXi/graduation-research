@@ -2,7 +2,7 @@ import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
-import {parseExactJson} from '../../package-io/src/index.js';
+import {parseExactJson,createFrozenWorkspaceValidatorV3} from '../../package-io/src/index.js';
 import {digest,digestHistoryParts,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
@@ -328,9 +328,12 @@ async function parseState(serialized:string):Promise<State>{
 async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
   const state=await parseState(serialized);
   if(verifyEntries){
+    // A compact history can have many distinct versions of a single row.
+    // Their exact text already crossed the session checksum boundary.
+    const validateV3=authority?createFrozenWorkspaceValidatorV3():undefined;
     for(const entry of [...state.past,...state.future]){
       if(authority&&verifiedSnapshots.has(entry))continue;
-      await verifyEntry(entry,state.workspaceId,authority,readCheckpoint);
+      await verifyEntry(entry,state.workspaceId,authority,readCheckpoint,validateV3);
     }
   }
   return state;
@@ -371,19 +374,20 @@ export function consumeHistoryBatchSource(workspace:unknown,operations:unknown){
     return after;
   };
 }
-async function checkSnapshot(workspace:Workspace):Promise<void>{
+type FrozenValidator=ReturnType<typeof createFrozenWorkspaceValidatorV3>;
+async function checkSnapshot(workspace:Workspace,validateV3?:FrozenValidator):Promise<void>{
   if(checkedWorkspaces.has(workspace))return;
   // Entries come from exact JSON or a batch which checked its descriptors
   // before sharing. Freeze the owned snapshot before an async domain check.
-  if(workspace.formatVersion==='0.5.3')await validateHistoryWorkspaceV3(freeze(workspace));
+  if(workspace.formatVersion==='0.5.3')await (validateV3??validateHistoryWorkspaceV3)(freeze(workspace));
   else await validateWorkspace(workspace,JSON.stringify(workspace));
   checkedWorkspaces.add(workspace);
 }
-async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<void>{
+async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader,validateV3?:FrozenValidator):Promise<void>{
   if(authority&&verifiedSnapshots.has(entry))return;
   // Entries have crossed the exact JSON boundary before verification.
-  await checkSnapshot(entry.before);
-  await checkSnapshot(entry.after);
+  await checkSnapshot(entry.before,validateV3);
+  await checkSnapshot(entry.after,validateV3);
   if(entry.action.kind==='edit'){
     if(!authority){const result=await prepareVersionedWorkspaceBatch(entry.before,entry.action.operations);
       if(result.blocked||!sameValue(result.workspace,entry.after))throw Error('history entry no longer matches its edit');}
@@ -400,7 +404,7 @@ async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCh
   }
   else{const checkpoint=await resolveCheckpoint(workspaceId,entry.before,entry.action,readCheckpoint);
     if(!sameValue(checkpoint,entry.after))throw Error('history entry does not match its authoritative checkpoint');}
-  for(const future of entry.displacedFuture??[])await verifyEntry(future,workspaceId,authority,readCheckpoint);
+  for(const future of entry.displacedFuture??[])await verifyEntry(future,workspaceId,authority,readCheckpoint,validateV3);
   if(entry.action.kind!=='restore-checkpoint'&&(!entry.displacedFuture||entry.displacedFuture.every(item=>verifiedSnapshots.has(item))))
     verifiedSnapshots.add(entry);
 }

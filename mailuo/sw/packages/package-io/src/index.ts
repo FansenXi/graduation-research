@@ -19,7 +19,14 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
  const graph=validatePackData(pack,allowIncomplete,true);
  return editablePack(pack,graph,allowIncomplete);
 }
-function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean){
+// Only a read of fully frozen JSON can reuse these two shape checks. The
+// registry belongs exclusively to this pass. All graph-dependent rules are
+// still evaluated against each snapshot's own records, relations and sources.
+interface FrozenChecks {
+  registry?:{definition:DomainSchema;value:SchemaRegistry};
+  views:WeakSet<ViewDefinition>;
+}
+function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean,checks?:FrozenChecks){
  if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
  if(!Array.isArray(pack.views))throw Error('workspace views must be an array');
  const organization=pack.organization;
@@ -28,7 +35,9 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
      ||!Array.isArray(lineage.steps)||lineage.steps.some(step=>!step||typeof step.recordId!=='string')))){
    throw Error('invalid package organization');
  }
- const schema=new SchemaRegistry(pack.schema);
+ const prior=checks?.registry;
+ const schema=prior&&prior.definition===pack.schema?prior.value:new SchemaRegistry(pack.schema);
+ if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema};
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
@@ -61,7 +70,10 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  }
  const views=[...unique(pack.views,'view').values()].map(value=>{
    const view=detachViews?structuredClone(value):value;
-   validateViewDefinition(view);
+   if(!checks?.views.has(view)){
+     validateViewDefinition(view);
+     checks?.views.add(view);
+   }
    return view;
  });
  return {snapshot,schema,views};
@@ -490,6 +502,17 @@ export async function validateFrozenWorkspaceV3(value:unknown):Promise<void>{
   assertFrozenJsonData(value);
   await validateParsedWorkspace(value as PortablePackV3,true,false);
 }
+/**
+ * A single history traversal owns this validator. Neither the registry nor
+ * the proof of a view's shape can pass into an editor or another read.
+ */
+export function createFrozenWorkspaceValidatorV3(){
+  const checks:FrozenChecks={views:new WeakSet()};
+  return async (value:unknown):Promise<void>=>{
+    assertFrozenJsonData(value);
+    await validateParsedWorkspace(value as PortablePackV3,true,false,undefined,checks);
+  };
+}
 /** Explicit dispatcher for a project container's current workspace resource. */
 export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorkspaceV2|DecodedWorkspaceV3>{
   const value=parseExactJson(text,'workspace');
@@ -504,7 +527,7 @@ export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorks
 // -0 and numbers that cannot round-trip. Keep the recursive JS value check
 // on object/encoder entry points, where the caller supplies the tree.
 async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean,
-  contextCopy?:{contexts?:unknown[];contextVersions?:unknown[]}){
+  contextCopy?:{contexts?:unknown[];contextVersions?:unknown[]},checks?:FrozenChecks){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!==(allowIncomplete?'0.5.3':'0.5.2'))
     throw Error(allowIncomplete?'unsupported V3 workspace':'unsupported V2 workspace');
   for(const key of ['records','relations','sources','views'] as const){
@@ -516,7 +539,7 @@ async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIn
   for(const key of ['contexts','contextVersions','sourceVersions','citations'] as const)if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
   await validateExchange(raw.exchange);
   // Existing graph validation is used without changing the old importer's version contract.
-  const graph=validatePackData(raw,allowIncomplete,detachViews);
+  const graph=validatePackData(raw,allowIncomplete,detachViews,checks);
   if(allowIncomplete)for(const view of graph.views){
     const display=view.authoredDisplay;
     // validatePackData already checked every authored display on these same
