@@ -116,6 +116,8 @@ test('focus equivalence preserves extension and point property order',()=>{
     {id:'a',layerId:'l',entityId:'record',position:{x:1,y:2,extra:{first:1,second:2}},fixed:true}],relationDisplays:[]};
   const focus={views:[{id:'v',authoredDisplay:base}]},ops=[{type:'node-displays.position',layerId:'l',items:[{id:'a',position:{x:4,y:5}}]}];
   assert.equal(offsetMatchesFocus(focus,'v',structuredClone(base),ops),true);
+  const {nodeDisplays,...rest}=base;
+  assert.equal(offsetMatchesFocus(focus,'v',{...rest,nodeDisplays},ops),false);
   const layerOrder=structuredClone(base);layerOrder.layers[0].extension={second:2,first:1};
   assert.equal(offsetMatchesFocus(focus,'v',layerOrder,ops),false);
   const pointOrder=structuredClone(base);pointOrder.nodeDisplays[0].position.extra={second:2,first:1};

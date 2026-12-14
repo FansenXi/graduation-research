@@ -417,8 +417,9 @@ function sameOrderedJson(left,right){
 export function offsetMatchesFocus(focus,viewId,config,operations){
   const before=focus.views.find(view=>view.id===viewId)?.authoredDisplay;
   if(!before||!Array.isArray(before.nodeDisplays))return false;
-  const {nodeDisplays:oldNodes,...oldRest}=before,{nodeDisplays:newNodes,...newRest}=config;
-  if(oldNodes.length!==newNodes.length||!sameOrderedJson(oldRest,newRest))return false;
+  const oldNodes=before.nodeDisplays,newNodes=config.nodeDisplays;
+  // Keep the nodeDisplays key in place. Its order affects serialized history too.
+  if(oldNodes.length!==newNodes.length||!sameOrderedJson({...before,nodeDisplays:null},{...config,nodeDisplays:null}))return false;
   const targets=new Map(operations.flatMap(op=>op.items.map(item=>[item.id,item.position])));
   for(let i=0;i<oldNodes.length;i++){
     const old=oldNodes[i],node=newNodes[i];if(old.id!==node.id)return false;
