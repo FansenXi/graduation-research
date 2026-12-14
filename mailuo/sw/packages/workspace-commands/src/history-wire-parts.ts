@@ -1,7 +1,8 @@
 // Ordered JSON and the canonical payload checksum are different byte streams.
 // The ordered stream can reuse complete string blocks. Only the two edges
 // of a span need copying, so a small slice never owns a previous envelope.
-const blockSize=16*1024;
+const smallBlock=16*1024;
+const maxEdges=64;
 const reusableSpan=1024;
 // Bound the block index alongside the separate text length limit.
 export const maxWireParts=512;
@@ -10,12 +11,15 @@ export const maxWireParts=512;
 export type WireRanges=readonly (string|number)[];
 
 export function createWireParts(source:string,previous:WireRanges|undefined){
+  // Keep room for shared boundaries as a session grows. Stay within the
+  // same index budget instead of flattening the whole next publication.
+  const blockSize=source.length>smallBlock*(maxWireParts-maxEdges)?2*smallBlock:smallBlock;
   const parts:string[]=[],pending:string[]=[];
   let size=0,index=0,offset=0;
   // Keep a few boundaries at shared ranges. Without them a tiny change
   // to a header recopies each neighbouring block and invalidates its UTF-8
   // encoding. Reserve the main block budget for the rest of the image.
-  let spare=Math.min(64,maxWireParts-Math.ceil(source.length/blockSize)-8);
+  let spare=Math.min(maxEdges,maxWireParts-Math.ceil(source.length/blockSize)-8);
   function emit(text:string){
     if(text.length<blockSize)spare--;
     parts.push(text);

@@ -22,7 +22,9 @@ const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('
 // encode its segments directly into one contiguous input without first
 // allocating a second full JavaScript string.
 export function historyWireLimit(){
-  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?8*maxSynchronousHashLength:0;
+  // The writer budgets UTF-16 code units. Check the actual byte count
+  // separately before selecting the bounded native hashing path.
+  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?maxFragmentBytes:0;
 }
 // A compact publication often differs in just the ends of a few blocks.
 // Encoding every unchanged multilingual block twice (byteLength + update)

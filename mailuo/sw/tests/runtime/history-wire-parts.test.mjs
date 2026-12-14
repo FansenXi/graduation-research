@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createCompactWriter} from '../../dist/workspace-commands/src/history-wire.js';
-import {createWireParts} from '../../dist/workspace-commands/src/history-wire-parts.js';
-import {digestHistoryWire,retainHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
+import {createWireParts,maxWireParts} from '../../dist/workspace-commands/src/history-wire-parts.js';
+import {digestHistoryWire,historyWireLimit,retainHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 
 async function equalBytes(expected,parts){
@@ -22,6 +22,26 @@ test('a cold wire span keeps UTF-8 scalars intact at block boundaries',async()=>
   const {text,parts}=builder.finish(1024*1024);
   assert.equal(text,source);assert.ok(parts.length>=2);
   await equalBytes(source,parts);
+});
+
+test('large cold and edited envelopes keep bounded fragments through a change in block width',async()=>{
+  const limit=historyWireLimit();
+  if(!limit)return;
+  const unit='x'.repeat(32767)+'𠮷';
+  const source=unit.repeat(90)+'界'+unit.repeat(174);
+  const cold=createWireParts(source);
+  cold.span(0,source.length);
+  const initial=cold.finish(limit);
+  assert.equal(initial.text,source);
+  assert.ok(initial.parts?.length<=maxWireParts);
+  await equalBytes(source,initial.parts);
+  // Change the start and end independently and reorder two complete spans.
+  const cut=unit.length*90;
+  const next=createWireParts(initial.text,initial.parts);
+  next.append('转');next.span(cut,source.length);next.span(0,cut);next.append('🪐');
+  const {parts}=next.finish(limit);
+  assert.ok(parts?.length<=maxWireParts);
+  await equalBytes('转'+source.slice(cut)+source.slice(0,cut)+'🪐',parts);
 });
 
 test('a partial ordered stream prefers encoded blocks and replays gaps from the exact previous text',async()=>{

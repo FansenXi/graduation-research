@@ -35,7 +35,9 @@ export function historyTextCache<T extends string|Uint8Array=string>(budget:numb
 // Completed groups share separators and one backing buffer. Keep just
 // the previous index for each fixed stack. It must not own any row, or
 // leave the bytes reachable after the corresponding array is collected.
-export const rowsPerGroup=32;
+// Cover long stacks without allocating a larger identity table or a
+// canonical hash checkpoint for every receipt.
+export const rowsPerGroup=64;
 // At most three stacks, two passes and 256 identities per stack.
 // Allow 64 bytes per identity and reserve the remainder for the tables.
 const maxGroups=256;
