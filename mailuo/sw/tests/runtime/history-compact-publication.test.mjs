@@ -12,6 +12,44 @@ const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+'
   value&&typeof value==='object'?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':
     JSON.stringify(value);
 
+test('newly packed stacks and receipt lists remain deeply frozen without materializing their values again',async()=>{
+  const store=createInMemoryWorkspaceHistoryStore(),cas=store.compareAndSwap;
+  store.compactHistory=true;
+  const api=createWorkspaceHistoryApi(store);
+  let session=await api.startWorkspaceSession('packed-lists',fixture);
+  const copied=new WeakSet(),values=Object.values;
+  const checked=[];
+  store.compareAndSwap=async input=>{
+    const {state}=compactImageForStore(input.nextSerialized);
+    for(const key of ['past','future','receipts']){
+      const items=state[key];
+      assert.ok(Object.isFrozen(items));
+      for(const item of items){
+        assert.ok(Object.isFrozen(item));
+        if(item.action)assert.ok(Object.isFrozen(item.action));
+      }
+      if(items.length)checked.push([key,items]);
+    }
+    return cas(input);
+  };
+  try{
+    Object.values=value=>{
+      if(Array.isArray(value))copied.add(value);
+      return values(value);
+    };
+    for(const kind of ['edit','edit','undo','redo']){
+      const value=structuredClone(session.workspace.records[0]);
+      value.fields.name='名称 '+session.revision;
+      const action=kind==='edit'?{kind,operations:[{type:'record.upsert',expectedRevision:value.revision??0,value}]}:{kind};
+      const plan=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:session.revision,
+        requestId:'checked-'+session.revision,action});
+      session=(await api.commitHistoryAction(session,plan)).session;
+    }
+  }finally{Object.values=values;}
+  assert.deepEqual(new Set(checked.map(([key])=>key)),new Set(['past','future','receipts']));
+  assert.deepEqual(checked.filter(([,items])=>copied.has(items)).map(([key])=>key),[]);
+});
+
 test('compact publications preserve ordered opaque JSON, canonical checksums and all journal bytes across undo and redo',async()=>{
   const store=createInMemoryWorkspaceHistoryStore(),cas=store.compareAndSwap;
   store.compactHistory=true;

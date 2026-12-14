@@ -117,7 +117,7 @@ function transformStack(stack:unknown,anchor:JsonRecord,past:boolean,pack:boolea
   return result;
 }
 
-function stacks(state:unknown,pack:boolean,compactActions:boolean,entries?:EncodedEntries):JsonRecord{
+function stacks(state:unknown,pack:boolean,compactActions:boolean,entries?:EncodedEntries):JsonRecord&{past:JsonRecord[];future:JsonRecord[]}{
   check(record(state)&&record(state.workspace));
   return {...state,past:transformStack(state.past,state.workspace,true,pack,compactActions,entries),
     future:transformStack(state.future,state.workspace,false,pack,compactActions,entries)};

@@ -140,7 +140,7 @@ async function sessionEnvelope(state:State,{compact=false,fragments=compact,prev
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved,previous);
-  const payload=compact?freeze(packHistory(saved)):saved;
+  const payload=compact?frozenPayload(saved):saved;
   if(compact&&saved.untrustedRequestIds&&deeplyFrozen.has(saved.receipts)&&deeplyFrozen.has(saved.untrustedRequestIds))
     verifiedReceipts.set(saved.receipts,saved.untrustedRequestIds);
   const compactParts=fragments?canonicalCompact(payload):undefined;
@@ -210,10 +210,16 @@ function validReceipt(item:StoredReceipt){
 }
 // Receipts are dense, private arrays. Allocate their final storage once
 // both when preparing the successor and when replaying the transition.
-function appendReceipt(receipts:readonly StoredReceipt[],added:StoredReceipt):StoredReceipt[]{
+function appendReceipt(receipts:readonly StoredReceipt[],added:StoredReceipt,compact=false):StoredReceipt[]{
   const result=new Array<StoredReceipt>(receipts.length+1);
   for(let i=0;i<receipts.length;i++)result[i]=receipts[i]!;
   result[receipts.length]=added;
+  // Every copied element of this private prefix is already deeply frozen.
+  // Replay only compares its temporary list and never needs to freeze it.
+  if(compact&&deeplyFrozen.has(receipts)){
+    freeze(added);
+    Object.freeze(result);deeplyFrozen.add(result);
+  }
   return result;
 }
 function checkedAppend(state:State,previous:StoredReceipt[]){
@@ -332,7 +338,7 @@ export function restoreCompactImageForStore(pin:object,checksum:unknown):Readonl
     Object.hasOwn(Array.prototype,'toJSON')||Object.hasOwn(Object.prototype,'toJSON'))return;
   const {state,serialized}=capture;
   if(!state.past.length&&!state.future.length)return;
-  const payload=freeze(packHistory(state));
+  const payload=frozenPayload(state);
   const envelope:Envelope={format:'mailuo-workspace-history-session',version:3,state:payload,checksum};
   if(writeEnvelope(envelope,state,capture,serialized)!==serialized)return;
   encodeCompact.clear();
@@ -665,6 +671,17 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
 // private snapshots in place, visiting each shared subtree once. A caller's
 // shallow Object.freeze is never sufficient proof of deep immutability.
 const deeplyFrozen=new WeakSet<object>();
+function frozenPayload(state:State){
+  const payload=packHistory(state);
+  // transformStack allocates both dense lists. Walk them directly so a
+  // long history does not allocate another full array via Object.values.
+  // Ordinary JSON and extension containers still use the generic traversal.
+  for(const items of [payload.past,payload.future]){
+    for(let i=0;i<items.length;i++)freeze(items[i]);
+    Object.freeze(items);deeplyFrozen.add(items);
+  }
+  return freeze(payload);
+}
 function freeze<T>(value:T):T{
   if(value&&typeof value==='object'&&!deeplyFrozen.has(value)){
     for(const child of Object.values(value))freeze(child);
@@ -902,10 +919,10 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         if(!sameValue(applied.changes,capturedPreview.changes))throw Error('history preview changed');
         candidate=applied.state;
       }
-      const revision=candidate.revision+1;
+      const revision=candidate.revision+1,compact=store.compactHistory;
       const successor:State={...candidate,revision,receipts:appendReceipt(candidate.receipts,
-        {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision})};
-      const envelope=await sessionEnvelope(successor,{compact:store.compactHistory,previous:plan.base.state.receipts});
+        {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision},compact)};
+      const envelope=await sessionEnvelope(successor,{compact,previous:plan.base.state.receipts});
       const limit=envelope.version===3?historyWireLimit():0;
       const stream:{limit:number;parts?:readonly string[]}|undefined=limit?{limit}:undefined;
       const nextSerialized=writeEnvelope(envelope,successor,plan.base,undefined,stream);
