@@ -96,6 +96,7 @@ import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,DisplayPick,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
 import './workbench.css';
+import {useTopicTools} from './TopicTools';
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
 import {ProjectShelf} from './ProjectShelf';
 import {useDismissiblePopup} from './use-dismissible-popup';
@@ -1399,8 +1400,15 @@ function App(){
     return context;
   },[previewReadingPlan,layerVisits,viewScopeId,authoredConfig,ws?.view.id]);
   const canvasSchema=panelData?.definitions;
-  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds);
-  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds);
+  // Search and reading navigation can reveal a folded path without editing the view.
+  const revealedTopics=useMemo(()=>{
+    if(!authoredConfig?.nodeDisplays.some(n=>n.mailuoCollapsed))return;
+    const ids=new Set(canvasSelection.flatMap(item=>item.nodeDisplayId?[item.nodeDisplayId]:[]));
+    if(pendingReadingFocus?.nodeDisplayId)ids.add(pendingReadingFocus.nodeDisplayId);
+    return ids;
+  },[authoredConfig,canvasSelection,pendingReadingFocus?.nodeDisplayId]);
+  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   const dragRevision=projectService.historyState()?.revision;
@@ -2626,7 +2634,7 @@ function App(){
       if(new Set(nodes.map(node=>node.id)).size!==nodes.length)throw Error('选区中存在重复显示，请重新选择。');
       await projectService.markCut(viewId,nodes.map(node=>node.id),JSON.stringify(selection));
       const first=config.nodeDisplays.find(node=>node.id===nodes[0]!.id)!;
-      setCutMark({session,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
+      topicTools.clear();setCutMark({session,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
     }catch(error){setNotice(`无法剪切：${error instanceof Error?error.message:String(error)}`);}
   }
   function openCutPaste(){
@@ -4439,6 +4447,57 @@ function App(){
   const editedRecord=recordDraftTarget?snapshot?.records.get(recordDraftTarget.record.id):undefined;
   const literature=useMemo(()=>!chosenType||editedRecord?.mailuoFieldSources===undefined?emptyFieldSources():
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
+  const topicCanvas=useRef<HTMLElement>(null);
+  const topicFocus=useRef<{renderId:string;scope:string}|undefined>(undefined);
+  useEffect(()=>{
+    const request=topicFocus.current;
+    if(!request)return;
+    if(request.scope!==viewScopeId||request.renderId!==selectedNodeRenderId||mode!=='explore'||layerWorkspaceMode!=='edit'||authoredCanvas.error){
+      topicFocus.current=undefined;return;
+    }
+    // Wait for the new occurrence in this view. Never fit the whole map just
+    // because one newly created child is beyond the current viewport.
+    if(spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
+    const frame=requestAnimationFrame(()=>{
+      if(topicFocus.current!==request||!spatialControls.current?.revealDisplayInView(request.renderId))return;
+      topicFocus.current=undefined;
+      const canvas=topicCanvas.current?.querySelector('canvas');
+      if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
+  const topicTools=useTopicTools({
+    scope:viewScopeId,viewId:ws?.view.id,workspace:ws?.exchangeState.raw as unknown as Record<string,unknown>|undefined,
+    config:authoredConfig,revision,selection:canvasSelection,
+    enabled:!!ws&&!!authoredConfig&&!layerToolsDisabled&&mode==='explore'&&!canvasCreateMode&&!canvasMoveMode&&
+      !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
+      !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
+    recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
+    onCopy:()=>{if(cutMark){projectService.cancelCut();setCutMark(undefined);}},
+    onCommit:async(op,displayId)=>{
+      if(!ws||layerActivity.pending()||writingWorkspace.current)throw Error('请等待当前编辑完成。');
+      const current=()=>latestWorkspace.current===ws&&revisionClock.current===revision&&
+        draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
+        sameValue(canvasSelectionRef.current,canvasSelection);
+      await commitUnifiedHistory(ws,{kind:'edit',operations:[op]},current);
+      const next=latestWorkspace.current;
+      if(next&&next.view.id===op.viewId&&draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){
+        const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
+        const node=display?.nodeDisplays.find(n=>n.id===displayId);
+        if(node&&sameValue(canvasSelectionRef.current,canvasSelection)){
+          const renderId=nodeDisplayRenderId(op.viewId,displayId);
+          const chosen=[{recordId:node.entityId,nodeDisplayId:displayId,renderId}];
+          setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
+          canvasSelectionRef.current=chosen;setCanvasSelection(chosen);latestNodeDisplay.current=displayId;
+          setSelected(node.entityId);setSelectedNodeRenderId(renderId);
+          if(viewScopeId&&(op.type==='branch.copy'||op.action!=='collapse'))topicFocus.current={renderId,scope:viewScopeId};
+          if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
+          else setNotice('');
+        }
+      }
+      return revisionClock.current;
+    },
+  });
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
   const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
@@ -4485,14 +4544,16 @@ function App(){
     if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
     onKeyDownCapture={event=>{
       const target=event.target as HTMLElement;
-      if(event.nativeEvent.isComposing||composingInput.current||event.repeat||!event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||
+      if(event.defaultPrevented||event.nativeEvent.isComposing||event.keyCode===229||composingInput.current||event.repeat||event.altKey||event.shiftKey||
         target.isContentEditable||target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')||!target.closest('.spatial-canvas-host')||
         [...document.querySelectorAll('[role="dialog"]')].some(dialog=>dialog.getClientRects().length>0)||
         projectReadOnly||projectPreparing||mode!=='explore'||layerWorkspaceMode==='preview'||cutPanelOpen||
         layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal)return;
+      if(topicTools.shortcut(event)||!(event.ctrlKey||event.metaKey))return;
       if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
+    {topicTools.prompt}
     {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
       <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p><p>{manualLayoutPrompt.layers.join('、')}</p>
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
@@ -4772,7 +4833,7 @@ function App(){
       </div>}
       {!authoredConfig&&<p className="dock-hint">当前视图还没有图层。</p>}
     </aside>
-    <main className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
+    <main ref={topicCanvas} className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>
       <div className="canvas-toolbar">
         {authoredConfig&&<div className="canvas-tool-capsule" data-preview={layerWorkspaceMode==='preview'} role="group" aria-label="画布工具">
@@ -5015,6 +5076,7 @@ function App(){
         {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
       </header>}
       {mode==='explore'&&!layerEditorOpen&&<>
+      {!selectedRecord&&!selectedRelation&&mode==='explore'&&layerWorkspaceMode==='edit'&&topicTools.pasteAction}
       {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties"><h2>{authoringLayer.name}</h2><dl><div><dt>可见性</dt><dd>{authoringLayer.visible?"显示":temporaryLayers.has(authoringLayer.id)?temporaryLabel:"隐藏"}</dd></div><div><dt>节点</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div><div><dt>关系</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div></dl>{!previewReading&&<button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层属性</button>}</section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
       {relationLineChoices.length>0&&<section className="canvas-relation-inspector" data-side={relationPanelSide} aria-label="选择关系线">
         <button className="relation-close" type="button" aria-label="关闭关系线选择" onClick={clearRelationSelection}>×</button>
@@ -5118,6 +5180,7 @@ function App(){
                   labelField:ws.presentation.fieldRoles.label}:undefined}
               active={inspection.active} onHighlight={inspection.highlight} onInspect={inspectRoute}/>}
             </>}/>}
+          {!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode&&topicTools.tools}
           {projectReadOnly||layerWorkspaceMode==='preview'||activeRoute?null:
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>

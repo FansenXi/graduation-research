@@ -23,7 +23,7 @@ export async function run(ctx){
     await button('适配视图').click();
     await settle(page);
     const geometry=await inspectLayer(page,w,config(w).layers[0].name);
-    const node=geometry.nodes.find(n=>n.id===display.id);
+    const node=geometry.nodes.find(n=>n.renderId===JSON.stringify(["node-display",w.views[0].id,display.id]));
     assert.ok(node?.inside,'找不到「'+title(w,display)+'」的图上位置');
     await page.mouse.click(node.x,node.y);
     await heading(title(w,display)).waitFor();
@@ -35,14 +35,24 @@ export async function run(ctx){
     await button('适配视图').click();
     await count(expectedCount);await settle(page);
   }
-  async function create(key,name,n){
+  async function create(key,name){
+    const zoom=await page.evaluate(()=>window.__spatialDebug.snapshot().camera.extraZoom);
     await page.keyboard.press(key);
     const input=page.getByLabel('主题名称',{exact:true});
     await input.fill(name);
     await input.press('Enter');
     await input.waitFor({state:'hidden'});
     await heading(name).waitFor();
-    await count(n);
+    await settle(page);
+    const marker=page.getByRole('main').locator('.spatial-label').filter({hasText:name}).first();
+    await marker.waitFor({state:'visible'});
+    await page.waitForFunction(label=>{
+      const el=[...document.querySelectorAll('.spatial-label')].find(e=>e.querySelector('.spatial-label-text')?.textContent===label);
+      if(!el)return false;
+      const box=el.getBoundingClientRect(),viewport=el.parentElement.getBoundingClientRect();
+      return box.width>0&&box.left>=viewport.left&&box.right<=viewport.right&&box.top>=viewport.top&&box.bottom<=viewport.bottom;
+    },name);
+    assert.equal(await page.evaluate(()=>window.__spatialDebug.snapshot().camera.extraZoom),zoom);
     await settle(page);
   }
   async function rename(text){
@@ -71,9 +81,9 @@ export async function run(ctx){
     await page.mouse.click(...await center(root));
     await heading(root).waitFor();
   });
-  await step('按 Tab 添加子主题「出发前准备」',()=>create('Tab',prep,2));
-  await step('继续按 Tab 添加下一级「检查胎压」',()=>create('Tab',tire,3));
-  await step('按 Enter 添加同级「南门集合」',()=>create('Enter',meet,4));
+  await step('按 Tab 添加子主题「出发前准备」',()=>create('Tab',prep));
+  await step('继续按 Tab 添加下一级「检查胎压」',()=>create('Tab',tire));
+  await step('按 Enter 添加同级「南门集合」',()=>create('Enter',meet));
   let base,original,leafA,leafB;
   await step('下载核对每个父项都指向本图的显示，普通关系仍为空',async()=>{
     base=await save('主题结构');
