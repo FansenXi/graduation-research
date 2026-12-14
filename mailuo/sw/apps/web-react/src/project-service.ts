@@ -173,7 +173,7 @@ export class ProjectService {
     if(!remote||!current||host.readOnly||this.#editing||remote.pending||remote.pendingPlan||remote.snapshot.revision!==revision)throw Error('工作区已变化，请重新预览。');
     this.#editing=true;this.#mutation++;
     let received=false,published=false;
-    try{const result=await remote.client.commitPlan(path,input);received=true;published=result.status==='committed';
+    try{const result=await remote.client.commitPlan(path,input,remote.snapshot);received=true;published=result.status==='committed';
       const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
       if(this.#remote!==remote)throw Error('项目会话已变化');
       remote.client.acknowledge(path,input);remote.snapshot=result;return {state:this.historyState()!,workspace};
@@ -511,7 +511,7 @@ export class ProjectService {
       this.#editing=true;this.#mutation++;
       let received=false,published=false;
       try{
-        const result=await remote.client.commit(request);received=true;published=result.status==='committed';
+        const result=await remote.client.commit(request,remote.snapshot);received=true;published=result.status==='committed';
         const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
         remote.client.acknowledge('commit',request);remote.snapshot=result;
@@ -564,7 +564,7 @@ export class ProjectService {
           if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
-          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:true};
+          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'};
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);

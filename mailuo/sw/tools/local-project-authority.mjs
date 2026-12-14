@@ -1,3 +1,4 @@
+import {committedWorkspace} from './commit-workspace.mjs';
 import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
@@ -473,7 +474,7 @@ export class LocalProjectAuthority {
     });
   }
 
-  async commit(sessionId, clientId, input) {
+  async commit(sessionId, clientId, input,replyFormat) {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
       requireAction(input.action);
@@ -528,7 +529,7 @@ export class LocalProjectAuthority {
       }
       clearCancelledPinFocus(session,clientId,request.action);if(!result.receipt.replayed)session.fieldGroups?.clear();
       session.previews.clear();return {status:'committed', receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,
-        revision:result.session.revision, workspace:clone(result.session.workspace),
+        revision:result.session.revision, ...committedWorkspace(current,result,replyFormat),
         canUndo:result.session.canUndo, canRedo:result.session.canRedo, readOnly:false};
     });
   }
@@ -1172,11 +1173,11 @@ export class LocalProjectAuthority {
 
   // Keep the same external digest as an explicit visibility preview + commit.
   // A lost response must replay before inspecting a possibly newer revision.
-  async commitLayerVisibility(sessionId,clientId,input){
-    return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',true);
+  async commitLayerVisibility(sessionId,clientId,input,replyFormat){
+    return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',replyFormat,true);
   }
 
-  async #commitPlanned(sessionId,clientId,input,kind,visibilityOnly=false){
+  async #commitPlanned(sessionId,clientId,input,kind,replyFormat,visibilityOnly=false){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
@@ -1252,35 +1253,35 @@ export class LocalProjectAuthority {
       if(kind==='field-intent'&&preview.fieldGroup){session.fieldGroups??=new Map();session.fieldGroups.set(preview.fieldGroup.key,preview.fieldGroup.targets);}
       session.previews.clear();if(kind==='cut')session.cuts.delete(clientId);
       return {status:'committed',receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,revision:result.session.revision,
-        workspace:clone(result.session.workspace),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false};
+        ...committedWorkspace(current,result,replyFormat),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false};
     });
   }
 
-  async commitDeletion(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'deletion');}
+  async commitDeletion(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'deletion',replyFormat);}
 
-  async commitParticipants(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'participants');}
+  async commitParticipants(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'participants',replyFormat);}
 
-  async commitCanvasNode(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'canvas-node');}
-  async commitLayerAction(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'layer-action');}
-  async commitRecordCreation(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'record-creation');}
-  async commitRelationCreation(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'relation-creation');}
-  async commitPositionOffset(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'position-offset');}
-  async commitDisplayMove(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'display-move');}
-  async commitSchemaMigration(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'schema-migration');}
+  async commitCanvasNode(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'canvas-node',replyFormat);}
+  async commitLayerAction(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'layer-action',replyFormat);}
+  async commitRecordCreation(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'record-creation',replyFormat);}
+  async commitRelationCreation(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'relation-creation',replyFormat);}
+  async commitPositionOffset(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'position-offset',replyFormat);}
+  async commitDisplayMove(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'display-move',replyFormat);}
+  async commitSchemaMigration(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'schema-migration',replyFormat);}
 
-  async commitInstanceImport(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'instance-import');}
+  async commitInstanceImport(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'instance-import',replyFormat);}
 
-  async commitLiveStyle(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'live-style');}
+  async commitLiveStyle(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'live-style',replyFormat);}
 
-  async commitContext(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'context');}
-  async commitFieldIntent(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'field-intent');}
-  async commitSourceAuthoring(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'source-authoring');}
+  async commitContext(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'context',replyFormat);}
+  async commitFieldIntent(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'field-intent',replyFormat);}
+  async commitSourceAuthoring(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'source-authoring',replyFormat);}
 
-  async commitCanvasLink(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'canvas');}
-  async commitRelationReference(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'relation-reference');}
-  async commitFusion(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'fusion');}
+  async commitCanvasLink(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'canvas',replyFormat);}
+  async commitRelationReference(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'relation-reference',replyFormat);}
+  async commitFusion(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'fusion',replyFormat);}
 
-  async commitCopy(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'copy');}
+  async commitCopy(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'copy',replyFormat);}
 
   async markCut(sessionId, clientId, input) {
     const {session, api} = await this.#client(sessionId, clientId);
@@ -1342,7 +1343,7 @@ export class LocalProjectAuthority {
     });
   }
 
-  async commitCut(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'cut');}
+  async commitCut(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'cut',replyFormat);}
 
   async export(sessionId, clientId, expectedRevision) {
     const {session, api} = await this.#client(sessionId, clientId);

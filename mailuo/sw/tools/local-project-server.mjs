@@ -78,7 +78,8 @@ export async function createProjectServer({root, site, token}) {
         }
         if(request.method==='POST'&&segments.length===4&&Object.hasOwn(projectPostOperations,segments[3])){
           const input=JSON.parse((await body(request)).toString('utf8'));
-          return json(response,200,await authority[projectPostOperations[segments[3]]](sessionId,clientId,input));
+          const replyFormat=request.headers['x-mailuo-workspace'];
+          return json(response,200,await authority[projectPostOperations[segments[3]]](sessionId,clientId,input,replyFormat));
         }
         if(request.method==='POST'&&segments.length===4&&(segments[3]==='cancel-cut'||segments[3]==='cancel-cut-preview'))
           return json(response,200,await authority.cancelCut(sessionId,clientId,segments[3]==='cancel-cut-preview'));
