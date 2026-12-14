@@ -360,7 +360,10 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const hoverRing=adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId
     ?hoveredId:undefined;
   return <>
-    {[...rings].map(([id,role])=>id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
+    {/* The primary outline belongs to the scene. Retarget its transform
+        instead of discarding the final user of the WebGL program. */}
+    <SelectionRing runtime={runtime} id={accent?.subjectRenderId} role="subject"/>
+    {[...rings].map(([id,role])=>role!=='subject'&&id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
     {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
     <color attach="background" args={[visualTokens.color.background]} />
     {adapter.readingPlanes&&(props.readingContext?.scope==='overhead'

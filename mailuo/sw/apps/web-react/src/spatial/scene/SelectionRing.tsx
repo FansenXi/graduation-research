@@ -7,10 +7,10 @@ import {ringColor,type RingRole} from './reading-links.js';
 
 /** A screen-sized outline stays legible through perspective and dense linework.
  * The marker keeps the project's shape and the ring never receives input. */
-export function SelectionRing({runtime,id,role}:{runtime:SpatialRuntime;id:string;role:RingRole}){
+export function SelectionRing({runtime,id,role}:{runtime:SpatialRuntime;id:string|undefined;role:RingRole}){
   const ref=useRef<Mesh>(null);
   useFrame(({camera,size})=>{
-    const mesh=ref.current,frame=runtime.frames.get(id);
+    const mesh=ref.current,frame=id===undefined?undefined:runtime.frames.get(id);
     if(!mesh)return;
     mesh.visible=!!frame?.visible;
     if(!frame?.visible)return;
