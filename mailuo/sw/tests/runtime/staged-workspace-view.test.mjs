@@ -47,3 +47,32 @@ test('a late invalid operation and invalid new reference roll back the whole sta
     assert.equal(stage.view,source);
   }
 });
+
+test('a staged node validates the same positions as the editor and captures the caller coordinates',()=>{
+  const record={...sample.records[0],id:'person:new'};
+  const after={...graph,records:new Map([...graph.records,[record.id,record]])};
+  for(const placement of ['explicit','grid','mixed','bad-reference']){
+    const source=structuredClone(sample.views[0]),config=source.authoredDisplay;
+    config.layers[0].mailuoLayoutMode='manual';
+    if(placement==='mixed')delete config.nodeDisplays[0].position;
+    freeze(source);
+    const stage=stageWorkspaceView(source),editor=new ViewEditor(source);
+    const item={type:'node-display.add',layerId:config.layers[0].id,id:'node:new',
+      recordId:placement==='bad-reference'?'unknown':record.id,...(placement==='grid'?{}:{position:{x:-100.5,y:70}})};
+    if(placement==='mixed'||placement==='bad-reference'){
+      const error=placement==='mixed'?/位置不可用/:/invalid references/;
+      for(const target of [stage,editor])assert.throws(()=>target.transact([item],after,options),error);
+      assert.equal(stage.view,source);continue;
+    }
+    stage.transact([item],after,options);
+    editor.transact([item],after,options);
+    assert.deepEqual(stage.view,editor.view);
+    if(placement==='explicit'){
+      assert.equal(stage.view.authoredDisplay.nodeDisplays[0],config.nodeDisplays[0]);
+      assert.equal(stage.view.authoredDisplay.layers,config.layers);
+      item.position.x=999;
+      assert.deepEqual(stage.view,editor.view);
+    }
+    assert.ok(stage.view.authoredDisplay.nodeDisplays.at(-1).position);
+  }
+});

@@ -7,7 +7,7 @@ import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
 import {AUTHORED_LAYER_SPACE_KEY,inspectAuthoredLayerSpaces,setAuthoredLayerSpace,type LayerSpaceSetOp} from './authored-layer-space.js';
-import {appendAuthoredDisplay,isAuthoredDisplayAddition,type AuthoredDisplayAddition} from './authored-display-additions.js';
+import {appendAuthoredDisplay,isAuthoredDisplayAddition,stageNodeDisplay,type AuthoredDisplayAddition} from './authored-display-additions.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
@@ -127,7 +127,9 @@ function applyViewTransaction(base:ViewDefinition,ops:ViewOp[],graph:AuthoredDis
     else if(isAuthoredDisplayAddition(op)){
       const current=checkedDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
-      next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current,op,graph);ids.push(op.id);
+      next[AUTHORED_DISPLAY_KEY]=borrow&&op.type==='node-display.add'
+        ?stageNodeDisplay(current,op):appendAuthoredDisplay(current,op,graph);
+      ids.push(op.id);
     }
     else if(op.type==='layer.visibility.set'){
       const config=checkedDisplay(next);
