@@ -97,6 +97,7 @@ import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,DisplayPick,Read
 import './style.css';
 import './workbench.css';
 import {useTopicTools} from './TopicTools';
+import {collapsedTopicDisplays} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
 import {ProjectShelf} from './ProjectShelf';
 import {useDismissiblePopup} from './use-dismissible-popup';
@@ -1682,8 +1683,21 @@ function App(){
   },[search,ws,snapshot,projection,renderView,relationsList,selected,zoom,reveal,authoredConfig]);
   // In focused reading the projection is only a window on the authored view.
   // A search target outside it becomes the subject of the next projection.
-  function canLocateDisplay(layerVisible:boolean,renderId:string){
-    return !layerVisible||previewReadingPlan?.scope==='focus'||
+  const searching=!!search.trim();
+  const searchIndex=useMemo(()=>{
+    if(!searching||!authoredConfig)return;
+    const nodes=authoredConfig.nodeDisplays;
+    const byRecord=new Map<string,AuthoredViewNodeDisplay[]>();
+    for(const node of nodes){
+      const group=byRecord.get(node.entityId);
+      if(group)group.push(node);else byRecord.set(node.entityId,[node]);
+    }
+    return {byRecord,byId:new Map(nodes.map(node=>[node.id,node]))};
+  },[searching,authoredConfig]);
+  const foldedDisplays=useMemo(()=>searchIndex&&authoredConfig&&revealedTopics
+    ?collapsedTopicDisplays(authoredConfig.nodeDisplays,revealedTopics):undefined,[authoredConfig,revealedTopics,searchIndex]);
+  function canLocateDisplay(layerVisible:boolean,renderId:string,displayId:string){
+    return !layerVisible||previewReadingPlan?.scope==='focus'||!!foldedDisplays?.has(displayId)||
       !!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId);
   }
   function searchVisibility(record:RecordEntity):{visible:boolean;label:string;layerId?:string;locatable?:boolean}{
@@ -1696,6 +1710,7 @@ function App(){
         return {visible:true,label:'已在画布',layerId:savedVisible?undefined:reveal?.layerId};
       }
       const display=authoredConfig.nodeDisplays.find(node=>node.entityId===record.id);
+      if(display&&foldedDisplays?.has(display.id))return {visible:false,label:'在折叠分支中',layerId:display.layerId};
       if(display&&previewReadingPlan?.scope==='focus')return {visible:false,label:'聚焦范围外',layerId:display.layerId};
       const layer=display&&authoredConfig.layers.find(item=>item.id===display.layerId&&!item.visible);
       return layer?{visible:false,label:`已隐藏在「${layer.name}」图层`,layerId:layer.id}
@@ -1784,14 +1799,18 @@ function App(){
       const selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
       requestDraftAction(positionOwner,true,'target',()=>{const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query||selectedRecordRef.current!==selection||!sameValue(canvas,canvasSelectionRef.current)||draftClock.current!==revision||!latest)return;setPositionHistoryDraft(false);chooseSearchDisplayRef.current?.(latest,displayId,additive,true,true,discardLiterature);});return;
     }
-    if(!canLocateDisplay(layer.visible,renderId)){setNotice('该显示当前不可见。');return;}
+    if(!canLocateDisplay(layer.visible,renderId,display.id)){setNotice('该显示当前不可见。');return;}
     if(canvasCreateDraftRef.current&&layer.id!==authoringLayerRef.current){
       setNotice('请先完成当前的画布建点命名，或按 Esc 取消后再切换目标图层。');return;
     }
     const unchecking=additive&&layerWorkspaceMode==='edit'&&!canvasLinkMode&&!pickingRelationRole&&
       canvasSelectionRef.current.some(item=>item.renderId===renderId);
     if(!unchecking&&layerWorkspaceMode!=='preview')focusLayerForTarget(layer.id);
-    selectCanvasRecord(record.id,renderId,additive,{discardPosition:true,afterLive:true,discardLiterature:true,fromSearch:true});
+    // The old renderer cannot locate a folded descendant. Use the same
+    // deferred centering intent as double-click, keyed by the new occurrence.
+    const centerAfterReveal=!additive&&layerWorkspaceMode==='edit'&&foldedDisplays?.has(display.id);
+    selectCanvasRecord(record.id,renderId,additive,{discardPosition:true,afterLive:true,discardLiterature:true,fromSearch:true,
+      ...(centerAfterReveal?{pick:'center' as const}:{})});
     if(unchecking&&viewScopeId){
       const lead=canvasSelectionRef.current.at(-1);
       const remaining=config.nodeDisplays.find(node=>node.id===lead?.nodeDisplayId)?.layerId;
@@ -1800,7 +1819,7 @@ function App(){
       if(target)focusLayerForTarget(target);
       else setAuthoringLayerId('');
     }
-    if(!additive&&layer.visible&&layerWorkspaceMode==='edit'){
+    if(!additive&&!centerAfterReveal&&layer.visible&&layerWorkspaceMode==='edit'){
       spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
     }
   }
@@ -4766,7 +4785,7 @@ function App(){
           const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
           const fieldNames=searchFieldHits.get(r.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、');
           const match=name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())?undefined:fieldNames;
-          const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
+          const displays=searchIndex?.byRecord.get(r.id)??[];
           if(!displays.length||!authoredCanvas.scene){
             const visibility=searchVisibility(r);
             return <button key={r.id} aria-label={name} aria-describedby={descriptionId}
@@ -4780,14 +4799,17 @@ function App(){
             const siblings=displays.filter(item=>item.layerId===display.layerId);
             const location=layer?.name??'图层';
             const ordinal=siblings.length>1?`第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:undefined;
-            const state=layer?.visible?undefined:temporaryLayers.has(display.layerId)?temporaryLabel:'已隐藏';
+            const parent=display.mailuoParentDisplayId&&searchIndex?.byId.get(display.mailuoParentDisplayId);
+            const branch=parent&&referenceRecordNames.get(parent.entityId);
+            const state=layer?.visible?foldedDisplays?.has(display.id)?'已折叠':undefined:
+              temporaryLayers.has(display.layerId)?temporaryLabel:'已隐藏';
             const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
             const label=displays.length===1&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`;
             const checked=canvasSelection.some(item=>item.renderId===renderId);
-            const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId);
+            const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId,display.id);
             return <div className="search-result-display" key={display.id}>
               <button type="button" aria-label={label} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
-                <span>{name}</span><small>{[location,ordinal,state,match].filter(Boolean).join(' · ')}</small>
+                <span>{name}</span><small>{[location,branch,ordinal,state,match].filter(Boolean).join(' · ')}</small>
               </button>
               <label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label>
             </div>;

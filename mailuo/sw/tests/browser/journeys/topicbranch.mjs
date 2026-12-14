@@ -123,6 +123,32 @@ export async function run(ctx){
     assert.deepEqual(folded.relations,base.relations);
     assert.deepEqual(config(folded).relationDisplays,config(base).relationDisplays);
   });
+  await step('搜索折叠的检查胎压，点结果临时展开，文件仍然折叠',async()=>{
+    const search=page.getByLabel('搜索知识对象');
+    await search.fill(tire);
+    const result=button(tire,page.getByRole('region',{name:'搜索结果'}));
+    await result.waitFor();
+    assert.ok(await result.isEnabled());
+    assert.ok((await result.innerText()).includes(prep));
+    await result.click();await heading(tire).waitFor();await count(4);await settle(page);
+    const label=page.getByRole('main').locator('.spatial-label[data-selected=true]').filter({hasText:tire});
+    await label.waitFor();
+    await page.waitForFunction(name=>{
+      const hit=[...document.querySelectorAll('.spatial-label[data-selected=true]')].find(e=>e.textContent.includes(name));
+      if(!hit)return false;
+      const view=hit.parentElement.getBoundingClientRect(),rect=hit.getBoundingClientRect();
+      return Math.abs(rect.x+rect.width/2-view.x-view.width/2)<55&&Math.abs(rect.y+rect.height/2-view.y-view.height/2)<95;
+    },tire);
+    const temporary=await save('搜索临时展开');
+    assert.ok(nodes(temporary).find(n=>n.id===original.id).mailuoCollapsed);
+    assert.deepEqual(temporary.relations,base.relations);
+  });
+  await step('点回上级，恢复原来的折叠状态',async()=>{
+    await page.getByLabel('搜索知识对象').fill('');
+    await select(base,original);await count(2);await settle(page);
+    await button('展开分支').waitFor();
+    await page.getByRole('main').getByText('已折叠 · 2',{exact:true}).waitFor();
+  });
   await step('展开分支，回到四个可见节点',async()=>{
     await button('展开分支').click();await count(4);await settle(page);
     base=await save('展开后');
