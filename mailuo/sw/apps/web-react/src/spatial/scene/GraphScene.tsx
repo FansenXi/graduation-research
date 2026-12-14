@@ -252,12 +252,13 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         else if(destination)opacity=expanded;
         else if(!pinned)opacity*=sharp;
       }
-      let position = lerp3(node.anchorPosition, node.position, expanded);
+      const drag=runtime.dragPositions?.get(node.renderId);
+      let position = drag??lerp3(node.anchorPosition, node.position, expanded);
       if(decks&&overhead&&pinned){
         const plane=decks.byLayer.get(node.layerId);
         if(plane)position=overheadLanding(position,plane,cameraState.readingDepth??position[2],decks.spacing);
       }
-      let anchorPosition = node.anchorPosition;
+      let anchorPosition = drag??node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){
         const [cx,cy,cz]=researchCenter;
         position=[cx+(position[0]-cx)*layerGain,cy+(position[1]-cy)*layerGain,cz+(position[2]-cz)*layerGain];

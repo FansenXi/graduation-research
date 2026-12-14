@@ -309,6 +309,8 @@ interface ReadingInteraction {
 }
 
 export interface SpatialCanvasProps extends ReadingInteraction {
+  dragPreview?:import('./drag-preview.js').DragPreview;
+  authoredUnitScale?:number;
   projectionPending?:boolean;
   visibleCount:number;
   hiddenCount:number;

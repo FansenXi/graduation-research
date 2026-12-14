@@ -84,19 +84,6 @@ export interface AdapterInput {
   organization?:DataOrganization;
 }
 
-export function indexNodePositions(nodes:SpatialProjection['nodes'],authored:boolean){
-  const macroPositions=new Map<ID,Vec3>();
-  const nodePositions=new Map<ID,Vec3>();
-  for(const node of nodes){
-    if(!node.entityId)continue;
-    // View-only sunk-anchor proxies must not replace the real macro coordinates.
-    if(node.renderId.startsWith('anchor:'))continue;
-    if(!authored||!nodePositions.has(node.entityId))nodePositions.set(node.entityId,node.position);
-    if(node.semanticLevel===0&&(!authored||!macroPositions.has(node.entityId)))macroPositions.set(node.entityId,node.position);
-  }
-  return {nodePositions,macroPositions};
-}
-
 export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   const parsed=parseView(input.view,input.records,input.relations);
   const presentation=input.presentation??presentationForView(input.view);
@@ -255,7 +242,15 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     for(const renderId of [...labels.keys()])if(!lineageState.keep.has(renderId))labels.delete(renderId);
   }
 
-  const {nodePositions,macroPositions}=indexNodePositions(projection.nodes,!!input.authoredProjection);
+  const macroPositions=new Map<ID,Vec3>();
+  const nodePositions=new Map<ID,Vec3>();
+  for(const node of projection.nodes){
+    if(!node.entityId)continue;
+    // View-only sunk-anchor proxies must not replace the real macro coordinates.
+    if(node.renderId.startsWith('anchor:'))continue;
+    if(!input.authoredProjection||!nodePositions.has(node.entityId))nodePositions.set(node.entityId,node.position);
+    if(node.semanticLevel===0&&(!input.authoredProjection||!macroPositions.has(node.entityId)))macroPositions.set(node.entityId,node.position);
+  }
   const macroBounds:Bounds3|null=input.authoredProjection?boundsOf(projection.nodes):
     lineageMacroBounds??boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
   const researchBounds:Bounds3|null=input.authoredProjection?null:boundsOf(projection.nodes.filter(node=>node.layerId===parsed.researchLayerId));

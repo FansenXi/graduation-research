@@ -1,3 +1,4 @@
+import {dragProjector} from '../drag-preview.js';
 import {semanticHits} from '../../authored-edge-semantics.js';
 import {SemanticBadges} from './SemanticBadges.js';
 import {Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -304,6 +305,20 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.displayPick?.layout??props.readingContext,aspect,CAMERA_FOV,viewport),
     [props.adapter,props.readingContext,props.displayPick?.layout,aspect,viewport]);
   adapterRef.current=adapter;
+  // Pointer events can arrive between React commits and a WebGL frame.
+  // Publish just the newest positions directly to this canvas's runtime.
+  useLayoutEffect(()=>{
+    const store=props.dragPreview;
+    if(!store||!adapter.authoredLayers)return;
+    const project=dragProjector(adapter.projection,props.viewScopeId,props.authoredUnitScale??1);
+    const sync=()=>{
+      runtime.dragPositions=project(store.read());
+      runtime.requestFrame();
+    };
+    const detach=store.subscribe(sync);
+    sync();
+    return ()=>{detach();runtime.dragPositions=undefined;};
+  },[props.dragPreview,props.viewScopeId,props.authoredUnitScale,adapter,runtime]);
   const requestedHover=pointerRenderId??props.highlightedRenderId;
   const hoveredRenderId=requestedHover&&adapter.projection.nodes.some(node=>node.renderId===requestedHover)?requestedHover:null;
   const publishHover=useCallback((renderId:string|null)=>{

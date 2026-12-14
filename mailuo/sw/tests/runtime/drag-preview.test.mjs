@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 
 const bundle=await build({entryPoints:['apps/web-react/src/spatial/drag-preview.ts'],
   bundle:true,platform:'node',format:'esm',write:false});
-const {createDragPreview,projectDrag}=await import(
+const {createDragPreview,dragProjector}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 test('drag subscriptions are local and clearing a preview restores the original scene',()=>{
@@ -28,15 +28,17 @@ test('dragging touches only selected render instances and shares styles, labels 
     labels:new Map(),authoredNodeStyles:new Map(),semanticGeometry:{}};
   const positions=new Map([['a2',{x:6,y:2}],['b',{x:-3,y:1}]]);
   const preview={scope:'first',positions};
-  assert.equal(projectDrag(base,preview,'other',.25),base);
-  assert.equal(projectDrag(base,undefined,'first',.25),base);
-  const moved=projectDrag(base,preview,'first',.25);
-  assert.equal(moved.projection.nodes[0],nodes[0]);
-  assert.deepEqual(moved.projection.nodes[1].position,[1.5,-.5,-1]);
-  assert.deepEqual(moved.projection.nodes[2].anchorPosition,[4,3,3]);
-  assert.deepEqual(moved.nodePositions.get('a'),[2,0,3]);
-  assert.deepEqual(moved.macroPositions.get('b'),[4,3,3]);
-  assert.equal(moved.projection.edges,base.projection.edges);
-  for(const key of ['labels','authoredNodeStyles','semanticGeometry'])assert.equal(moved[key],base[key]);
+  const project=dragProjector(base.projection,'first',.25);
+  assert.equal(dragProjector(base.projection,'other',.25)(preview),undefined);
+  assert.equal(project(undefined),undefined);
+  const moved=project(preview);
+  assert.equal(moved.size,2);
+  assert.equal(moved.has('a1'),false);
+  assert.deepEqual(moved.get('a2'),[1.5,-.5,-1]);
+  assert.deepEqual(moved.get('b'),[4,3,3]);
+  const last=project({scope:'first',positions:new Map([['b',{x:10,y:3}]])});
+  assert.equal(last.has('a2'),false);
+  assert.deepEqual(last.get('b'),[30,-1,3]);
   assert.deepEqual(nodes[1].position,[8,0,-1]);
+  assert.deepEqual(base.projection.edges[0].endpointRenderIds,['a2','b']);
 });
