@@ -7,6 +7,25 @@ import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 export interface LayoutLabel {text:string;width:number;height:number;scope?:'relation'|'branch';}
 export interface LayoutLabels {nodes:Map<string,LayoutLabel>;edges:Map<string,LayoutLabel>;}
 
+// Existing callers can supply a custom resolver with only the original full
+// resolution methods. Built-in resolvers avoid copying unused properties.
+function nodeLayoutLabel(styles:PreparedAuthoredStyles,nodeDisplayId:string){
+  if(styles.status!=='ready')return;
+  const target={nodeDisplayId,stage:'overview' as const};
+  if(styles.layoutNodeLabel)return styles.layoutNodeLabel(target);
+  const resolved=styles.resolveNode(target);
+  if(resolved.status!=='resolved'||!resolved.label)return;
+  return {fields:resolved.label.fields,separator:resolved.style.labels?.[resolved.label.sourceStage]?.separator??' · '};
+}
+function edgeLayoutLabel(styles:PreparedAuthoredStyles,displayId:string,branchId:string){
+  if(styles.status!=='ready')return;
+  const target={displayId,branchId};
+  if(styles.layoutEdgeLabel)return styles.layoutEdgeLabel(target);
+  const resolved=styles.resolveEdge(target);
+  if(resolved.status!=='resolved')return;
+  return {name:resolved.style.name,roleLabels:resolved.style.roleLabels};
+}
+
 /** Deterministic reference widths. The renderer separately measures actual fonts. */
 function width(text:string,font:number,max:number,padding:number):number{
   const value=[...text].reduce((sum,char)=>sum+(/\s/u.test(char)?.33:/[\u2e80-\u9fff\uf900-\ufaff\uff01-\uff60]/u.test(char)?1:.62)*font,0);
@@ -27,7 +46,7 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
   const sources=(snapshot as Partial<GraphSnapshot>).sources;
   for(const node of graph.nodes){
     if(node.kind!=='record')continue;
-    const record=snapshot.records.get(node.entityId),custom=styles.status==='ready'?styles.layoutNodeLabel({nodeDisplayId:node.nodeDisplayId,stage:'overview'}):undefined;
+    const record=snapshot.records.get(node.entityId),custom=nodeLayoutLabel(styles,node.nodeDisplayId);
     const raw=resolveRecordLabel(record,presentation),title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
     const name=raw&&raw!==node.entityId?raw:title||'未命名记录';
     const type=schema?.recordTypes.find(item=>item.id===record?.typeId);
@@ -50,7 +69,7 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
     nodes.set(node.renderId,{text,width:Math.max(width(text,13,180,7),secondary?width(secondary,11,180,7):0),height:13*1.25+(secondary?12:0)});
   }
   for(const edge of graph.edges){
-    const style=styles.status==='ready'?styles.layoutEdgeLabel({displayId:edge.displayId,branchId:edge.branchId}):undefined;
+    const style=edgeLayoutLabel(styles,edge.displayId,edge.branchId);
     if(!style)continue;
     const relation=snapshot.relations.get(edge.relationId);
     // The canvas replaces multiple captions with one display-level count, anchored at its hub.

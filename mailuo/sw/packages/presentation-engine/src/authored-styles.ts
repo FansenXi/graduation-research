@@ -45,8 +45,8 @@ export type PreparedAuthoredStyles=
   |{status:'ready';issues:AuthoredStyleIssue[];invalidatedTargets:AuthoredStyleTarget[];
     resolveEdge:(target:{displayId:string;branchId?:string})=>EdgeStyleResolution;
     resolveNode:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>NodeStyleResolution;
-    layoutEdgeLabel:(target:{displayId:string;branchId?:string})=>AuthoredLayoutEdgeLabel|undefined;
-    layoutNodeLabel:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>AuthoredLayoutNodeLabel|undefined};
+    layoutEdgeLabel?:(target:{displayId:string;branchId?:string})=>AuthoredLayoutEdgeLabel|undefined;
+    layoutNodeLabel?:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>AuthoredLayoutNodeLabel|undefined};
 export interface AuthoredStylePreparationOptions {
   invalidatedTargets?:readonly AuthoredStyleTarget[];
   /** Optional declared types enable date-range, quantity and scalar-array formatting. */

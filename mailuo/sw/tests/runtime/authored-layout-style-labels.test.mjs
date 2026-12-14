@@ -66,5 +66,7 @@ test('full and compact style results produce identical node and relation label f
  const oldPath={...resolver,layoutNodeLabel:target=>expectedNode(resolver,target),layoutEdgeLabel:target=>expectedEdge(resolver,target)};
  const labels=style=>resolveAuthoredLayoutLabels(full.config.layers,full.projection,x.snapshot,resolvePresentation(x.schema,x.view),style,x.schema);
  assert.deepEqual(labels(resolver),labels(oldPath));
+ const {layoutNodeLabel:unusedNode,layoutEdgeLabel:unusedEdge,...legacy}=resolver;
+ assert.deepEqual(labels(legacy),labels(oldPath));
  assert.ok(labels(resolver).nodes.size>0);assert.ok(labels(resolver).edges.size>0);
 });
