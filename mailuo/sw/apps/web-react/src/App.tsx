@@ -3541,21 +3541,26 @@ function App(){
   function nameOfRole(relationId:string,role:string){
     return canvasRoleName(relationId,role);
   }
-  const relationReferences=useMemo(()=>disambiguateOptions(relationsList.map(relation=>({id:relation.id,
-    label:[relationName(relation.id),...new Set(Object.values(relation.roles).flat().map(id=>referenceRecordNames.get(id)??'未命名记录'))].join(' · '),
-    context:referenceText(relation.fields.description),
-  }))),[relationsList,referenceRecordNames,snapshot,relationTypes]);
+  // Most canvas edits never open a relation list. Build its labels only on
+  // demand and share the same disambiguation with fields and project resources.
+  const relationReferences=useMemo(()=>{
+    let options:ReferenceOption[]|undefined;
+    return ()=>options??=disambiguateOptions(relationsList.map(relation=>({id:relation.id,
+      label:[relationName(relation.id),...new Set(Object.values(relation.roles).flat().map(id=>referenceRecordNames.get(id)??'未命名记录'))].join(' · '),
+      context:referenceText(relation.fields.description),
+    })));
+  },[relationsList,referenceRecordNames,snapshot,relationTypes]);
   const relationChoices=relationLineChoices.map(line=>{
     const branch=authoredBranchFor(line.renderId);
     const relation=relationName(line.relationId);
     const label=branch?[relation,layerName(branch.layerId),...isGrouped(line.relationId)?[]:[nameOfRole(line.relationId,branch.role)]].join(' · '):relation;
     return {id:line.renderId,line,branch,label,context:branch?referenceRecordNames.get(branch.participantId):
-      relationReferences.find(option=>option.id===line.relationId)?.label};
+      relationReferences().find(option=>option.id===line.relationId)?.label};
   });
   const describedChoices=disambiguateOptions(relationChoices);
   function visibleRelationChoices():VisibleRelationChoice[]{
     const result=new Map<string,VisibleRelationChoice>();
-    const details=new Map(relationReferences.map(item=>[item.id,item.label]));
+    const details=new Map(relationReferences().map(item=>[item.id,item.label]));
     const authoredBranches=new Map((projection?.edges??[]).flatMap(edge=>'branchId' in edge?[[edge.renderId,edge as ProjectedAuthoredBranch]]:[]));
     const shown=spatialControls.current?.listVisibleRelations();
     for(const edge of shown??[]){
@@ -5350,7 +5355,7 @@ function App(){
       onUnfix={display=>queueViewEdit({viewId:ws.view.id,operations:[{type:'view.edit',viewId:ws.view.id,operations:[{type:'node-displays.position',layerId:display.layerId,items:[{id:display.id,position:null}]}]}]})}
       onReorderLayer={(layerId,index)=>queueViewEdit({viewId:ws.view.id,operations:[{type:'view.edit',viewId:ws.view.id,operations:[{type:'layer.move',id:layerId,index}]}]})}
       onRenameLayer={(_layerId,_name,_group,cancel,input)=>input?queueViewEdit({input,cancel}):Promise.reject(Error('图层输入已失效，请重新编辑。'))}
-      recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={canvasRoleName}
+      recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences()} roleName={canvasRoleName}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
       relationEvidence={id=>{const relation=snapshot.relations.get(id);return relation?moveRelationEvidence({relation,
         type:relationTypes.find(type=>type.id===relation.typeId),contexts:ws.contexts??[],
@@ -5408,7 +5413,7 @@ function App(){
       </div>}
       {mode==='context'&&ws&&<ResearchContextPanel layoutHost={authoredConfig&&detailsOpen&&!layerEditorOpen&&!previewReading&&!copyPanelOpen&&!cutPanelOpen&&!stylePanelOpen&&!nodeStyleOpen&&!fusionSelection?topicHost:null} key={JSON.stringify([draftSession,contextId])} workspace={ws} panelData={panelData!} document={context} state={contextState}
         recordName={id=>referenceRecordNames.get(id)??context?.claims.find(claim=>claim.id===id)?.statement??'找不到原记录'}
-        sourceOptions={fieldReferences['source-reference']} relationOptions={relationReferences}
+        sourceOptions={fieldReferences['source-reference']} relationOptions={relationReferences()}
         activeViewId={activeContextView} onChooseView={viewId=>{
           setContextView(viewId?{contextId,viewId}:undefined);setUnitScope(undefined);setUnitTrail([]);
         }} onChoose={id=>chooseContext(id)} pendingContextId={queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='context'?queuedRestoreChoice.id:undefined}
@@ -5608,7 +5613,7 @@ function App(){
         {!editingRelation&&authoringLayerSelector()}
         <fieldset className="relation-draft-fields" disabled={savingRelation}>
           <ReferenceSelect label="现有关系" value={editingRelation?.id??''} placeholder="新建关系" onChange={showRelation}
-            options={relationReferences}/>
+            options={relationReferences()}/>
         </fieldset>
         {editingRelation&&snapshot?.relations.get(editingRelation.id)?.mailuoSemantics&&directPair(editingRelation)
           ?relationDetails(snapshot.relations.get(editingRelation.id)!):<>
@@ -5697,9 +5702,9 @@ function App(){
     </section>}
     </aside>
     {layerWorkspaceMode!=='preview'&&<ProjectShelf disabled={!ws||mode!=='explore'||projectPreparing||projectReadOnly||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal||!!participantReview||!!canvasTypeChoice||relationChoiceBusy} collections={[
-      {label:'资料',entries:[...snapshot?.sources.values()??[]].map(source=>({id:source.id,label:referenceSourceNames.get(source.id)??'未命名来源'})),select:id=>changeMode('source',false,()=>loadSource(id))},
-      {label:'关系',entries:relationsList.map(relation=>({id:relation.id,label:relationName(relation.id)})),select:id=>openRelationLine(id)},
-      {label:'专题',entries:(ws?.contexts??[]).map(item=>({id:item.context.id,label:item.context.label})),select:id=>changeMode('context',false,()=>chooseContext(id))},
+      {label:'资料',count:fieldReferences['source-reference'].length,entries:()=>fieldReferences['source-reference'],select:id=>changeMode('source',false,()=>loadSource(id))},
+      {label:'关系',count:relationsList.length,entries:relationReferences,select:id=>openRelationLine(id)},
+      {label:'专题',count:ws?.contexts?.length??0,entries:()=>(ws?.contexts??[]).map(item=>({id:item.context.id,label:item.context.label})),select:id=>changeMode('context',false,()=>chooseContext(id))},
     ]}/>}
     {fusionSelection&&(()=>{
       const stillCurrent=()=>fusionSelection.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===fusionSelection.viewId&&revisionClock.current===fusionSelection.revision&&sameValue(canvasSelectionRef.current,fusionSelection.items);

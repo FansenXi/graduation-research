@@ -12,7 +12,7 @@
   grid-template-areas:
     "bar bar bar"
     "structure scene properties"
-    "shelf shelf shelf";
+    "structure scene shelf";
   background:var(--ml-bg);
   color:var(--ml-text);
   overflow:hidden;
@@ -771,20 +771,21 @@
 
 /* ── 项目架 ────────────────────────────── */
 .workbench .project-shelf {
+  /* Project resources share the inspector column. Expanding a category or
+     switching to preview must not resize the WebGL drawing buffer. */
   grid-area:shelf;
   display:flex;
-  flex-wrap:nowrap;
-  align-items:center;
-  gap:8px;
+  flex-direction:column-reverse;
+  gap:6px;
   min-width:0;
   padding:4px 8px;
-  overflow-x:auto;
-  overflow-y:hidden;
   background:var(--ml-panel);
   border-top:1px solid var(--ml-line);
+  border-left:1px solid var(--ml-line);
 }
 .workbench .project-shelf > nav {
   display:flex;
+  flex-wrap:wrap;
   flex:none;
   align-items:center;
   gap:4px;
@@ -801,7 +802,7 @@
 .workbench .project-shelf > nav span { flex:none; font-size:10px; color:var(--ml-text-dim); }
 .workbench .project-shelf > nav button {
   min-height:24px;
-  padding:1px 7px;
+  padding:1px 6px;
   font-size:11px;
   color:var(--ml-text-muted);
   background:transparent;
@@ -819,12 +820,18 @@
 }
 .workbench .shelf-entries {
   display:flex;
-  flex-wrap:wrap;
-  gap:4px;
-  align-items:center;
+  flex-direction:column;
+  max-height: min(36vh,340px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  gap:3px;
   min-width:0;
 }
 .workbench .shelf-entries button {
+  flex:none;
+  justify-content:flex-start;
+  text-align:left;
+  overflow-wrap:anywhere;
   min-height:24px;
   padding:1px 8px;
   font-size:11px;
