@@ -3,7 +3,7 @@ import {readingMap,gravity,printing,halley} from './linked.mjs';
 
 export async function run(context){
   const {page,step,button,openProject,width}=context;
-  const {panel,routes,count,destination,center,selected,fullTitle}=readingMap(context);
+  const {routes,count,destination,center,selected,fullTitle}=readingMap(context);
   const newton='艾萨克·牛顿',edition='《原理》1687 初版',comets='《彗星概要》1705';
   const search=page.getByLabel('搜索知识对象');
   const result=page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^埃德蒙·哈雷/}).first();
@@ -12,11 +12,12 @@ export async function run(context){
   const connection=page.getByRole('region',{name:'阅读路线'});
   const undo=button('撤销');
   const people=routes.getByRole('group',{name:'人物',exact:true});
-  // Measure the markers in the unmodified 52-node Newton captures. Labels can
-  // move to avoid collisions, so never use their new positions to retarget.
+  // Fixed marker centres measured in the unmodified 52-node desktop captures
+  // at the edition step. Keep using these points after switching books: neither
+  // live hit testing nor a displaced title may retarget the pointer.
   const markers=width===1024
-    ?{[newton]:[469,405],[halley]:[490,405],[edition]:[470,490],[comets]:[489,490]}
-    :{[newton]:[685,485],[halley]:[712,485],[edition]:[686,582],[comets]:[709,582]};
+    ?{[newton]:[468,425],[halley]:[491,425],[edition]:[469,514],[comets]:[490,514]}
+    :{[newton]:[685,505],[halley]:[712,505],[edition]:[685,606],[comets]:[709,606]};
   let departure;
   async function subject(name){
     await space.waitFor();
@@ -98,7 +99,7 @@ export async function run(context){
     await button('前往 科学发现 · '+gravity,routes).click();
     await subject(gravity);
   });
-  const history=panel.locator('details').filter({has:page.locator('summary').filter({hasText:/^足迹/})});
+  const history=page.getByRole('banner').locator('details').filter({has:page.locator('summary').filter({hasText:/^足迹/})});
   await step('打开足迹，核对从哈雷到印刷决定的路线',async()=>{
     await history.locator('summary').click();
     await history.getByRole('button',{name:/1686 年呈交与印刷决定/}).waitFor();
