@@ -1,5 +1,5 @@
 import {semanticGeometry} from '../authored-edge-semantics.js';
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {SpatialWorkspaceProps, QualityTier, SpatialHandle} from './contracts.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
@@ -20,7 +20,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   const webgl=useMemo(()=>webglSupport(),[attempt]);
   const qualityTier:QualityTier='lite';
   const [fallback,setFallback]=useState<string|null>(null);
-  const [adapterError,setAdapterError]=useState<string|null>(null);
+  const previousError=useRef<string|null>(null);
   const handleRef=useRef<SpatialHandle|null>(null);
   const previousAdapter=useRef<{scope:string|undefined;value:SpatialAdapterResult}|undefined>(undefined);
   const relationIds=useMemo(()=>new Set(props.relations.map(relation=>relation.id)),[props.relations]);
@@ -33,11 +33,14 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     catch(error){return {error:String(error)};}
   },[props.view,props.records,props.relations,props.roleName,props.authoredRegistry,!!props.authoredProjection]);
 
-  const adapter=useMemo(()=>{
+  const outcome=useMemo<{adapter:SpatialAdapterResult|null;error:string|null}>(()=>{
     // Keep the same WebGL canvas mounted while a new projection is prepared. The parent
     // hides and disables it during this interval, and never reuses it for another scope.
     const previous=previousAdapter.current;
-    if(props.projectionPending)return previous&&previous.scope===props.viewScopeId?previous.value:null;
+    if(props.projectionPending)return {
+      adapter:previous&&previous.scope===props.viewScopeId?previous.value:null,
+      error:previousError.current,
+    };
     try{
       if(authoredStyles?.error)throw Error(`作者样式无法解析：${authoredStyles.error}`);
       const result=buildSpatialAdapter({
@@ -77,15 +80,21 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');
         if(authoredStyles.value.warning)result.warnings.push(authoredStyles.value.warning);
       }
-      setAdapterError(null);
-      previousAdapter.current={scope:props.viewScopeId,value:result};
-      return result;
+      return {adapter:result,error:null};
     }catch(error){
-      setAdapterError(String(error));
-      return null;
+      return {adapter:null,error:String(error)};
     }
   },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
 
+  const {adapter,error:adapterError}=outcome;
+  // Only committed results may serve as the placeholder for a later pending
+  // projection. Updating state during render caused an extra render even when
+  // a successful build merely cleared an already-empty error.
+  useLayoutEffect(()=>{
+    if(props.projectionPending)return;
+    previousError.current=adapterError;
+    if(adapter)previousAdapter.current={scope:props.viewScopeId,value:adapter};
+  },[adapter,adapterError,props.projectionPending,props.viewScopeId]);
 
   useEffect(()=>{
     if(!webgl.webgl)setFallback('当前浏览器没有可用的 WebGL 上下文');
@@ -96,7 +105,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     props.onFallback(reason);
   },[props]);
 
-  const retry=()=>{setFallback(null);setAdapterError(null);setAttempt(value=>value+1);};
+  const retry=()=>{setFallback(null);previousError.current=null;setAttempt(value=>value+1);};
 
   if(adapterError){
     return <div className="spatial-fallback" data-spatial-fallback="adapter" role="alert">
