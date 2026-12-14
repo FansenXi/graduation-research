@@ -1604,7 +1604,7 @@ button.primary:only-child,
 .workspace-start-content [role="alert"] { margin:0 0 8px; font-size:11px; color:var(--ml-danger); overflow-wrap:anywhere; }
 .workspace-start-content [role="status"] { font-size:11px; color:var(--ml-text-muted); }
 .workspace-start-content details { font-size:11px; color:var(--ml-text-muted); overflow-wrap:anywhere; }
-.workspace-start-actions { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; }
+.workspace-start-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0 0 14px; }
 .workspace-start-actions button { min-height:28px; padding:3px 10px; }
 .workspace-start-import {
   min-height:28px;

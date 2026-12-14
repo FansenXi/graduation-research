@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {decodeProject} from '../../../packages/project-files/src/index.js';
 import type {ProjectService,ProjectCheckpointInfo,ProjectCheckpointPreview} from './project-service';
 import {isSubmitEnter} from './keyboard-submit';
@@ -32,6 +32,7 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
   const [previewContent,setPreviewContent]=useState<Awaited<ReturnType<typeof decodeProject>>['workspace']>();
   const [showTechnical,setShowTechnical]=useState(false);
   const [restored,setRestored]=useState<{href:string;name:string;from:'import'|'checkpoint'}>();
+  const entries=useMemo(()=>list.map(item=>({item,label:checkpointLabel(item,list)})),[list]);
   const [name,setName]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -134,10 +135,10 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
         })}>恢复到新工作区</button>{' '}
         <button type="button" disabled={busy} onClick={cancelPreview}>关闭预览</button>
       </div>}
-      {list.map(item=><div className="checkpoint-entry" key={item.id}>
-        <strong>{item.name}</strong><span>{checkpointLabel(item,list).slice(item.name.length+3)}</span>
-        <button type="button" disabled={disabled||busy} aria-label={`预览快照 ${checkpointLabel(item,list)}`} onClick={()=>void loadPreview(item.id)}>预览</button>
-        <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${checkpointLabel(item,list)}`}
+      {entries.map(({item,label})=><div className="checkpoint-entry" key={item.id}>
+        <strong>{item.name}</strong><span>{label.slice(item.name.length+3)}</span>
+        <button type="button" disabled={disabled||busy} aria-label={`预览快照 ${label}`} onClick={()=>void loadPreview(item.id)}>预览</button>
+        <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${label}`}
           onClick={()=>void run(async()=>downloadSnapshot(await service.exportCheckpoint(item.id),item.name))}>导出项目文件</button>
       </div>)}
       {restored&&<p role="status">已为「{restored.name}」创建新会话。<a href={restored.href} target="_blank" rel="noopener">{restored.from==='import'?'打开导入的工作区':'打开恢复的工作区'}（新标签页）</a></p>}
