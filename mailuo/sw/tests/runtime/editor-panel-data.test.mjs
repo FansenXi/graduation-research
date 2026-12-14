@@ -76,3 +76,22 @@ test('an unresolved service response keeps every suspended receipt available, in
   await inputs.idle();
   assert.deepEqual(inputs.pending('s'),[]);
 });
+
+test('active composition keeps a stable panel, interrupted composition can be recovered without losing its original value',()=>{
+  const inputs=new LiveInputCoordinator(),target={session:'s',kind:'record',path:['r','name']};
+  const first=inputs.accept(target,'focus','n',true);
+  const initial={name:'原文'};
+  inputs.rememberBaseline(first,initial);
+  initial.name='later';
+  assert.equal(inputs.advancing(first,true),true);
+  assert.equal(inputs.advancing(first,false),false);
+  const next=inputs.accept(target,'focus','牛',true);
+  inputs.rememberBaseline(next,initial);
+  const baseline=inputs.captureBaseline(next,initial);
+  assert.deepEqual(baseline,{name:'原文'});
+  baseline.name='changed';
+  assert.deepEqual(inputs.captureBaseline(next,initial),{name:'原文'});
+  inputs.close('focus');
+  assert.equal(inputs.advancing(next,true),false);
+  assert.deepEqual(inputs.pending('s'),[next]);
+});

@@ -418,7 +418,7 @@ function App(){
   const recoveredLiveDraft=pendingInputs.length>0;
   // A scheduled input keeps the workspace dirty while the queue processes it.
   // Opening recovery controls on every keystroke would shift the entire editor.
-  const pendingBannerItems=pendingInputs.filter(item=>item.target.kind!=='canvas'&&!liveInputs.current.advancing(item));
+  const pendingBannerItems=pendingInputs.filter(item=>item.target.kind!=='canvas'&&!liveInputs.current.advancing(item,composingInput.current));
   const hasBatchPositionDraft=[...batchPositionDrafts.current.keys()].some(key=>key.startsWith(`[${JSON.stringify(draftSession)},`));
   const recoveryOtherDraftRef=useRef({positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft});
   recoveryOtherDraftRef.current={positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft};
@@ -492,8 +492,14 @@ function App(){
   const typeIdRef=useRef(typeId),relationTypeRef=useRef(relationType);typeIdRef.current=typeId;relationTypeRef.current=relationType;
   const [recordDraftTarget,setRecordDraftTarget]=useState<{session:string;record:RecordEntity;values:Record<string,string>}>();
   const liveRecordGroup=useRef<LiveRecordGroup|undefined>(undefined),liveQueue=useRef<Promise<void>>(Promise.resolve()),liveFailures=useRef(0);
-  const [livePending,setLivePendingValue]=useState(0),livePendingRef=useRef(0);
-  const setLivePending=(update:(count:number)=>number)=>{livePendingRef.current=update(livePendingRef.current);setLivePendingValue(livePendingRef.current);};
+  // Keep the exact queue size in a ref. Superseding one queued keystroke
+  // with the next does not toggle busy state or require a second render.
+  const [livePending,setLivePendingValue]=useState(false),livePendingRef=useRef(0);
+  const setLivePending=(update:(count:number)=>number)=>{
+    const previous=livePendingRef.current;
+    livePendingRef.current=update(previous);
+    if(!!previous!==!!livePendingRef.current)setLivePendingValue(livePendingRef.current>0);
+  };
   const recordDraftTargetRef=useRef(recordDraftTarget);recordDraftTargetRef.current=recordDraftTarget;
   /** Unsaved shared-record text survives temporary layer navigation until it is saved or discarded. */
   const focusDraftCache=useRef(new Map<string,{session:string;record:RecordEntity;values:Record<string,string>;dirtyBase:boolean}>());
@@ -555,7 +561,7 @@ function App(){
     const captured=group,invalidKey=JSON.stringify([captured.session,captured.recordId,field.id]);
     const input=retry??invalidRecordValues.current.accept(invalidKey,captured.id,raw,captured.composing);
     if(discrete)liveInputs.current.close(input.groupId);
-    const acceptedRecord=acceptedGraph()?.records.get(captured.recordId);if(acceptedRecord)liveInputs.current.captureBaseline(input,acceptedRecord);
+    const acceptedRecord=acceptedGraph()?.records.get(captured.recordId);if(acceptedRecord)liveInputs.current.rememberBaseline(input,acceptedRecord);
     setValues(previous=>({...previous,[field.id]:raw}));touchEditorDraft();
     if(captured.composing)return;
     try{const current=acceptedRecord;if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'record',captured.recordId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
@@ -885,7 +891,7 @@ function App(){
     const captured=group,invalidKey=JSON.stringify([captured.session,captured.relationId,field.id]);
     const input=retry??invalidRelationValues.current.accept(invalidKey,captured.id,raw,captured.composing);
     if(discrete)liveInputs.current.close(input.groupId);
-    const acceptedRelation=acceptedGraph()?.relations.get(captured.relationId);if(acceptedRelation)liveInputs.current.captureBaseline(input,acceptedRelation);
+    const acceptedRelation=acceptedGraph()?.relations.get(captured.relationId);if(acceptedRelation)liveInputs.current.rememberBaseline(input,acceptedRelation);
     setRelationValues(previous=>({...previous,[field.id]:raw}));touchEditorDraft();
     if(captured.composing)return;
     try{const current=acceptedRelation;if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'relation',captured.relationId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
@@ -1085,7 +1091,7 @@ function App(){
     }
     const captured=group,key=JSON.stringify([captured.session,captured.sourceId,field]);touchEditorDraft();
     const input=retry??invalidSourceValues.current.accept(key,captured.id,raw,captured.composing);
-    const acceptedSource=acceptedGraph()?.sources.get(captured.sourceId);if(acceptedSource)liveInputs.current.captureBaseline(input,acceptedSource);
+    const acceptedSource=acceptedGraph()?.sources.get(captured.sourceId);if(acceptedSource)liveInputs.current.rememberBaseline(input,acceptedSource);
     if(captured.composing)return;
     const currentSource=acceptedSource;
     if(currentSource&&(field!=='title'||!!raw.trim())&&discardUnpublishedRevert(input,'source',captured.sourceId,field,raw,String(currentSource[field]??'')))return;
@@ -3027,7 +3033,7 @@ function App(){
     const selection=structuredClone(canvasSelectionRef.current),positions=new Map<string,Point>();
     for(const item of selection){const node=authoredCanvas.scene&&resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,item),position=node&&authoredCanvas.scene?.positions.get(node.renderId);if(node&&position)positions.set(node.nodeDisplayId,{...position});}
     const key=batchPositionDraftKey(draftSession,ws.view.id,selection,axis),raw=batchPositionDrafts.current.get(key)??'';
-    const group:BatchPositionGroup={id:crypto.randomUUID(),session:draftSession,viewId:ws.view.id,axis,selection,scenePositions:positions,waitedForEdit:livePending>0,committed:false,focused:true,composing:false,pending:0,invalid:batchPositionDrafts.current.has(key)};
+    const group:BatchPositionGroup={id:crypto.randomUUID(),session:draftSession,viewId:ws.view.id,axis,selection,scenePositions:positions,waitedForEdit:livePending,committed:false,focused:true,composing:false,pending:0,invalid:batchPositionDrafts.current.has(key)};
     batchPositionGroup.current=group;setBatchPositionText(axis,raw);
   }
   function finishBatchPosition(group:BatchPositionGroup){
@@ -4428,6 +4434,9 @@ function App(){
     else if(input.target.kind==='source'&&editingSourceRef.current?.id===id){const source=current?.editor.snapshot.sources.get(id);if(field==='title')setSourceTitle(remaining??String(source?.title??''));else setSourceUri(remaining??String(source?.[field]??''));liveSourceGroup.current=undefined;}
     refreshLiveInputs();
   }
+  const editedRecord=recordDraftTarget?snapshot?.records.get(recordDraftTarget.record.id):undefined;
+  const literature=useMemo(()=>!chosenType||editedRecord?.mailuoFieldSources===undefined?emptyFieldSources():
+    readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
   const historyInBar=previewReading&&(layeredSteps||previewReading.fromFile||!detailsOpen||!singleReader);
@@ -4450,7 +4459,7 @@ function App(){
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
   const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
-  return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending>0} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
+  return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
     {externalRevision&&<div role="status">当前会话有新修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取会话更新。':'正在读取会话更新。'}</div>}
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
@@ -4463,7 +4472,7 @@ function App(){
         let content=String(item.value??'');if(item.target.kind==='position')try{const raw=JSON.parse(content) as {x:string;y:string},axis=item.target.path.at(-1);if(axis==='x'||axis==='y')content=raw[axis];}catch{/* Retain the original input for inspection. */}
         if(item.target.kind==='context-pin')try{const {pin}=JSON.parse(content) as {pin:LiveContextPin};content=pin.axis==='x'?pin.rawX:pin.rawY;}catch{/* Preserve raw input. */}
         if(item.target.kind==='style')try{const value=JSON.parse(content) as {raw?:string;operation:LiveStyleOperation};content=value.raw??(value.operation.type==='view.style.clear'?'清除本范围样式':value.operation.type==='view.style.set'?JSON.stringify(value.operation.value):'样式规则');}catch{/* Preserve raw input. */}
-        return <div key={item.sequence}><p>第 {index+1} 项：{label||'未命名对象'} · {fieldLabel||'未命名字段'} <button type="button" disabled={livePending>0} onClick={()=>showPendingEntity(item)}>查看输入</button>{' '}{liveInputs.current.canRetryScheduled(item)&&<button type="button" disabled={livePending>0||historyOutcome?.session===draftSession} onClick={()=>{if(liveInputs.current.retryScheduled(item)){setLivePending(count=>count+1);liveQueue.current=liveInputs.current.idle().finally(()=>setLivePending(count=>count-1));}}}>重试此输入</button>}{' '}{item.target.kind!=='context'&&<button type="button" disabled={livePending>0||liveInputs.current.uncertain(draftSession)?.sequence===item.sequence} onClick={()=>discardPendingEntity(item)}>放弃此输入</button>}</p><details><summary>查看保留内容</summary><pre>{content}</pre></details></div>;
+        return <div key={item.sequence}><p>第 {index+1} 项：{label||'未命名对象'} · {fieldLabel||'未命名字段'} <button type="button" disabled={livePending} onClick={()=>showPendingEntity(item)}>查看输入</button>{' '}{liveInputs.current.canRetryScheduled(item)&&<button type="button" disabled={livePending||historyOutcome?.session===draftSession} onClick={()=>{if(liveInputs.current.retryScheduled(item)){setLivePending(count=>count+1);liveQueue.current=liveInputs.current.idle().finally(()=>setLivePending(count=>count-1));}}}>重试此输入</button>}{' '}{item.target.kind!=='context'&&<button type="button" disabled={livePending||liveInputs.current.uncertain(draftSession)?.sequence===item.sequence} onClick={()=>discardPendingEntity(item)}>放弃此输入</button>}</p><details><summary>查看保留内容</summary><pre>{content}</pre></details></div>;
       })}</section>}
     {historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
@@ -4495,7 +4504,7 @@ function App(){
           <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} initialCheckpoint={checkpointTarget.current?.sessionId===projectSessionId?checkpointTarget.current?.id:undefined}
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
-      {<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
+      {<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">{transferLabel}</span>}
         {!previewReading?.fromFile&&<button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button>}</>}
     </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
@@ -4532,7 +4541,7 @@ function App(){
       </label>}
       {ws&&!projectReadOnly&&layerWorkspaceMode==='edit'&&<button className="view-actions-open" type="button"
         title="管理视图" aria-label="管理视图" aria-haspopup="dialog"
-        disabled={projectPreparing||restoreWriting||historyDraftBlocked||Boolean(historyOutcome)||livePending>0||
+        disabled={projectPreparing||restoreWriting||historyDraftBlocked||Boolean(historyOutcome)||livePending||
           !!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!cutMark||
           !!fusionSelection||!!reveal||layerActionBusy||canvasLinkMode||canvasMoveMode||canvasCreateMode}
         onClick={()=>changeMode('explore',false,()=>{setProjectPanelOpen(false);setManageViews(true);})}>
@@ -4552,7 +4561,7 @@ function App(){
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
-        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>
@@ -5378,8 +5387,7 @@ function App(){
           recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
         {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
-          const currentRecord=recordDraftTarget?snapshot?.records.get(recordDraftTarget.record.id):undefined;
-          const literature=currentRecord?.mailuoFieldSources===undefined?emptyFieldSources():readFieldSources(currentRecord.mailuoFieldSources,chosenType.fields);
+          const currentRecord=editedRecord;
           const literatureKey=JSON.stringify([draftSession,currentRecord?.id,f.id]);
           return <div key={f.id} data-live-property={recordDraftTarget?'true':undefined} onKeyDownCapture={event=>resumeFieldOnEnter(event,f,'record')} onKeyDown={createRecordOnEnter}><FieldInput field={f} references={references} value={Object.hasOwn(values,f.id)?values[f.id]??'':''} live={!!recordDraftTarget}
             onFocus={()=>{if(recordDraftTarget&&!discrete)beginRecordField(f);}}

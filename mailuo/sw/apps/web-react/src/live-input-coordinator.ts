@@ -128,7 +128,11 @@ export class LiveInputCoordinator {
   }
   /** Recovery controls belong to inputs that cannot advance on their own.
    * Pending inputs still guard against navigation and stale writes. */
-  advancing(receipt:LiveInputReceipt):boolean{
+  advancing(receipt:LiveInputReceipt,composing=false):boolean{
+    if(composing){
+      const entry=this.#latest.get(LiveInputCoordinator.key(receipt.target));
+      if(entry?.receipt===receipt&&entry.state==='composing'&&!this.#groups.get(receipt.groupId)?.closed)return true;
+    }
     const job=this.#scheduled.get(receipt.sequence);
     if(!job||job.receipt!==receipt||this.#suspended.has(receipt.target.session))return false;
     if(job.state==='running')return true;
@@ -159,11 +163,15 @@ export class LiveInputCoordinator {
     const receipt={sequence:++this.#sequence,target:structuredClone(target),groupId,value:structuredClone(value),...(previous===undefined?{}:{previous:structuredClone(previous)})};
     this.#latest.set(key,{receipt,state:composing?'composing':'queued'});this.#outstanding.set(receipt.sequence,groupId);if(earlier&&earlier.receipt.groupId!==groupId)this.#collect(earlier.receipt.groupId);return receipt;
   }
-  captureBaseline(receipt:LiveInputReceipt,baseline:unknown):unknown{
+  /** Initial acceptance only needs to retain the first value for this focus. */
+  rememberBaseline(receipt:LiveInputReceipt,baseline:unknown):void{
     const group=this.#groups.get(receipt.groupId);
     if(!group||group.targetKey!==LiveInputCoordinator.key(receipt.target))throw Error('输入焦点已失效');
     if(!group.hasBaseline){group.baseline=structuredClone(baseline);group.hasBaseline=true;}
-    return structuredClone(group.baseline);
+  }
+  captureBaseline(receipt:LiveInputReceipt,baseline:unknown):unknown{
+    this.rememberBaseline(receipt,baseline);
+    return structuredClone(this.#groups.get(receipt.groupId)!.baseline);
   }
   /** Bind auxiliary panel state to the same focus as its input and recovery receipts. */
   bindFocus<T>(groupId:string,store:Map<string,T>,key:string,value:T):void{
