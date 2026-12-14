@@ -35,7 +35,7 @@ import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
-import {assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
+import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
 import {prepareAuthoredSpatial,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
 
 const encoder = new TextEncoder();
@@ -124,7 +124,7 @@ function requireAction(action) {
   if(action.kind==='edit')for(const operation of action.operations??[])if(operation?.type==='view.edit'){
     for(const edit of operation.operations??[]){
       if(['node-displays.position','node-display.move','node-displays.move'].includes(edit?.type))throw Error('请使用节点移动预览及确认入口');
-      if(edit?.type==='view.setting'&&edit.key==='authoredDisplay')throw Error('请使用图层操作预览及确认入口');
+      if(edit?.type==='layer.visibility.set'||edit?.type==='view.setting'&&edit.key==='authoredDisplay')throw Error('请使用图层操作预览及确认入口');
     }
   }
 }
@@ -200,6 +200,8 @@ async function planLayerAction(session,clientId,current,intent){
   const removesAuthorLayoutState=action.type==='set-layout'&&action.mode==='auto'&&
     targetNodes.some(node=>node.position!==undefined||node.fixed===true);
   const requiresConfirmation=removesAuthorLayoutState&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
+  const plan=edit=>({historyAction:{kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),
+    operations:[{type:'view.edit',viewId:view.id,operations:[edit]}]},requiresConfirmation});
   let next;
   if(action.type==='add-layer'){
     if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
@@ -212,6 +214,12 @@ async function planLayerAction(session,clientId,current,intent){
     next=planAuthoredLayerLayout(lockMissingLayerSpaces(before,prepared,action.id),action.id,action.mode,prepared.layout.nodePositions);
   }else if(action.type==='visibility'){
     if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
+    // Relative operations require the current stored view as their base.
+    // Initial drafts and focus groups use the full replacement below.
+    if(inspected.status==='authored'&&!intent.groupId){
+      assertManualLayerPositions(before);
+      return plan({type:'layer.visibility.set',id:action.id,visible:action.visible});
+    }
     next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,visible:action.visible}:layer)};
   }else if(action.type==='rename-layer'){
     if(typeof action.name!=='string'||!action.name.trim()||!before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
@@ -254,8 +262,7 @@ async function planLayerAction(session,clientId,current,intent){
   const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
   next={...next,layers:next.layers.map(layer=>byId.get(layer.id))};
   next=assignNewManualLayerPositions(before,next);
-  const historyAction={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
-  return {historyAction,requiresConfirmation};
+  return plan({type:'view.setting',key:'authoredDisplay',value:next});
 }
 
 function captureVisibility(input){

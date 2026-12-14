@@ -135,8 +135,7 @@ export function initialTopicPosition(config:AuthoredDisplayConfig,anchor:Authore
   throw Error('没有可放置新主题的空位。');
 }
 
-/** Position only newly inserted displays. Existing author positions are never adjusted. */
-export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:AuthoredDisplayConfig):AuthoredDisplayConfig {
+function manualPositionPlan(before:AuthoredDisplayConfig,next:AuthoredDisplayConfig){
   const oldIds=new Set(before.nodeDisplays.map(node=>node.id));
   const positionedLayers=new Map<string,{mode:AuthoredLayerLayoutMode;points:Position[];segments?:Segment[]}>();
   for(const layer of next.layers){
@@ -149,6 +148,17 @@ export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:
     else if(target.mode==='manual'&&oldIds.has(node.id))
       throw Error(`手动图层中原有节点 ${node.id} 的位置不可用`);
   }
+  return {oldIds,positionedLayers};
+}
+
+/** Check an existing view without allocating a second copy of its displays. */
+export function assertManualLayerPositions(config:AuthoredDisplayConfig):void{
+  manualPositionPlan(config,config);
+}
+
+/** Position only newly inserted displays. Existing author positions are never adjusted. */
+export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:AuthoredDisplayConfig):AuthoredDisplayConfig {
+  const {oldIds,positionedLayers}=manualPositionPlan(before,next);
   const nodeDisplays=next.nodeDisplays.map(node=>{
     const target=positionedLayers.get(node.layerId);
     if(!target||target.mode!=='manual'||oldIds.has(node.id)||node.position)return structuredClone(node);

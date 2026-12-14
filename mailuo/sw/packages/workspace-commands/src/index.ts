@@ -297,6 +297,7 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
         nonempty(op.upperNodeDisplayId,`${location}.upperNodeDisplayId`);
         nonempty(op.lowerNodeDisplayId,`${location}.lowerNodeDisplayId`);
       }
+      if(op.type==='layer.visibility.set'&&typeof op.visible!=='boolean')throw Error(`${location}.visible must be a boolean`);
       if(op.type==='layer.move')integer(op.index,`${location}.index`,0);
       if(op.type==='layer.depth.set'&&(typeof op.depth!=='number'||!Number.isFinite(op.depth)||Object.is(op.depth,-0)))throw Error(`${location}.depth must be a finite JSON-preserving number`);
       if(op.type==='position.set'||op.type==='node-display.move')for(const coordinate of ['x','y'])

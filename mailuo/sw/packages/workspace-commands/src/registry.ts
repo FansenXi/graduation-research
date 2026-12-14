@@ -158,6 +158,7 @@ export const viewCommandRegistry={
       type:{const:'node-display.move'},id:identifier,targetLayerId:identifier,x:{type:'number'},y:{type:'number'},expectedEntityId:identifier,
       duplicate:{const:'keep-both'},removeTransitions:{type:'array',items:identifier,uniqueItems:true}}}},
   }),
+  'layer.visibility.set':operation('layer.visibility.set','Show or hide an existing layer in this view.', ['id','visible'],{id:identifier,visible:{type:'boolean'}}),
   'layer.move':operation('layer.move','Move a layer to a zero-based position in this view.', ['id','index'],{id:identifier,index:revision}),
   'layer.depth.set':operation('layer.depth.set','Set a layer depth in world units in a validated V3 workspace.', ['id','depth'],{id:identifier,depth:{type:'number'}}),
   'layer.remove':operation('layer.remove','Remove a layer and its displays, including branches that reference its node displays. Shared records and relations remain.', ['id'],{id:identifier}),

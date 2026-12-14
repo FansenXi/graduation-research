@@ -25,7 +25,7 @@ export * from './authored-layer-layout.js';
 export * from './topic-hierarchy.js';
 export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveRelationSummary,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
-export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp|LayerSpaceSetOp
+export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp|LayerSpaceSetOp|{type:'layer.visibility.set';id:ID;visible:boolean}
   |AuthoredDisplayAddition|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
 /** Moves are the only operations planned jointly; all authoredDisplay mutations must precede them. */
 export function isViewMoveOperation(op:ViewOp):op is NodeDisplayMoveOp|NodeDisplayBatchMoveOp{
@@ -34,7 +34,7 @@ export function isViewMoveOperation(op:ViewOp):op is NodeDisplayMoveOp|NodeDispl
 /** Whether an operation changes the authoredDisplay payload, including layer-level edits. */
 export function modifiesAuthoredDisplay(op:ViewOp):boolean{
   if(op.type==='view.setting')return op.key===AUTHORED_DISPLAY_KEY;
-  return op.type==='node-displays.position'||op.type==='layer.depth.set'||op.type==='layer.space.set'
+  return op.type==='layer.visibility.set'||op.type==='node-displays.position'||op.type==='layer.depth.set'||op.type==='layer.space.set'
     ||op.type==='layer.move'||op.type==='layer.remove'||isAuthoredDisplayAddition(op);
 }
 /**
@@ -108,6 +108,15 @@ export class ViewEditor {
         if(!current)throw Error('the view has no editable authored layers');
         next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current,op,graph);ids.push(op.id);
       }
+      else if(op.type==='layer.visibility.set'){
+        const config=checkedDisplay(next);
+        const layer=config?.layers.find(layer=>layer.id===op.id);
+        if(!layer||typeof op.visible!=='boolean')throw Error('invalid layer visibility');
+        // next is a detached editor draft. No display identity or
+        // membership changes. Keep extension fields and property order.
+        layer.visible=op.visible;
+        ids.push(op.id);
+      }
       else if(op.type==='layer.depth.set'){
         if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
         const current=checkedDisplay(next);
@@ -137,8 +146,8 @@ export class ViewEditor {
       }
     }
     validateViewDefinition(next);
-    const checkDepth=diagnose&&ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
-    const checkReferences=diagnose&&ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
+    const checkDepth=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
+    const checkReferences=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
     if(checkDepth||checkReferences){
       const before=checkedDisplay(this.current),after=checkedDisplay(next);
       if(after&&checkDepth){

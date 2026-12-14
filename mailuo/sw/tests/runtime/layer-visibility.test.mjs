@@ -78,6 +78,9 @@ test('only a single existing layer can be toggled and generic display replacemen
   await assert.rejects(service.commit(sessionId,clientId,{...history('edit',0),action:{kind:'edit',operations:[
     {type:'view.edit',viewId:intent.viewId,operations:[{type:'view.setting',key:'authoredDisplay',value:changed.views[0].authoredDisplay}]}
   ]}}),/图层操作预览/);
+  await assert.rejects(service.commit(sessionId,clientId,{...history('edit',0),action:{kind:'edit',operations:[
+    {type:'view.edit',viewId:intent.viewId,operations:[{...intent.action,type:'layer.visibility.set'}]}
+  ]}}),/图层操作预览/);
   const result=await service.snapshot(sessionId,clientId);
   assert.equal(result.revision,0);
   assert.deepEqual(result.workspace,workspace);

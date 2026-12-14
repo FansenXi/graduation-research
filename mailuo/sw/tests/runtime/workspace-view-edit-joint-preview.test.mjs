@@ -712,6 +712,7 @@ test('T-R4.2.1-04 every ViewOp type has one order and authoredDisplay classifica
     {op:{type:'node-display.move', id:'node:a:people', targetLayerId:'layer:third', x:1, y:2}, move:true, modifies:false},
     {op:{type:'node-displays.move', items:[]}, move:true, modifies:false},
     {op:{type:'node-displays.position', layerId:'layer:letters', items:[]}, move:false, modifies:true},
+    {op:{type:'layer.visibility.set', id:'layer:letters', visible:false}, move:false, modifies:true},
     {op:{type:'layer.depth.set', id:'layer:letters', depth:-1}, move:false, modifies:true},
     {op:{type:'layer.space.set', id:'layer:letters', scale:2, originX:0, originY:0}, move:false, modifies:true},
     {op:{type:'node-display.add', id:'node:new', layerId:'layer:letters', recordId:'person:new'}, move:false, modifies:true},
@@ -783,4 +784,22 @@ test('planning replay is isolated from the ordinary ViewEditor API and never byp
   const operations = [{type:'node-display.move', id:'node:a:people', targetLayerId:'layer:letters', x:1, y:2}];
   assert.throws(() => new ViewEditor(view).transact(operations, graph), /relation-display-layer-mismatch/,
     'the ordinary transaction still diagnoses the complete final state');
+});
+
+test('visibility changes only the intended flag and matches a complete replacement, including extensions',()=>{
+  const base=sample(),display=base.views[0].authoredDisplay;
+  display.custom={meta:['extra']};
+  display.layers[0].custom={raw:1};
+  const expected=clone(display);
+  const layer=expected.layers[0];
+  layer.visible=!layer.visible;
+  const op={type:'layer.visibility.set',id:layer.id,visible:layer.visible};
+  const full=prepareWorkspaceBatch(base,edit([{type:'view.setting',key:'authoredDisplay',value:expected}]));
+  const compact=prepareWorkspaceBatch(base,edit([op]));
+  assert.deepEqual(compact,full);
+  assert.equal(JSON.stringify(compact.workspace),JSON.stringify(full.workspace));
+  assert.notEqual(display.layers[0].visible,layer.visible);
+  for(const invalid of [{...op,id:'absent'},{...op,visible:'false'},{...op,foo:1}]){
+    assert.throws(()=>prepareWorkspaceBatch(base,edit([invalid])));
+  }
 });
