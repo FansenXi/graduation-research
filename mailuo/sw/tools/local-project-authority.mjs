@@ -559,13 +559,9 @@ export class LocalProjectAuthority {
     const session=this.#sessions.get(sessionId)??editingSession(binding);
     this.#sessions.set(sessionId,session);
     const clientId = randomUUID();
-    const api = createWorkspaceHistoryApi({...session.store,
-      compareAndSwap:async input=>{
-        const result=await session.store.compareAndSwap(session.external ? {...input, external:session.external} : input);
-        if(result.status==='committed')session.currentRevision=Math.max(session.currentRevision,result.committedRevision);
-        return result;
-      }});
-    session.clients.set(clientId, api);
+    // A connection starts as an identity only. The client gets its own
+    // history API, and thus its own focus owner, when an action requires it.
+    session.clients.set(clientId, undefined);
     try{return {sessionId,clientId,...await this.snapshot(sessionId, clientId)};}
     catch(error){
       session.clients.delete(clientId);
@@ -597,13 +593,31 @@ export class LocalProjectAuthority {
   async #client(sessionId, clientId) {
     const session = this.#sessions.get(sessionId);
     if (!session) throw Error('项目会话不存在');
-    const api = session.clients.get(clientId);
-    if (!api) throw Error('项目客户端不存在，请重新连接');
-    return {session, api};
+    if (!session.clients.has(clientId)) throw Error('项目客户端不存在，请重新连接');
+    return {session, get api(){
+      let api=session.clients.get(clientId);
+      if(!api){
+        api=createWorkspaceHistoryApi({...session.store,
+          compareAndSwap:async input=>{
+            const result=await session.store.compareAndSwap(session.external ? {...input, external:session.external} : input);
+            if(result.status==='committed')session.currentRevision=Math.max(session.currentRevision,result.committedRevision);
+            return result;
+          }});
+        session.clients.set(clientId,api);
+      }
+      return api;
+    }};
+  }
+
+  async #readClient(sessionId,clientId){
+    const {session}=await this.#client(sessionId,clientId);
+    // No action is prepared or committed with this shared reader, so it can
+    // never own an edit group. Client-specific APIs still own action previews.
+    return {session,api:session.reader??=createWorkspaceHistoryApi(session.store)};
   }
 
   async snapshot(sessionId, clientId) {
-    const {session, api} = await this.#client(sessionId, clientId);
+    const {session, api} = await this.#readClient(sessionId, clientId);
     const current = await api.loadWorkspaceSession(session.manifest.projectId);
     return this.#snapshotOf(session,current);
   }
@@ -1041,7 +1055,7 @@ export class LocalProjectAuthority {
   }
 
   async relationCandidates(sessionId,clientId,input){
-    const {session,api}=await this.#client(sessionId,clientId);
+    const {session,api}=await this.#readClient(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新选择。');
@@ -1091,7 +1105,7 @@ export class LocalProjectAuthority {
   }
 
   async schemaImpact(sessionId,clientId,input){
-    const {session,api}=await this.#client(sessionId,clientId);
+    const {session,api}=await this.#readClient(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新检查影响。');
@@ -1143,7 +1157,7 @@ export class LocalProjectAuthority {
   }
 
   async previewInitialLayer(sessionId,clientId,input){
-    const {session,api}=await this.#client(sessionId,clientId);
+    const {session,api}=await this.#readClient(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新打开图层编辑。');
@@ -1534,7 +1548,7 @@ export class LocalProjectAuthority {
   async commitCut(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'cut',replyFormat);}
 
   async export(sessionId, clientId, expectedRevision) {
-    const {session, api} = await this.#client(sessionId, clientId);
+    const {session, api} = await this.#readClient(sessionId, clientId);
     return this.#enqueue(session, async () => {
       const current = await api.loadWorkspaceSession(session.manifest.projectId);
       if (current.revision !== expectedRevision) throw Error('工作区已变化，请重新保存');
