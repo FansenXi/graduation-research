@@ -59,18 +59,53 @@ function canonicalChildren(value:unknown,encode:(child:unknown)=>string):string{
 }
 function canonical(value:unknown):string{return canonicalChildren(value,canonical);}
 
-// Keep the checksum byte-for-byte compatible with canonical(). At the
-// compact envelope boundary, workspace rows, compact entries and receipts
-// are immutable and shared across revisions. Only keep the canonical text
-// of these disjoint pieces, with weak keys and a fixed per-module budget.
-const encodeCompact=historyTextCache(1024*1024-offsetBudget);
+// The checksum uses canonical JSON, independent of the ordered wire format.
+// Retain UTF-8 fragments under the same cap so a shared row is encoded only
+// once. Never expose a cached view or its backing buffer to a caller.
+const encodeCompact=historyTextCache<Uint8Array>(1024*1024-offsetBudget);
 const writeEnvelope=createCompactWriter();
-function canonicalCompact(payload:unknown):string{
+function canonicalCompact(payload:unknown):Uint8Array<ArrayBuffer>{
   return encodeCompact(reuse=>{
-    const piece=(value:unknown):string=>object(value)&&deeplyFrozen.has(value)
-      ?reuse(value,()=>canonical(value)):canonical(value);
-    const field=(value:unknown)=>Array.isArray(value)?canonicalChildren(value,piece):piece(value);
-    return canonicalChildren(payload,value=>canonicalChildren(value,field));
+    const encoder=new TextEncoder();
+    const parts:(Uint8Array|number)[]=[];
+    let length=0;
+    const bytes=(part:Uint8Array)=>{parts.push(part);length+=part.byteLength;};
+    const punctuation=(token:string)=>{parts.push(token.charCodeAt(0));length++;};
+    function append(value:unknown,depth:number):void{
+      // Expose individual past, future and receipt entries, plus rows of
+      // the workspace's collections. Each fragment is a whole JSON value:
+      // surrogate pairs and escape sequences never cross a boundary.
+      if(Array.isArray(value)&&depth<=2){
+        punctuation('[');
+        for(let i=0;i<value.length;i++){
+          if(i)punctuation(',');
+          append(value[i],depth+1);
+        }
+        punctuation(']');
+      }else if(object(value)&&depth<2){
+        punctuation('{');
+        let first=true;
+        for(const key of Object.keys(value).sort()){
+          if(!first)punctuation(',');
+          first=false;
+          bytes(encoder.encode(JSON.stringify(key)));
+          punctuation(':');
+          append(value[key],depth+1);
+        }
+        punctuation('}');
+      }else{
+        const encode=()=>encoder.encode(canonical(value));
+        bytes(object(value)&&deeplyFrozen.has(value)?reuse(value,encode):encode());
+      }
+    }
+    append(payload,0);
+    const result=new Uint8Array(length);
+    let offset=0;
+    for(const part of parts){
+      if(typeof part==='number')result[offset++]=part;
+      else{result.set(part,offset);offset+=part.byteLength;}
+    }
+    return result;
   });
 }
 /** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */

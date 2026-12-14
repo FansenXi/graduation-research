@@ -1,7 +1,7 @@
 import {decodeWorkspaceVersioned,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
 
-export async function digest(value:string):Promise<string>{
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+export async function digest(value:string|Uint8Array<ArrayBuffer>):Promise<string>{
+  const bytes=await crypto.subtle.digest('SHA-256',typeof value==='string'?new TextEncoder().encode(value):value);
   return [...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 

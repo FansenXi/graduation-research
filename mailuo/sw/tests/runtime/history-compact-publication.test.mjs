@@ -98,3 +98,48 @@ test('compact wire encoding preserves JSON bytes across shared tails, moved rows
     base={state,serialized};
   }
 });
+
+test('compact UTF-8 checksums match a single canonical encoding across unrelated histories and Unicode boundaries',async()=>{
+  const sessions=await Promise.all(['甲','乙'].map(async label=>{
+    const store=createInMemoryWorkspaceHistoryStore();
+    store.compactHistory=true;
+    const api=createWorkspaceHistoryApi(store);
+    const extra=JSON.parse('{"__proto__":{"keep":true},"10":[],"2":[0,-1,1.25],"α":[false,null]}');
+    extra['e\u0301😀']=[label,'é','e\u0301','\ud83e','\uddd0','🤝','漢字\n\t"\\',[],['',{}]];
+    extra['\ud800']={empty:'',items:[{label}]};
+    return {api,label,session:await api.startWorkspaceSession('same-id',{...fixture,extra})};
+  }));
+  for(let i=0;i<6;i++){
+    await Promise.all(sessions.map(async run=>{
+      const {session,api,label}=run;
+      const row=structuredClone(session.workspace.records[0]);
+      row.fields.name=label+' 👩🏾‍💻 '+i;
+      const action=i===2?{kind:'undo'}:i===3?{kind:'redo'}:{kind:'edit',operations:[{type:'record.upsert',expectedRevision:row.revision??0,value:row}]};
+      const plan=await api.prepareHistoryAction(session,{workspaceId:'same-id',expectedRevision:i,requestId:'编号'+i,action});
+      run.session=(await api.commitHistoryAction(session,plan)).session;
+      const encoded=api.serializeWorkspaceSession(run.session);
+      const {version,state,checksum}=JSON.parse(encoded);
+      assert.equal(version,3);
+      assert.equal(checksum,hash(canonical(state)));
+      assert.equal(state.workspace.extra['e\u0301😀'][0],label);
+      assert.deepEqual((await inspectWorkspaceHistorySession(encoded)).workspace,run.session.workspace);
+    }));
+  }
+});
+
+test('UTF-8 fragment accounting charges the complete backing store and frees old entries only after the pass',async()=>{
+  const {historyTextCache}=await import('../../dist/workspace-commands/src/history-text-cache.js');
+  const encode=historyTextCache(192+4);
+  let count=0;
+  const large=new Uint8Array(1000).subarray(0,3),small=new TextEncoder().encode('😀');
+  const run=key=>encode(piece=>piece(key,()=>{count++;return key;}));
+  assert.equal(run(large),large);
+  assert.equal(run(large),large);
+  assert.equal(count,2);
+  assert.equal(run(small),small);
+  assert.equal(run(small),small);
+  assert.equal(count,3);
+  assert.throws(()=>encode(()=>{throw Error('aborted');}),/aborted/);
+  assert.equal(run(small),small);
+  assert.equal(count,3);
+});

@@ -3,16 +3,18 @@
  * space for the previous pass until the new one finishes. An oversized
  * history can miss the cache without evicting all its other entries.
  */
-export function historyTextCache(budget:number){
-  let previous=new WeakMap<object,string>(),available=budget;
-  return function encodePass(render:(piece:(key:object,encode:()=>string)=>string)=>string):string{
-    const next=new WeakMap<object,string>();
+export function historyTextCache<T extends string|Uint8Array=string>(budget:number){
+  let previous=new WeakMap<object,T>(),available=budget;
+  return function encodePass<R>(render:(piece:(key:object,encode:()=>T)=>T)=>R):R{
+    const next=new WeakMap<object,T>();
     let free=available,retained=0;
     const result=render((key,encode)=>{
       const existing=next.get(key);
       if(existing!==undefined)return existing;
       const known=previous.get(key);
-      const text=known??encode(),bytes=2*text.length+64;
+      const text=known??encode();
+      // Account for the view and backing buffer as well as the UTF-8 bytes.
+      const bytes=typeof text==='string'?2*text.length+64:text.buffer.byteLength+192;
       if(known===undefined){
         if(bytes>free)return text;
         free-=bytes;
