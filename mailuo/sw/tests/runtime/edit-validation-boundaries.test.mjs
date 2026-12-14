@@ -279,3 +279,26 @@ test('a history pass checks changed reference fields, target replacement and upd
     await validate(project);
   }
 });
+
+test('shared history indexes never accept a replaced, malformed or duplicated collection',async()=>{
+  const {createFrozenWorkspaceValidatorV3}=await import('../../dist/package-io/src/index.js');
+  const validate=createFrozenWorkspaceValidatorV3(),base=freezeData(fresh());
+  await validate(base);
+  for(const key of ['records','relations','sources','views']){
+    const first=base[key][0];
+    const duplicate=freezeData({...base,[key]:[first,first]});
+    const emptyId=freezeData({...base,[key]:[{...first,id:' '},...base[key].slice(1)]});
+    for(const pass of [validate,validateFrozenWorkspaceV3]){
+      await assert.rejects(pass(duplicate),/duplicate /);
+      await assert.rejects(pass(emptyId),/id must be a non-empty string/);
+    }
+    await validate(freezeData({...base,[key]:[...base[key]].reverse()}));
+    await validate(base);
+  }
+  // The same invalid layer data cannot acquire a proof from a failed pass.
+  const bad=structuredClone(base.views);
+  bad[0].authoredDisplay.layers[0].mailuoLayerDepth={future:true};
+  const wrong=freezeData({...base,views:bad});
+  for(let i=0;i<2;i++)await assert.rejects(validate(wrong),/depth/i);
+  await validate(base);
+});
