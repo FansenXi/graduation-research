@@ -19,9 +19,17 @@ function pointDistance(p:Point,a:Point,b:Point){
 }
 function clip(a:Point,b:Point,width:number,height:number):[Point,Point]|undefined{
   let lo=0,hi=1;const x=b.x-a.x,y=b.y-a.y;
-  for(const [p,q] of [[-x,a.x],[x,width-a.x],[-y,a.y],[y,height-a.y]]){
-    if(p===0&&q<0)return;
-    if(p!==0){const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return;}
+  if(x===0){if(a.x<0||a.x>width)return;}
+  else{
+    lo=Math.max(lo,((x>0?0:width)-a.x)/x);
+    hi=Math.min(hi,((x>0?width:0)-a.x)/x);
+    if(lo>hi)return;
+  }
+  if(y===0){if(a.y<0||a.y>height)return;}
+  else{
+    lo=Math.max(lo,((y>0?0:height)-a.y)/y);
+    hi=Math.min(hi,((y>0?height:0)-a.y)/y);
+    if(lo>hi)return;
   }
   return [{x:a.x+lo*x,y:a.y+lo*y},{x:a.x+hi*x,y:a.y+hi*y}];
 }
@@ -84,14 +92,16 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
         .map(node=>node.renderId).sort();
       const segments:Segment[]=[];
       for(const edge of graph.edges){const a=projected.get(edge.source),b=projected.get(edge.target);if(!a||!b)continue;const clipped=clip(a,b,width,height);if(clipped)segments.push({renderId:edge.renderId,displayId:edge.displayId,from:clipped[0],to:clipped[1],relationId:edge.relationId,
-        ...(Math.hypot(a.x-clipped[0].x,a.y-clipped[0].y)<1e-5?{fromId:edge.source}:{}),
-        ...(Math.hypot(b.x-clipped[1].x,b.y-clipped[1].y)<1e-5?{toId:edge.target}:{})});}
+        fromId:Math.hypot(a.x-clipped[0].x,a.y-clipped[0].y)<1e-5?edge.source:undefined,
+        toId:Math.hypot(b.x-clipped[1].x,b.y-clipped[1].y)<1e-5?edge.target:undefined});}
       let crossings=0,overlaps=0,bodyHits=0,unresolvedNodes=0,textBodyHits=0,nodeNodeOverlaps=0,nodeEdgeOverlaps=0,edgeEdgeOverlaps=0,lineNodeTextHits=0,lineEdgeTextHits=0,ambiguous=0;
-      const bodyBoxes=new Map(visible.map(id=>{const p=projected.get(id)!;return [id,{x:p.x-9.5,y:p.y-9.5,width:19,height:19}];}));
+      // Every consumer traverses these obstacles in the same order. Keep a
+      // single array rather than materialising map entries per label option.
+      const bodyBoxes=visible.map(id=>{const p=projected.get(id)!;return {id,x:p.x-9.5,y:p.y-9.5,width:19,height:19};});
       for(let i=0;i<segments.length;i++){
         const a=segments[i]!;
         for(let j=i+1;j<segments.length;j++){const intersection=classifyBranchIntersection(a,segments[j]!);if(intersection==='cross')crossings++;else if(intersection==='overlap')overlaps++;}
-        for(const id of visible){if(a.fromId===id||a.toId===id)continue;const box=bodyBoxes.get(id);if(box&&lineIntersectsRect(a,box))bodyHits++;}
+        for(const box of bodyBoxes){if(a.fromId===box.id||a.toId===box.id)continue;if(lineIntersectsRect(a,box))bodyHits++;}
       }
       const nodeOptions=visible.flatMap(id=>{
         const p=projected.get(id)!,label=labels.nodes.get(id);if(!label)return [];
@@ -100,7 +110,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
           {x:p.x-label.width-7,y:p.y-label.height/2,width:label.width,height:label.height},
           {x:p.x+7,y:p.y-label.height/2,width:label.width,height:label.height}];
         const options=boxes.filter(box=>box.x>=4&&box.y>=4&&box.x+box.width<=width-4&&box.y+box.height<=height-4&&
-          ![...bodyBoxes].some(([bodyId,body])=>bodyId!==id&&rectsOverlap(box,body))&&
+          !bodyBoxes.some(body=>body.id!==id&&rectsOverlap(box,body))&&
           !segments.some(line=>line.fromId!==id&&line.toId!==id&&lineIntersectsRect(line,box)));
         return [{id,options,fallback:boxes[0]!}];
       }).sort((a,b)=>a.options.length-b.options.length||(a.id<b.id?-1:a.id>b.id?1:0));
@@ -109,7 +119,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
         if(!rect)unresolvedNodes++;nodeRects.push({id:item.id,rect:rect??item.fallback});}
       const requests=segments.flatMap(segment=>{const label=labels.edges.get(segment.renderId);return label?
         [{renderId:segment.renderId,relationId:segment.relationId,displayId:segment.displayId,scope:label.scope,width:label.width,height:label.height}]:[];});
-      const placed=placeEdgeLabels(requests,segments,[...bodyBoxes.values(),...nodeRects.map(item=>item.rect)],width,height);
+      const placed=placeEdgeLabels(requests,segments,[...bodyBoxes,...nodeRects.map(item=>item.rect)],width,height);
       const edgeRects=requests.flatMap(request=>{const selected=placed.get(request.renderId);if(selected)return [{id:request.renderId,displayId:request.displayId,rect:selected.rect}];
         const line=segments.find(item=>item.renderId===request.renderId);if(!line)return [];
         // A failed reference placement keeps a visible fallback; it is counted,
@@ -119,7 +129,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       const texts=[...nodeRects.map(item=>({...item,displayId:undefined as string|undefined,kind:'node' as const})),...edgeRects.map(item=>({...item,kind:'edge' as const}))];
       for(let i=0;i<texts.length;i++){
         const text=texts[i]!;
-        for(const [id,body] of bodyBoxes)if(id!==text.id&&rectsOverlap(text.rect,body))textBodyHits++;
+        for(const body of bodyBoxes)if(body.id!==text.id&&rectsOverlap(text.rect,body))textBodyHits++;
         for(let j=i+1;j<texts.length;j++)if(rectsOverlap(text.rect,texts[j]!.rect)){
           const other=texts[j]!;if(text.kind==='node'&&other.kind==='node')nodeNodeOverlaps++;
           else if(text.kind==='edge'&&other.kind==='edge')edgeEdgeOverlaps++;else nodeEdgeOverlaps++;
@@ -129,9 +139,13 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
           if(!related&&lineIntersectsRect(line,text.rect)){if(text.kind==='node')lineNodeTextHits++;else lineEdgeTextHits++;}}
       }
       for(const text of edgeRects){const center={x:text.rect.x+text.rect.width/2,y:text.rect.y+text.rect.height/2};
-        const own=segments.filter(line=>line.displayId===text.displayId),other=segments.filter(line=>line.displayId!==text.displayId);
-        const nearest=(lines:Segment[])=>Math.min(Infinity,...lines.map(line=>pointDistance(center,line.from,line.to)));
-        if(nearest(other)+1<nearest(own))ambiguous++;}
+        let own=Infinity,other=Infinity;
+        for(const line of segments){
+          const distance=pointDistance(center,line.from,line.to);
+          if(line.displayId===text.displayId)own=Math.min(own,distance);
+          else other=Math.min(other,distance);
+        }
+        if(other+1<own)ambiguous++;}
       return {visible:JSON.stringify(visible),visibleBranches:JSON.stringify(segments.map(item=>item.renderId).sort()),
         visibleCaptions:JSON.stringify(requests.map(item=>item.renderId).sort()),crossings,overlaps,bodyHits,unresolvedNodes,unresolvedEdges:requests.length-placed.size,
         textBodyHits,nodeNodeOverlaps,nodeEdgeOverlaps,edgeEdgeOverlaps,lineNodeTextHits,lineEdgeTextHits,ambiguous};
