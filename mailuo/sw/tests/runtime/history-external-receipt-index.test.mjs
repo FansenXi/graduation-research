@@ -58,3 +58,24 @@ test('external receipts are matched to unique trusted history receipts on cold r
   assert.deepEqual(cold.record.externalReceipts,extra.externalReceipts);
   assert.deepEqual(cold.inspection.workspace,session.workspace);
 });
+
+test('a generic receipt cannot satisfy an external publication with the same underlying action',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-receipt-race-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const store=createNodeWorkspaceHistoryStore(join(root,'history'),{compactHistory:true});
+  let sent;
+  const api=createWorkspaceHistoryApi({...store,compareAndSwap:input=>{
+    sent=structuredClone(input);
+    return store.compareAndSwap(input);
+  }});
+  const session=await api.startWorkspaceSession('receipt-race',fixture);
+  const row=structuredClone(session.workspace.records.find(item=>item.id==='a'));
+  row.fields.name='先发布的普通操作';
+  const action={kind:'edit',operations:[{type:'record.upsert',expectedRevision:row.revision??0,value:row}]};
+  const plan=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:0,requestId:'common',action});
+  await api.commitHistoryAction(session,plan);
+  const external={requestId:sent.requestId,digest:hash('external')};
+  assert.equal((await store.compareAndSwap({...sent,external})).status,'request-conflict');
+  assert.equal((await store.compareAndSwap(sent)).status,'replayed');
+  assert.equal((await store.inspectReceipt(sent.requestId)).external,undefined);
+});

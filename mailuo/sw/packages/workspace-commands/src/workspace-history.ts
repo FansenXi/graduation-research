@@ -751,6 +751,10 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
   };
 }
 
+export class HistoryBaselineChanged extends Error {
+  constructor(){super('history preview is stale: revision or baseline changed');}
+}
+
 /** A host must provide its own atomic store to coordinate independent browser or CLI processes. */
 export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMemoryWorkspaceHistoryStore()):WorkspaceHistoryApi{
   const sessions=new WeakMap<WorkspaceSession,CapturedSession>(),plans=new WeakMap<PreparedHistoryAction,CapturedPlan>();
@@ -863,7 +867,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:capturedPreview.requestId,committedRevision:replay.committedRevision,replayed:true}};
       }
       if(supplied.state.revision!==capturedPreview.baseRevision||authority.state.revision!==capturedPreview.baseRevision||
-        authority.serialized!==plan.base.serialized)throw Error('history preview is stale: revision or baseline changed');
+        authority.serialized!==plan.base.serialized)throw new HistoryBaselineChanged();
       let candidate=plan.edit;
       if(!candidate){
         const applied=await applyAction(plan.base.state,plan.request.action,focusOwner,store.readCheckpoint?.bind(store));
@@ -896,7 +900,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       }finally{
         if(publishing?.deref()===publication)publishing=undefined;
       }
-      if(result.status==='stale')throw Error('history preview is stale: revision or baseline changed');
+      if(result.status==='stale')throw new HistoryBaselineChanged();
       if(result.status==='request-conflict')throw Error('history request ID was reused with different content');
       if(result.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
       if(!('committedRevision' in result))throw Error('invalid history store response');

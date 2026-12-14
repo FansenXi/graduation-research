@@ -240,6 +240,21 @@ export async function matchesCatalogHistory(directory,chain){
   return !!await readGeneration(root,number,proof,true);
 }
 
+// Match the entire request namespace without materializing checkpoints.
+function receiptInfo({record,inspection},requestId){
+  const external=record.externalReceipts?.find(item=>item.requestId===requestId);
+  return {workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
+    external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId)||
+      record.metadataReceipts.some(item=>item.requestId===requestId),
+    untrusted:inspection.untrustedRequestIds.includes(requestId)};
+}
+
+// An error reading the initial CAS baseline precedes any publication.
+// A failed proof after an attempted write must remain an unknown outcome.
+export class HistoryReadBeforePublishError extends Error {
+  constructor(cause){super(cause.message,{cause});this.code=cause.code;}
+}
+
 /** One immutable generation is the atomic publication of history and checkpoint metadata. */
 export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}={}){
   const root=resolve(directory);
@@ -295,16 +310,19 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         typeof saved.external.digest!=='string'||!/^[a-f0-9]{64}$/.test(saved.external.digest)))
         throw Error('invalid external publication request');
       const unchanged=()=>{if(!isDeepStrictEqual(input,saved))throw Error('history publication changed during validation')};
+      let attempted=false;
       for(;;){
-        const previous=await readLatest(root,compactHistory);
+        let previous;
+        try{previous=await readLatest(root,compactHistory);}
+        catch(error){if(!attempted)throw new HistoryReadBeforePublishError(error);throw error;}
         const {record,inspection}=previous;
         unchanged();
         if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
         if(record.metadataReceipts.some(item=>item.requestId===saved.requestId))return {status:'request-conflict',currentSerialized:record.serialized};
         const receipt=inspection.receipts.find(item=>item.requestId===saved.requestId);
         const external=(record.externalReceipts??[]).find(item=>item.requestId===saved.requestId);
-        if(saved.external&&external&&saved.external.digest!==external.digest)return {status:'request-conflict',currentSerialized:record.serialized};
         if(receipt&&inspection.untrustedRequestIds.includes(saved.requestId))return {status:'result-unknown',currentSerialized:record.serialized};
+        if(saved.external&&receipt&&saved.external.digest!==external?.digest)return {status:'request-conflict',currentSerialized:record.serialized};
         if(receipt)return receipt.requestDigest===saved.requestDigest?
           {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized}:
           {status:'request-conflict',currentSerialized:record.serialized};
@@ -318,6 +336,7 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         // Preserve them on disk and have the next read validate their encoding.
         const knownReceipt=!saved.external||Object.keys(saved.external).every(key=>key==='requestId'||key==='digest');
         const verified=knownReceipt&&checked.next.workspace.id===next.documentId?checked.next:undefined;
+        attempted=true;
         try{await append(root,next,verified,previous,compactHistory);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
@@ -342,15 +361,18 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
       return {workspaceId,documentId,inspection,checkpoint:{id,name,revision,
         createdAt:record.version===1?null:createdAt??null,workspace:clone(checkpointWorkspace(record,index))}};
     },
+    // A candidate is only a planning input. The authority never replies or
+    // publishes from this hint. The CAS reads and verifies the actual files.
+    commitCandidate(workspaceId,revision,requestId){
+      const state=latestVerified;
+      if(!compactHistory||!state?.capture||state.root!==root||!state.compactHistory||!nonempty(requestId)||
+        state.record.workspaceId!==workspaceId||state.inspection.revision!==revision)return;
+      const candidate=receiptInfo(state,requestId);
+      if(!candidate.recorded&&!candidate.external)return observed(state,candidate,requestId);
+    },
     async inspectReceipt(requestId){
-      // Request matching must not materialize a copy of every checkpoint.
-      const state=await readLatest(root,compactHistory),{record,inspection}=state;
-      const external=record.externalReceipts?.find(item=>item.requestId===requestId);
-      const result={workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
-        external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId)||
-          record.metadataReceipts.some(item=>item.requestId===requestId),
-        untrusted:inspection.untrustedRequestIds.includes(requestId)};
-      return !nonempty(requestId)||external||result.recorded?result:observed(state,result,requestId);
+      const state=await readLatest(root,compactHistory),result=receiptInfo(state,requestId);
+      return !nonempty(requestId)||result.external||result.recorded?result:observed(state,result,requestId);
     },
     async inspect(){const {record,inspection}=await readLatest(root,compactHistory);return {record:detachedRecord(record),inspection}},
     async checkpoint({expectedRevision,requestId,name}){

@@ -113,22 +113,26 @@ test('a separate process publishes one direct edit and its receipt replays in th
   assert.equal((await authority.snapshot(opened.sessionId,opened.clientId)).revision,1);
 });
 
-test('a replacement at the same revision is rechecked before publication',async t=>{
+for(const warm of [false,true])test(`a replacement at the same revision is rechecked before publication (warm=${warm})`,async t=>{
   const root=await temporary(t),sample=await fixture(),authority=new LocalProjectAuthority(root),opened=await authority.open(sample.bytes);
   const replacement=structuredClone(sample.workspace);replacement.extension={external:'另一份基线'};
   const api=createWorkspaceHistoryApi(),other=await api.startWorkspaceSession(opened.projectId,replacement);
   const path=join(root,opened.sessionId,'history','0000000000000000.json'),record=JSON.parse(await fs.readFile(path,'utf8'));
   record.serialized=api.serializeWorkspaceSession(other);
+  // A cold plan first reads the session. A warm plan uses the private
+  // candidate. In both cases replace the file at the final CAS read.
+  if(!warm)await authority.create('另一项目');
+  const publicationRead=warm?1:2;
   const originalRead=fs.readFile;let checks=0;
   fs.readFile=async (...args)=>{
-    if(String(args[0])===path&&++checks===2)await fs.writeFile(path,JSON.stringify(record)+'\n');
+    if(String(args[0])===path&&++checks===publicationRead)await fs.writeFile(path,JSON.stringify(record)+'\n');
     return originalRead(...args);
   };
   syncBuiltinESMExports();
   t.after(()=>{fs.readFile=originalRead;syncBuiltinESMExports();});
   const req=direct(0,{groupId:randomUUID(),edits:[field('不应写入')]});
-  await assert.rejects(()=>authority.commitFieldIntent(opened.sessionId,opened.clientId,req),/stale|baseline changed/);
-  assert.ok(checks>=2);
+  await assert.rejects(()=>authority.commitFieldIntent(opened.sessionId,opened.clientId,req),/操作预览已失效，请重新预览/);
+  assert.ok(checks>=publicationRead);
   assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).workspace,replacement);
   assert.deepEqual(await fs.readdir(join(root,opened.sessionId,'history')),['0000000000000000.json']);
 });

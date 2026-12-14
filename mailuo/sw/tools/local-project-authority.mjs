@@ -3,7 +3,7 @@ import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
-import {activeEditBaselineForSession,digestWorkspaceSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
+import {HistoryBaselineChanged,activeEditBaselineForSession,digestWorkspaceSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
 import {sameOrderedJson,sameValue} from '../dist/workspace-commands/src/value-equality.js';
 import {retainTopicParents} from '../dist/view-engine/src/topic-integrity.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
@@ -31,7 +31,7 @@ import {planNewLayerDisplay} from '../dist/workspace-commands/src/layer-authorin
 import {canvasNodeRequestIds,planCanvasNodeIntent} from '../dist/workspace-commands/src/canvas-node-create.js';
 import {previewRecordFusion,publicRecordFusionPreview} from '../dist/workspace-commands/src/record-fusion.js';
 import {prepareAuthoredStyles,resolvePresentation,resolveRecordLabel} from '../dist/presentation-engine/src/index.js';
-import {createNodeWorkspaceHistoryStore} from './workspace-history-node-store.mjs';
+import {HistoryReadBeforePublishError,createNodeWorkspaceHistoryStore} from './workspace-history-node-store.mjs';
 import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
@@ -117,6 +117,21 @@ function bindProject(directory,project,metadata,sha256,store){
 }
 function editingSession(binding){
   return {...binding,currentRevision:0,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()};
+}
+// Staging has no publication or user-visible side effects. A previous
+// verified generation can save the first read, never the final CAS or
+// no-op check. If staging fails, check for a concurrent writer's receipt
+// before reporting a stale error. Never retry a publication here.
+async function prepareCommit(session,{workspaceId,expectedRevision,requestId},stage){
+  const candidate=session.store.commitCandidate(workspaceId,expectedRevision,requestId);
+  if(!candidate)return stage();
+  try{return await stage(candidate);}
+  catch(error){
+    const verified=await session.store.inspectReceipt(requestId);
+    if(verified.recorded||verified.external)return stage(verified);
+    if(verified.digest!==candidate.digest)throw Error('操作预览已失效，请重新预览',{cause:error});
+    throw error;
+  }
 }
 // An unchanged edit reserves a request ID in this session without writing
 // a history generation. Only the original generic action can replay it.
@@ -791,33 +806,35 @@ export class LocalProjectAuthority {
     return this.#enqueue(session, async () => {
       requireAction(input.action);
       if (session.readOnly) throw Error('项目包含尚未验证的资源，当前为只读');
-      const current = await api.loadWorkspaceSession(session.manifest.projectId);
-      const request = {workspaceId:current.workspaceId, expectedRevision:input.expectedRevision,
+      const request = {workspaceId:session.manifest.projectId, expectedRevision:input.expectedRevision,
         requestId:input.requestId, action:clone(input.action)};
       const digest = await digestHistoryRequest(request);
       const unchanged=unchangedReceipt(session,request.requestId,digest);
-      if(unchanged)return this.#unchangedReply(session,api,current,request.requestId,digest,unchanged.revision);
-      let prepared;
-      try { prepared = await api.prepareHistoryAction(current, request); }
-      catch (error) {
-        if (error instanceof Error && error.message === 'history action made no change' && current.revision === input.expectedRevision) {
-          return this.#unchangedReply(session,api,current,request.requestId,digest);
+      const {current,prepared}=await prepareCommit(session,request,async hint=>{
+        const current=await api.loadWorkspaceSession(request.workspaceId,hint);
+        if(unchanged)return {current};
+        let prepared;
+        try{prepared=await api.prepareHistoryAction(current,request);}
+        catch(error){
+          if(error instanceof Error&&error.message==='history action made no change'&&current.revision===request.expectedRevision)
+            return {current};
+          throw error;
         }
-        throw error;
-      }
-      // The existing upsert engine advances a record revision even when its
-      // complete value is unchanged. Validate the request first, then avoid a
-      // publication only when the current store still matches that baseline.
-      const action = request.action;
-      const operation = action?.kind === 'edit' && !action.cancelGroup && action.operations?.length === 1 ? action.operations[0] : undefined;
-      if (request.expectedRevision===current.revision && operation?.type === 'record.upsert' && operation.value && typeof operation.value.id === 'string') {
-        const existing = current.workspace.records?.find(record => record.id === operation.value.id);
-        if(existing&&sameValue(existing,operation.value))
-          return this.#unchangedReply(session,api,current,request.requestId,digest);
-      }
+        // The upsert engine advances revisions even for identical values.
+        // Stage the complete request before checking that special case.
+        const action=request.action;
+        const op=action.kind==='edit'&&!action.cancelGroup&&action.operations?.length===1?action.operations[0]:undefined;
+        if(request.expectedRevision===current.revision&&op?.type==='record.upsert'&&op.value&&typeof op.value.id==='string'){
+          const existing=current.workspace.records?.find(record=>record.id===op.value.id);
+          if(existing&&sameValue(existing,op.value))return {current};
+        }
+        return {current,prepared};
+      });
+      if(!prepared)return this.#unchangedReply(session,api,current,request.requestId,digest,unchanged?.revision);
       let result;
       try { result = await api.commitHistoryAction(current, prepared); }
       catch (error) {
+        if(error instanceof HistoryReadBeforePublishError)throw error.cause;
         let proof;
         try { proof = await session.store.inspect(); } catch { throw new ProjectOutcomeUnknown(); }
         const receipt = proof.inspection.receipts.find(item=>item.requestId===request.requestId);
@@ -1365,6 +1382,72 @@ export class LocalProjectAuthority {
     return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',replyFormat,'visibility');
   }
 
+  async #stagePlanned(session,api,clientId,input,kind,mode,stored,confirmationKinds){
+    assertUnrecorded(stored);
+    unchangedReceipt(session,input.requestId);
+    let preview,captured;
+    if(mode==='preview'){
+      preview=session.previews.get(input.previewId);
+      const matches=kind==='copy'?sameValue(preview?.request,input.request):sameValue(preview?.intent,input.intent);
+      captured=preparedActions.get(preview?.action);
+      if(!preview||preview.kind!==kind||preview.clientId!==clientId||preview.revision!==input.expectedRevision||preview.requestId!==input.requestId||
+        !matches||captured&&captured.digest!==stored.digest||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
+        throw Error('操作预览已失效，请重新预览');
+      if(!preview.canCommit)throw Error('请先处理预览中的问题');
+      if(confirmationKinds.has(kind)&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
+        throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
+    }
+    if(stored.revision!==input.expectedRevision)throw Error('操作预览已失效，请重新预览');
+    const live=captured?.live.deref();
+    const current=live?.current??await api.loadWorkspaceSession(session.manifest.projectId,stored);
+    if(!live&&(current.revision!==input.expectedRevision||await digestWorkspaceSession(api,current)!==stored.digest))
+      throw Error('操作预览已失效，请重新预览');
+    let history;
+    if(kind!=='cut'){
+      let action=preview?.action;
+      if(mode==='visibility'){
+        const plan=await planLayerAction(session,clientId,current,input.intent);
+        if(plan.requiresConfirmation.length)throw Error('请先确认图层操作。');
+        action=plan.historyAction;
+      }else if(mode==='direct-field'){
+        const plan=await planFieldAction(session,clientId,api,current,input);
+        preview={...plan,canCommit:true};
+        action=plan.action;
+      }else if(mode==='direct-record-creation'){
+        if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+        const plan=planRecordCreationAction(current,input.intent,kind=>kind==='type'?`record.default.${input.requestId}`:`${kind}:${input.requestId}`);
+        const expected={record:plan.record,...(plan.layerId?{layerId:plan.layerId,displayId:plan.displayId}:{})};
+        if(!sameValue(expected,input.expected))throw Error('节点创建结果已变化，请重新操作。');
+        preview={...plan,canCommit:true};action=plan.action;
+      }else if(mode==='direct-canvas-node'){
+        if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+        const plan=await planCanvasNodeAction(current,input.intent,canvasNodeRequestIds(input.requestId));
+        preview={...plan,canCommit:true};action=plan.action;
+      }else if(mode==='direct-canvas-link'){
+        if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+        const decoded=projectSession(current),view=decoded.views.find(item=>item.id===input.intent.viewId);
+        if(!view)throw Error('当前视图已不存在');
+        const planned=planDirectCanvasLink(decoded,view,input.intent,current.workspace.mailuoEditorPreferences,input.requestId);
+        if(!planned)throw Error('关系需要选择或补全，请重新选择两端');
+        const relation=planned.graphOperations.find(op=>op.type==='relation.upsert');
+        if(!relation)throw Error('连线计划无效');
+        const config=planNewLayerDisplay(decoded.snapshot,view,planned);
+        action={kind:'edit',operations:[...planned.graphOperations,{type:'project.preference.canvas-link-type',typeId:relation.value.typeId},
+          {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
+      }else if(mode==='direct-position-offset'){
+        if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+        const plan=await planPositionOffset(api,current,input.intent);
+        if(!plan.directSafe||plan.unchanged||plan.requiresConfirmation.length)throw Error('移动需要预览或确认，请重新操作。');
+        preview={...plan,canCommit:true};action=plan.action;
+      }
+      history=live?.prepared;
+      if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
+        history.requestId!==input.requestId||!sameValue(history.action,action))
+        history=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+    }
+    return {current,history,preview};
+  }
+
   async #commitPlanned(sessionId,clientId,input,kind,replyFormat,mode='preview'){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
@@ -1378,8 +1461,14 @@ export class LocalProjectAuthority {
       const externalRequest={workspaceId:session.manifest.projectId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
       if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份或修订无效');
-      const digest=hash(canonical(externalRequest)),stored=await session.store.inspectReceipt(input.requestId);
-      if(stored.workspaceId!==session.manifest.projectId||stored.documentId!==session.documentId)throw Error('项目身份不一致');
+      const digest=hash(canonical(externalRequest));
+      const {stored,current,history,preview}=await prepareCommit(session,externalRequest,async hint=>{
+        const stored=hint??await session.store.inspectReceipt(input.requestId);
+        if(stored.workspaceId!==session.manifest.projectId||stored.documentId!==session.documentId)throw Error('项目身份不一致');
+        if(stored.external)return {stored};
+        const plan=await this.#stagePlanned(session,api,clientId,input,kind,mode,stored,confirmationKinds);
+        return {...plan,stored};
+      });
       const prior=stored.external;
       if(prior){
         if(prior.digest!==digest)throw Error('history request ID was reused with different content');
@@ -1392,76 +1481,18 @@ export class LocalProjectAuthority {
           session.pinBaselines.set(priorPlan.pinKey,inspectLiveContextPin(current.workspace,priorPlan.intent.context.pin));
         return {status:'committed',receipt:{requestId:input.requestId,committedRevision:prior.committedRevision,replayed:true},...current};
       }
-      assertUnrecorded(stored);
-      unchangedReceipt(session,input.requestId);
-      let preview,captured;
-      if(mode==='preview'){
-        preview=session.previews.get(input.previewId);
-        const matches=kind==='copy'?sameValue(preview?.request,input.request):sameValue(preview?.intent,input.intent);
-        captured=preparedActions.get(preview?.action);
-        if(!preview||preview.kind!==kind||preview.clientId!==clientId||preview.revision!==input.expectedRevision||preview.requestId!==input.requestId||
-          !matches||captured&&captured.digest!==stored.digest||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
-          throw Error('操作预览已失效，请重新预览');
-        if(!preview.canCommit)throw Error('请先处理预览中的问题');
-        if(confirmationKinds.has(kind)&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
-          throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
-      }
-      if(stored.revision!==input.expectedRevision)throw Error('操作预览已失效，请重新预览');
-      const live=captured?.live.deref();
-      const current=live?.current??await api.loadWorkspaceSession(session.manifest.projectId,stored);
-      if(!live&&(current.revision!==input.expectedRevision||await digestWorkspaceSession(api,current)!==stored.digest))
-        throw Error('操作预览已失效，请重新预览');
-      let history;
-      if(kind!=='cut'){
-        let action=preview?.action;
-        if(mode==='visibility'){
-          const plan=await planLayerAction(session,clientId,current,input.intent);
-          if(plan.requiresConfirmation.length)throw Error('请先确认图层操作。');
-          action=plan.historyAction;
-        }else if(mode==='direct-field'){
-          const plan=await planFieldAction(session,clientId,api,current,input);
-          preview={...plan,canCommit:true};
-          action=plan.action;
-        }else if(mode==='direct-record-creation'){
-          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
-          const plan=planRecordCreationAction(current,input.intent,kind=>kind==='type'?`record.default.${input.requestId}`:`${kind}:${input.requestId}`);
-          const expected={record:plan.record,...(plan.layerId?{layerId:plan.layerId,displayId:plan.displayId}:{})};
-          if(!sameValue(expected,input.expected))throw Error('节点创建结果已变化，请重新操作。');
-          preview={...plan,canCommit:true};action=plan.action;
-        }else if(mode==='direct-canvas-node'){
-          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
-          const plan=await planCanvasNodeAction(current,input.intent,canvasNodeRequestIds(input.requestId));
-          preview={...plan,canCommit:true};action=plan.action;
-        }else if(mode==='direct-canvas-link'){
-          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
-          const decoded=projectSession(current),view=decoded.views.find(item=>item.id===input.intent.viewId);
-          if(!view)throw Error('当前视图已不存在');
-          const planned=planDirectCanvasLink(decoded,view,input.intent,current.workspace.mailuoEditorPreferences,input.requestId);
-          if(!planned)throw Error('关系需要选择或补全，请重新选择两端');
-          const relation=planned.graphOperations.find(op=>op.type==='relation.upsert');
-          if(!relation)throw Error('连线计划无效');
-          const config=planNewLayerDisplay(decoded.snapshot,view,planned);
-          action={kind:'edit',operations:[...planned.graphOperations,{type:'project.preference.canvas-link-type',typeId:relation.value.typeId},
-            {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
-        }else if(mode==='direct-position-offset'){
-          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
-          const plan=await planPositionOffset(api,current,input.intent);
-          if(!plan.directSafe||plan.unchanged||plan.requiresConfirmation.length)throw Error('移动需要预览或确认，请重新操作。');
-          preview={...plan,canCommit:true};action=plan.action;
-        }
-        history=live?.prepared;
-        if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
-          history.requestId!==input.requestId||!sameValue(history.action,action))
-          history=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      }
       session.external={requestId:input.requestId,digest};let result;
       try{
         result=kind==='cut'?await preview.controller.commit({sessionKey:sessionId,session:current,preview:preview.preview,targetViewId:preview.intent.targetViewId}):
           await api.commitHistoryAction(current,history,stored);
       }catch(error){
+        if(error instanceof HistoryReadBeforePublishError)throw error.cause;
         let proof;try{proof=await session.store.inspect();}catch{throw new ProjectOutcomeUnknown();}
         const committed=(proof.record.externalReceipts??[]).find(item=>item.requestId===input.requestId);
-        if(!committed)throw error;
+        if(!committed){
+          if(error instanceof HistoryBaselineChanged)throw Error('操作预览已失效，请重新预览',{cause:error});
+          throw error;
+        }
         if(committed.digest!==digest)throw Error('history request ID was reused with different content');
         try{const snapshot=await this.snapshot(sessionId,clientId);
           session.fieldGroups?.clear();

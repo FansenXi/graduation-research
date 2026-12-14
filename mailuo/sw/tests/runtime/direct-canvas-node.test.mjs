@@ -99,17 +99,21 @@ test('same-revision source replacement cannot inherit a picked point',async t=>{
   assert.deepEqual(await readdir(join(directory,opened.sessionId,'history')),['0000000000000000.json']);
 });
 
-test('publication rechecks a same-revision replacement after direct planning',async t=>{
+for(const warm of [false,true])test(`publication rechecks a same-revision replacement after direct planning (warm=${warm})`,async t=>{
   const directory=await root(t),authority=new LocalProjectAuthority(directory),opened=await authority.create('并发替换');
   const req=direct(opened.workspace,0,initial()),altered=structuredClone(opened.workspace);altered.opaque={changed:'期间替换'};
   const api=createWorkspaceHistoryApi(),different=await api.startWorkspaceSession(opened.projectId,altered);
   const path=join(directory,opened.sessionId,'history','0000000000000000.json'),record=JSON.parse(await readFile(path,'utf8'));
   record.serialized=api.serializeWorkspaceSession(different);
+  // A cold plan first reads the session. A warm plan uses the private
+  // candidate. In both cases replace the file at the final CAS read.
+  if(!warm)await authority.create('另一项目');
+  const publicationRead=warm?1:2;
   const originalRead=fs.readFile;let checks=0;
-  fs.readFile=async (...args)=>{if(String(args[0])===path&&++checks===2)await fs.writeFile(path,JSON.stringify(record)+'\n');return originalRead(...args);};syncBuiltinESMExports();
-  try{await assert.rejects(()=>authority.commitCanvasNode(opened.sessionId,opened.clientId,req),/stale|baseline changed/);}
+  fs.readFile=async (...args)=>{if(String(args[0])===path&&++checks===publicationRead)await fs.writeFile(path,JSON.stringify(record)+'\n');return originalRead(...args);};syncBuiltinESMExports();
+  try{await assert.rejects(()=>authority.commitCanvasNode(opened.sessionId,opened.clientId,req),/操作预览已失效，请重新预览/);}
   finally{fs.readFile=originalRead;syncBuiltinESMExports();}
-  assert.ok(checks>=2);assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).workspace,altered);
+  assert.ok(checks>=publicationRead);assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).workspace,altered);
   assert.deepEqual(await readdir(join(directory,opened.sessionId,'history')),['0000000000000000.json']);
 });
 

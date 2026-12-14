@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {copyFile,cp,mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -155,4 +155,46 @@ test('simultaneous visibility requests use the captured intent and serialize on 
   assert.equal(b.receipt.replayed,true);
   assert.equal(b.revision,1);
   assert.deepEqual(b.workspace,a.workspace);
+});
+
+// Prepare a real peer publication off to the side, then deliver its immutable
+// generation without refreshing the first authority's private candidate.
+async function deliverPeerEdit(t,original,publish){
+  const {root,sessionId,service,clientId,workspace}=original;
+  const peerRoot=await mkdtemp(join(tmpdir(),'mailuo-toggle-peer-'));
+  t.after(()=>rm(peerRoot,{recursive:true,force:true}));
+  await cp(join(root,sessionId),join(peerRoot,sessionId),{recursive:true});
+  const peer=new LocalProjectAuthority(peerRoot),connection=await peer.connect(sessionId);
+  await publish(peer,connection.clientId);
+  assert.deepEqual((await service.snapshot(sessionId,clientId)).workspace,workspace);
+  const generation=join(sessionId,'history','0000000000000001.json');
+  await copyFile(join(peerRoot,generation),join(root,generation));
+}
+
+for(const missingPreview of [false,true])test('a peer receipt wins over a staged visibility change or a lost preview, preview missing='+missingPreview,async t=>{
+  const original=await project(t);
+  const {service,sessionId,clientId,request,root,changed}=original;
+  await deliverPeerEdit(t,original,(peer,id)=>peer.commitLayerVisibility(sessionId,id,request));
+  const answer=missingPreview?
+    await service.commitLayerAction(sessionId,clientId,{...request,previewId:randomUUID()}):
+    await service.commitLayerVisibility(sessionId,clientId,request);
+  assert.deepEqual(answer.receipt,{requestId:request.requestId,committedRevision:1,replayed:true});
+  assert.deepEqual(answer.workspace,changed);
+  assert.equal((await readdir(join(root,sessionId,'history'))).length,2);
+});
+
+for(const noOp of [false,true])test('a concurrent checkpoint reserves its ID even at the unchanged revision, no-op='+noOp,async t=>{
+  const original=await project(t);
+  const {service,sessionId,clientId,workspace,request,root}=original;
+  const checkpoint={expectedRevision:0,requestId:request.requestId,name:'远端起点'};
+  await deliverPeerEdit(t,original,(peer,id)=>peer.createCheckpoint(sessionId,id,checkpoint));
+  await assert.rejects(noOp?service.commit(sessionId,clientId,noChange(workspace,request.requestId)):
+    service.commitLayerVisibility(sessionId,clientId,request),reused);
+  const fresh=await service.snapshot(sessionId,clientId);
+  assert.equal(fresh.revision,0);
+  assert.deepEqual(fresh.workspace,workspace);
+  assert.equal((await readdir(join(root,sessionId,'history'))).length,2);
+  const committed=await service.commitLayerVisibility(sessionId,clientId,{...request,requestId:randomUUID()});
+  assert.equal(committed.revision,1);
+  assert.deepEqual(committed.workspace,original.changed);
 });
