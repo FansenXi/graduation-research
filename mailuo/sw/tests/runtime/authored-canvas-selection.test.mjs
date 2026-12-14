@@ -11,7 +11,10 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
    const source=await readFile(path,'utf8');
    const declaration=/export function composePreparedAuthoredSpatial\([^)]*\)\s*:\s*AuthoredSpatialResult\s*\{/g;
    assert.equal(source.match(declaration)?.length,1);
-   return {loader:'ts',contents:source.replace(declaration,'$&globalThis.compositions++;')};
+   const layout=/const layoutNow=\(\)=>\{/g;
+   assert.equal(source.match(layout)?.length,1);
+   return {loader:'ts',contents:source.replace(declaration,'$&globalThis.compositions++;')
+     .replace(layout,'$&globalThis.placements++;')};
   });
  }}],
  stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
@@ -20,7 +23,7 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   import {flushSync} from 'react-dom';
   import {useVersionedAuthoredCanvas} from './apps/web-react/src/useAuthoredCanvas.ts';
   let current,prior;
-  window.samples=[];window.compositions=0;
+  window.samples=[];window.compositions=0;window.placements=0;
   function App(){
    const {scene,error}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
      undefined,undefined,current.filter);
@@ -28,7 +31,7 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
     window.samples.push({ready:!!scene,error,count:scene?.graph.nodes.filter(x=>x.kind==='record').length,
      selected:scene?.projection.nodes.filter(x=>x.state==='selected').map(x=>x.nodeDisplayId),
      graphShared:!!scene&&!!prior&&scene.graph===prior.graph,positionsShared:!!scene&&!!prior&&scene.positions===prior.positions,
-     compositions:window.compositions});
+     compositions:window.compositions,placements:window.placements,x:scene?.nodePositions.get('node:a:letters')?.x});
     prior=scene;
    });
    return null;
@@ -46,6 +49,11 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   window.filter=(ids)=>{current={...current,filter:ids?new Map([['layer:letters',new Set(ids)]]):undefined};render();};
   window.changeView=()=>{
    const view=structuredClone(current.workspace.view);view.authoredDisplay.layers[1].visible=false;
+   current={...current,revision:current.revision+1,workspace:{...current.workspace,view}};render();
+  };
+  window.moveDisplay=()=>{
+   const view=structuredClone(current.workspace.view);
+   view.authoredDisplay.nodeDisplays[0].position.x+=37;
    current={...current,revision:current.revision+1,workspace:{...current.workspace,view}};render();
   };
   window.changeScope=()=>{current={...current,scope:'two'};render();};
@@ -76,8 +84,14 @@ test('React selection reuses only the current projection and visibility or scope
   await page.evaluate(()=>window.filter(null));sample=await last();assert.equal(sample.compositions,++count);assert.equal(sample.count,4);
   await page.evaluate(()=>window.changeView());sample=await last();
   assert.equal(sample.ready,true);assert.equal(sample.count,2);assert.equal(sample.graphShared,false);assert.equal(sample.compositions,++count);
+  assert.equal(sample.placements,1,'visibility alone changed the layout');
+  const x=sample.x;
+  await page.evaluate(()=>window.moveDisplay());sample=await last();
+  assert.equal(sample.ready,true);assert.equal(sample.compositions,++count);
+  assert.equal(sample.placements,2);assert.equal(sample.x,x+37);
   await page.evaluate(()=>window.changeScope());await page.waitForFunction(()=>window.samples.at(-1)?.ready);
   sample=await last();assert.equal(sample.count,2);assert.equal(sample.graphShared,false);assert.equal(sample.compositions,++count);
+  assert.equal(sample.placements,3,'a different scope inherited the previous layout');
   assert.ok((await page.evaluate(()=>window.samples)).every(s=>!s.error));
  }finally{await browser.close();}
 });

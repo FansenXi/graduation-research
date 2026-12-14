@@ -87,7 +87,7 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
   const [failure,setFailure]=useState<{token:object;message:string}>();
-  const committed=useRef<CanvasPlan|undefined>(undefined);
+  const committed=useRef<(CanvasPlan&{placed:ReusableAuthoredLayout['layout']})|undefined>(undefined);
   const request=useMemo(()=>{
     if(!scope||!workspace||!data)return;
     try{
@@ -97,7 +97,12 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
   const plan=request?.plan;
   const previous=layout?.scope===scope?layout?.value:undefined;
-  const cached=plan&&previous?.layoutKey===plan.base.layoutKey?previous:undefined;
+  // A local layout finishes in the render that publishes the edit and
+  // never goes through setLayout. Keep its geometry with the committed
+  // plan so toggling visibility does not lay out hidden layers again.
+  const last=committed.current;
+  const cached=plan&&last?.scope===scope&&last?.plan.base.layoutKey===plan.base.layoutKey?last.placed:
+    plan&&previous?.layoutKey===plan.base.layoutKey?previous.layout:undefined;
   // A completely local placement can be published with the edited data.
   // Keep expensive or solver-dependent layout outside the render phase.
   const immediate=useMemo(()=>{
@@ -107,11 +112,11 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
       if(placed)return {layout:placed};
     }catch(error){return {error:String(error)};}
   },[plan,cached]);
-  const placed=cached?.layout??immediate?.layout;
+  const placed=cached??immediate?.layout;
   const hit=!!placed;
   // Never publish speculative inputs or a stale async result to a new render.
   useLayoutEffect(()=>{
-    committed.current=placed?request?.next:undefined;
+    committed.current=placed&&request?.next?{...request.next,placed}:undefined;
   },[placed,request]);
   useEffect(()=>{
     if(!scope){
