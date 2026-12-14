@@ -179,32 +179,46 @@ export function writeFrame(record,previous,inspection,checkpointEnvelope){
       bytes=file({...common,kind:'delta',parent:parents.at(-1).digest,delta});
     }
   }
-  const chain=[...parents,{sequence,digest:hashBytes(bytes)}];
+  const chain=[...parents,{sequence,digest:hashBytes(bytes),size:bytes.byteLength}];
   return {...packed,bytes,chain};
 }
 
 // Pin a single directory listing. Verify every byte dependency even when
 // keeping the materialized tip in memory. A replaced base cannot be hidden
 // by an unchanged tail, timestamp or byte length.
-export async function readFrame(sequence,read,cached,{cachedOnly=false}={}){
-  if(cachedOnly&&cached?.record.sequence!==sequence)return;
-  const tip=await read(sequence);
-  const hash=hashBytes(tip);
-  if(cached?.record.sequence===sequence&&hash===cached.chain.at(-1).digest){
-    // Cached dependencies are independent hashes. Read in bounded groups
-    // to limit open handles and release buffers as each digest finishes.
-    const parents=cached.chain.slice(0,-1);
-    for(let i=0;i<parents.length;i+=4){
-      const batch=await Promise.allSettled(parents.slice(i,i+4).map(async item=>
-        check(hashBytes(await read(item.sequence))===item.digest)));
-      for(const item of batch)if(item.status==='rejected')throw item.reason;
+export async function readFrame(sequence,read,cached,{cachedOnly=false,verifyLarge}={}){
+  const current=cached?.record.sequence===sequence?cached.chain.at(-1):undefined;
+  let tip;
+  if(current){
+    // A previous length only selects the I/O path. Never trust file size
+    // or mtime to decide that the content is still the same.
+    const matches=async item=>{
+      const streamed=verifyLarge?.(item.sequence,item.size);
+      if(streamed)return await streamed===item.digest;
+      const bytes=await read(item.sequence);
+      if(item===current)tip=bytes;
+      return hashBytes(bytes)===item.digest;
+    };
+    if(await matches(current)){
+      // Drain each batch even if a parent was removed or damaged.
+      const parents=cached.chain.slice(0,-1);
+      for(let i=0;i<parents.length;i+=4){
+        const batch=await Promise.allSettled(parents.slice(i,i+4).map(matches));
+        for(const item of batch){
+          if(item.status==='rejected')throw item.reason;
+          check(item.value);
+        }
+      }
+      return cached;
     }
-    return cached;
   }
   if(cachedOnly)return;
+  // An unfamiliar tip must be parsed and hashed from the same read.
+  tip??=await read(sequence);
+  const hash=hashBytes(tip);
   const frames=[],chain=[];
   let frame=parse(tip),number=sequence;
-  chain.push({sequence,digest:hash});
+  chain.push({sequence,digest:hash,size:tip.byteLength});
   while(frame?.format===FORMAT){
     const {checksum,...body}=frame;
     check((frame.version===VERSION||frame.version===PACKED_VERSION&&frame.kind==='snapshot')&&
@@ -215,7 +229,7 @@ export async function readFrame(sequence,read,cached,{cachedOnly=false}={}){
     frames.push(frame);
     const bytes=await read(--number),digest=hashBytes(bytes);
     check(digest===frame.parent);
-    chain.unshift({sequence:number,digest});
+    chain.unshift({sequence:number,digest,size:bytes.byteLength});
     frame=parse(bytes);
   }
   if(frame?.format!==FORMAT&&!frames.length)return {record:frame,chain};

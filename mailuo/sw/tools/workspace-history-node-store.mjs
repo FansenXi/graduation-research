@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdir,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
+import {mkdir,open,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
 import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
@@ -9,7 +9,7 @@ import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFram
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
-const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^(\d{16})\.json$/;
+const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^\d{16}\.json$/;
 const filename=number=>String(number).padStart(16,'0')+'.json';
 const safe=number=>Number.isSafeInteger(number)&&number>=0;
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -64,10 +64,10 @@ async function sequence(root){
   // max + 1 distinct members, regardless of listing order or staging files.
   const seen=new Uint8Array(entries.length);
   let count=0,max=-1;
-  for(const entry of entries){
-    const match=GENERATION.exec(entry.name);
-    if(!match){if(await reservedGenerationName(root,entry.name))throw Error('reserved history generation name collision: '+entry.name);continue}
-    const number=Number(match[1]);if(!entry.isFile()||!safe(number))throw Error('invalid history generation '+entry.name);
+  for(let i=0;i<entries.length;i++){
+    const entry=entries[i];
+    if(!GENERATION.test(entry.name)){if(await reservedGenerationName(root,entry.name))throw Error('reserved history generation name collision: '+entry.name);continue}
+    const number=Number.parseInt(entry.name,10);if(!entry.isFile()||!safe(number))throw Error('invalid history generation '+entry.name);
     if(number>=seen.length||seen[number])throw Error('missing history store generation');
     seen[number]=1;count++;max=Math.max(max,number);
   }
@@ -113,9 +113,37 @@ function detachedPublication(input){
   }
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
+// Large checks need a digest, not a second copy of the serialized file.
+// One scratch buffer may survive between reads. Overlapping calls always
+// have distinct storage and keep the existing four-file concurrency bound.
+const chunkBytes=512*1024;
+let spare;
+async function fileDigest(path){
+  const file=await open(path,'r');
+  let buffer;
+  try{
+    buffer=spare??Buffer.allocUnsafe(chunkBytes);spare=undefined;
+    const hash=createHash('sha256');
+    for(;;){
+      const {bytesRead}=await file.read(buffer,0,buffer.length,null);
+      if(!bytesRead)return hash.digest('hex');
+      hash.update(buffer.subarray(0,bytesRead));
+    }
+  }finally{
+    spare??=buffer;
+    await file.close();
+  }
+}
+function readGeneration(root,number,cached,cachedOnly=false){
+  const path=n=>join(root,filename(n));
+  return readFrame(number,n=>readFile(path(n)),cached,{
+    cachedOnly,verifyLarge:(n,size)=>size>=2*chunkBytes?fileDigest(path(n)):undefined,
+  });
+}
 async function readLatest(root,compactHistory,{allowMigration=true,listing=false}={}){
   const number=await sequence(root);
-  const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root&&latestVerified.compactHistory===compactHistory?latestVerified:undefined);
+  const cached=latestVerified?.root===root&&latestVerified.compactHistory===compactHistory?latestVerified:undefined;
+  const frame=await readGeneration(root,number,cached);
   if(frame.inspection)return frame;
   let {record}=frame;
   if(!object(record)||record.format!==FORMAT||![1,VERSION,CHECKPOINT_VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
@@ -229,7 +257,7 @@ export async function catalogHistory(directory){
 export async function matchesCatalogHistory(directory,chain){
   const root=resolve(directory),number=await sequence(root);
   const proof={record:{sequence:chain.at(-1).sequence},chain};
-  return !!await readFrame(number,n=>readFile(join(root,filename(n))),proof,{cachedOnly:true});
+  return !!await readGeneration(root,number,proof,true);
 }
 
 /** One immutable generation is the atomic publication of history and checkpoint metadata. */

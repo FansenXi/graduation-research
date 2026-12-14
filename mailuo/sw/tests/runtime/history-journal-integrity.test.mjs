@@ -5,7 +5,7 @@ import {cp,mkdir,mkdtemp,readFile,readdir,rename,rm,writeFile} from 'node:fs/pro
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
-import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
+import {catalogHistory,createNodeWorkspaceHistoryStore,matchesCatalogHistory} from '../../tools/workspace-history-node-store.mjs';
 import {createStoreHistoryFootprint,historyFootprint,packRecord,readFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
 
 const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
@@ -275,7 +275,7 @@ test('a different process may publish after inspection and still wins against a 
   // A separate Node instance cannot invalidate the hint via module globals.
   await promisify(execFile)(process.execPath,['--input-type=module','-e',`
     import {createWorkspaceHistoryApi} from '${new URL('../../dist/workspace-commands/src/index.js',import.meta.url).href}';
-    import {createNodeWorkspaceHistoryStore} from '${new URL('../../tools/workspace-history-node-store.mjs',import.meta.url).href}';
+    import {catalogHistory,createNodeWorkspaceHistoryStore,matchesCatalogHistory} from '${new URL('../../tools/workspace-history-node-store.mjs',import.meta.url).href}';
     const api=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(process.argv[1],{compactHistory:true}));
     const current=await api.loadWorkspaceSession(process.argv[2]);
     const request={workspaceId:current.workspaceId,expectedRevision:2,requestId:'peer',action:{kind:'undo'}};
@@ -457,4 +457,35 @@ test('a resealed snapshot must still verify reconstructed checkpoint identities,
     const fresh=createHash('sha256').update(JSON.stringify(body)).digest('hex');
     return Buffer.from(JSON.stringify({...body,checksum:fresh})+'\n');
   },reason);
+});
+
+test('concurrent large history checks cover every byte, EOF and a partial final chunk',async t=>{
+  async function create(prefix){
+    const dir=await temporary(t),store=open(dir),api=createWorkspaceHistoryApi(store);
+    const session=await api.startWorkspaceSession(id,{...workspace,annotation:prefix.repeat(525000)});
+    const proof=await catalogHistory(dir),source=path(dir,0),bytes=await readFile(source);
+    assert.ok(bytes.length>1024*1024);assert.notEqual(bytes.length%(512*1024),0);
+    assert.equal(proof.chain[0].digest,createHash('sha256').update(bytes).digest('hex'));
+    return {store,dir,session,api,proof,source,bytes};
+  }
+  const a=await create('甲'),b=await create('🪐');
+  const verify=item=>matchesCatalogHistory(item.dir,item.proof.chain);
+  const overlap=()=>Promise.all([verify(a),verify(b),verify(a),verify(b)]);
+  assert.deepEqual(await overlap(),[true,true,true,true]);
+  for(const offset of [0,512*1024-1,512*1024,a.bytes.length-1]){
+    const changed=Buffer.from(a.bytes);changed[offset]^=1;
+    await writeFile(a.source,changed);
+    assert.deepEqual(await overlap(),[false,true,false,true]);
+  }
+  for(const changed of [a.bytes.subarray(0,1024*1024),Buffer.concat([a.bytes,Buffer.from(' ')])]){
+    await writeFile(a.source,changed);assert.equal(await verify(a),false);
+  }
+  await writeFile(a.source,a.bytes);
+  const commit=await plan(a.api,a.session,'after-large-read','续写');
+  const next=await commit();assert.equal(recordName(next.session),'续写');
+  assert.equal(await verify(a),false);
+  const bytes=Buffer.from(a.bytes);bytes[1024*1024]^=1;
+  await writeFile(a.source,bytes);
+  await assert.rejects(a.store.read(id),/checksum|chain/);
+  await writeFile(a.source,a.bytes);assert.equal((await a.store.read(id)).revision,1);
 });
