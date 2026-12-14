@@ -15,6 +15,7 @@ export async function run(ctx){
   const root='冬季观测',a='行程安排',a1='集合地点',a2='返程路线',b='观测准备',b1='检查器材',b2='整理资料';
   const text='Equipment',report={mode:'hold first committed field response',events:[],requests:[]};
   const save=()=>writeFile(join(dir,'field-hold.json'),JSON.stringify(report,null,2));
+  const bounded=async promise=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('首笔提交超时')),20000);})]);}finally{clearTimeout(timer);}};
   async function select(name){await page.mouse.click(...await center(name));await heading(name).waitFor();}
   async function add(anchor,action,name){
     await select(anchor);await button(action).click();
@@ -78,7 +79,7 @@ export async function run(ctx){
   try{
     await step('暂扣首笔字段提交的实际回执，继续逐键输入完整名称',async()=>{
       await page.keyboard.press(text[0]);
-      assert.equal(await initial.promise,200);
+      assert.equal(await bounded(initial.promise),200);
       await page.keyboard.type(text.slice(1),{delay:25});
       const field=page.locator('#field-name');
       assert.equal(await field.inputValue(),text);
