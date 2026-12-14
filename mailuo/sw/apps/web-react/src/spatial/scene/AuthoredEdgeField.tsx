@@ -2,6 +2,7 @@ import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+import {EmptyField} from './empty-field.js';
 import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import type {SpatialEdge,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -209,8 +210,10 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   styles.current=props.styles;visible.current=props.visibleRenderIds;
   const state=useMemo(()=>{
     const data=allocate(64),geometry=makeGeometry(data),material=makeMaterial(),line=new LineSegments2(geometry,material);
+    const empty=new EmptyField();
     line.frustumCulled=false;line.renderOrder=1;
-    return {data,geometry,material,line,branches:0,segments:0,missingStyles:[] as string[],
+    line.onAfterRender=()=>empty.afterRender(line);
+    return {data,geometry,material,line,empty,branches:0,segments:0,missingStyles:[] as string[],
       picking:[] as AuthoredEdgePickGeometry[],labels:[] as AuthoredEdgeLabel[],colors:new Map<string,THREE.Color>()};
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
@@ -353,10 +356,13 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         }
       }
       state.branches=branches;state.segments=count;state.geometry.instanceCount=count;
-      for(const name of ['instanceStart','instanceColorStart'])
-        (state.geometry.getAttribute(name) as THREE.InterleavedBufferAttribute).data.needsUpdate=true;
-      for(const name of ['instanceWidthPx','instanceOpacity','instancePattern','instanceKind'])
-        (state.geometry.getAttribute(name) as THREE.InstancedBufferAttribute).needsUpdate=true;
+      state.empty.update(state.line,count);
+      if(count){
+        for(const name of ['instanceStart','instanceColorStart'])
+          (state.geometry.getAttribute(name) as THREE.InterleavedBufferAttribute).data.needsUpdate=true;
+        for(const name of ['instanceWidthPx','instanceOpacity','instancePattern','instanceKind'])
+          (state.geometry.getAttribute(name) as THREE.InstancedBufferAttribute).needsUpdate=true;
+      }
     },
     pick(point,accept){
       return pickAuthoredEdgeGeometry(point,state.picking,visible.current,accept);

@@ -1,4 +1,4 @@
-import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
+import {forwardRef,useCallback,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
 import * as THREE from 'three';
 import type {QualitySettings, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -7,6 +7,7 @@ import {resolveNodeToneColor} from '../../presentation.js';
 import {visualTokens} from '../visual-tokens.js';
 import {makeField, grow, type FieldBuffers} from './node-field-buffers.js';
 import {shouldPaintStructuralMarker} from './node-markers.js';
+import {EmptyField} from './empty-field.js';
 
 export interface NodeFieldHandle {
   update: (nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, quality: QualitySettings, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number}, searchMatches?:ReadonlySet<string>) => void;
@@ -63,6 +64,7 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
     field.highlight.setX(index,selected||match?1:0);
   }
   field.geometry.instanceCount = count;
+  if(!count)return count;
   field.offsets.needsUpdate = true;
   field.scales.needsUpdate = true;
   field.colors.needsUpdate = true;
@@ -87,6 +89,10 @@ export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function No
   const counts = useRef({records: 0, structural: 0});
   const recordMesh = useRef<THREE.Mesh | null>(null);
   const structuralMesh = useRef<THREE.Mesh | null>(null);
+  const recordEmpty=useMemo(()=>new EmptyField(),[]);
+  const structuralEmpty=useMemo(()=>new EmptyField(),[]);
+  const recordRendered=useCallback(()=>recordEmpty.afterRender(recordMesh.current),[recordEmpty]);
+  const structuralRendered=useCallback(()=>structuralEmpty.afterRender(structuralMesh.current),[structuralEmpty]);
 
   useEffect(() => () => {
     recordBase.dispose(); structuralBase.dispose();
@@ -112,13 +118,17 @@ export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function No
         structural.current = grownStructural;
         if (structuralMesh.current) structuralMesh.current.geometry = grownStructural.geometry;
       }
-      counts.current = {records: writeField(records.current, recordNodes, frames, adapter, view,searchMatches), structural: writeField(structural.current, structuralNodes, frames, adapter, view)};
+      const recordCount=writeField(records.current,recordNodes,frames,adapter,view,searchMatches);
+      const structuralCount=writeField(structural.current,structuralNodes,frames,adapter,view);
+      recordEmpty.update(recordMesh.current,recordCount);
+      structuralEmpty.update(structuralMesh.current,structuralCount);
+      counts.current={records:recordCount,structural:structuralCount};
     },
     counts: () => ({...counts.current}),
-  }), [adapter, recordBase, structuralBase]);
+  }), [adapter, recordBase, structuralBase,recordEmpty,structuralEmpty]);
 
   return <>
-    <mesh ref={recordMesh} geometry={records.current.geometry} material={records.current.material} frustumCulled={false} renderOrder={1} />
-    <mesh ref={structuralMesh} geometry={structural.current.geometry} material={structural.current.material} frustumCulled={false} renderOrder={1} />
+    <mesh ref={recordMesh} geometry={records.current.geometry} material={records.current.material} onAfterRender={recordRendered} frustumCulled={false} renderOrder={1} />
+    <mesh ref={structuralMesh} geometry={structural.current.geometry} material={structural.current.material} onAfterRender={structuralRendered} frustumCulled={false} renderOrder={1} />
   </>;
 });

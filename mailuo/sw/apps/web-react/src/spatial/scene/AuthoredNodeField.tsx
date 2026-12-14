@@ -1,4 +1,4 @@
-import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
+import {forwardRef,useCallback,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import * as THREE from 'three';
 import type {SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialAdapterResult} from '../contracts.js';
@@ -7,6 +7,7 @@ import type {AuthoredCanvasNodeStyle} from '../../authored-node-styles.js';
 import {resolveNodeToneColor} from '../../presentation.js';
 import {color,markerDistance,shapeCode} from './marker-style.js';
 import {visualTokens} from '../visual-tokens.js';
+import {EmptyField} from './empty-field.js';
 
 export interface AuthoredNodeFieldHandle {
   update(nodes:readonly SpatialNode[],frames:ReadonlyMap<string,RuntimeNodeFrame>,
@@ -72,6 +73,8 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
     depthTest:true,depthWrite:true,uniforms:{uFocusDepth:{value:45}}}),[]);
   const [initialBuffers]=useState(()=>allocate(base,64));
   const buffers=useRef(initialBuffers),mesh=useRef<THREE.Mesh|null>(null),count=useRef(0);
+  const empty=useMemo(()=>new EmptyField(),[]);
+  const rendered=useCallback(()=>empty.afterRender(mesh.current),[empty]);
   useEffect(()=>()=>{buffers.current.geometry.dispose();material.dispose();base.dispose();},[base,material]);
   useImperativeHandle(ref,()=>({
     update(nodes,frames,view,selectedRenderIds,searchMatches){
@@ -98,9 +101,10 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         data.strokeOn.setX(used,style.stroke||selected?1:0);data.radius.setX(used,radius);used++;
       }
       data.geometry.instanceCount=used;count.current=used;
-      for(const key of ['offset','scale','fill','stroke','opacity','shape','strokeOn','radius'] as const)data[key].needsUpdate=true;
+      empty.update(mesh.current,used);
+      if(used)for(const key of ['offset','scale','fill','stroke','opacity','shape','strokeOn','radius'] as const)data[key].needsUpdate=true;
     },
     counts:()=>count.current,
-  }),[adapter,styles,base,material]);
-  return <mesh ref={mesh} geometry={buffers.current.geometry} material={material} frustumCulled={false} renderOrder={1}/>;
+  }),[adapter,styles,base,material,empty]);
+  return <mesh ref={mesh} geometry={buffers.current.geometry} material={material} onAfterRender={rendered} frustumCulled={false} renderOrder={1}/>;
 });
