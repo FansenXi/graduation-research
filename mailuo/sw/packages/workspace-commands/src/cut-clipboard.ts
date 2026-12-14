@@ -2,6 +2,7 @@ import type {AuthoredViewNodeDisplay,GraphSnapshot,RecordEntity,RelationEntity,V
 import {inspectAuthoredDisplay,previewNodeDisplayBatchMove,ViewEditor,type NodeDisplayMoveConflict,
   type NodeDisplayMoveOp,type NodeDisplayMovePolicy,type NodeDisplayMovePreview,type NodeDisplayMoveTransitionEffect,
   type ViewOp,type ViewSession} from '../../view-engine/src/index.js';
+import {hasFrozenJsonProof} from '../../core-model/src/json-data.js';
 import {sameValue} from './value-equality.js';
 import type {CrossViewCutPlan} from './cross-view-cut.js';
 import {analyzeSelectedDisplays} from './selection-facts.js';
@@ -42,8 +43,21 @@ function workspaceVersion(value:unknown):asserts value is CutWorkspaceVersion{
 function graphBaseline(graph:GraphSnapshot){
   if(!graph||!Number.isSafeInteger(graph.revision)||graph.revision<0||!(graph.records instanceof Map)||
     !(graph.relations instanceof Map)||!(graph.sources instanceof Map))throw Error('a current graph snapshot is required');
-  return structuredClone({revision:graph.revision,records:[...graph.records],
-    relations:[...graph.relations],sources:[...graph.sources]});
+  // The maps remain mutable even for a frozen document. Always capture
+  // their current membership and order. Only proven frozen JSON rows can
+  // be compared by reference later, including rows outside the selection.
+  let immutable=true;
+  function entries<T>(items:ReadonlyMap<string,T>){
+    const rows:[string,T][]=[];
+    for(const [id,item] of items){
+      if(immutable&&(typeof id!=='string'||!hasFrozenJsonProof(item)))immutable=false;
+      rows.push([id,item]);
+    }
+    return rows;
+  }
+  const snapshot={revision:graph.revision,records:entries(graph.records),
+    relations:entries(graph.relations),sources:entries(graph.sources)};
+  return immutable?snapshot:structuredClone(snapshot);
 }
 function selectedNodes(view:ViewDefinition,ids:readonly string[]):AuthoredViewNodeDisplay[]{
   const inspection=inspectAuthoredDisplay(view);
