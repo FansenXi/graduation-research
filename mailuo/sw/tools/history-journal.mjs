@@ -1,6 +1,7 @@
 // Storage-only representation. Keep the exact session digest, including
 // extension key order. Default store handles expose the public v2 session.
 import {createHash} from 'node:crypto';
+import {compactImageForStore} from '../dist/workspace-commands/src/workspace-history.js';
 import {parseExactJson} from '../dist/package-io/src/index.js';
 import {transformHistoryStacks} from '../dist/workspace-commands/src/history-stacks.js';
 import {diffJson,applyJsonDelta} from './history-json-delta.mjs';
@@ -44,7 +45,8 @@ function parse(bytes){
 // checkpoint or a migration is already a self-contained anchor.
 export function writeFrame(record,previous,inspection){
   const {sequence}=record;
-  const packed=inspection?packRecord(record):{};
+  const compact=inspection&&compactImageForStore(record.serialized);
+  const packed=compact?{image:{...record,serialized:compact}}:inspection?packRecord(record):{};
   let bytes,parents=[];
   if(!previous||!packed.image){
     bytes=encode(record);

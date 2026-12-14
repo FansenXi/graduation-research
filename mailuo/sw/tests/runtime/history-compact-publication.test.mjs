@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {createInMemoryWorkspaceHistoryStore,createWorkspaceHistoryApi,inspectWorkspaceHistorySession} from '../../dist/workspace-commands/src/index.js';
+import {compactImageForStore} from '../../dist/workspace-commands/src/workspace-history.js';
+import {writeFrame,packRecord,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
+
+const fixture=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
+const hash=text=>createHash('sha256').update(text).digest('hex');
+const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':
+  value&&typeof value==='object'?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':
+    JSON.stringify(value);
+
+test('compact publications preserve ordered opaque JSON, canonical checksums and all journal bytes across undo and redo',async()=>{
+  const store=createInMemoryWorkspaceHistoryStore(),cas=store.compareAndSwap;
+  store.compactHistory=true;
+  const api=createWorkspaceHistoryApi(store);
+  const extra=JSON.parse('{"z":true,"__proto__":{"note":"扩展"},"rows":[{"b":1,"a":2}],"10":1,"2":2}');
+  let session=await api.startWorkspaceSession('private-image',{...fixture,extra});
+  const first={sequence:0,serialized:api.serializeWorkspaceSession(session)};
+  let previous={...packRecord(first),chain:[{sequence:0,digest:hash(JSON.stringify(first))}]};
+  let staged;
+  store.compareAndSwap=async input=>{
+    const image=compactImageForStore(input.nextSerialized);
+    assert.ok(image);
+    assert.equal(compactImageForStore(input.nextSerialized+' '),undefined);
+    assert.equal(JSON.stringify(image),input.nextSerialized);
+    assert.equal(image.checksum,hash(canonical(JSON.parse(input.nextSerialized).state)));
+    assert.throws(()=>{image.state.workspace.extra.rows[0].b=0;},TypeError);
+    assert.throws(()=>{image.state.receipts.pop();},TypeError);
+    assert.throws(()=>{image.checksum='';},TypeError);
+    const record={sequence:image.state.revision,serialized:input.nextSerialized};
+    staged=writeFrame(record,previous,{digest:hash(record.serialized)});
+    return cas(input);
+  };
+  for(let i=1;i<=SNAPSHOT_INTERVAL+2;i++){
+    const value=structuredClone(session.workspace.records[0]);
+    value.fields.name='改名 '+i;
+    const action=i===SNAPSHOT_INTERVAL?'undo':i===SNAPSHOT_INTERVAL+1?'redo':'edit';
+    const step=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:session.revision,
+      requestId:'r'+i,action:action==='edit'?{kind:action,operations:[{type:'record.upsert',expectedRevision:value.revision??0,value}]}:{kind:action}});
+    session=(await api.commitHistoryAction(session,step)).session;
+    const serialized=api.serializeWorkspaceSession(session);
+    assert.equal(compactImageForStore(serialized),undefined);
+    const parsed=writeFrame({sequence:i,serialized},previous,{digest:hash(serialized)});
+    assert.deepEqual(staged.bytes,parsed.bytes);
+    assert.deepEqual(staged.chain,parsed.chain);
+    assert.equal(JSON.stringify(session.workspace.extra),JSON.stringify(extra));
+    previous=staged;
+  }
+  const serialized=api.serializeWorkspaceSession(session),inspection=await inspectWorkspaceHistorySession(serialized);
+  assert.equal(inspection.digest,hash(serialized));
+  assert.deepEqual(inspection.workspace,session.workspace);
+  assert.equal(inspection.receipts.length,SNAPSHOT_INTERVAL+2);
+  assert.throws(()=>{inspection.receipts[0].requestId='changed';},TypeError);
+});

@@ -35,6 +35,7 @@ function withoutSchemaReminder(workspace:Workspace):Workspace{
 function sameHistoryWorkspace(a:Workspace,b:Workspace):boolean{return a===b||sameValue(withoutSchemaReminder(a),withoutSchemaReminder(b));}
 function retainSchemaReminder(target:Workspace,current:Workspace):Workspace{
   const existing=current.mailuoEditorPreferences,prior=target.mailuoEditorPreferences;
+  if(existing===undefined&&prior===undefined)return target;
   const recognized=(value:unknown)=>object(value)&&value.format==='mailuo-editor-preferences'&&value.version===1;
   if(existing!==undefined&&!recognized(existing)){
     if(!sameValue(existing,prior))throw Error('项目提醒设置包含无法识别的数据，无法安全撤销或重做');
@@ -48,10 +49,33 @@ function retainSchemaReminder(target:Workspace,current:Workspace):Workspace{
   if(Object.keys(restored).length===2)delete result.mailuoEditorPreferences;else result.mailuoEditorPreferences=restored;
   return result;
 }
-function canonical(value:unknown):string{
-  if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`;
-  if(object(value))return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+function canonicalChildren(value:unknown,encode:(child:unknown)=>string):string{
+  if(Array.isArray(value))return `[${value.map(encode).join(',')}]`;
+  if(object(value))return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${encode(value[key])}`).join(',')}}`;
   return JSON.stringify(value);
+}
+function canonical(value:unknown):string{return canonicalChildren(value,canonical);}
+
+// Keep the checksum byte-for-byte compatible with canonical(). At the
+// compact envelope boundary, workspace rows, compact entries and receipts
+// are immutable and shared across revisions. Only keep the canonical text
+// of these disjoint pieces, with weak keys and a fixed per-module budget.
+const maxPartBytes=1024*1024;
+let parts=new WeakMap<object,string>(),remaining=maxPartBytes;
+function canonicalPiece(value:unknown):string{
+  if(!object(value)||!deeplyFrozen.has(value))return canonical(value);
+  const known=parts.get(value);
+  if(known!==undefined)return known;
+  const text=canonical(value),bytes=2*text.length+64;
+  if(bytes>maxPartBytes)return text;
+  if(remaining<bytes){parts=new WeakMap();remaining=maxPartBytes;}
+  remaining-=bytes;
+  parts.set(value,text);
+  return text;
+}
+function canonicalCompact(payload:unknown):string{
+  const field=(value:unknown)=>Array.isArray(value)?canonicalChildren(value,canonicalPiece):canonicalPiece(value);
+  return canonicalChildren(payload,value=>canonicalChildren(value,field));
 }
 /** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */
 export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:string,workspace:unknown):Promise<string>{
@@ -84,15 +108,18 @@ function shareJson(base:unknown,next:unknown):unknown{
   return identical?base:result;
 }
 
-async function serialize(state:State,compact=false):Promise<string>{
+async function sessionEnvelope(state:State,compact=false):Promise<Envelope>{
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved);
-  const payload=compact?transformHistoryStacks(saved,true):saved;
-  const envelope:Envelope={format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum:await digest(canonical(payload))};
-  return JSON.stringify(envelope);
+  const payload=compact?freeze(transformHistoryStacks(saved,true)):saved;
+  const checksum=await digest(compact?canonicalCompact(payload):canonical(payload));
+  return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
+}
+async function serialize(state:State):Promise<string>{
+  return JSON.stringify(await sessionEnvelope(state));
 }
 async function normalizeCurrentImport(state:State):Promise<string>{
   const saved={...state};
@@ -235,11 +262,21 @@ function remember(state:State,serialized:string):CapturedSession{
 interface Publication {
   base:CapturedSession;
   next:CapturedSession;
+  compact?:Readonly<Envelope>;
   // A private batch result computed by prepareHistoryAction. Never accept
   // this capability from the caller or persist it in the store.
   edit?:{request:HistoryRequest;focusOwner:string;workspace:Workspace};
 }
 let publishing:WeakRef<Publication>|undefined;
+
+// The storage adapter can diff the very same frozen compact image we
+// serialized. A different host, envelope or concurrent publication falls
+// back to the full parse. This never accepts an image from a caller.
+export function compactImageForStore(serialized:string):Readonly<Envelope>|undefined{
+  const current=publishing?.deref();
+  if(current&&current.next.serialized===serialized)return current.compact;
+  return undefined;
+}
 async function parseState(serialized:string):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');
   const active=publishing?.deref();
@@ -264,6 +301,7 @@ async function parse(serialized:string,verifyEntries=false,authority=false,readC
   const state=await parseState(serialized);
   if(verifyEntries){
     for(const entry of [...state.past,...state.future]){
+      if(authority&&verifiedSnapshots.has(entry))continue;
       await verifyEntry(entry,state.workspaceId,authority,readCheckpoint);
     }
   }
@@ -428,10 +466,21 @@ function freeze<T>(value:T):T{
   return value;
 }
 
+// A state can have multiple wire representations. Require the exact same
+// immutable string before reusing its SHA-256. No process-wide list of sessions.
+const sessionDigests=new WeakMap<State,{serialized:string;value:string}>();
+async function sessionDigest(state:State,serialized:string):Promise<string>{
+  const known=sessionDigests.get(state);
+  if(known?.serialized===serialized)return known.value;
+  const value=await digest(serialized);
+  sessionDigests.set(state,{serialized,value});
+  return value;
+}
+
 async function inspection(state:State,serialized:string,authority=false):Promise<WorkspaceHistoryInspection>{
   return freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:state.workspace,
-    canUndo:state.past.length>0,canRedo:state.future.length>0,digest:await digest(serialized),receipts:clone(state.receipts),
-    untrustedRequestIds:authority?clone(state.untrustedRequestIds??[]):state.receipts.map(item=>item.requestId)});
+    canUndo:state.past.length>0,canRedo:state.future.length>0,digest:await sessionDigest(state,serialized),receipts:state.receipts,
+    untrustedRequestIds:authority?(state.untrustedRequestIds??[]):state.receipts.map(item=>item.requestId)});
 }
 
 /** Validate a cache and replay its entries; the digest is an integrity check, not authorization. */
@@ -576,7 +625,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const capturedPreview=plan.publicPlan;
       const authority=await current(plan.base.state.workspaceId,plan.base);
       const previous=authority.state.receipts.find(item=>item.requestId===capturedPreview.requestId);
-      const baseDigest=await digest(plan.base.serialized);
+      const baseDigest=await sessionDigest(plan.base.state,plan.base.serialized);
       if(previous){
         const replay=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
           expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized:authority.serialized,focusOwner});
@@ -597,8 +646,10 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const revision=candidate.revision+1;
       const successor:State={...candidate,revision,receipts:[...candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
-      const nextSerialized=await serialize(successor,store.compactHistory);
+      const envelope=await sessionEnvelope(successor,store.compactHistory);
+      const nextSerialized=JSON.stringify(envelope);
       const publication:Publication={base:plan.base,next:{state:successor,serialized:nextSerialized},
+        ...(envelope.version===3?{compact:Object.freeze(envelope)}:{}),
         ...(plan.request.action.kind==='edit'&&!plan.request.action.cancelGroup&&plan.edit?
           {edit:{request:plan.request,focusOwner,workspace:plan.edit.workspace}}:{})};
       publishing=new WeakRef(publication);
