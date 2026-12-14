@@ -10,7 +10,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,LabelLineIndex,markerLabelGap,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
+import {controlRects,draggedTitleRect,LabelLineIndex,markerLabelGap,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -51,6 +51,7 @@ export interface LabelLayerProps {
   reducedMotion:boolean;
   /** Shared table filled every update; pointer picking / verification can read it without React state. */
   screenPositions:{current:ScreenPositionTable};
+  draggedTitle?:{current:ScreenPositionEntry|undefined};
   onVisibleCount?:(count:number)=>void;
 }
 
@@ -486,6 +487,7 @@ export function LabelLayer(props:LabelLayerProps){
       const space={width,height,occupied,bodies,lines,foreground};
       const markers=new LabelCollisionIndex(0);
       let visibleCount=0;
+      const held=current.draggedTitle?.current;
       const lastHover=hoveredRenderId?table.get(hoveredRenderId):undefined;
       const focusingRoute=hoveredRenderId&&reading?.targetRenderIds.has(hoveredRenderId);
       table.clear();
@@ -502,7 +504,9 @@ export function LabelLayer(props:LabelLayerProps){
         const sparse=pyramid&&allowance<=0&&!active&&!candidate.relationEndpoint&&!candidate.readingTarget&&
           !candidate.emphasized&&!(candidate.peer&&overview);
         const important=active||candidate.relationEndpoint||candidate.readingTarget||candidate.peer||!stacked&&overview;
-        const pinned=candidate.hovered&&!candidate.selected&&lastHover?.visible&&
+        const pinned=held&&held.renderId===candidate.key&&held.entityId===candidate.node.entityId&&held.layerId===layer
+          ?draggedTitleRect(held,candidate)
+          :candidate.hovered&&!candidate.selected&&lastHover?.visible&&
           Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
         const placement={
           pinned,stacked,searchRows:active||candidate.readingTarget,

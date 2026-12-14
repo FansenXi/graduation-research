@@ -33,7 +33,7 @@ import {LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
-import type {ScreenPositionTable} from './LabelLayer.js';
+import type {ScreenPositionEntry,ScreenPositionTable} from './LabelLayer.js';
 import {SpatialHud} from './SpatialHud.js';
 import {DebugPanel} from './DebugPanel.js';
 import {SpatialNavigator} from './navigation.js';
@@ -264,6 +264,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const authoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const renderIdToEntityRef=useRef(new Map<string,string|undefined>());
   const screenPositionsRef=useRef<ScreenPositionTable>(new Map());
+  const draggedTitle=useRef<ScreenPositionEntry|undefined>(undefined);
+  useLayoutEffect(()=>{draggedTitle.current=undefined;},[props.viewScopeId,!!props.nodeDrag]);
   const labelsRef=useRef<Map<string,LabelRecord>|null>(null);
   labelsRef.current=props.adapter.labels;
   const visibleLabelsRef=useRef(0);
@@ -675,7 +677,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const transform=dragLayer??{scale:adapter.spatialConfig.unitScale,originX:0,originY:0};
       return {x:(intersection.x-transform.originX)/transform.scale,y:(transform.originY-intersection.y)/transform.scale};
     };
+    const releaseTitle=()=>{
+      if(!draggedTitle.current)return;
+      draggedTitle.current=undefined;
+      runtimeRef.current.requestFrame();
+    };
     const tap=(point:{x:number;y:number},double=false,additive=false)=>{
+      releaseTitle();
       const current=propsRef.current;
       if(current.placement){
         const {placement}=current;
@@ -796,6 +804,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         },
         interrupt:()=>{rigRef.current?.interrupt();},
         beginNodeDrag:(point,_pointerType,modifiers)=>{
+          releaseTitle();
           if(modifiers.additive)return false;
           const drag=propsRef.current.nodeDrag,hit=drag&&resolveTap(point);
           const renderId=hit?hit.renderId:null;
@@ -806,19 +815,39 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           dragLayer=layerTransformOf(node.layerId);
           const position=onDragPlane(point);
           if(!position||!drag.begin(node.entityId,renderId,position)){dragPlane=undefined;dragLayer=undefined;return false;}
+          const label=screenPositionsRef.current.get(renderId);
+          if(label?.visible&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
+            draggedTitle.current=label;
+          }
           return true;
         },
         moveNodeDrag:point=>{const position=onDragPlane(point);if(position)propsRef.current.nodeDrag?.move(position);},
-        endNodeDrag:commit=>{dragPlane=undefined;dragLayer=undefined;propsRef.current.nodeDrag?.end(commit);},
+        endNodeDrag:commit=>{if(!commit)releaseTitle();dragPlane=undefined;dragLayer=undefined;propsRef.current.nodeDrag?.end(commit);},
         tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
         onGestureState:kind=>{departure=undefined;container.dataset.gesture=kind;},
       },
     });
+    // A newly published projection can temporarily make the canvas inert.
+    // Browsers send pointerleave even for a stationary mouse in that case.
+    // Only a real departure from the canvas should unpin the last title.
+    const leaveCanvas=(event:PointerEvent)=>{
+      if(!draggedTitle.current||event.buttons)return;
+      const rect=container.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientY<rect.top||event.clientX>=rect.right||event.clientY>=rect.bottom)releaseTitle();
+    };
     // Hover and tap use one ordered hit test. A second mesh-only picker would
     // continually clear a highlighted thread or caption between pointer moves.
     const hover=(event:PointerEvent)=>{
       const current=propsRef.current,adapter=adapterRef.current;
+      // Keep a title available for the next pickup at release, even
+      // while the service is committing the previous drag. An ordinary
+      // pointer move off the title restores normal edge avoidance.
+      if(draggedTitle.current&&!event.buttons){
+        const label=screenPositionsRef.current.get(draggedTitle.current.renderId);
+        const rect=container.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+        if(!label?.visible||x<label.x||x>label.x+label.width||y<label.y||y>label.y+label.height)releaseTitle();
+      }
       // Crossing onto a role button must not make that very button disappear.
       const button=(event.target as Element).closest<HTMLButtonElement>('button[data-authored-edge-label]');
       if(button&&current.readingContext?.scope==='focus'){
@@ -844,11 +873,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     };
     container.addEventListener('pointermove',hover);
     container.addEventListener('pointerleave',clearHover);
+    container.addEventListener('pointerleave',leaveCanvas);
+    container.addEventListener('wheel',releaseTitle);
     container.addEventListener('wheel',clearHover);
     gesturesRef.current=handle;
     return ()=>{
       container.removeEventListener('pointermove',hover);
       container.removeEventListener('pointerleave',clearHover);
+      container.removeEventListener('pointerleave',leaveCanvas);
+      container.removeEventListener('wheel',releaseTitle);
       container.removeEventListener('wheel',clearHover);
       probeRef.current=null;
       gesturesRef.current=null;
@@ -1713,6 +1746,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       hoveredRenderId={hoveredRenderId}
       reducedMotion={reducedMotion}
       screenPositions={screenPositionsRef}
+      draggedTitle={props.nodeDrag?draggedTitle:undefined}
       onVisibleCount={count=>{visibleLabelsRef.current=count;}}
     />
 

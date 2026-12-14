@@ -19,7 +19,7 @@ test('screen cell index preserves the greedy overlap predicate across cell edges
 });
 
 const placement=await build({entryPoints:['apps/web-react/src/spatial/interaction/label-placement.ts'],bundle:true,write:false,format:'esm',platform:'node'});
-const {LabelLineIndex,placeNodeTitle,placeParticipantRole,planeRuleWidth,stepDirection,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
+const {LabelLineIndex,draggedTitleRect,placeNodeTitle,placeParticipantRole,planeRuleWidth,stepDirection,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
 const room=()=>({width:530,height:370,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(370)});
 const subject={anchorX:240,anchorY:150,width:162,height:24,gap:14,active:true,important:true};
 
@@ -261,4 +261,26 @@ test('a reading chevron follows the projected bend in travel order and yields to
   space.bodies.add({x:85,y:85,width:110,height:155});
   assert.equal(stepDirection(path,space),undefined);
   assert.equal(stepDirection([{x:20,y:20},{x:20,y:34}],room()),undefined);
+});
+
+test('a held title follows a dragged marker across a line but never covers another title or marker',()=>{
+  const start={anchorX:200,anchorY:133,x:131,y:96,width:138,height:22};
+  const end={...subject,anchorY:200,width:146,radius:9};
+  const pinned=draggedTitleRect(start,end);
+  assert.deepEqual(pinned,{x:167,y:161,width:146,height:24});
+  const pointer={x:182+40,y:114+67};
+  assert.ok(pointer.x>pinned.x&&pointer.x<pinned.x+pinned.width&&pointer.y>pinned.y&&pointer.y<pinned.y+pinned.height);
+  const space=room();
+  space.lines.add({x:12,y:171},{x:500,y:171});
+  assert.ok(space.lines.crosses(pinned));
+  assert.deepEqual(placeNodeTitle({...end,pinned},space),pinned);
+  assert.notDeepEqual(placeNodeTitle(end,space),pinned);
+  for(const list of ['bodies','occupied']){
+    const blocked=room();
+    blocked[list].add({x:pinned.x+1,y:pinned.y+1,width:16,height:16});
+    const placed=placeNodeTitle({...end,pinned},blocked);
+    assert.ok(placed&&!blocked[list].collides(placed));
+  }
+  const edge=placeNodeTitle({...end,pinned:{...pinned,x:-1}},room());
+  assert.ok(edge&&edge.x>=0);
 });

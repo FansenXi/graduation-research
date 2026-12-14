@@ -110,6 +110,25 @@ export function markerLabelGap(radius:number){
   return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+4);
 }
 
+// Move the visible caption with the held point. Selection can enlarge
+// the title and marker on pointer down. Grow away from the marker on
+// the separated axis and keep the title centred on the other axis.
+// The ordinary placement pass still rejects clipped or occluded boxes.
+export function draggedTitleRect(from:LabelRect&{anchorX:number;anchorY:number},
+  to:{anchorX:number;anchorY:number;width:number;height:number;radius:number}):LabelRect{
+  const gap=markerLabelGap(to.radius);
+  const axis=(offset:number,oldSize:number,size:number)=>{
+    if(offset>=0)return Math.max(gap,offset);
+    if(offset+oldSize<=0)return Math.min(-gap,offset+oldSize)-size;
+    return offset+(oldSize-size)/2;
+  };
+  return {
+    x:Math.round(to.anchorX+axis(from.x-from.anchorX,from.width,to.width)),
+    y:Math.round(to.anchorY+axis(from.y-from.anchorY,from.height,to.height)),
+    width:to.width,height:to.height,
+  };
+}
+
 /** When a crowded hub leaves no room on the branch, keep its role immediately
  * beside the same participant. A distant row could identify a different node. */
 export function placeParticipantRole(label:Pick<LabelPlacement,'anchorX'|'anchorY'|'width'|'height'>,
