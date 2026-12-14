@@ -63,6 +63,25 @@ function wireInput(parts:readonly string[],byteLength:(text:string)=>number){
   return {input,bytes};
 }
 
+// Rebuild the byte stream into storage owned by the caller. No view of a
+// cached block escapes, even if the caller provided a Buffer subclass.
+export function copyHistoryWire(parts:readonly string[],target:Uint8Array){
+  const output=new Uint8Array(target.buffer,target.byteOffset,target.byteLength);
+  const cache=previousEncoding.get(parts)?.encoded,encoder=new TextEncoder();
+  let offset=0;
+  for(let i=0;i<parts.length;i++){
+    const text=parts[i]!,block=cache?.get(text);
+    if(block){
+      output.set(block,offset);offset+=block.byteLength;
+    }else{
+      const {read,written}=encoder.encodeInto(text,output.subarray(offset));
+      if(read!==text.length)throw Error('incomplete history block');
+      offset+=written;
+    }
+  }
+  if(offset!==output.byteLength)throw Error('history wire length mismatch');
+}
+
 export async function digestHistoryWire(parts:readonly string[]){
   if(!nativeBuffer||!nativeCrypto||!historyWireLimit()){
     const data=new TextEncoder().encode(parts.join(''));

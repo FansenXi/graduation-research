@@ -4,7 +4,7 @@ import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {copyHistoryWire,digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -358,9 +358,18 @@ export function compactImageForStore(serialized:string):Readonly<Envelope>|undef
   if(current&&current.next.serialized===serialized)return current.compact;
   return undefined;
 }
-export function compactWireBytesForStore(serialized:string):number|undefined{
+function publicationWire(serialized:string){
   const active=publishing?.deref();
-  if(active?.compact&&active.next.serialized===serialized)return active.next.wire?.bytes;
+  if(active?.compact&&active.next.serialized===serialized)return active.next.wire;
+}
+export function compactWireBytesForStore(serialized:string):number|undefined{
+  return publicationWire(serialized)?.bytes;
+}
+export function copyCompactWireForStore(serialized:string,target:Uint8Array):boolean{
+  const wire=publicationWire(serialized);
+  if(!wire||wire.bytes!==target.byteLength)return false;
+  copyHistoryWire(wire.parts,target);
+  return true;
 }
 async function parseState(serialized:string):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');

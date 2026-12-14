@@ -4,24 +4,34 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {createInMemoryWorkspaceHistoryStore,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
-import {compactImageForStore} from '../../dist/workspace-commands/src/workspace-history.js';
+import {compactImageForStore,copyCompactWireForStore} from '../../dist/workspace-commands/src/workspace-history.js';
 import {readFrame,SNAPSHOT_INTERVAL,writeFrame} from '../../tools/history-journal.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const frameBytes=body=>Buffer.from(JSON.stringify({...body,checksum:hash(JSON.stringify(body))})+'\n');
 
-for(const large of [false,true])test(`snapshot preserves exact compact image bytes with ${large?'compressed':'plain'} output and opaque metadata`,async()=>{
+for(const size of ['small','compressed','above maximum'])test(`snapshot preserves exact compact image bytes with ${size} output and opaque metadata`,async()=>{
   const store=createInMemoryWorkspaceHistoryStore(),cas=store.compareAndSwap;
   store.compactHistory=true;
   const api=createWorkspaceHistoryApi(store);
   const extension=JSON.parse('{"__proto__":{"note":"保留"},"2":["\\ud800",null],"10":{"b":2,"a":1},"serialized":null}');
-  if(large)extension.long='多语言 🧩 "\\\n'.repeat(10000);
+  if(size==='above maximum')extension.long='列🌲'.repeat(610000);
+  if(size==='compressed')extension.long='多语言 🧩 "\\\n'.repeat(10000);
   const session=await api.startWorkspaceSession('wire-check',{...fixture,extension});
   let checked=0;
   store.compareAndSwap=async input=>{
     const compact=compactImageForStore(input.nextSerialized);
     assert.ok(compact);
+    if(size!=='small'){
+      const bytes=Buffer.from(input.nextSerialized),copy=Buffer.alloc(bytes.length+2,244);
+      assert.equal(copyCompactWireForStore(input.nextSerialized,copy),false);
+      assert.equal(copyCompactWireForStore(input.nextSerialized+' ',copy.subarray(1,-1)),false);
+      assert.equal(copyCompactWireForStore(input.nextSerialized,copy.subarray(1,-1)),true);
+      assert.deepEqual(copy.subarray(1,-1),bytes);
+      assert.equal(copy[0],244);assert.equal(copy.at(-1),244);
+      copy.fill(0);
+    }
     for(const nestedMarker of [false,true]){
       // Exercise unknown keys both around the serialized member and within
       // metadata. The latter contains the same member name as the envelope.
@@ -42,7 +52,8 @@ for(const large of [false,true])test(`snapshot preserves exact compact image byt
       }else expected=frameBytes({...common,kind:'snapshot',image});
       assert.deepEqual(frame.bytes,expected);
       const decoded=JSON.parse(frame.bytes);
-      assert.equal(decoded.version,large?2:1);
+      assert.equal(decoded.version,size==='compressed'?2:1);
+      assert.equal(frame.chain.at(-1).digest,hash(expected));
       if(decoded.version===2)assert.deepEqual(inflateRawSync(Buffer.from(decoded.data,'base64')),raw);
       const reopened=await readFrame(SNAPSHOT_INTERVAL,async()=>frame.bytes);
       assert.equal(reopened.record.serialized,input.nextSerialized);
@@ -58,4 +69,6 @@ for(const large of [false,true])test(`snapshot preserves exact compact image byt
   const result=await api.commitHistoryAction(session,plan);
   assert.equal(result.session.workspace.records[0].fields.name,'更新后的记录');
   assert.equal(checked,2);
+  const serialized=api.serializeWorkspaceSession(result.session);
+  assert.equal(copyCompactWireForStore(serialized,Buffer.alloc(Buffer.byteLength(serialized))),false);
 });

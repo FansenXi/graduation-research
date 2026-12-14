@@ -2,7 +2,7 @@
 // extension key order. Default store handles expose the public v2 session.
 import {createHash} from 'node:crypto';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
-import {compactImageForStore,compactWireBytesForStore} from '../dist/workspace-commands/src/workspace-history.js';
+import {compactImageForStore,compactWireBytesForStore,copyCompactWireForStore} from '../dist/workspace-commands/src/workspace-history.js';
 import {parseExactJson} from '../dist/package-io/src/index.js';
 import {transformHistoryStacks} from '../dist/workspace-commands/src/history-stacks.js';
 import {diffJson,applyJsonDelta} from './history-json-delta.mjs';
@@ -115,23 +115,37 @@ function rootMember(text,marker){
   }
   return -1;
 }
-function snapshotImageText(image,serialized){
+function snapshotParts(image,serialized){
   if(serialized===undefined||Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON')||typeof image.toJSON==='function')
-    return JSON.stringify(image);
-  // A locally published compact image is the very envelope that produced
-  // this exact serialized string. Reuse that text while encoding every other
-  // field normally, including unknown metadata and its original key order.
+    return;
+  // Preserve unknown metadata and its original order, even if an extension
+  // contains another member named "serialized".
   const skeleton=JSON.stringify({...image,serialized:null});
   const marker='"serialized":null';
   let index=skeleton.indexOf(marker);
   if(index!==skeleton.lastIndexOf(marker))index=rootMember(skeleton,marker);
-  if(index<0)return JSON.stringify(image);
-  return skeleton.slice(0,index)+'"serialized":'+serialized+skeleton.slice(index+marker.length);
+  if(index<0)return;
+  return {before:skeleton.slice(0,index)+'"serialized":',after:skeleton.slice(index+marker.length)};
 }
+const trailerLength=Buffer.byteLength(',"checksum":""}\n')+64;
 function snapshotFile(common,image,serialized){
-  // Encode the image once. Its buffer supplies both the exact UTF-8 length
-  // and the compression input; the plain fallback uses the same bytes.
-  const bytes=Buffer.from(snapshotImageText(image,serialized));
+  // Lay out the image once, in its final position. The compression path
+  // consumes only the image span; a plain snapshot needs no second copy.
+  const header=Buffer.from(JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":');
+  const parts=snapshotParts(image,serialized);
+  const before=Buffer.from(parts?.before??''),after=Buffer.from(parts?.after??'');
+  const text=parts?serialized:JSON.stringify(image);
+  const wireBytes=parts&&compactWireBytesForStore(serialized);
+  const length=wireBytes??Buffer.byteLength(text),start=header.length+before.length,end=start+length;
+  const bodyLength=end+after.length;
+  const frame=Buffer.allocUnsafe(bodyLength+trailerLength);
+  header.copy(frame);
+  before.copy(frame,header.length);
+  if(wireBytes===undefined||!copyCompactWireForStore(text,frame.subarray(start,end))){
+    if(frame.write(text,start,length)!==length)throw Error('incomplete snapshot image');
+  }
+  after.copy(frame,end);
+  const bytes=frame.subarray(header.length,bodyLength);
   if(bytes.length>=MIN_IMAGE&&bytes.length<=MAX_IMAGE){
     const packed=deflateRawSync(bytes,{level:1});
     if(4*Math.ceil(packed.length/3)+128<bytes.length){
@@ -139,13 +153,13 @@ function snapshotFile(common,image,serialized){
         rawLength:bytes.length,data:packed.toString('base64')})};
     }
   }
-  const prefix=JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":';
   // The body checksum and file digest cover the exact same image. Only
   // their endings differ, so fork the SHA-256 state before the closing brace.
-  const hash=createHash('sha256').update(prefix).update(bytes);
+  const hash=createHash('sha256').update(frame.subarray(0,bodyLength));
   const checksum=hash.copy().update('}').digest('hex');
   const trailer=Buffer.from(',"checksum":"'+checksum+'"}\n');
-  return {bytes:Buffer.concat([Buffer.from(prefix),bytes,trailer]),digest:hash.update(trailer).digest('hex')};
+  if(trailer.copy(frame,bodyLength)!==trailerLength)throw Error('incomplete snapshot checksum');
+  return {bytes:frame,digest:hash.update(trailer).digest('hex')};
 }
 function readSnapshot(frame){
   if(frame.version===VERSION)return frame.image;
