@@ -1,3 +1,4 @@
+import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
@@ -62,7 +63,8 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 // compact envelope boundary, workspace rows, compact entries and receipts
 // are immutable and shared across revisions. Only keep the canonical text
 // of these disjoint pieces, with weak keys and a fixed per-module budget.
-const encodeCompact=historyTextCache(1024*1024);
+const encodeCompact=historyTextCache(1024*1024-offsetBudget);
+const writeEnvelope=createCompactWriter();
 function canonicalCompact(payload:unknown):string{
   return encodeCompact(reuse=>{
     const piece=(value:unknown):string=>object(value)&&deeplyFrozen.has(value)
@@ -642,7 +644,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const successor:State={...candidate,revision,receipts:[...candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
       const envelope=await sessionEnvelope(successor,store.compactHistory);
-      const nextSerialized=JSON.stringify(envelope);
+      const nextSerialized=writeEnvelope(envelope,successor,plan.base);
       const publication:Publication={base:plan.base,next:{state:successor,serialized:nextSerialized},
         ...(envelope.version===3?{compact:Object.freeze(envelope)}:{}),
         ...(plan.request.action.kind==='edit'&&!plan.request.action.cancelGroup&&plan.edit?

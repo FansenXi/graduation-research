@@ -76,3 +76,25 @@ test('an oversized checksum pass preserves shared entries and returns the budget
   assert.equal(run([b,c]),'bc');
   assert.deepEqual(computed,[]);
 });
+
+test('compact wire encoding preserves JSON bytes across shared tails, moved rows, opaque keys and changing length',async()=>{
+  const {createCompactWriter}=await import('../../dist/workspace-commands/src/history-wire.js');
+  const write=createCompactWriter();
+  const a=Object.freeze(JSON.parse('{"__proto__":"🤝","b":"\u00E9","2":2,"1":1,"a":""}'));
+  const b=Object.freeze({name:'换行\n\"反斜杠\\','':true});
+  const c=Object.freeze({name:'替代\ud800'});
+  let base={state:{},serialized:''};
+  const long=Array.from({length:16400},(_,i)=>i%2?a:b);
+  for(const [past,future,receipts] of [
+    [[],[],[]],[[a],[],[b]],[[a,b,c],[],[b,c]],[[a,b],[c],[b,c,a]],
+    [[a],[c,b],[b,c,a,c]],[long,[a],[b]],[long.slice(),[],[a,b]],[[c],[],[]],
+  ]){
+    const state=Object.freeze({workspace:{note:'🧩'},past:Object.freeze(past),future:Object.freeze(future),
+      receipts:Object.freeze(receipts),untrustedRequestIds:[],extra:a});
+    const envelope={format:'mailuo-workspace-history-session',version:3,state,checksum:'0'.repeat(64)};
+    const serialized=write(envelope,state,base);
+    assert.equal(serialized,JSON.stringify(envelope));
+    assert.equal(write(envelope,state,{state,serialized:'altered'}),serialized);
+    base={state,serialized};
+  }
+});
