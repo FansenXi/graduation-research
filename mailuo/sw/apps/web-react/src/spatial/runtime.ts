@@ -61,13 +61,20 @@ export class SpatialRuntime {
   // setProjection can run before useFrame. A diagnostic must not combine
   // a new projection with positions from the previous frame.
   private frameProjection:SpatialProjection|null=null;
+  // Keep the first publication of this projection through subsequent camera
+  // frames. A later diagnostic poll may miss the first animation callback.
+  private firstPublishedAt:number|null=null;
   publishFrames(projection:SpatialProjection,frames:Map<string,RuntimeNodeFrame>):void{
     this.frames=frames;
+    if(this.frameProjection!==projection)this.firstPublishedAt=performance.now();
     this.frameProjection=projection;
     this.frameSerial++;
   }
   frameSerialFor(projection:SpatialProjection):number|null{
     return this.frameProjection===projection?this.frameSerial:null;
+  }
+  firstPublishedAtFor(projection:SpatialProjection):number|null{
+    return this.frameProjection===projection?this.firstPublishedAt:null;
   }
   /** R3F coalesces requests before the next display frame. */
   requestFrame:()=>void=()=>{};
@@ -98,7 +105,7 @@ export class SpatialRuntime {
   reset():void{
     this.dragFrames.reset();this.hoveredBranchRenderId=null;
     this.overheadFocus.clear();this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
-    this.errors=[];this.projection=null;this.adapter=null;this.frameProjection=null;this.frameSerial=0;
+    this.errors=[];this.projection=null;this.adapter=null;this.frameProjection=null;this.frameSerial=0;this.firstPublishedAt=null;
   }
 }
 

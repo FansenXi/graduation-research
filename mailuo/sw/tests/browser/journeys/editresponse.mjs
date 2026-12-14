@@ -22,7 +22,7 @@ function observe(trigger,{name,visible,ids,operation}){
   trigger.addEventListener('click',event=>{
     const start=event.timeStamp,elapsed=()=>performance.now()-start;
     const sample={name,visible,operation,dispatchMs:elapsed(),pendingDomMs:null,pendingFrameMs:null,
-      responseMs:null,layerFrameMs:null,initialSerial,legacyCanvasFrameMs:null,canvasFrameMs:null};
+      responseMs:null,layerFrameMs:null,initialSerial,legacyCanvasFrameMs:null,publishedMs:null,canvasFrameMs:null};
     window.__editResponse=sample;
     const pending=()=>trigger.matches(marker)&&trigger.checkVisibility({opacityProperty:true,visibilityProperty:true});
     const dom=()=>{if(sample.pendingDomMs===null&&pending())sample.pendingDomMs=elapsed();};
@@ -50,6 +50,7 @@ function observe(trigger,{name,visible,ids,operation}){
           if(expected&&Number.isInteger(serial)&&serial>(initialSerial??0)){
             sample.canvasFrameSerial=serial;
             sample.canvasFrameMs=elapsed();
+            if(Number.isFinite(diagnostic.firstPublishedAt))sample.publishedMs=diagnostic.firstPublishedAt-start;
             const commits=performance.getEntriesByType('resource').filter(r=>
               r.initiatorType==='fetch'&&r.startTime>=start&&r.name.endsWith('/'+operation));
             sample.responseMs=commits[0]?.responseEnd-start;
@@ -104,6 +105,7 @@ export async function run(ctx){
     assert.ok(!sample.timeout,'图层目录和画布应同时反映预期的节点显示');
     assert.ok(Number.isFinite(sample.responseMs)&&sample.responseMs>0);
     assert.ok(sample.canvasFrameSerial>(sample.initialSerial??0));
+    assert.ok(Number.isFinite(sample.publishedMs)&&sample.publishedMs>=0&&sample.publishedMs<=sample.canvasFrameMs,'目标投影应在输入后、首次观察到几何帧前发布');
     assert.ok(sample.legacyCanvasFrameMs!==null&&sample.legacyCanvasFrameMs<=sample.canvasFrameMs);
     // Fast replies may race a delayed animation callback. Keep slow frames in
     // the distribution. The separately held request below must paint pending.

@@ -1594,7 +1594,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           trailRenderIds:propsRef.current.readingContext?.trailRenderIds??[],
           relatedRenderIds:[...(propsRef.current.readingContext?.relatedRenderIds??[])],
           nextRenderId:propsRef.current.readingContext?.nextRenderId??null,
-          currentFrameSerial:runtimeRef.current.frameSerialFor(adapterNow.projection),nodes};
+          currentFrameSerial:runtimeRef.current.frameSerialFor(adapterNow.projection),
+          firstPublishedAt:runtimeRef.current.firstPublishedAtFor(adapterNow.projection),nodes};
       },
       hitAt:(x,y)=>probeRef.current?.(x,y)??null,
       errors:errorsRef.current,

@@ -25,3 +25,24 @@ test('a smaller projection cannot claim the previous frame by matching just its 
   runtime.reset();
   assert.equal(runtime.frameSerialFor(reduced),null);
 });
+
+test('publication time stays with the current projection until it is replaced or reset',t=>{
+  let now=10;
+  t.mock.method(performance,'now',()=>now);
+  const runtime=new SpatialRuntime(false),a={},b={};
+  assert.equal(runtime.firstPublishedAtFor(a),null);
+  runtime.publishFrames(a,new Map());
+  now=20;
+  runtime.publishFrames(a,new Map());
+  assert.equal(runtime.frameSerialFor(a),2);
+  assert.equal(runtime.firstPublishedAtFor(a),10);
+  assert.equal(runtime.firstPublishedAtFor(b),null);
+  runtime.publishFrames(b,new Map());
+  assert.equal(runtime.firstPublishedAtFor(a),null);
+  assert.equal(runtime.firstPublishedAtFor(b),20);
+  now=30;
+  runtime.publishFrames(a,new Map());
+  assert.equal(runtime.firstPublishedAtFor(a),30);
+  runtime.reset();
+  assert.equal(runtime.firstPublishedAtFor(a),null);
+});

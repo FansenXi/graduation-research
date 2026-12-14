@@ -15,15 +15,19 @@ function observe(input,title){
     if(event.key!=='Enter')return;
     const start=event.timeStamp,time=()=>+(performance.now()-start).toFixed(2);
     const sample=window.__topicResponse={title,initialSerial,dispatchMs:time(),pendingFrameMs:null,
-      responseMs:null,dialogClosedMs:null,geometryMs:null,focusMs:null,visibleMs:null,readyMs:null};
+      responseMs:null,dialogClosedMs:null,publishedMs:null,geometryMs:null,focusMs:null,visibleMs:null,readyMs:null};
     function frame(){
       if(sample.pendingFrameMs===null&&form.open&&confirm.disabled&&confirm.textContent.includes('保存'))sample.pendingFrameMs=time();
       if(!form.open){
         sample.dialogClosedMs??=time();
         if(document.activeElement?.tagName==='CANVAS')sample.focusMs??=time();
         const diagnostic=window.__spatialDebug.diagnose();
-        if(diagnostic.currentFrameSerial>initialSerial&&diagnostic.nodes.some(n=>n.kind==='record'&&!before.has(n.renderId)&&n.frame?.visible)){
-          sample.geometryMs??=time();
+        const serial=diagnostic.currentFrameSerial;
+        if(sample.geometryMs===null&&Number.isInteger(serial)&&serial>(initialSerial??0)
+          &&diagnostic.nodes.some(n=>n.kind==='record'&&!before.has(n.renderId)&&n.frame?.visible)){
+          sample.geometryMs=time();
+          sample.canvasFrameSerial=serial;
+          if(Number.isFinite(diagnostic.firstPublishedAt))sample.publishedMs=+(diagnostic.firstPublishedAt-start).toFixed(2);
         }
         const marker=[...document.querySelectorAll('.spatial-label[data-selected=true]')]
           .find(e=>e.querySelector('.spatial-label-text')?.textContent===title);
@@ -76,6 +80,8 @@ export async function run(ctx){
       samples.push({...sample,key});
       await writeFile(join(dir,'samples.json'),JSON.stringify(samples,null,2));
       assert.ok(!sample.timeout);assert.equal(sample.commitCount,1);
+      assert.ok(sample.canvasFrameSerial>(sample.initialSerial??0));
+      assert.ok(Number.isFinite(sample.publishedMs)&&sample.publishedMs>=0&&sample.publishedMs<=sample.geometryMs,'目标投影应在输入后、首次观察到几何帧前发布');
       await heading(title).waitFor();await settle(page);
     });
   }
