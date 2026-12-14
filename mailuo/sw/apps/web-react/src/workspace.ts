@@ -168,11 +168,16 @@ export async function parseProjectWorkspace(text:string,prior?:Workspace):Promis
 export function selectWorkspaceView(workspace: Workspace, id: string): Workspace {
   const selected = workspace.viewEditors.find(candidate => candidate.view.id === id);
   if (!selected || selected === workspace.viewEditor) return workspace;
+  // A published editor is sealed and its decoded schema is held privately.
+  // The schema has already passed the same registry checks used by its public
+  // getter. Unsealed editors still resolve through that getter, which callers
+  // may have replaced, and every presentation remains a fresh result.
+  const schema = publishedGraphs.has(workspace.editor) ? projectionData.get(workspace.editor)?.schema : undefined;
   return {
     ...workspace,
     viewEditor: selected,
     view: selected.view,
-    presentation: resolvePresentation(workspace.editor.schema.toJSON(), selected.view),
+    presentation: resolvePresentation(schema ?? workspace.editor.schema.toJSON(), selected.view),
   };
 }
 
