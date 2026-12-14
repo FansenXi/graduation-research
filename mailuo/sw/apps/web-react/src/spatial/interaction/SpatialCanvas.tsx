@@ -1,3 +1,4 @@
+import {publishCanvasFrame} from '../canvas-frames';
 import {dragProjector} from '../drag-preview.js';
 import {semanticHits} from '../../authored-edge-semantics.js';
 import {SemanticBadges} from './SemanticBadges.js';
@@ -1118,6 +1119,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[runtime,props.selectedId,props.selectedRelationId,props.selectedRelationRenderId]);
 
   const onFrame=useCallback((dtSeconds:number)=>{
+    // GraphScene has already stepped the rig and published the current geometry.
+    publishCanvasFrame(propsRef.current.handleRef);
     frameCountRef.current++;
     meterRef.current?.mark(dtSeconds*1000);
     const rigInstance=rigRef.current;
@@ -1503,7 +1506,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
   const handle=useMemo<SpatialHandle>(()=>({
-    hasDisplayFrame:renderId=>runtimeRef.current.frames.get(renderId)?.visible===true,
+    hasDisplayFrame:renderId=>{
+      const scene=adapterRef.current,instance=runtimeRef.current;
+      return !!scene&&!propsRef.current.projectionPending&&instance.frameSerialFor(scene.projection)!==null&&
+        instance.frames.get(renderId)?.visible===true;
+    },
     revealDisplayInView:renderId=>{
       const camera=rigRef.current,scene=adapterRef.current;
       if(!camera||!scene?.authoredLayers||propsRef.current.projectionPending||propsRef.current.readingContext)return false;

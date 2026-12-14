@@ -5071,7 +5071,7 @@ function App(){
         </div>}
       </section>:semanticConfig&&<div className="atlas-heading"><h1>知识的形成与传递</h1></div>}
       <CanvasCreationHandoff key={viewScopeId} handle={creationHandoff} canvas={spatialControls}/>
-      {canvasCreateDraft&&ws&&<CanvasCreationSession handoff={creationHandoff} initial={canvasCreateDraft} handle={creationSession}
+      {canvasCreateDraft&&ws&&<CanvasCreationSession canvas={spatialControls} handoff={creationHandoff} initial={canvasCreateDraft} handle={creationSession}
         session={draftSession} viewId={ws.view.id} inputChannel={canvasInputs.current} onDraftInput={touchEditorDraft}
         pendingOutcome={historyOutcome?.session===draftSession} confirmed={canvasCreateConfirmed}
         revision={()=>projectService.historyState()?.revision} onCommit={commitCanvasNode}

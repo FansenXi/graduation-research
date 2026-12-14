@@ -1,8 +1,9 @@
-import {useEffect,useImperativeHandle,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useImperativeHandle,useLayoutEffect,useRef,useState} from 'react';
 import type {Ref,RefObject} from 'react';
 import type {CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import type {EntityInputChannel,LiveInputReceipt} from './live-input-coordinator';
-import type {SpatialHandle} from './spatial/contracts';
+import type {CanvasRef} from './spatial/canvas-frames';
+import {trackCreationMarker} from './canvas-creation-marker';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 
 type Point={x:number;y:number};
@@ -14,40 +15,19 @@ export type CanvasCreationHandle={place:(draft:CanvasCreateDraft)=>void};
 type Submission={name:string;input?:LiveInputReceipt<string>;resolve:()=>void;reject:(error:unknown)=>void};
 type Item={id:string;draft:CanvasCreateDraft;submission?:Submission};
 type Props={
-  handoff:RefObject<HandoffHandle|null>;handle:Ref<CanvasCreationHandle>;initial:CanvasCreateDraft;session:string;viewId:string;
+  canvas:CanvasRef;handoff:RefObject<HandoffHandle|null>;handle:Ref<CanvasCreationHandle>;initial:CanvasCreateDraft;session:string;viewId:string;
   inputChannel:EntityInputChannel;pendingOutcome:boolean;confirmed:boolean;
   onDraftInput:()=>void;onReset:()=>void;onEmpty:()=>void;
   onCommit:(draft:CanvasCreateDraft,name:string,input?:LiveInputReceipt<string>)=>Promise<string>;
   revision:()=>number|undefined;
 };
 
-function PendingNode({draft,name}:{draft:CanvasCreateDraft;name:string}){
+function PendingNode({draft,name,canvas,publication,finish}:{
+  draft:CanvasCreateDraft;name:string;canvas:CanvasRef;publication?:Published;finish?:(item:Published)=>void;
+}){
   const marker=useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{
-    const el=marker.current!,host=el.offsetParent,label=el.firstElementChild;
-    if(!host||!label)return;
-    let width=host.clientWidth,labelWidth=label.clientWidth,frame=0;
-    const observer=new ResizeObserver(()=>{
-      width=host.clientWidth;
-      if(label.clientWidth)labelWidth=label.clientWidth;
-    });
-    observer.observe(host);observer.observe(label);
-    let previous:Point|undefined,previousWidth=0,previousLabel=0;
-    const sync=()=>{
-      const p=draft.project?draft.project():draft.anchor;
-      if(el.hidden===!!p)el.hidden=!p;
-      if(p&&(previous?.x!==p.x||previous.y!==p.y||width!==previousWidth||labelWidth!==previousLabel)){
-        const left=Math.max(4,Math.min(width-labelWidth-4,p.x-labelWidth/2));
-        el.style.left=p.x+'px';el.style.top=p.y+'px';
-        el.style.setProperty('--label-offset',left-p.x+'px');
-        el.toggleAttribute('data-below',p.y<42);
-        previous=p;previousWidth=width;previousLabel=labelWidth;
-      }
-      frame=requestAnimationFrame(sync);
-    };
-    sync();
-    return ()=>{cancelAnimationFrame(frame);observer.disconnect();};
-  },[draft]);
+  useLayoutEffect(()=>trackCreationMarker(marker.current!,canvas,draft,publication&&finish?
+    {renderId:publication.renderId,finish:()=>finish(publication)}:undefined),[draft,canvas,publication,finish]);
   return <div className="pending-node" ref={marker} data-state="saving" role="status"
     aria-label={name+'，正在创建'} style={{left:draft.anchor.x,top:draft.anchor.y}}>
     <span>{name}</span>
@@ -59,23 +39,12 @@ export type HandoffHandle={show:(marker:Published)=>void};
 
 // Publishing a revision and drawing its projection are independent. Keep the
 // submitted point until its first scene frame without stalling the next write.
-export function CanvasCreationHandoff({handle,canvas}:{handle:Ref<HandoffHandle>;canvas:RefObject<SpatialHandle|null>}){
+export function CanvasCreationHandoff({handle,canvas}:{handle:Ref<HandoffHandle>;canvas:CanvasRef}){
   const [markers,setMarkers]=useState<Published[]>([]);
   useImperativeHandle(handle,()=>({show:marker=>setMarkers(current=>[...current,marker])}),[]);
-  useEffect(()=>{
-    if(!markers.length)return;
-    let frame=0;
-    const check=()=>{
-      const ready=markers.filter(item=>canvas.current?.hasDisplayFrame(item.renderId));
-      if(ready.length)setMarkers(current=>current.filter(item=>!ready.includes(item)));
-      else frame=requestAnimationFrame(check);
-    };
-    frame=requestAnimationFrame(check);
-    // Filtered, deleted or offscreen displays may never acquire a frame.
-    const expiry=setTimeout(()=>setMarkers(current=>current.filter(item=>!markers.includes(item))),2000);
-    return ()=>{cancelAnimationFrame(frame);clearTimeout(expiry);};
-  },[markers,canvas]);
-  return <>{markers.map(item=><PendingNode key={item.renderId} draft={item.draft} name={item.name}/>)}</>;
+  const finish=useCallback((item:Published)=>setMarkers(current=>current.filter(other=>other!==item)),[]);
+  return <>{markers.map(item=><PendingNode key={item.renderId} canvas={canvas} draft={item.draft}
+    name={item.name} publication={item} finish={finish}/>)}</>;
 }
 
 // Keep unsaved intents small. Never queue an editor snapshot or a publication
@@ -132,7 +101,7 @@ export function CanvasCreationSession(props:Props){
     // mounted and restore it when the author resolves the rejected edit.
     const paused=index>0&&!head?.submission;
     return <div key={item.id} hidden={paused&&editing}>
-      {item.submission&&<PendingNode draft={draft} name={item.submission.name}/>}
+      {item.submission&&<PendingNode canvas={props.canvas} draft={draft} name={item.submission.name}/>}
       <CanvasNodeNameEditor anchor={draft.anchor} hideWhileSaving active={!paused}
         inputChannel={props.inputChannel} inputKey={JSON.stringify([props.session,props.viewId,draft.target,draft.position,item.id])}
         onDraftInput={index===0?props.onDraftInput:undefined}
