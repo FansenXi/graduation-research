@@ -19,9 +19,11 @@ const pack=entries=>transformHistoryStacks({workspace:entries.at(-1).after,past:
 test('a verified undo prefix follows the exact first live baseline across repeated trims and refills',()=>{
   const entries=series(335),verified=new WeakSet(entries),window=createHistoryWindow(verified);
   let tail=entries.slice(0,143);
+  let previousLength=143;
   for(const length of [143,219,335]){
     const full=entries.slice(0,length);
-    if(length>143)tail.push(...entries.slice(length===219?143:219,length));
+    tail.push(...entries.slice(previousLength,length));
+    previousLength=length;
     const packed=pack(full);
     tail=window.trim(tail,packed);
     assert.ok(tail.length>0&&tail.length<full.length);
@@ -47,10 +49,12 @@ test('a verified undo prefix follows the exact first live baseline across repeat
 
 test('a checkpoint or unverified branch stays live and a changed anchor cannot authorize old rows',()=>{
   const entries=series(240),verified=new WeakSet(entries),window=createHistoryWindow(verified);
-  verified.delete(entries[39]);
+  const exceptions=[39,61,138];
+  for(const i of exceptions)verified.delete(entries[i]);
   const packed=pack(entries);
   const tail=window.trim(entries,packed);
-  assert.equal(tail[0],entries[39]);
+  assert.ok(tail.length<entries.length/2);
+  assert.deepEqual(window.checks(tail).map(item=>item.index),exceptions);
   assert.equal(window.samePrefix(tail,entries),false);
   assert.equal(window.samePrefix(tail,window.trim(entries,structuredClone(packed))),false);
   assert.equal(window.trim(tail,packed),tail);
@@ -58,5 +62,17 @@ test('a checkpoint or unverified branch stays live and a changed anchor cannot a
   const fork=window.fork(tail,false);
   fork[0]={...fork[0],before:structuredClone(fork[0].before)};
   assert.throws(()=>window.expand(fork),/anchor/);
-  assert.deepEqual(window.expand(tail),entries);
+  const restored=window.expand(tail);
+  assert.deepEqual(restored,entries);
+  for(const i of exceptions){
+    assert.equal(restored[i],entries[i]);
+    assert.equal(verified.has(restored[i]),false);
+  }
+  let live=tail;
+  for(let i=entries.length-1;i>=0;i--){
+    live=window.fork(live,true);
+    assert.deepEqual(window.checks(live)?.map(item=>item.index)??[],exceptions.filter(n=>n<=i-live.length));
+    const latest=live.pop();
+    if(exceptions.includes(i))assert.equal(latest,entries[i]);
+  }
 });

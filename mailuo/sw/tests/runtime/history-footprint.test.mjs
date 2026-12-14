@@ -90,3 +90,20 @@ test('general graph accounting keeps reachable aliases of replaced arrays',()=>{
   assert.ok(budget-fits.remaining(next,budget)>=exact(next));
   assert.equal(fits(next,exact(next)-1),false);
 });
+
+test('a retained checkpoint charges its complete off-stack graph, sharing only actual aliases',()=>{
+  const workspace={id:'doc',records:[{id:'one'}]};
+  const roots=new WeakMap(),fits=createHistoryFootprint({extraRoots:state=>roots.get(state)});
+  const state={workspace,past:[],future:[],receipts:[]};
+  const entry={before:workspace,after:{...workspace,rows:['校验'.repeat(2000)]}};
+  const checks=[{index:0,entry}];
+  roots.set(state,checks);
+  const size=exact([state,checks])-64-2*8;
+  assert.equal(fits(state,size-1),false);
+  assert.equal(fits(state,size),true);
+  const next={...state,receipts:[{id:'changed'}]};
+  roots.set(next,checks);
+  const total=exact([next,checks])-64-2*8;
+  assert.equal(fits(next,total-1,state),false);
+  assert.equal(fits(next,total,state),true);
+});

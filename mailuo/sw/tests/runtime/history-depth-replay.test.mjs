@@ -120,6 +120,18 @@ async function runPhase({directory,phase,previous,compactHistory}){
       assert.deepEqual(session.workspace,expected(n));
       assert.equal(session.canUndo,n>0);
       assert.equal(session.canRedo,true);
+      if(compactHistory&&n===edits-63){
+        // The last live entry anchors a packed prefix. Cancelling a new
+        // group must recover the whole redo branch before the next refill.
+        await apply('branch-typing',{...rename(n+1),groupId});
+        assert.equal(session.canRedo,false);
+        await apply('branch-cancel',cancel);
+        assert.deepEqual(session.workspace,expected(n));
+        assert.equal((await inspect()).future,edits-n);
+        await apply('branch-redo',{kind:'redo'});
+        assert.deepEqual(session.workspace,expected(n+1));
+        await apply('branch-undo',{kind:'undo'});
+      }
     }
   }else if(phase==='cancel'){
     // Keep this API's focus owner through a snapshot, including the
@@ -187,6 +199,27 @@ async function runPhase({directory,phase,previous,compactHistory}){
     const exported=await inspectWorkspaceHistorySession(api.serializeWorkspaceSession(session),store.readCheckpoint);
     assert.deepEqual(exported.workspace,session.workspace);
     assert.deepEqual(exported.untrustedRequestIds,exported.receipts.map(receipt=>receipt.requestId));
+  }else if(phase==='archive'){
+    const n=checkpointRequest.expectedRevision;
+    for(let i=1;i<=70;i++)await apply('after-checkpoint:'+i,rename(n+i));
+    const publish=store.compareAndSwap;
+    let checks=0;
+    store.compareAndSwap=async input=>{
+      const before=api.serializeWorkspaceSession(session);
+      const validate=reader=>verifyWorkspaceHistoryTransition(before,input.nextSerialized,input.request,reader,input.focusOwner);
+      await assert.rejects(validate(async()=>undefined),/checkpoint is missing/);
+      await validate((...args)=>{checks++;return store.readCheckpoint(...args);});
+      return publish(input);
+    };
+    await apply('archived-check',{kind:'undo'});
+    assert.equal(checks,2,'both the current and successor history must check their archived restore');
+    store.compareAndSwap=publish;
+    for(let i=69;i>0;i--)await apply('back-to-checkpoint:'+i,{kind:'undo'});
+    assert.deepEqual(session.workspace,expected(n));
+    await apply('undo-archived-checkpoint',{kind:'undo'});
+    assert.deepEqual(session.workspace,expected(edits));
+    await apply('redo-archived-checkpoint',{kind:'redo'});
+    assert.deepEqual(session.workspace,expected(n));
   }else assert.fail('unknown phase '+phase);
   return {checkpoint,snapshot:await inspect()};
 }
@@ -201,6 +234,12 @@ if(workerData?.historyDepth){
   for(const phase of ['write','undo','cancel','redo','restore','retry'])previous=await restart(directory,phase,previous,compactHistory);
   assert.equal(previous.snapshot.past,editCount(compactHistory)+1);
   assert.equal(previous.snapshot.future,0);
+  if(compactHistory){
+    const restored=await restart(directory,'archive',previous,compactHistory);
+    assert.equal(restored.snapshot.past,editCount(compactHistory)+1);
+    assert.equal(restored.snapshot.future,70);
+    await restart(directory,'read',restored,compactHistory);
+  }
 });
 
 if(!workerData?.historyDepth)test('a public checkpoint preserves the editor preview and both clients can continue writing',async t=>{

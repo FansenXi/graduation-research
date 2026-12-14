@@ -309,7 +309,9 @@ let retained:WeakRef<CapturedSession>|undefined;
 // Input JSON has no aliases. applyAction makes fresh past and future arrays
 // (including any displaced redo branch), and a publication appends receipts
 // into a new array. No successor points at the old root containers.
-const withinBudget=createHistoryFootprint({exclusiveRootArrays:true});
+const withinBudget=createHistoryFootprint({
+  exclusiveRootArrays:true,extraRoots:state=>historyWindow.checks(state.past as Entry[]),
+});
 const pins=new WeakMap<object,CapturedSession>();
 const pinnedImages=new WeakMap<CapturedSession,WeakRef<Readonly<Envelope>>>();
 const partialBlocks=new WeakMap<object,object>();
@@ -466,6 +468,8 @@ async function checkedEntries(state:State,authority:boolean,readCheckpoint?:Work
   // A compact history can have many distinct versions of a single row.
   // Their exact text already crossed the session checksum boundary.
   const validateV3=authority?createFrozenWorkspaceValidatorV3():undefined;
+  const checks=historyWindow.checks(state.past);
+  if(checks)for(const {entry} of checks)await verifyEntry(entry,state.workspaceId,authority,readCheckpoint,validateV3);
   // Both stacks are session-owned. Inspect them in order without
   // constructing another array of the entire undo and redo history.
   for(const stack of [state.past,state.future])for(let i=0;i<stack.length;i++){

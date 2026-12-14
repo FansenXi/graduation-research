@@ -4,6 +4,10 @@ type HistoryRoots={
   past:readonly {before:object;after:object}[];
   future:readonly {before:object;after:object}[];
 };
+interface HistoryFootprintOptions {
+  exclusiveRootArrays?:boolean;
+  extraRoots?:(state:HistoryRoots)=>readonly unknown[]|undefined;
+}
 
 /** An upper bound for a private, immutable JSON history graph. Count each
  * object once, and charge arrays for *all* their reference slots.
@@ -13,7 +17,7 @@ type HistoryRoots={
  * another path may still retain it. If the bound stops fitting, measure the
  * actual graph afresh before making the admission decision.
  */
-export function createHistoryFootprint({exclusiveRootArrays=false}={}){
+export function createHistoryFootprint({exclusiveRootArrays=false,extraRoots}:HistoryFootprintOptions={}){
   const arrayCharge=(array:readonly unknown[])=>64+8*array.length;
   const sizes=new WeakMap<HistoryRoots,number>();
   function measure(state:HistoryRoots,limit:number,base?:HistoryRoots,used=0){
@@ -52,6 +56,9 @@ export function createHistoryFootprint({exclusiveRootArrays=false}={}){
       }
     }
     visit(state,base);
+    // Deferred history can still hold complete checkpoint entries outside
+    // the live stacks. Include those roots with the same object accounting.
+    if(extraRoots&&used<=limit)visit(extraRoots(state),base&&extraRoots(base));
     return used;
   }
   function fits(state:HistoryRoots,limit:number,base?:HistoryRoots):boolean{

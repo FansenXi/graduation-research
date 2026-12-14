@@ -6,37 +6,45 @@ import {transformHistoryStacks} from './history-stacks.js';
 // preferences that may differ from the current workspace.
 type JsonRecord=Record<string,unknown>;
 type LiveEntry={before:JsonRecord};
-type Prefix={rows:JsonRecord[];anchor:JsonRecord};
+type Check<Entry>={index:number;entry:Entry};
+type Prefix<Entry>={rows:JsonRecord[];anchor:JsonRecord;checks:Check<Entry>[]};
 const page=64;
 
 export function createHistoryWindow<Entry extends LiveEntry>(verified:WeakSet<Entry>){
-  const prefixes=new WeakMap<Entry[],Prefix>();
+  const prefixes=new WeakMap<Entry[],Prefix<Entry>>();
   function prefix(tail:Entry[]){
     const prior=prefixes.get(tail);
     if(prior&&prior.anchor!==tail[0]?.before)throw Error('history window anchor changed');
     return prior;
   }
-  function attach(tail:Entry[],rows:JsonRecord[]){
-    if(rows.length)prefixes.set(tail,{rows,anchor:tail[0]!.before});
+  function attach(tail:Entry[],rows:JsonRecord[],checks:Check<Entry>[]){
+    if(rows.length)prefixes.set(tail,{rows,anchor:tail[0]!.before,checks});
     return tail;
   }
   function trim(tail:Entry[],packed:JsonRecord[]){
     const prior=prefix(tail),offset=prior?.rows.length??0;
     if(packed.length!==offset+tail.length)throw Error('history window length changed');
     if(tail.length<2*page)return tail;
-    // Authoritative checkpoint reads (also inside displaced redo branches)
-    // must run again. Leave those entries and everything nearer live.
-    let end=0;
-    while(end<tail.length-page&&verified.has(tail[end]!))end++;
-    if(!end)return tail;
-    return attach(tail.slice(end),packed.slice(0,offset+end));
+    // A checkpoint (even in a displaced redo branch) needs its complete
+    // entry on every verification. Keep just these exceptions, in order.
+    const end=tail.length-page,checks=prior?.checks.slice()??[];
+    for(let i=0;i<end;i++){
+      const entry=tail[i]!;
+      if(!verified.has(entry))checks.push({index:offset+i,entry});
+    }
+    return attach(tail.slice(end),packed.slice(0,offset+end),checks);
   }
-  function restore(tail:Entry[],prior:Prefix,start:number){
+  function restore(tail:Entry[],prior:Prefix<Entry>,start:number){
     const data={workspace:prior.anchor,past:prior.rows.slice(start),future:[]};
     const decoded=transformHistoryStacks(data,false).past as Entry[];
     // These rows came only from the private reversible encoder after full
     // validation. Public imports always replay their actions independently.
-    for(const entry of decoded)verified.add(entry);
+    let check=prior.checks.length-1;
+    for(let i=decoded.length-1;i>=0;i--){
+      const original=prior.checks[check];
+      if(original?.index===i+start){decoded[i]=original.entry;check--;}
+      else verified.add(decoded[i]!);
+    }
     return decoded.concat(tail);
   }
   function fork(tail:Entry[],pop:boolean){
@@ -46,7 +54,7 @@ export function createHistoryWindow<Entry extends LiveEntry>(verified:WeakSet<En
     // lost across undo or cancellation of a focused edit.
     if(pop&&tail.length===1){
       const start=Math.max(0,prior.rows.length-page);
-      return attach(restore(tail,prior,start),prior.rows.slice(0,start));
+      return attach(restore(tail,prior,start),prior.rows.slice(0,start),prior.checks.filter(item=>item.index<start));
     }
     const next=tail.slice();
     prefixes.set(next,prior);
@@ -54,6 +62,7 @@ export function createHistoryWindow<Entry extends LiveEntry>(verified:WeakSet<En
   }
   return {
     trim,fork,
+    checks(tail:Entry[]){return prefix(tail)?.checks;},
     storage(tail:Entry[]){
       const prior=prefix(tail);
       return prior?256+8*prior.rows.length:0;
@@ -71,7 +80,8 @@ export function createHistoryWindow<Entry extends LiveEntry>(verified:WeakSet<En
       if(left===right)return true;
       // Separate replays at a page boundary produce distinct arrays but
       // must retain exactly the same immutable rows in the same order.
-      return !!left&&!!right&&left.rows.length===right.rows.length&&left.rows.every((row,i)=>row===right.rows[i]);
+      return !!left&&!!right&&left.rows.length===right.rows.length&&left.rows.every((row,i)=>row===right.rows[i])&&
+        left.checks.length===right.checks.length&&left.checks.every((item,i)=>item===right.checks[i]);
     },
   };
 }
