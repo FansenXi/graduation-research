@@ -36,6 +36,10 @@ function LayerOutline({layer,bounds,runtime}:{
   const geometry=useMemo(()=>{
     const value=new THREE.BufferGeometry();
     value.setAttribute('position',new THREE.BufferAttribute(new Float32Array(5*3),3).setUsage(THREE.DynamicDrawUsage));
+    // The outline is real, visible geometry in the editing scene. Give it
+    // the same vertex-color format as topic curves so both use one Three.js
+    // shader program. White leaves the material's color and opacity intact.
+    value.setAttribute('color',new THREE.BufferAttribute(new Float32Array(5*4).fill(1),4));
     return value;
   },[]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
@@ -56,7 +60,7 @@ function LayerOutline({layer,bounds,runtime}:{
     if(material.current)material.current.opacity=THREE.MathUtils.clamp(weight*(meso?.34:.16),.02,.6);
   },-950);
   return <lineSegments geometry={geometry} frustumCulled={false}>
-    <lineBasicMaterial ref={material} color={color} transparent opacity={.18} depthWrite={false}/>
+    <lineBasicMaterial ref={material} color={color} vertexColors transparent opacity={.18} depthWrite={false}/>
   </lineSegments>;
 }
 
