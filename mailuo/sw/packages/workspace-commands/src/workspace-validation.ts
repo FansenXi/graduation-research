@@ -4,7 +4,7 @@ import {decodeWorkspaceVersioned,validateWorkspaceV3Json,importWorkspaceJson} fr
 // session. Small and medium inputs use the built-in implementation; large
 // inputs stay on the asynchronous Web Crypto path to bound main-thread work.
 // Browsers and older Node releases keep the same Web Crypto implementation.
-type NativeHash={update(value:string|Uint8Array<ArrayBuffer>):NativeHash;digest(encoding:'hex'):string};
+type NativeHash={update(value:string|Uint8Array):NativeHash;digest(encoding:'hex'):string};
 type NativeCrypto={createHash(algorithm:'sha256'):NativeHash};
 const host=(globalThis as {process?:{versions?:{node?:string};getBuiltinModule?:(id:string)=>unknown}}).process;
 const nativeCrypto=host?.versions?.node&&typeof host.getBuiltinModule==='function'?
@@ -15,6 +15,38 @@ export async function digest(value:string|Uint8Array<ArrayBuffer>):Promise<strin
     return nativeCrypto.createHash('sha256').update(value).digest('hex');
   const bytes=await crypto.subtle.digest('SHA-256',typeof value==='string'?new TextEncoder().encode(value):value);
   return [...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+// Canonical history is already split into immutable UTF-8 fragments. Feed
+// bounded batches to Node's synchronous hash instead of making a second full
+// image. Other hosts retain the existing contiguous Web Crypto input.
+export async function digestHistoryParts(parts:readonly (Uint8Array|number)[],length:number):Promise<string>{
+  if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&length<=maxSynchronousHashLength){
+    const hash=nativeCrypto.createHash('sha256');
+    const buffer=new Uint8Array(Math.min(length,64*1024));
+    let used=0;
+    const flush=()=>{if(used){hash.update(buffer.subarray(0,used));used=0;}};
+    for(const part of parts){
+      if(typeof part==='number'){
+        if(used===buffer.length)flush();
+        buffer[used++]=part;
+      }else if(part.length>=buffer.length){
+        flush();hash.update(part);
+      }else{
+        if(used+part.length>buffer.length)flush();
+        buffer.set(part,used);used+=part.length;
+      }
+    }
+    flush();
+    return hash.digest('hex');
+  }
+  const bytes=new Uint8Array(length);
+  let offset=0;
+  for(const part of parts){
+    if(typeof part==='number')bytes[offset++]=part;
+    else{bytes.set(part,offset);offset+=part.byteLength;}
+  }
+  return digest(bytes);
 }
 
 // Only a successful decode of the same serialized workspace is reusable.

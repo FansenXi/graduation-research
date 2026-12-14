@@ -3,7 +3,7 @@ import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson} from '../../package-io/src/index.js';
-import {digest,validateWorkspaceJson} from './workspace-validation.js';
+import {digest,digestHistoryParts,validateWorkspaceJson} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -64,7 +64,7 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 // once. Never expose a cached view or its backing buffer to a caller.
 const encodeCompact=historyTextCache<Uint8Array>(1024*1024-offsetBudget);
 const writeEnvelope=createCompactWriter();
-function canonicalCompact(payload:unknown):Uint8Array<ArrayBuffer>{
+function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:number}{
   return encodeCompact(reuse=>{
     const encoder=new TextEncoder();
     const parts:(Uint8Array|number)[]=[];
@@ -99,13 +99,7 @@ function canonicalCompact(payload:unknown):Uint8Array<ArrayBuffer>{
       }
     }
     append(payload,0);
-    const result=new Uint8Array(length);
-    let offset=0;
-    for(const part of parts){
-      if(typeof part==='number')result[offset++]=part;
-      else{result.set(part,offset);offset+=part.byteLength;}
-    }
-    return result;
+    return {parts,length};
   });
 }
 /** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */
@@ -146,7 +140,8 @@ async function sessionEnvelope(state:State,compact=false):Promise<Envelope>{
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved);
   const payload=compact?freeze(transformHistoryStacks(saved,true)):saved;
-  const checksum=await digest(compact?canonicalCompact(payload):canonical(payload));
+  const compactParts=compact?canonicalCompact(payload):undefined;
+  const checksum=compactParts?await digestHistoryParts(compactParts.parts,compactParts.length):await digest(canonical(payload));
   return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
 }
 async function serialize(state:State):Promise<string>{
