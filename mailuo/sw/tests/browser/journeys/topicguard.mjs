@@ -34,9 +34,16 @@ export async function run(ctx){
         if(serial===latest)break;
         serial=latest;
       }
+      const bounds=await button('添加',dialog).boundingBox();
       await Promise.all([page.waitForRequest(path),input.press('Enter')]);
       const saving=button('正在保存…',dialog);
       await saving.waitFor();
+      assert.deepEqual(await saving.boundingBox(),bounds,'saving moved the confirmation button');
+      assert.ok(await saving.evaluate(el=>{
+        const rect=el.getBoundingClientRect(),s=getComputedStyle(el);
+        return el.matches('[aria-busy=true][data-edit-pending]')&&s.opacity==='1'&&s.backgroundImage!=='none'
+          &&el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+      }));
       assert.ok(await input.isDisabled()&&await saving.isDisabled()&&await button('取消',dialog).isDisabled());
       await page.keyboard.press('Enter');await page.keyboard.press('Escape');await page.keyboard.press('Tab');
       await page.waitForTimeout(250);
@@ -46,6 +53,7 @@ export async function run(ctx){
     });
     await step('拒绝写入后，原输入可以修改，重试只创建一个子主题',async()=>{
       release.resolve();await dialog.getByText(failure,{exact:false}).waitFor();
+      assert.equal(await dialog.locator('[aria-busy=true], [data-edit-pending]').count(),0);
       assert.ok(await input.isEnabled());assert.equal(await input.inputValue(),child);
       await input.fill(child+'稿');await input.press('Enter');await dialog.waitFor({state:'hidden'});
       await heading(child+'稿').waitFor();await count(2);

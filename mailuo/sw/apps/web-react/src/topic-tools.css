@@ -35,3 +35,7 @@
 .topic-choices input { width:14px; height:14px; margin:0; accent-color:var(--ml-accent); }
 .topic-dialog footer { justify-content:flex-end; }
 .topic-dialog button { font-size:13px; min-height:31px; padding:4px 14px; }
+
+/* Reserve the width of the saving label so the adjacent cancel button stays put. */
+.topic-dialog button[type=submit] { min-inline-size:calc(5em + 30px); }
+.topic-dialog button[aria-busy=true] { opacity:1; }

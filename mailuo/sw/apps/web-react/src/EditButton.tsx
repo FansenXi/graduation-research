@@ -5,6 +5,9 @@ import type {EditActivity} from './edit-activity';
 const idle=()=>false;
 const noOwner=()=>undefined;
 const noSubscription=()=>()=>{};
+export function useEditOwner(activity?:EditActivity){
+  return useSyncExternalStore(activity?.subscribe??noSubscription,activity?.current??noOwner,noOwner);
+}
 export function useEditPending(activity?:EditActivity){
   return useSyncExternalStore(activity?.subscribe??noSubscription,activity?.pending??idle,idle);
 }
@@ -13,7 +16,7 @@ export function useEditPending(activity?:EditActivity){
 // the specific control, never another target that replaced it while saving.
 export const GuardedButton=forwardRef<HTMLButtonElement,ComponentPropsWithoutRef<'button'>&{blockedBy?:EditActivity;control?:object}>(
   function GuardedButton({blockedBy,control,disabled,...props},ref){
-    const owner=useSyncExternalStore(blockedBy?.subscribe??noSubscription,blockedBy?.current??noOwner,noOwner);
+    const owner=useEditOwner(blockedBy);
     const pending=!!control&&owner?.control===control;
     return <button ref={ref} {...props} disabled={disabled||!!owner&&!pending}
       onClick={pending?event=>event.preventDefault():props.onClick}

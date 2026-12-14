@@ -5,7 +5,7 @@ import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.
 import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import type {TopicEdit} from '../../../packages/workspace-commands/src/topic-edit.js';
 import {analyzeBranchCopy,copiedDisplayId,type BranchCopy} from '../../../packages/workspace-commands/src/branch-copy.js';
-import {GuardedButton,useEditPending} from './EditButton';
+import {GuardedButton,useEditOwner} from './EditButton';
 import type {EditActivity} from './edit-activity';
 import './topic-tools.css';
 
@@ -51,7 +51,8 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit}:{
   dialog:Dialog;nodes:Map<string,AuthoredViewNodeDisplay>;ids:Set<string>;activity:EditActivity;error:string;
   props:Props;cancel:()=>void;submit:(name:string,choices:CopyData['decisions'])=>void;
 }){
-  const busy=useEditPending(activity);
+  const owner=useEditOwner(activity);
+  const busy=!!owner,saving=owner?.control===dialog;
   const ref=useRef<HTMLDialogElement>(null);
   const target=dialog.action==='copy'?undefined:dialog.target;
   const [name,setName]=useState(target?.mailuoParentDisplayId&&dialog.action==='parent'?target.mailuoParentDisplayId:'');
@@ -101,8 +102,9 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit}:{
         onChange={event=>setName(event.target.value)}/>}
       {error&&<p role="alert">{error}</p>}
       <footer><button type="button" disabled={busy} onClick={cancel}>{dialog.action==='copy'?'取消复制':'取消'}</button>
-        <button className="primary" type="submit" disabled={!ready||busy||composing}>
-          {busy?'正在保存…':dialog.action==='copy'?'确认复制':dialog.action==='parent'?'确定':'添加'}</button></footer>
+        <button className="primary" type="submit" disabled={!ready||busy||composing}
+          aria-busy={saving||undefined} data-edit-pending={saving||undefined}>
+          {saving?'正在保存…':dialog.action==='copy'?'确认复制':dialog.action==='parent'?'确定':'添加'}</button></footer>
     </form>
   </dialog>;
 }
@@ -140,7 +142,7 @@ export function useTopicTools(props:Props){
   }
   async function commit(op:TopicCommand,selectId:string){
     if(!enabled)return;
-    const release=activity.acquire(op.type==='branch.copy'?pasteControl:op.action==='collapse'?target:undefined);
+    const release=activity.acquire(op.type==='branch.copy'?pasteControl:op.action==='collapse'?target:dialog);
     if(!release)return;
     if(error)setError('');
     try{
