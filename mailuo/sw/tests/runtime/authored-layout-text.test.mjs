@@ -58,5 +58,7 @@ test('the same bounded candidate set rejects a geometric improvement that obscur
   assert.deepEqual(sorted(reversedChosen.edgeLabelPlacements),sorted(chosen.edgeLabelPlacements));
 
   const again=refineAuthoredLayout(config,graph,original,unitScale,labels);
-  assert.deepEqual(sorted(again.nodePositions),sorted(chosen.nodePositions));
+  assert.deepEqual(again,chosen,'early rejection must match scoring every reference for every move');
+  assert.deepEqual(refineAuthoredLayout(config,graph,original,unitScale*.9,labels),
+    refineAuthoredLayout(config,graph,original,unitScale*.9,labels,{report:{attempts:0,acceptedLayers:[],decisions:[]}}));
 });

@@ -29,12 +29,21 @@ function pointDistanceSquared(p:Point,a:Point,b:Point){
   return (p.x-a.x-t*x)**2+(p.y-a.y-t*y)**2;
 }
 export function lineIntersectsRect(line:LabelLine,box:LabelRect){
-  let lo=0,hi=1;const x=line.to.x-line.from.x,y=line.to.y-line.from.y;
-  for(const [p,q] of [[-x,line.from.x-box.x],[x,box.x+box.width-line.from.x],[-y,line.from.y-box.y],[y,box.y+box.height-line.from.y]]){
-    if(p===0&&q<0)return false;
-    if(p!==0){const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return false;}
+  // Liang–Barsky clipping, with no temporary arrays per obstacle. The
+  // rectangle boundary is inclusive, including zero-length segments.
+  const {from,to}=line;
+  const dx=to.x-from.x,dy=to.y-from.y,right=box.x+box.width,bottom=box.y+box.height;
+  let lo=0,hi=1;
+  if(dx===0){if(from.x<box.x||from.x>right)return false;}
+  else{
+    lo=Math.max(0,((dx>0?box.x:right)-from.x)/dx);
+    hi=Math.min(1,((dx>0?right:box.x)-from.x)/dx);
+    if(lo>hi)return false;
   }
-  return true;
+  if(dy===0)return from.y>=box.y&&from.y<=bottom;
+  lo=Math.max(lo,((dy>0?box.y:bottom)-from.y)/dy);
+  hi=Math.min(hi,((dy>0?bottom:box.y)-from.y)/dy);
+  return lo<=hi;
 }
 
 /** Place measured relation captions close to their own actual branch, without hiding any. */
@@ -43,7 +52,7 @@ export function placeEdgeLabels(requests:readonly EdgeLabelRequest[],lines:reado
   const byId=new Map(lines.map(line=>[line.renderId,line]));
   const candidates=requests.flatMap(request=>{
     const line=byId.get(request.renderId);if(!line)return [];
-    const sameDisplay=request.displayId?lines.filter(item=>item.displayId===request.displayId):[];
+    const sameDisplay=request.scope==='relation'&&request.displayId?lines.filter(item=>item.displayId===request.displayId):[];
     const sources=request.scope==='relation'&&sameDisplay.length===2?[line,...sameDisplay.filter(item=>item.renderId!==line.renderId)]:[line];
     const options:{rect:LabelRect;anchor:Point;anchorLineId:string;source:'layout'|'fallback'}[]=[];
     const seen=new Set<string>();

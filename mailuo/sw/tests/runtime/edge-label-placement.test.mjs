@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {lineIntersectsRect} from '../../dist/layout-engine/src/edge-label-placement.js';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
@@ -57,4 +58,18 @@ test('a binary relation name may follow its other branch, while a role stays on 
   const name=placeEdgeLabels([{...base,scope:'relation'}],lines,obstacles,300,200).get('left');
   assert.equal(name?.anchorLineId,'right');
   assert.equal(placeEdgeLabels([{...base,scope:'branch'}],lines,obstacles,300,200).size,0);
+});
+
+test('label clipping includes the boundary in both directions and treats a point as a zero-length line',()=>{
+  const box={x:2,y:3,width:4,height:5};
+  for(const [start,end,hit] of [
+    [[0,0],[1,1],false],[[0,3],[7,3],true],[[0,2],[7,2],false],
+    [[6,0],[6,10],true],[[7,0],[7,10],false],[[2,8],[2,8],true],
+    [[2,9],[2,9],false],[[3,5],[3,5],true],[[2,7],[1,9],true],
+    [[0,5],[5,0],true],[[0,4.99],[4.99,0],false],[[0,0],[10,10],true],
+  ]){
+    const from={x:start[0],y:start[1]},to={x:end[0],y:end[1]};
+    assert.equal(lineIntersectsRect({from,to},box),hit);
+    assert.equal(lineIntersectsRect({from:to,to:from},box),hit);
+  }
 });

@@ -138,31 +138,53 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
     };
     const before=calculateRenderPositions();
     const nearby=references.filter(reference=>Math.abs(layerOrder.get(reference.id)!-layerOrder.get(layer.id)!)<=1);
-    const baseline=nearby.map(reference=>score(before,reference));
+    // Most proposed moves either fail to improve their own layer or make it
+    // worse. Score it first. Comparing adjacent layers is still mandatory for
+    // any surviving move. A diagnostic trace requests every individual score.
+    const baseline:Score[]=[];
+    const baselineAt=(i:number)=>baseline[i]??=score(before,nearby[i]!);
+    const decisions=diagnostic?.report?.decisions;
     const ownIndex=nearby.findIndex(reference=>reference.id===layer.id);if(ownIndex<0)continue;
     let best:{changes:[string,Position][];score:Score;distance:number}|undefined;
     let layerAttempts=0;
     const violations=(value:Score)=>diagnostic?.geometryOnly?[value.bodyHits]:[value.bodyHits,value.unresolvedNodes,value.unresolvedEdges,value.textBodyHits,value.nodeNodeOverlaps,value.nodeEdgeOverlaps,value.edgeEdgeOverlaps,value.lineNodeTextHits,value.lineEdgeTextHits,value.ambiguous];
+    const old=baselineAt(ownIndex);
+    const priorProblems=violations(old);
+    const perfect=!old.crossings&&!old.overlaps&&priorProblems.every(value=>!value);
+    function worsens(result:Score,index:number){
+      const prior=baselineAt(index);
+      if(result.visible!==prior.visible||result.visibleBranches!==prior.visibleBranches||
+        result.visibleCaptions!==prior.visibleCaptions||result.crossings>prior.crossings||result.overlaps>prior.overlaps)return true;
+      const problems=violations(result),previous=violations(prior);
+      if(!diagnostic?.geometryOnly&&nearby[index]!.id===layer.id&&nearby[index]!.visibleLayers.size===1&&
+        (JSON.parse(result.visible) as string[]).length<=8&&problems.some(value=>value>0))return true;
+      return problems.some((value,i)=>value>previous[i]!);
+    }
     const bounds=layerNodes.map(node=>nodes.get(node.id)!);
     const minX=Math.min(...bounds.map(p=>p.x)),maxX=Math.max(...bounds.map(p=>p.x)),minY=Math.min(...bounds.map(p=>p.y)),maxY=Math.max(...bounds.map(p=>p.y));
     const consider=(changes:[string,Position][],distance:number)=>{
       if(attempts>=72||layerAttempts>=24)return;
       attempts++;layerAttempts++;
+      // Preserve both attempt budgets even when no move can improve the score.
+      if(perfect&&!decisions)return;
       const saved=changes.map(([id])=>[id,nodes.get(id)!] as [string,Position]);
       for(const [id,point] of changes)nodes.set(id,point);
       const next=calculateRenderPositions();
       for(const [id,point] of saved)nodes.set(id,point);
-      const scores=nearby.map(reference=>score(next,reference));
-      const candidate=scores[ownIndex]!,old=baseline[ownIndex]!;
-      const rejected=scores.some((result,index)=>result.visible!==baseline[index]!.visible||result.visibleBranches!==baseline[index]!.visibleBranches||
-        result.visibleCaptions!==baseline[index]!.visibleCaptions||result.crossings>baseline[index]!.crossings||result.overlaps>baseline[index]!.overlaps||
-        (!diagnostic?.geometryOnly&&nearby[index]!.id===layer.id&&nearby[index]!.visibleLayers.size===1&&
-          (JSON.parse(result.visible) as string[]).length<=8&&violations(result).some(value=>value>0))||
-        violations(result).some((value,i)=>value>violations(baseline[index]!)[i]!))||
-        candidate.crossings===old.crossings&&candidate.overlaps===old.overlaps&&violations(candidate).every((value,i)=>value===violations(old)[i]);
-      diagnostic?.report?.decisions?.push({layerId:layer.id,changes:structuredClone(changes),baseline,candidate:scores,eligible:!rejected});
+      const candidate=score(next,nearby[ownIndex]!);
+      const candidateProblems=violations(candidate);
+      const unchanged=candidate.crossings===old.crossings&&candidate.overlaps===old.overlaps&&
+        candidateProblems.every((value,i)=>value===priorProblems[i]);
+      let rejected=unchanged||worsens(candidate,ownIndex);
+      const scores:Score[]|undefined=decisions?[]:undefined;
+      for(let i=0;i<nearby.length&&(!rejected||decisions);i++){
+        const result=i===ownIndex?candidate:score(next,nearby[i]!);
+        if(scores)scores.push(result);
+        if(i!==ownIndex&&worsens(result,i))rejected=true;
+      }
+      if(decisions&&scores)decisions.push({layerId:layer.id,changes:structuredClone(changes),baseline,candidate:scores,eligible:!rejected});
       if(rejected)return;
-      const candidateProblems=violations(candidate),bestProblems=best?violations(best.score):[];
+      const bestProblems=best?violations(best.score):[];
       const firstDifference=candidateProblems.findIndex((value,index)=>value!==bestProblems[index]);
       const preferable=!best||candidate.crossings<best.score.crossings||candidate.crossings===best.score.crossings&&
         (firstDifference>=0?candidateProblems[firstDifference]!<bestProblems[firstDifference]!:distance<best.distance);
@@ -221,41 +243,58 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
   };
   const recordNodes=graph.nodes.filter(node=>node.kind==='record').sort((a,b)=>a.renderId<b.renderId?-1:a.renderId>b.renderId?1:0);
   const orderedEdges=[...graph.edges].sort((a,b)=>a.renderId<b.renderId?-1:a.renderId>b.renderId?1:0);
+  // Resolve geometry once, then let each candidate walk these compact
+  // arrays. All penalties are non-negative and ties keep the first anchor.
+  const bodies=recordNodes.flatMap(node=>{
+    const p=render.get(node.renderId);
+    return p?[{id:node.renderId,box:{x:p.x-10,y:p.y-10,width:20,height:20}}]:[];
+  });
+  const lines=orderedEdges.flatMap(edge=>{
+    const from=render.get(edge.source),to=render.get(edge.target);
+    return from&&to?[{from,to,renderId:edge.renderId,relationId:edge.relationId,source:edge.source,target:edge.target}]:[];
+  });
+  function penalty(rect:LabelRect,id:string,limit:number,occupied?:LabelRect[]){
+    let score=0;
+    for(const other of bodies)if((occupied||other.id!==id)&&rectsOverlap(rect,other.box,0)){
+      score+=occupied?2:4;
+      if(score>=limit)return score;
+    }
+    if(occupied)for(const other of occupied)if(rectsOverlap(rect,other,1)){
+      score+=3;
+      if(score>=limit)return score;
+    }
+    for(const line of lines){
+      if(occupied?line.renderId===id:line.source===id||line.target===id)continue;
+      if(lineIntersectsRect(line,rect)&&++score>=limit)return score;
+    }
+    return score;
+  }
   for(const node of recordNodes){
     const point=render.get(node.renderId);const label=labels.nodes.get(node.renderId);if(!point||!label)continue;
     let best:{side:LabelSide;score:number}|undefined;
     for(const side of sides){
-      const rect=rectFor(point,side,label);let score=0;
-      for(const other of recordNodes){const otherPoint=render.get(other.renderId);if(!otherPoint||other.renderId===node.renderId)continue;
-        if(rectsOverlap(rect,{x:otherPoint.x-10,y:otherPoint.y-10,width:20,height:20},0))score+=4;}
-      for(const edge of orderedEdges){if(edge.source===node.renderId||edge.target===node.renderId)continue;
-        const from=render.get(edge.source),to=render.get(edge.target);if(!from||!to)continue;
-        if(lineIntersectsRect({from,to,renderId:'',relationId:''},rect))score++;}
+      const score=penalty(rectFor(point,side,label),node.renderId,best?.score??Infinity);
       if(!best||score<best.score)best={side,score};
+      if(!score)break;
     }
     if(best){labelPlacements.set(node.renderId,{side:best.side});labelRects.set(node.renderId,rectFor(point,best.side,label));}
   }
   const edgeLabelPlacements=new Map<string,EdgeLabelPlacement>();
-  const edgeRects:LabelRect[]=[];
-  // Publish in the same stable order used to score earlier labels: the accumulated edgeRects
+  const occupied=[...labelRects.values()];
+  // Publish in the same stable order used to score earlier labels: occupied boxes
   // must not depend on the caller's graph.edges array order.
   for(const edge of orderedEdges){
     const label=labels.edges.get(edge.renderId);const from=render.get(edge.source),to=render.get(edge.target);if(!label||!from||!to)continue;
     let best:{t:number;side:'above'|'below';score:number}|undefined;
-    for(const t of [.5,.35,.65,.25,.75])for(const side of ['above','below'] as const){
+    anchors: for(const t of [.5,.35,.65,.25,.75])for(const side of ['above','below'] as const){
       const x=from.x+(to.x-from.x)*t,y=from.y+(to.y-from.y)*t;
       const rect=side==='above'?{x:x-label.width/2,y:y-label.height-7,width:label.width,height:label.height}:
         {x:x-label.width/2,y:y+7,width:label.width,height:label.height};
-      let score=0;
-      for(const node of recordNodes){const point=render.get(node.renderId);if(!point)continue;
-        if(rectsOverlap(rect,{x:point.x-10,y:point.y-10,width:20,height:20},0))score+=2;}
-      for(const other of orderedEdges){if(other.renderId===edge.renderId)continue;
-        const a=render.get(other.source),b=render.get(other.target);if(!a||!b)continue;
-        if(lineIntersectsRect({from:a,to:b,renderId:other.renderId,relationId:other.relationId},rect))score++;}
-      for(const other of [...labelRects.values(),...edgeRects])if(rectsOverlap(rect,other,1))score+=3;
+      const score=penalty(rect,edge.renderId,best?.score??Infinity,occupied);
       if(!best||score<best.score)best={t,side,score};
+      if(!score)break anchors;
     }
-    if(best){edgeLabelPlacements.set(edge.renderId,{t:best.t,side:best.side});edgeRects.push(best.side==='above'
+    if(best){edgeLabelPlacements.set(edge.renderId,{t:best.t,side:best.side});occupied.push(best.side==='above'
       ?{x:from.x+(to.x-from.x)*best.t-label.width/2,y:from.y+(to.y-from.y)*best.t-label.height-7,width:label.width,height:label.height}
       :{x:from.x+(to.x-from.x)*best.t-label.width/2,y:from.y+(to.y-from.y)*best.t+7,width:label.width,height:label.height});}
   }
