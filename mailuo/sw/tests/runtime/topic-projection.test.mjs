@@ -190,3 +190,33 @@ test('local tree placement matches the complete layout and never evaluates a sol
   relation(input,'wire',['tires','meet']);
   assert.equal(planAuthoredSpatial(input).layoutNow(),undefined);
 });
+
+test('fully placed layers publish a complete layout without a second render, even with hidden records and a hub',async()=>{
+  const input=plan();
+  input.config.layers.push({id:'stops',name:'停靠',visible:false,mailuoLayoutMode:'manual'},
+    {id:'empty',name:'计划',visible:false,mailuoLayoutMode:'auto'});
+  for(const [index,node] of input.config.nodeDisplays.entries()){
+    node.position={x:(index-2)*114,y:index%3*81};
+    if(['rest','mile','water'].includes(node.id))node.layerId='stops';
+    if(node.id==='rest')delete node.mailuoParentDisplayId;
+  }
+  relation(input,'briefing',['ride','tires','meet']);
+  const plans=[];
+  for(const x of [32,109,-117]){
+    input.config.nodeDisplays[2].position.x=x;
+    const next=planAuthoredSpatial(input);
+    const now=next.layoutNow();
+    assert.ok(now);
+    assert.equal(now.nodePositions.size,7);
+    assert.equal(now.nodePositions.get('rest').x,x);
+    assert.equal(now.hubMembers.size,1);
+    assert.deepEqual(now,await next.layout());
+    plans.push(now);
+  }
+  assert.equal(plans[0].nodePositions.get('rest').x,32,'a later move mutated an earlier layout');
+  input.config.layers[1].mailuoLayoutMode='auto';
+  assert.equal(planAuthoredSpatial(input).layoutNow(),undefined,'explicit auto takes precedence over saved coordinates');
+  input.config.layers[1].mailuoLayoutMode='manual';
+  delete input.config.nodeDisplays.at(-1).position;
+  assert.equal(planAuthoredSpatial(input).layoutNow(),undefined,'a hidden layer still needs complete placement');
+});

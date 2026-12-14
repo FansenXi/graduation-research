@@ -94,6 +94,18 @@ export type AuthoredLayoutPlan=
     layoutNow:()=>AuthoredDisplayLayout|undefined;
     layout:(previous?:ReusableAuthoredLayout)=>Promise<AuthoredDisplayLayout>};
 
+// Fully placed manual layers never need a solver. Legacy coordinates have
+// the same meaning unless the author explicitly chose automatic placement.
+// Empty layers impose no constraints.
+function allDisplaysPositioned(config:AuthoredDisplayConfig){
+  const occupied=new Set<string>();
+  for(const node of config.nodeDisplays){
+    if(!node.position)return false;
+    occupied.add(node.layerId);
+  }
+  return config.layers.every(layer=>!occupied.has(layer.id)||explicitAuthoredLayerLayoutMode(layer)!=='auto');
+}
+
 /** Build the immutable inputs before scheduling layout. A render that already
  * has a matching layout can consume the new data without a pending frame. */
 export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredLayoutPlan{
@@ -124,11 +136,12 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
   const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
   const refine=(raw:AuthoredDisplayLayout)=>refineAuthoredLayout(full.config,full.projection,raw,spatial.unitScale,labelMetrics);
   const layoutNow=()=>{
-    // Trees and positioned records on a single layer have no cross-layer
-    // decisions. Leave mixed graphs that require a solver to the async path.
+    // Pure trees and fully positioned layers can be published with the
+    // edit. Keep hub placement, edge labels and layer refinement identical.
     const {layers,nodeDisplays}=full.config;
-    if(layers.length!==1||full.projection.edges.length||
-      (nodeDisplays.length>1&&!nodeDisplays.some(n=>n.mailuoParentDisplayId)&&!nodeDisplays.every(n=>n.position)))return;
+    const localTree=layers.length===1&&!full.projection.edges.length&&
+      (nodeDisplays.length<=1||nodeDisplays.some(n=>n.mailuoParentDisplayId));
+    if(!localTree&&!allDisplaysPositioned(full.config))return;
     const raw=layoutWithoutSolver(view.id,full.config,full.projection);
     return raw&&refine(raw);
   };
@@ -151,21 +164,17 @@ export async function prepareAuthoredLayerPositions(
   input:Pick<PrepareAuthoredSpatialInput,'view'|'snapshot'|'schema'>):Promise<LayerPlacement>{
   const {view,snapshot,schema}=input;
   const config=view[AUTHORED_DISPLAY_KEY];
-  if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(config)&&config.nodeDisplays.every(node=>node.position)){
-    // A legacy layer with saved coordinates is manual unless explicitly automatic.
-    const occupied=new Set(config.nodeDisplays.map(node=>node.layerId));
-    if(config.layers.every(layer=>!occupied.has(layer.id)||explicitAuthoredLayerLayoutMode(layer)!=='auto')){
-      // Project even partially displayed relations. A branch can have a
-      // diagnostic without affecting the validity of the fixed coordinates.
-      const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
-      if(full.status!=='authored')return full;
-      const {unitScale}=parseSpatialConfig(view);
-      parseVisuals(view);
-      resolvePresentation(schema,view);
-      if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
-      const raw=layoutWithoutSolver(view.id,full.config,full.projection);
-      if(raw)return {status:'authored',unitScale,layout:{nodePositions:raw.nodePositions}};
-    }
+  if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(config)&&allDisplaysPositioned(config)){
+    // Project even partially displayed relations. A branch can have a
+    // diagnostic without affecting the validity of the fixed coordinates.
+    const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+    if(full.status!=='authored')return full;
+    const {unitScale}=parseSpatialConfig(view);
+    parseVisuals(view);
+    resolvePresentation(schema,view);
+    if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
+    const raw=layoutWithoutSolver(view.id,full.config,full.projection);
+    if(raw)return {status:'authored',unitScale,layout:{nodePositions:raw.nodePositions}};
   }
   const prepared=await prepareAuthoredSpatial(input);
   if(prepared.status!=='authored')return prepared;
