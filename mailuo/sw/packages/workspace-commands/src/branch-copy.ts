@@ -49,10 +49,35 @@ function selection(workspace:Record<string,unknown>,viewId:string,displayIds:rea
   return {views,view,config,nodes,schema,types,relations,groups,partial};
 }
 
+type BranchChoice=Pick<BranchCopy,'mode'|'decisions'>;
+
+/** Existing cross-layer lines may still be read, but a paste cannot create
+ * invalid bindings. Only check appearances that will actually be inserted.
+ * Before a choice this excludes every unresolved multiparty relation. */
+function checkedGroups({nodes,groups,partial}:ReturnType<typeof selection>,version:unknown,choice?:BranchChoice){
+  if(choice){
+    const {mode,decisions}=choice;
+    if(!['duplicate','reference'].includes(mode)||!object(decisions)||Object.keys(decisions).length!==partial.length||
+      partial.some(({relationId:id})=>!Object.hasOwn(decisions,id)||!['keep','skip'].includes(decisions[id])))
+      throw Error('请逐条选择保留选中部分或跳过关系。');
+  }
+  const kept=groups.filter(g=>!g.missing.length||choice?.decisions[g.relation.id]==='keep');
+  const layers=new Map(nodes.map(n=>[n.id,n.layerId]));
+  for(const group of kept){
+    if(group.incomplete&&choice?.mode==='duplicate'&&version!=='0.5.3')
+      throw Error('当前项目格式不能保存待补关系，请补选参与者、跳过该关系或复制引用。');
+    for(const display of group.displays)if(display.branches.some(b=>layers.get(b.nodeDisplayId)!==display.layerId))
+      throw Error(group.missing.length?'选中部分含旧版跨层连线，请跳过这条关系或按图层分开复制。':
+        '所选关系含旧版跨层连线，无法在原图层复制，请按图层分开选择。');
+  }
+  return kept;
+}
+
 /** Read-only preview. Decisions are always recomputed and checked again at paste. */
-export function analyzeBranchCopy(workspace:Record<string,unknown>,viewId:string,displayIds:readonly string[]){
-  const {partial,groups}=selection(workspace,viewId,displayIds);
-  return {partial,complete:groups.length-partial.length};
+export function analyzeBranchCopy(workspace:Record<string,unknown>,viewId:string,displayIds:readonly string[],choice?:BranchChoice){
+  const source=selection(workspace,viewId,displayIds);
+  checkedGroups(source,workspace.formatVersion,choice);
+  return {partial:source.partial,complete:source.groups.length-source.partial.length};
 }
 
 function pastedNodes(config:AuthoredDisplayConfig,nodes:AuthoredViewNodeDisplay[],ids:Map<string,string>,
@@ -128,12 +153,10 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
     Object.keys(op).some(k=>k!=='parentId'&&!keys.includes(k))||
     !validId(op.seed)||!['duplicate','reference'].includes(op.mode)||!object(op.decisions)||
     (Object.hasOwn(op,'parentId')&&op.parentId!==null&&!validId(op.parentId)))throw Error('复制命令格式无效。');
-  const {viewId,displayIds,mode,decisions,seed,parentId}=op;
-  const {views,view,config,nodes,schema,types,relations,groups,partial}=selection(workspace,viewId,displayIds);
-  if(Object.keys(decisions).length!==partial.length||partial.some(({relationId:id})=>
-    !Object.hasOwn(decisions,id)||!['keep','skip'].includes(decisions[id])))
-    throw Error('请逐条选择保留选中部分或跳过关系。');
-  const kept=groups.filter(g=>!g.missing.length||decisions[g.relation.id]==='keep');
+  const {viewId,displayIds,mode,seed,parentId}=op;
+  const source=selection(workspace,viewId,displayIds);
+  const {views,view,config,nodes,schema,types,relations}=source;
+  const kept=checkedGroups(source,workspace.formatVersion,op);
   // All generated IDs contain the same seed marker, including identities
   // embedded in relation-prefixed references or opaque object keys.
   const marker=`:${seed.length}:${seed}:`;
@@ -163,7 +186,7 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
     remapRecordFields(copy.fields,recordTypes.get(copy.typeId)?.fields??[],recordIds);
     return copy;
   }):[];
-  const result=duplicate?duplicateRelations(kept,recordIds,types,workspace.formatVersion==='0.5.3',id=>allocate('relation',id)):undefined;
+  const result=duplicate?duplicateRelations(kept,recordIds,types,id=>allocate('relation',id)):undefined;
   const lineIds=new Map<string,string>(),branchIds=new Map<string,Map<string,string>>();
   const newLines:AuthoredRelationDisplay[]=kept.flatMap(group=>group.displays.map(source=>{
     const line=structuredClone(source),binding=result?.bindings.get(source.relationId);

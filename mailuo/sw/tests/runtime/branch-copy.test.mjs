@@ -303,3 +303,37 @@ test('one confirmed branch paste is one durable history entry including incomple
   assert.deepEqual(session.workspace,copied);
   await valid(session.workspace);
 });
+
+test('detect a required legacy cross-layer line before replacing the clipboard; the original remains readable',()=>{
+  const w=project();
+  config(w).relationDisplays[0].branches.find(branch=>branch.role==='recipient').nodeDisplayId=bb;
+  const before=structuredClone(w);
+  assert.throws(()=>preview(w,[a,bb]),/旧版跨层连线/);
+  assert.throws(()=>applyBranchCopy(w,op({displayIds:[a,bb]})),/旧版跨层连线/);
+  assert.deepEqual(preview(w,[a]),{partial:[],complete:0},'an external binary relation is not copied');
+  assert.deepEqual(w,before);
+});
+
+test('a partial cross-layer appearance can still be skipped before paste',()=>{
+  const w=project();addMail(w);
+  config(w).relationDisplays.at(-1).branches.find(branch=>branch.role==='recipient').nodeDisplayId=bb;
+  const ids=[a,bb],ask=choice=>analyzeBranchCopy(w,viewId,ids,choice);
+  assert.equal(ask().partial.length,1);
+  for(const mode of ['duplicate','reference']){
+    const skip={mode,decisions:{mail:'skip'}},keep={mode,decisions:{mail:'keep'}};
+    assert.throws(()=>ask(keep),/跨层连线.*跳过/);
+    assert.throws(()=>applyBranchCopy(w,op({...keep,displayIds:ids})),/跨层连线.*跳过/);
+    assert.doesNotThrow(()=>ask(skip));
+    const out=applyBranchCopy(w,op({...skip,displayIds:ids}));
+    assert.equal(config(out).nodeDisplays.length,config(w).nodeDisplays.length+2);
+    assert.deepEqual(config(out).relationDisplays,config(w).relationDisplays);
+  }
+});
+
+test('a legacy workspace can choose reference or skip while a duplicate requiring a missing-role marker is declined',()=>{
+  const w=project();w.formatVersion='0.5.2';addMail(w);
+  const ask=(mode,mail)=>analyzeBranchCopy(w,viewId,selection,{mode,decisions:{mail}});
+  assert.throws(()=>ask('duplicate','keep'),/待补/);
+  assert.doesNotThrow(()=>ask('duplicate','skip'));
+  assert.doesNotThrow(()=>ask('reference','keep'));
+});

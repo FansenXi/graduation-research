@@ -81,10 +81,9 @@ export interface RelationBinding {
   defaultSemantic?:string;
 }
 export function duplicateRelations(groups:SelectedRelation[],recordIds:ReadonlyMap<string,string>,
-  types:Types,allowIncomplete:boolean,allocate:(id:string)=>string){
+  types:Types,allocate:(id:string)=>string){
   const bindings=new Map<string,RelationBinding>(),byPair=new Map<string,RelationEntity[]>(),copies:RelationEntity[]=[];
-  for(const {relation,participants,incomplete} of groups){
-    if(incomplete&&!allowIncomplete)throw Error('当前项目格式不能保存待补关系，请补选参与者、跳过该关系或复制引用。');
+  for(const {relation,participants} of groups){
     const id=allocate(relation.id),copy=structuredClone(relation);
     copy.id=id;
     copy.revision=1;
