@@ -202,13 +202,15 @@ export function writeFrame(record,previous,inspection,checkpointEnvelope){
 // Pin a single directory listing. Verify every byte dependency even when
 // keeping the materialized tip in memory. A replaced base cannot be hidden
 // by an unchanged tail, timestamp or byte length.
-export async function readFrame(sequence,read,cached,{cachedOnly=false,verifyLarge}={}){
+export async function readFrame(sequence,read,cached,{cachedOnly=false,verifyLarge,matchesAnchor}={}){
   const current=cached?.record.sequence===sequence?cached.chain.at(-1):undefined;
   let tip;
   if(current){
     // A previous length only selects the I/O path. Never trust file size
     // or mtime to decide that the content is still the same.
     const matches=async item=>{
+      const exact=matchesAnchor?.(item);
+      if(exact!==undefined)return exact;
       const streamed=verifyLarge?.(item.sequence,item.size);
       if(streamed)return await streamed===item.digest;
       const bytes=await read(item.sequence);

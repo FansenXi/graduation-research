@@ -7,7 +7,7 @@ import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTrans
 import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
-import {largeFileDigest} from './file-digest.mjs';
+import {largeFileDigest,matchesFileBytes} from './file-digest.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^\d{16}\.json$/;
@@ -76,18 +76,30 @@ async function sequence(root){
   return max;
 }
 // Share one verified generation across this process, never one per project.
-// Always rescan the directory and hash every dependency from disk. Keep
-// the expanded graph ahead of optional wire blocks when space runs short.
+// Keep the expanded graph ahead of optional wire blocks. One additional
+// on-disk anchor may be kept for an exact byte comparison. The directory
+// and every dependency are still read on each verification.
 const maxCachedBytes=64*1024*1024;
+const maxAnchorBytes=12*1024*1024;
+const anchorCandidate=size=>size>=1024*1024&&size<=maxAnchorBytes;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const measureHistory=createStoreHistoryFootprint();
 let latestVerified;
 function remember(root,record,inspection,frame,compactHistory,pin){
-  const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory};
+  const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,anchor:undefined};
   const budget=maxCachedBytes-measureHistory(record,frame.image);
+  const latestAnchor=latestVerified?.anchor;
   latestVerified=record.version!==1&&budget>=0?state:undefined;
   if(latestVerified&&compactHistory){
     state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
+    // Deltas inherit the exact private chain entry. A new snapshot can
+    // only originate from a verified cold read or a successful publication.
+    const item=frame.chain[0];
+    if(state.capture&&anchorCandidate(item.size)){
+      const bytes=frame.anchorBytes??(frame.chain.length===1?frame.bytes:undefined);
+      if(latestAnchor?.item===item)state.anchor=latestAnchor;
+      else if(bytes?.length===item.size&&bytes.buffer.byteLength<=maxAnchorBytes)state.anchor={item,bytes};
+    }
     if(pin&&state.capture&&frame.image?.serialized?.version===3){
       const restored=restoreCompactImageForStore(state.capture,frame.image.serialized.checksum);
       if(restored)state.image={...frame.image,serialized:restored};
@@ -114,11 +126,25 @@ function detachedPublication(input){
   }
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
-function readGeneration(root,number,cached,cachedOnly=false){
+async function readGeneration(root,number,cached,cachedOnly=false){
   const path=n=>join(root,filename(n));
-  return readFrame(number,n=>readFile(path(n)),cached,{
+  // Catalogue proofs contain caller-owned metadata. Only a private store
+  // state can supply bytes or replace a digest comparison.
+  const anchor=cached===latestVerified?cached?.anchor:undefined;
+  let candidate;
+  const read=async n=>{
+    const bytes=await readFile(path(n));
+    if(!cachedOnly&&anchorCandidate(bytes.length))candidate={sequence:n,bytes};
+    return bytes;
+  };
+  const frame=await readFrame(number,read,cached,{
     cachedOnly,verifyLarge:(n,size)=>largeFileDigest(path(n),size),
+    matchesAnchor(item){
+      if(item===anchor?.item)return matchesFileBytes(path(item.sequence),anchor.bytes);
+    },
   });
+  if(candidate&&frame!==cached&&candidate.sequence===frame?.chain[0].sequence)frame.anchorBytes=candidate.bytes;
+  return frame;
 }
 async function readLatest(root,compactHistory,{allowMigration=true,listing=false}={}){
   const number=await sequence(root);
@@ -199,7 +225,7 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   // Never evict an editing session just to enumerate projects.
   if(listing)return {record,inspection,chain:frame.chain};
   const image=frame.image??packRecord(frame.record).image;
-  return remember(root,record,inspection,{chain:frame.chain,image},compactHistory,pin);
+  return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,pin);
 }
 async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
   const frame=writeFrame(record,previous,inspection,checkpointEnvelope);

@@ -489,3 +489,30 @@ test('concurrent large history checks cover every byte, EOF and a partial final 
   await assert.rejects(a.store.read(id),/checksum|chain/);
   await writeFile(a.source,a.bytes);assert.equal((await a.store.read(id)).revision,1);
 });
+
+test('a verified large anchor is never accepted after an in-place change, even on a warm publish',async t=>{
+  const dir=await temporary(t),store=open(dir),api=createWorkspaceHistoryApi(store);
+  const first=await api.startWorkspaceSession(id,{...workspace,annotation:'甲'.repeat(440000)});
+  const session=(await (await plan(api,first,'one','修订一'))()).session;
+  const pending=await plan(api,session,'two','修订二');
+  const anchor=path(dir,0),original=await readFile(anchor);
+  assert.ok(original.length>1024*1024);
+  const proof=await catalogHistory(dir);
+  assert.equal(proof.chain[0].sequence,0);
+  // Even caller-modified catalogue data must not seed the private cache.
+  const changed=Buffer.from(original);changed[512*1024]^=1;
+  proof.chain[0].digest=createHash('sha256').update(changed).digest('hex');
+  assert.equal(proof.chain[0].size,changed.length);
+  assert.ok((await store.read(id)).revision===1);
+  for(const bytes of [changed,original.subarray(0,-1),Buffer.concat([original,Buffer.from(' ')])]){
+    await writeFile(anchor,bytes);
+    await assert.rejects(store.read(id),/checksum|chain/);
+    await writeFile(anchor,original);
+    assert.equal((await store.read(id)).revision,1);
+  }
+  await writeFile(anchor,changed);
+  await assert.rejects(pending,/checksum|chain/);
+  assert.equal((await readdir(dir)).length,2);
+  await writeFile(anchor,original);
+  assert.equal(recordName((await (await plan(api,session,'three','恢复'))()).session),'恢复');
+});
