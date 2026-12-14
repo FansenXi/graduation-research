@@ -37,12 +37,41 @@ function unpack(image){
 // Both packing and unpacking copy the record's other fields unchanged.
 // A public v2 reader can expand that same image, so account those separately.
 export function historyFootprint(record,image){
-  const metadataBytes=Buffer.byteLength(JSON.stringify({...record,serialized:null}));
+  return measure(record,image,Buffer.byteLength(JSON.stringify({...record,serialized:null})));
+}
+function measure(record,image,metadataBytes){
   const sessionBytes=Buffer.byteLength(record.serialized);
   if(!image)return metadataBytes+sessionBytes;
   const identical=image.serialized.version===3&&record.serialized.startsWith(compactHeader);
   const imageBytes=identical?metadataBytes-'null'.length+sessionBytes:Buffer.byteLength(JSON.stringify(image));
   return metadataBytes+sessionBytes+imageBytes;
+}
+
+// The disk record and its checkpoint list are private to the store. A
+// publication either keeps this list or appends a fresh item. Migration
+// creates new items and a cold read parses a new tree. Never memoize caller
+// objects, the mutable copies returned by inspect(), or the byte checksum.
+export function createStoreHistoryFootprint(){
+  const checkpointSizes=new WeakMap();
+  return (record,image)=>{
+    const items=record.checkpoints;
+    if(!items.length||Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON'))return historyFootprint(record,image);
+    let bytes=checkpointSizes.get(items);
+    if(bytes===undefined){
+      bytes=items.length-1; // separators inside the empty brackets counted below
+      for(const item of items){
+        let size=checkpointSizes.get(item);
+        if(size===undefined){
+          size=Buffer.byteLength(JSON.stringify(item));
+          checkpointSizes.set(item,size);
+        }
+        bytes+=size;
+      }
+      checkpointSizes.set(items,bytes);
+    }
+    const metadata=bytes+Buffer.byteLength(JSON.stringify({...record,serialized:null,checkpoints:[]}));
+    return measure(record,image,metadata);
+  };
 }
 
 function file(body){return checksummed(Buffer.from(JSON.stringify(body)));}

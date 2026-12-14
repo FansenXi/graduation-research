@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
-import {historyFootprint,packRecord,readFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
+import {createStoreHistoryFootprint,historyFootprint,packRecord,readFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
 
 const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const id='journal:independent-session';
@@ -353,4 +353,25 @@ test('a compressed anchor can be reopened without earlier files and rejects malf
     await assert.rejects(readFrame(n,async()=>modified(changes)));
   }
   await assert.rejects(readFrame(n,async()=>Buffer.from(JSON.stringify({...frame,checksum:'0'.repeat(64)}))),/checksum/);
+});
+
+test('private checkpoint byte accounting matches full UTF-8 metadata at every publication',async t=>{
+  const {store}=await seed(t,1);
+  const {record}=await store.inspect();
+  const estimate=createStoreHistoryFootprint();
+  let checkpoints=[];
+  const check=next=>{
+    for(const image of [undefined,packRecord(next).image]){
+      const bytes=Buffer.byteLength(JSON.stringify({...next,serialized:null}))+Buffer.byteLength(next.serialized)
+        +(image?Buffer.byteLength(JSON.stringify(image)):0);
+      assert.equal(estimate(next,image),bytes);
+    }
+  };
+  for(let n=0;n<=24;n++){
+    const current={...record,sequence:n+1,checkpoints,extra:{引用:'续写'.repeat(n)},externalReceipts:Array(n).fill({requestId:'记录 '+n})};
+    check(current);
+    check({...current,sequence:n+10,externalReceipts:[]});
+    check(structuredClone(current));
+    checkpoints=[...checkpoints,{name:'北方 🧭 "\n'+n,workspace,payload:{serialized:null,n}}];
+  }
 });
