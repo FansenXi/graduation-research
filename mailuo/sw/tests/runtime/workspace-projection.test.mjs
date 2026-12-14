@@ -102,3 +102,20 @@ test('editing an existing topic retains extensions on the edited document and do
   assert.equal(saved.paths[0].steps[0].vendor, true);
   assert.deepEqual(workspace.contextVersions[0], target);
 });
+
+test('the read-only display decoder preserves the complete V3 exchange document and rejects invalid input',async()=>{
+  const {decodeWorkspaceProjectionV3,decodeWorkspaceV3}=await import('../../dist/package-io/src/index.js');
+  const text=JSON.stringify(input);
+  const decoded=await decodeWorkspaceProjectionV3(text),standard=await decodeWorkspaceV3(text);
+  assert.deepEqual(decoded.snapshot,standard.editor.snapshot);
+  assert.deepEqual(decoded.schema,standard.editor.schema.toJSON());
+  assert.deepEqual(decoded.views,standard.views);
+  assert.deepEqual(decoded.raw,input);
+  decoded.snapshot.records.values().next().value.fields.name='改写显示';
+  decoded.views[0].id='changed';decoded.schema.recordTypes.splice(0);
+  decoded.contexts[0].context.label='另一个标题';
+  assert.deepEqual(decoded.raw,input);
+  const repeated={...input,records:[...input.records,input.records[0]]};
+  await assert.rejects(decodeWorkspaceProjectionV3(JSON.stringify(repeated)),/duplicate/);
+  await assert.rejects(decodeWorkspaceProjectionV3('{"id":"a","id":"b"}'),/duplicate/);
+});

@@ -1,6 +1,6 @@
 import type {DataOrganization, GraphSnapshot, ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {parseResearchContextDocuments, parseResearchContextVersion, type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {decodeWorkspaceV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
+import {decodeWorkspaceProjectionV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
 import {resolvePresentation, type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import type {ViewOp} from '../../../packages/view-engine/src/index.js';
@@ -70,9 +70,8 @@ export function showWorkspaceStart() {
 
 /** Decode the server's current-format document without retaining a mutable domain editor or browser history. */
 export async function parseWorkspace(text: string): Promise<Workspace> {
-  const decoded = await decodeWorkspaceV3(text);
-  const graph = decoded.editor.snapshot;
-  const schema = decoded.editor.schema.toJSON();
+  const decoded = await decodeWorkspaceProjectionV3(text);
+  const {snapshot:graph,schema} = decoded;
   const editor: GraphProjection = {
     get snapshot() { return structuredClone(graph); },
     get schema() { return new SchemaRegistry(schema); },

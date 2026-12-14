@@ -456,6 +456,16 @@ export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>
 export async function decodeWorkspaceV3(text:string):Promise<DecodedWorkspaceV3>{
   return decodeParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true);
 }
+/** Read the validated display projection without constructing an editable
+ * graph and its history. The raw exchange document stays isolated from all
+ * display data, including view extensions and nested relation roles. */
+export async function decodeWorkspaceProjectionV3(text:string){
+  const raw=parseExactJson(text,'workspace') as PortablePackV3;
+  const {snapshot,schema,views}=await validateExtendedWorkspace(raw,true,true);
+  return {id:raw.id,raw,views,snapshot:structuredClone(snapshot),schema:schema.toJSON(),
+    contexts:structuredClone(raw.contexts),contextVersions:structuredClone(raw.contextVersions),
+    organization:structuredClone(raw.organization)};
+}
 /** Same V3 domain checks as decodeWorkspaceV3, without creating a new editor. */
 export async function validateWorkspaceV3Json(text:string):Promise<void>{
   await validateExtendedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true,false);
