@@ -6,6 +6,7 @@ import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
 import type {Workspace} from './workspace.js';
+import {CanvasLayoutChannel,canvasLayoutTask} from './canvas-layout-channel.js';
 import {planCanvas,type CanvasPlan} from './visibility-plan.js';
 import type {EditorPanelData} from './editor-panel-data.js';
 
@@ -86,6 +87,13 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
   sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
+  const channel=useRef<CanvasLayoutChannel|undefined>(undefined);
+  useEffect(()=>{
+    if(!scope||typeof Worker==='undefined')return;
+    const owner=new CanvasLayoutChannel(()=>new Worker(new URL('./canvas-layout.worker.ts',import.meta.url),{type:'module'}));
+    channel.current=owner;
+    return ()=>{channel.current=undefined;owner.close();};
+  },[scope]);
   const [failure,setFailure]=useState<{token:object;message:string}>();
   const committed=useRef<(CanvasPlan&{placed:ReusableAuthoredLayout['layout']})|undefined>(undefined);
   const request=useMemo(()=>{
@@ -123,14 +131,16 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
       setLayout(undefined);setFailure(undefined);return;
     }
     if(!request?.plan||hit||immediate?.error)return;
-    const {plan}=request;
+    const {plan,next}=request,owner=channel.current;
     let active=true;
     // The effect owns scheduling. A superseded scope or revision cannot
     // publish either a layout or an error over the new request.
-    void plan.layout(previous).then(value=>{
-      if(active)setLayout({scope,value:{status:'authored',layoutKey:plan.base.layoutKey,layout:value}});
+    const work=owner&&next?owner.run(plan.base.layoutKey,()=>canvasLayoutTask(next))
+      .then(value=>value||!active?value:plan.layout(previous)):plan.layout(previous);
+    void work.then(value=>{
+      if(active&&value)setLayout({scope,value:{status:'authored',layoutKey:plan.base.layoutKey,layout:value}});
     },error=>{if(active)setFailure({token:request.token,message:String(error)});});
-    return ()=>{active=false;};
+    return ()=>{active=false;owner?.cancelWaiting();};
   },[scope,request,hit,previous,immediate]);
   const unselectedScene=useMemo(()=>{
     if(!plan||!placed)return;

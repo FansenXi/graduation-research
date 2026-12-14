@@ -29,6 +29,7 @@ function productRoutes(){
 }
 export default defineConfig({
   publicDir:false,
+  worker:{format:'es'},
   plugins:[productRoutes()],
   server:{
     fs:{allow:[path.resolve(dir,'../..')]},
