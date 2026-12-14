@@ -365,11 +365,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {[...rings].map(([id,role])=>role!=='subject'&&id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
     {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
     <color attach="background" args={[visualTokens.color.background]} />
-    {adapter.readingPlanes&&(props.readingContext?.scope==='overhead'
-      ?<OverheadPlanes planes={adapter.readingPlanes} adapter={adapter} reading={props.readingContext} runtime={runtime}/>
-      :<ReadingPlanes planes={adapter.readingPlanes} current={props.readingContext?.layerId}/>)}
-    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)&&
-      <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
+    {adapter.readingPlanes&&props.readingContext?.scope==='overhead'&&
+      <OverheadPlanes planes={adapter.readingPlanes} adapter={adapter} reading={props.readingContext} runtime={runtime}/>}
+    <ReadingPlanes planes={props.readingContext?.scope==='overhead'?undefined:adapter.readingPlanes} current={props.readingContext?.layerId}/>
+    <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime}
+      visible={!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)}/>
     <StemField adapter={adapter} runtime={runtime} />
     {!!topicLinks.length&&<TopicLinkField links={topicLinks} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
     {adapter.authoredLayers

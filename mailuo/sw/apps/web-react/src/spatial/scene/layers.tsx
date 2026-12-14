@@ -1,6 +1,7 @@
 ﻿import {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
+import {sameFloat32} from './attribute-updates.js';
 import {LineBuffers} from './line-buffers.js';
 import type {SpatialAdapterResult} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
@@ -8,6 +9,7 @@ import type {SpatialLayerState,Vec3} from '../../../../../packages/spatial-engin
 import {visualTokens} from '../visual-tokens.js';
 
 interface LayerPlanesProps {
+  visible:boolean;
   adapter:SpatialAdapterResult;
   layers:SpatialLayerState[];
   runtime:SpatialRuntime;
@@ -22,24 +24,26 @@ const hexToRgb=(hex:string):[number,number,number]=>{
  * Soft, restrained stacked planes + dashed vertical anchors. This is what makes the space read as
  * three deliberate knowledge layers instead of a force-directed cloud with a random Z coordinate.
  */
-export function LayerPlanes({adapter,layers,runtime}:LayerPlanesProps){
+export function LayerPlanes({adapter,layers,runtime,visible}:LayerPlanesProps){
+  // One outline material per scene, independent of layer count, visibility
+  // and ordering. The geometry owns each layer's colour and opacity.
+  const material=useMemo(()=>new THREE.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}),[]);
+  useEffect(()=>()=>material.dispose(),[material]);
   const bounds=adapter.macroBounds;
-  if(!bounds)return null;
+  if(!visible||!bounds)return null;
   return <group renderOrder={0}>
-    {layers.map(layer=><LayerOutline key={layer.id} layer={layer} bounds={bounds} runtime={runtime}/>)}
+    {layers.map(layer=><LayerOutline key={layer.id} material={material} layer={layer} bounds={bounds} runtime={runtime}/>)}
   </group>;
 }
 
-function LayerOutline({layer,bounds,runtime}:{
+function LayerOutline({layer,bounds,runtime,material}:{
+  material:THREE.LineBasicMaterial;
   layer:SpatialLayerState;bounds:NonNullable<SpatialAdapterResult['macroBounds']>;runtime:SpatialRuntime;
 }){
   const geometry=useMemo(()=>{
     const value=new THREE.BufferGeometry();
     value.setAttribute('position',new THREE.BufferAttribute(new Float32Array(5*3),3).setUsage(THREE.DynamicDrawUsage));
-    // The outline is real, visible geometry in the editing scene. Give it
-    // the same vertex-color format as topic curves so both use one Three.js
-    // shader program. White leaves the material's color and opacity intact.
-    value.setAttribute('color',new THREE.BufferAttribute(new Float32Array(5*4).fill(1),4));
+    value.setAttribute('color',new THREE.BufferAttribute(new Float32Array(5*4),4).setUsage(THREE.DynamicDrawUsage));
     return value;
   },[]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
@@ -54,14 +58,16 @@ function LayerOutline({layer,bounds,runtime}:{
   },[geometry,left,right,bottom,top,z]);
   const meso=layer.semanticLevel==='meso';
   const color=useMemo(()=>new THREE.Color(...hexToRgb(meso?visualTokens.color.warmFaint:visualTokens.color.edge.context)),[meso]);
-  const material=useRef<THREE.LineBasicMaterial>(null);
+  const colors=geometry.getAttribute('color');
   useFrame(()=>{
     const weight=runtime.layerWeights.get(layer.id)??0;
-    if(material.current)material.current.opacity=THREE.MathUtils.clamp(weight*(meso?.34:.16),.02,.6);
+    const opacity=THREE.MathUtils.clamp(weight*(meso?.34:.16),.02,.6);
+    if(sameFloat32(colors.getW(0),opacity)&&sameFloat32(colors.getX(0),color.r)&&
+      sameFloat32(colors.getY(0),color.g)&&sameFloat32(colors.getZ(0),color.b))return;
+    for(let i=0;i<colors.count;i++)colors.setXYZW(i,color.r,color.g,color.b,opacity);
+    colors.needsUpdate=true;
   },-950);
-  return <lineSegments geometry={geometry} frustumCulled={false}>
-    <lineBasicMaterial ref={material} color={color} vertexColors transparent opacity={.18} depthWrite={false}/>
-  </lineSegments>;
+  return <lineSegments geometry={geometry} material={material} frustumCulled={false}/>;
 }
 
 interface StemFieldProps {

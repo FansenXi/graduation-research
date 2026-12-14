@@ -1,5 +1,5 @@
-import {useMemo} from 'react';
-import {DoubleSide} from 'three';
+import {useEffect,useMemo} from 'react';
+import {BufferAttribute,BufferGeometry,DoubleSide,LineBasicMaterial,MeshBasicMaterial} from 'three';
 import type {ReadingPlane} from '../pyramid.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {visualTokens} from '../visual-tokens.js';
@@ -15,7 +15,9 @@ function geometry(){
       positions.push(...point);
       colors.push(1,1,1,opacity);
     },
-    buffers:()=>({positions:new Float32Array(positions),colors:new Float32Array(colors)}),
+    buffers:()=>new BufferGeometry()
+      .setAttribute('position',new BufferAttribute(new Float32Array(positions),3))
+      .setAttribute('color',new BufferAttribute(new Float32Array(colors),4)),
   };
 }
 
@@ -63,25 +65,26 @@ function planeBuffers(planes:readonly ReadingPlane[],current?:string){
   return {surfaces:floor.buffers(),lines:lines.buffers()};
 }
 
-function PlaneGeometry({positions,colors}:{positions:Float32Array;colors:Float32Array}){
-  return <bufferGeometry>
-    <bufferAttribute attach="attributes-position" args={[positions,3]}/>
-    <bufferAttribute attach="attributes-color" args={[colors,4]}/>
-  </bufferGeometry>;
-}
-
 /** Non-interactive scenery. Separate from graph branches and picking. */
-export function ReadingPlanes({planes,current}:{planes:readonly ReadingPlane[];current?:string}){
-  const {surfaces,lines}=useMemo(()=>planeBuffers(planes,current),[planes,current]);
-  const tone=visualTokens.color.terrace;
+export function ReadingPlanes({planes,current}:{planes?:readonly ReadingPlane[];current?:string}){
+  // A scene owns the two materials, a reading projection owns its buffers.
+  // Dropping geometry on exit must not force synchronous shader compilation
+  // the next time the reader enters the same mode.
+  const materials=useMemo(()=>{
+    const tone=visualTokens.color.terrace;
+    return {
+      floor:new MeshBasicMaterial({color:tone.floor,vertexColors:true,transparent:true,side:DoubleSide,depthWrite:false,toneMapped:false}),
+      lines:new LineBasicMaterial({color:tone.line,vertexColors:true,transparent:true,depthWrite:false,toneMapped:false}),
+    };
+  },[]);
+  useEffect(()=>()=>{materials.floor.dispose();materials.lines.dispose();},[materials]);
+  const buffers=useMemo(()=>planes&&planeBuffers(planes,current),[planes,current]);
+  // Keep attributes attached until Three has released their GL buffers.
+  // Declarative attribute children are detached before R3F disposes the parent.
+  useEffect(()=>()=>{buffers?.surfaces.dispose();buffers?.lines.dispose();},[buffers]);
+  if(!buffers)return null;
   return <>
-    <mesh renderOrder={-4} frustumCulled={false}>
-      <PlaneGeometry {...surfaces}/>
-      <meshBasicMaterial color={tone.floor} vertexColors transparent side={DoubleSide} depthWrite={false} toneMapped={false}/>
-    </mesh>
-    <lineSegments renderOrder={-3} frustumCulled={false}>
-      <PlaneGeometry {...lines}/>
-      <lineBasicMaterial color={tone.line} vertexColors transparent depthWrite={false} toneMapped={false}/>
-    </lineSegments>
+    <mesh material={materials.floor} geometry={buffers.surfaces} renderOrder={-4} frustumCulled={false}/>
+    <lineSegments material={materials.lines} geometry={buffers.lines} renderOrder={-3} frustumCulled={false}/>
   </>;
 }
