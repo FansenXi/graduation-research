@@ -88,3 +88,103 @@ test('returning to editing drops interrupted weights and the next reading starts
   assert.equal(state.nodeWeight('gone'),0);
   assert.equal(state.nodeWeight('new'),0);
 });
+
+test('reading opacity and node expansion finish on their own motion deadlines',()=>{
+  const {state,show}=fixture();
+  show(['opening'],{foreground:1},false);
+  for(const ms of [50,80,80,80,49])state.step(ms);
+  assert.ok(state.layerWeight('foreground')<1);
+  state.step(1);
+  assert.equal(state.layerWeight('foreground'),1);
+  assert.ok(state.nodeWeight('opening')<1);
+  // Reissuing an unchanged projection must not restart its fade.
+  show(['opening'],{foreground:1},false);
+  for(const ms of [100,100,99])state.step(ms);
+  assert.ok(state.nodeWeight('opening')<1);
+  state.step(1);assert.equal(state.nodeWeight('opening'),1);
+});
+
+test('an interrupted fade depends on elapsed time, independent of frame partitioning',()=>{
+  function simulate(step){
+    const {state,show}=fixture();
+    show(['a'],{layer:.8},false);
+    for(const ms of step)state.step(ms);
+    const before=[state.nodeWeight('a'),state.layerWeight('layer')];
+    show([],{layer:.15},false);
+    assert.deepEqual([state.nodeWeight('a'),state.layerWeight('layer')],before);
+    state.step(30);
+    assert.ok(state.nodeWeight('a')>0&&state.nodeWeight('a')<before[0]);
+    const result=[...before,state.nodeWeight('a'),state.layerWeight('layer')];
+    state.step(640);
+    assert.equal(state.nodeWeight('a'),0);
+    assert.equal(state.layerWeight('layer'),.15);
+    return result;
+  }
+  const many=simulate([20,20,20,20,20,20,20,20,20,20]),one=simulate([200]);
+  many.forEach((value,index)=>assert.ok(Math.abs(value-one[index])<1e-12));
+});
+
+test('a layer that left the reading projection cannot supply stale opacity on re-entry',()=>{
+  const {state,show}=fixture();
+  show(['b'],{old:1});
+  show(['b'],{current:.3},false);
+  assert.equal(state.layerWeight('old'),0);
+  show(['b'],{old:1},false);
+  assert.equal(state.layerWeight('old'),0);
+  state.step(16);
+  assert.ok(state.layerWeight('old')>0&&state.layerWeight('old')<1);
+});
+
+test('republishing an unchanged overview during an exit cannot retime the active fade',()=>{
+  function observe(again){
+    const state=new ProjectionTransitions();
+    const display=(level,ids,old,direct=false)=>state.setProjection({level,layers:[{id:'layer',weightTarget:1}]},
+      new Set(ids),old,motion,direct,false);
+    display('research',['a'],[],true);
+    display('overview',['a','b'],['a']);state.step(100);
+    if(again)display('overview',['a','b'],['a','b']);
+    state.step(220);
+    const midpoint=state.nodeWeight('b');
+    state.step(320);
+    const near=state.nodeWeight('b');
+    state.step(80);
+    return [midpoint,near,state.nodeWeight('b')];
+  }
+  const expected=observe(false);
+  assert.ok(expected[0]>0&&expected[1]>expected[0]&&expected[1]<1);
+  assert.equal(expected[2],1);
+  assert.deepEqual(observe(true),expected);
+});
+
+test('a reversal after a stalled frame accrues only time since the new target was published',()=>{
+  function reverse(pause){
+    const state=new ProjectionTransitions();
+    const display=(ids,previous,value,now)=>state.setProjection({level:'overview',layers:[{id:'layer',weightTarget:value}]},
+      new Set(ids),previous,motion,false,false,now);
+    display(['a','b'],[],1,1000);
+    state.stepTo(1200);
+    const start=[state.nodeWeight('b'),state.layerWeight('layer')];
+    display(['a'],['a','b'],0,1200+pause);
+    assert.deepEqual([state.nodeWeight('b'),state.layerWeight('layer')],start);
+    state.stepTo(1205+pause);
+    const result=[state.nodeWeight('b'),state.layerWeight('layer')];
+    result.forEach((v,i)=>assert.ok(v<start[i]&&v>.9*start[i]));
+    if(pause>640)assert.equal(state.nodeWeight('a'),1,'the other node still follows the original timeline');
+    return result;
+  }
+  assert.deepEqual(reverse(900),reverse(0));
+});
+
+test('a short fade starts when published even when the previous frame was much earlier',()=>{
+  const state=new ProjectionTransitions();
+  const short={detailEnterMs:2,detailExitMs:2,layerFadeMs:2};
+  state.setProjection({level:'overview',layers:[{id:'l',weightTarget:1}]},new Set(['a']),[],short,false,false,2100);
+  state.stepTo(2100);
+  assert.equal(state.nodeWeight('a'),0);
+  assert.equal(state.layerWeight('l'),0);
+  state.stepTo(2101);
+  for(const v of [state.nodeWeight('a'),state.layerWeight('l')])assert.ok(v>0&&v<1);
+  state.stepTo(2102);
+  assert.equal(state.nodeWeight('a'),1);
+  assert.equal(state.layerWeight('l'),1);
+});

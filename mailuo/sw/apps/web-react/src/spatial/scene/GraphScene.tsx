@@ -114,7 +114,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     runtime.reducedMotion = reducedMotion;
     runtime.camera = camera;
     runtime.setProjection(projection, adapter);
-    transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit,reducedMotion);
+    transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit,reducedMotion,performance.now());
     for (const node of projection.nodes) nodeCache.current.set(node.renderId, node);
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
     invalidate();
@@ -154,7 +154,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     camera.update(dt);
     if (!readyRef.current) { readyRef.current = true; propsRef.current.onReady?.(); }
 
-    transitions.step(dt * 1000);
+    transitions.stepTo(performance.now());
     let transitioning=false;
     // Exponential approaches have an infinite tail. Clamp to the exact
     // target within 0.0001, well below an 8-bit opacity increment.
