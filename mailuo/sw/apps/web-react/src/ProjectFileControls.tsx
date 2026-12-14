@@ -11,7 +11,7 @@ import './project-file-controls.css';
 export interface ProjectFileControlsProps {
   blockedBy?:EditActivity;
   open:boolean; service:ProjectService; saveHost?:HTMLElement|null; saveRef?:import('react').Ref<HTMLButtonElement>;
-  onQuickSave?:()=>void; onDirtyChange?:(dirty:boolean)=>void; shouldWarnBeforeUnload?:()=>boolean; disabled?:boolean;
+  onQuickSave?:()=>void; onFileChange?:()=>void; onDirtyChange?:(dirty:boolean)=>void; shouldWarnBeforeUnload?:()=>boolean; disabled?:boolean;
   onRefreshSession:()=>Promise<void>; refreshDisabled:boolean;
 }
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
@@ -25,7 +25,7 @@ function downloadName(name:string,suffix=''){return `${name.replace(/[<>:"/\\|?*
 function detail(error:unknown){return error instanceof Error?error.message:String(error);}
 export function openFailure(error:unknown):string{return `无法打开项目：${detail(error)}`;}
 
-export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,onDirtyChange,shouldWarnBeforeUnload,
+export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,onFileChange,onDirtyChange,shouldWarnBeforeUnload,
   disabled:inactive=false,blockedBy,onRefreshSession,refreshDisabled}:ProjectFileControlsProps){
   const disabled=useEditPending(blockedBy)||inactive;
   const [,refresh]=useState(0),[busy,setBusy]=useState(false),[switchRequest,setSwitchRequest]=useState<SwitchRequest>();
@@ -65,7 +65,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
     if(model.pendingDraft||!begin())return;
     try{await service.reopenSource(expected);}
     catch(cause){if(service.fileState()?.issue!=='missing')setError(openFailure(cause));}
-    finally{setSwitchRequest(undefined);end();}
+    finally{setSwitchRequest(undefined);end();onFileChange?.();}
   }
   async function saveCurrent(){
     if(!active||!binding?.canSave||model.pendingDraft||!begin())return;
@@ -83,13 +83,13 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
       // A one-shot alert is reserved for failures that leave it safe to retry.
       if(cause instanceof ProjectSourceChangedError||cause instanceof ProjectWriteError&&cause.outcome==='unknown')return;
       setError(cause instanceof ProjectWriteError?'写回未完成，当前修改仍在会话中。':`无法写回原文件：${detail(cause)}`);
-    }finally{end();}
+    }finally{end();onFileChange?.();}
   }
   async function downloadCurrent(){
     if(!active||!binding||model.pendingDraft||!begin())return;
     try{await service.download(service.choice(),downloadName(binding.name,'-副本'));}
     catch(cause){setError(`无法下载项目副本：${detail(cause)}`);}
-    finally{end();}
+    finally{end();onFileChange?.();}
   }
   async function downloadBackup(){
     if(!binding||!begin())return;

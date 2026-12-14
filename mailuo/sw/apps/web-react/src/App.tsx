@@ -2,7 +2,7 @@ import {createEditActivity} from './edit-activity';
 import {EditButton,GuardedButton} from './EditButton';
 import {readPanelData,displayLabels,type EditorPanelData} from './editor-panel-data';
 import {evidenceStatusLabel} from './evidence-status';
-import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from 'react';
 import type {ChangeEvent,KeyboardEvent as ReactKeyboardEvent,ReactNode} from 'react';
 import {SemanticProjector,type SemanticConfig} from '../../../packages/projection-engine/src/semantic.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RelationSemantic,RecordEntity,SourceEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,GraphSnapshot,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
@@ -343,10 +343,12 @@ function App(){
   const [readonlyCheckpointNotice,setReadonlyCheckpointNotice]=useState<string>();
   const projectWriteContext=useRef({sessionId:projectSessionId,readOnly:projectReadOnly});
   projectWriteContext.current={sessionId:projectSessionId,readOnly:projectReadOnly};
-  const [projectDirty,setProjectDirty]=useState(false),[projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
+  // The service owns file and draft state. A transfer can change it without
+  // changing the workspace. Ordinary edits already render with the new value.
+  const [,refreshFileState]=useReducer((epoch:number)=>epoch+1,0);
+  const [projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
   const projectPanelAnchor=useRef<HTMLButtonElement>(null);
   const projectPanelRef=useDismissiblePopup<HTMLDivElement>(projectPanelOpen,()=>setProjectPanelOpen(false),projectPanelAnchor);
-  const projectDirtyRef=useRef(false);
   const [editorDraftDirtyBase,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
   const [literatureDrafts,setLiteratureDrafts]=useState<Record<string,string>>({});
   const [confirmedLiterature,setConfirmedLiterature]=useState<Record<string,string>>({});
@@ -1250,8 +1252,10 @@ function App(){
   const batchPositionScope=JSON.stringify([draftSession,ws?.view.id,canvasSelection.map(item=>[item.recordId,item.nodeDisplayId,item.renderId])]);
   useEffect(()=>{
     batchPositionGroup.current=undefined;
-    setBatchOffsetX(ws?batchPositionDrafts.current.get(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,'x'))??'':'');
-    setBatchOffsetY(ws?batchPositionDrafts.current.get(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,'y'))??'':'');
+    const offset=(axis:'x'|'y')=>ws?batchPositionDrafts.current.get(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,axis))??'':'';
+    const x=offset('x'),y=offset('y');
+    if(x!==batchOffsetX)setBatchOffsetX(x);
+    if(y!==batchOffsetY)setBatchOffsetY(y);
   },[batchPositionScope]);
   useEffect(()=>{setActiveBatch(undefined);setBatchFieldKeys([]);searchBatchGroup.current=undefined;},[viewScopeId]);
   useEffect(()=>{setBatchFieldKeys([]);},[search]);
@@ -1412,10 +1416,10 @@ function App(){
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
-  const dragRevision=projectService.historyState()?.revision;
+  const projectRevision=projectService.historyState()?.revision;
   useLayoutEffect(()=>{
-    dragQueue.reconcile(viewScopeId,dragRevision,authoredCanvas.scene?.positions,!!authoredCanvas.error);
-  },[dragQueue,viewScopeId,dragRevision,authoredCanvas.scene,authoredCanvas.error]);
+    dragQueue.reconcile(viewScopeId,projectRevision,authoredCanvas.scene?.positions,!!authoredCanvas.error);
+  },[dragQueue,viewScopeId,projectRevision,authoredCanvas.scene,authoredCanvas.error]);
   const currentSpatialProjection=authoredCanvas.scene?.projection;
   const renderIdForSelection=(item:CanvasSelectionItem)=>item.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId&&node.layerId===authoringLayer?.id)?.renderId??
@@ -1458,7 +1462,13 @@ function App(){
   const selectedRelation=snapshot?.relations.get(selectedRelationId);
   // Reader actions select a display and can open its relation in the same event.
   // Their explicit selection handlers already clear the previous inspector.
-  useEffect(()=>{if(layerWorkspaceMode==='edit')clearRelationSelection();},[selected,layerWorkspaceMode]);
+  useEffect(()=>{
+    // Only a change of record or mode dismisses the current relation.
+    // In the common case of moving from one node to another there is no
+    // relation selection to publish and no reason for a second render.
+    if(layerWorkspaceMode==='edit'&&(selectedRelationId||selectedRelationRenderId||relationLineChoices.length||
+      removingBranch||latestLine.current||relationFinderSelection.current))clearRelationSelection();
+  },[selected,layerWorkspaceMode]);
   const [contextId,setContextId]=useState('');
   const contextRestoreTarget=useRef('');
   contextRestoreTarget.current=JSON.stringify([draftSession,contextId,mode,ws?.view.id]);
@@ -1635,14 +1645,15 @@ function App(){
     const nodes=new Map([...graph.nodes,...expanded.nodes].map(node=>[node.renderId,node]));
     return {...graph,nodes:[...nodes.values()],edges:expanded.edges,hiddenCount:Math.max(0,snapshot.records.size-ids.size)};
   },[snapshot,relationsList,zoom,selected,projector,previewProjector,reveal,context,contextPolicy,scopedSection,activeContextView,ws?.view.semanticProjection,authoredConfig,authoredCanvas.scene]);
+  const needsInitialLayer=layerEditorOpen&&authoredView?.status==='absent'&&!!projection;
   useEffect(()=>{
-    if(!layerEditorOpen||!ws||!projection||!viewScopeId||inspectAuthoredDisplay(ws.view).status!=='absent'){setInitialLayerPreview(undefined);return;}
+    if(!needsInitialLayer||!ws||!projection||!viewScopeId){setInitialLayerPreview(undefined);return;}
     let active=true;const scope=viewScopeId,current=ws;
     void projectService.previewInitialLayer(ws.view.id,JSON.parse(JSON.stringify(projection))).then(result=>{
       if(active&&latestWorkspace.current===current)setInitialLayerPreview({...result,scope});
     },error=>{if(active){setNotice(error instanceof Error?error.message:String(error));setLayerEditorOpen(false);}});
     return ()=>{active=false;};
-  },[layerEditorOpen,viewScopeId,!!projection,projectService.historyState()?.revision]);
+  },[needsInitialLayer,viewScopeId,needsInitialLayer?projectRevision:undefined]);
   useEffect(()=>{
     const id=pendingPanelFocus.current;
     if(!id||id!==selected||!spatialReady||!projection?.nodes.some(node=>node.entityId===id))return;
@@ -3122,7 +3133,7 @@ function App(){
       .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid&&batchPositionStillCurrent(captured)&&batchPositionGroup.current?.axis!==axis)setBatchPositionText(axis,'');});
   }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
-    if(!canvasMoveMode||!ws||!viewScopeId||!authoredCanvas.scene||dragRevision===undefined)return false;
+    if(!canvasMoveMode||!ws||!viewScopeId||!authoredCanvas.scene||projectRevision===undefined)return false;
     if(writingWorkspace.current&&!dragQueue.pending)return false;
     try{
       const selectedItems=canvasSelectionRef.current;
@@ -3143,7 +3154,7 @@ function App(){
         if(!position)throw Error('选中节点的位置尚未计算完成。');
         return {renderId:node.renderId,nodeDisplayId:node.nodeDisplayId,position};
       });
-      dragQueue.begin(viewScopeId,dragRevision,point,targets);
+      dragQueue.begin(viewScopeId,projectRevision,point,targets);
       canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
       const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
       return true;
@@ -3840,10 +3851,11 @@ function App(){
   const originalFieldIds=new Set(existingDraftType?.fields.map(field=>field.id));
   const removedSchemaFields=existingDraftType?.fields.filter(field=>!retainedFieldIds.has(field.id))??[];
   const addedSchemaFields=existingDraftType?recordTypeFields.filter(field=>!originalFieldIds.has(field.id)):[];
-  const schemaImpactKey=JSON.stringify([draftSession,projectService.historyState()?.revision,editorDraftRevision,existingDraftType?.id,removedSchemaFields.map(field=>field.id)]);
+  const schemaImpactKey=existingDraftType&&removedSchemaFields.length
+    ?JSON.stringify([draftSession,projectRevision,editorDraftRevision,existingDraftType.id,removedSchemaFields.map(field=>field.id)]):undefined;
   const [schemaImpactState,setSchemaImpactState]=useState<{key:string;impacts:SchemaStyleImpact[];uninspectable:string[];error?:string}>();
   useEffect(()=>{
-    if(!ws||!existingDraftType||!removedSchemaFields.length){setSchemaImpactState(undefined);return;}
+    if(!ws||!existingDraftType||!schemaImpactKey){setSchemaImpactState(undefined);return;}
     let active=true;const key=schemaImpactKey;
     void projectService.schemaImpact(existingDraftType.id,removedSchemaFields.map(field=>field.id)).then(result=>{if(active)setSchemaImpactState({key,...result});},error=>{if(active)setSchemaImpactState({key,impacts:[],uninspectable:[],error:error instanceof Error?error.message:String(error)});});
     return ()=>{active=false;};
@@ -4010,7 +4022,7 @@ function App(){
   }
 
   function chooseImport(_newWorkspace:boolean){
-    if(projectDirtyRef.current){setPendingNavigation('import');return;}
+    if(projectService.isDirty()){setPendingNavigation('import');return;}
     pickImportedWorkspace();
   }
   function pickImportedWorkspace(){
@@ -4076,7 +4088,7 @@ function App(){
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
     invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    if(projectDirtyRef.current||editorDraftDirtyRef.current||liveInputs.current.pending(draftSession).length>0||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current||hasBatchPositionDraft||fusionDraftDirty){setPendingNavigation(action);return;}
+    if(projectService.isDirty()||editorDraftDirtyRef.current||liveInputs.current.pending(draftSession).length>0||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current||hasBatchPositionDraft||fusionDraftDirty){setPendingNavigation(action);return;}
     continueNavigation(action);
   }
   requestNavigationRef.current=requestNavigation;
@@ -4601,7 +4613,7 @@ function App(){
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
       {<><GuardedButton blockedBy={layerActivity} type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</GuardedButton>
-        {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">{transferLabel}</span>}
+        {!projectPanelOpen&&projectSessionId&&projectService.isDirty()&&<span className="project-unsaved-state">{transferLabel}</span>}
         {!previewReading?.fromFile&&<button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button>}</>}
     </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
@@ -4657,7 +4669,7 @@ function App(){
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
-        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+        onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>
