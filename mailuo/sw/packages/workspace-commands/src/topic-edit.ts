@@ -3,29 +3,13 @@ import type {PortablePack,PortablePackV2,PortablePackV3} from '../../package-io/
 import {checkAuthoredDisplay,initialTopicPosition} from '../../view-engine/src/index.js';
 import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {indexWorkspaceIdentityOccurrences} from './deletion-opaque-references.js';
+import {mayContainIdentity} from './identity-reservations.js';
 import {planQuickRecord} from './default-authoring.js';
 
 type NewTopic={action:'child'|'sibling';name:string;recordId:string;nodeId:string;typeId:string};
 export type TopicEdit={type:'topic.edit';viewId:string;displayId:string}&(
   NewTopic|{action:'collapse';collapsed:boolean}|{action:'parent';parentId:string|null}
 );
-
-// Only a literal occurrence of one of these two identities could bind to
-// the new display or record. Most commands supply fresh random identifiers;
-// avoid classifying every path in that case. A possible match must still go
-// through the full classifier, including opaque keys and foreign view scope.
-function mayContainIdentity(value:unknown,recordId:string,nodeId:string):boolean{
-  if(typeof value==='string')return value===recordId||value===nodeId;
-  if(!value||typeof value!=='object')return false;
-  if(Array.isArray(value)){
-    for(const item of value)if(mayContainIdentity(item,recordId,nodeId))return true;
-  }else{
-    for(const key of Object.keys(value)){
-      if(key===recordId||key===nodeId||mayContainIdentity((value as Record<string,unknown>)[key],recordId,nodeId))return true;
-    }
-  }
-  return false;
-}
 
 const id=(value:unknown):value is string=>typeof value==='string'&&!!value.trim();
 function checkOperation(op:TopicEdit){
@@ -89,7 +73,7 @@ export function applyTopicEdit(workspace:Record<string,unknown>,op:TopicEdit):Re
       if(parentId)changed.mailuoParentDisplayId=parentId;else delete changed.mailuoParentDisplayId;
       nodes[nodes.indexOf(anchor)]=changed;
     }else{
-      if(mayContainIdentity(workspace,op.recordId,op.nodeId)){
+      if(mayContainIdentity(workspace,text=>text===op.recordId||text===op.nodeId)){
         const occupied=indexWorkspaceIdentityOccurrences(workspace);
         if(occupied.has(op.recordId,{domain:'record'})||occupied.has(op.nodeId,{domain:'node-display',viewId:view.id}))
           throw Error('主题或显示标识已被使用。');
