@@ -17,7 +17,12 @@ export type LiveInputState='composing'|'queued'|'failed'|'unknown';
 interface Entry {receipt:LiveInputReceipt;state:LiveInputState;}
 interface Group {bindings?:Map<Map<string,unknown>,Set<string>>;targetKey:string;baseline?:unknown;hasBaseline:boolean;closed:boolean;committed:boolean;historyId:string;}
 export class LiveInputValidationError extends Error {constructor(message:string){super(message);this.name='LiveInputValidationError';}}
-interface ScheduledInput {replaceable?:boolean;receipt:LiveInputReceipt;execute:()=>Promise<void>;onError?:(error:unknown)=>void;state:'ready'|'running'|'failed'|'invalid'|'unknown';waiters:{resolve:()=>void;reject:(error:unknown)=>void}[];}
+interface ScheduledInput {
+  key:string;
+  replaceable?:boolean;
+  follows?:number;
+  failure?:string;
+  receipt:LiveInputReceipt;execute:()=>Promise<void>;onError?:(error:unknown)=>void;state:'ready'|'running'|'failed'|'invalid'|'unknown';waiters:{resolve:()=>void;reject:(error:unknown)=>void}[];}
 
 /** Field identities use stable element IDs when the document contains keyed arrays. */
 export function changedInputPaths(before:unknown,after:unknown,equal:(a:unknown,b:unknown)=>boolean):string[]{
@@ -84,39 +89,111 @@ export class LiveInputCoordinator {
     const replaceable=receipt.sequence===this.#sequence&&receipt.previous===undefined&&
       latest?.receipt===receipt&&latest.state==='queued'&&!this.#groups.get(receipt.groupId)?.closed&&
       !this.#suspended.has(receipt.target.session)&&!this.#scheduled.has(receipt.sequence);
-    if(replaceable&&previous?.replaceable&&previous.state==='ready'&&
-       previous.receipt.groupId===receipt.groupId&&LiveInputCoordinator.key(previous.receipt.target)===key){
+    const adjacent=replaceable&&previous?.replaceable&&previous.receipt.groupId===receipt.groupId&&previous.key===key;
+    const follows=adjacent?(previous.state==='running'?previous.receipt.sequence:previous.follows):undefined;
+    if(adjacent&&previous.state==='ready'){
       this.#scheduled.delete(previous.receipt.sequence);
       this.settle(previous.receipt,'applied');
       for(const waiter of previous.waiters.splice(0))waiter.resolve();
     }
     const completion=this.schedule(receipt,execute,onError);
     const job=this.#scheduled.get(receipt.sequence);
-    if(replaceable&&job?.state==='ready')job.replaceable=true;
+    if(replaceable&&job&&(job.state==='ready'||job.state==='running')){
+      job.replaceable=true;job.follows=follows;
+    }
     return completion;
   }
 
   /** Execute accepted, valid intents in sequence. An uncertain publication pauses its session. */
   schedule(receipt:LiveInputReceipt,execute:()=>Promise<void>,onError?:(error:unknown)=>void):Promise<void>{
     let job=this.#scheduled.get(receipt.sequence);
-    if(!job){for(const old of this.#scheduled.values())if((old.state==='invalid'||old.state==='failed'&&old.receipt.groupId===receipt.groupId)&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(receipt.target)){if(old.state==='invalid')this.discardReceipt(old.receipt);else this.#removeScheduled(old.receipt.sequence);}job={receipt,execute,onError,state:'ready',waiters:[]};this.#scheduled.set(receipt.sequence,job);}
-    else if(job.state==='failed'){job.execute=execute;job.onError=onError;job.state='ready';}
+    if(!job){
+      const key=LiveInputCoordinator.key(receipt.target);
+      for(const old of this.#scheduled.values()){
+        if(old.key!==key)continue;
+        if(old.state==='invalid')this.discardReceipt(old.receipt);
+        else if(old.state==='failed'&&old.receipt.groupId===receipt.groupId)this.#removeScheduled(old.receipt.sequence);
+      }
+      job={key,receipt,execute,onError,state:'ready',waiters:[]};
+      this.#scheduled.set(receipt.sequence,job);
+    }else if(job.state==='failed'){
+      job.execute=execute;job.onError=onError;job.state='ready';
+    }
     const paused=this.#suspended.get(receipt.target.session);
     if(paused)return Promise.reject(paused);
-    if([...this.#scheduled.values()].some(old=>old.state==='failed'&&old.receipt.sequence<receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(receipt.target)))return Promise.reject(Error('请先处理同一字段较早的输入。'));
-    const result=new Promise<void>((resolve,reject)=>job!.waiters.push({resolve,reject}));
+    const blocker=this.#blockedBy(job);
+    if(blocker)return Promise.reject(this.#earlierError(blocker));
+    const result=new Promise<void>((resolve,reject)=>job.waiters.push({resolve,reject}));
     this.#startPump();return result;
   }
+  #blockedBy(job:ScheduledInput){
+    for(const old of this.#scheduled.values()){
+      if(old.state==='failed'&&old.receipt.sequence<job.receipt.sequence&&old.key===job.key)return old;
+    }
+  }
+  #earlierError(job:ScheduledInput){
+    return Error('请先处理同一字段较早的输入。'+(job.failure??''));
+  }
+  #nextReady(){
+    let next:ScheduledInput|undefined;
+    for(const item of this.#scheduled.values()){
+      if(item.state!=='ready'||this.#suspended.has(item.receipt.target.session))continue;
+      if((!next||item.receipt.sequence<next.receipt.sequence)&&!this.#blockedBy(item))next=item;
+    }
+    return next;
+  }
+  #reject(job:ScheduledInput,error:unknown){
+    job.replaceable=false;
+    try{job.onError?.(error);}catch{/* A notification cannot change the publication result. */}
+    for(const waiter of job.waiters.splice(0))waiter.reject(error);
+  }
+  #fail(job:ScheduledInput,error:unknown){
+    if(error instanceof Error&&error.name==='ProjectEditOutcomeError'){
+      job.state=(error as Error&{originating?:boolean}).originating===false?'ready':'unknown';
+      this.#suspended.set(job.receipt.target.session,error);
+      this.#reject(job,error);
+      for(const later of this.#scheduled.values())if(later.receipt.target.session===job.receipt.target.session)
+        for(const waiter of later.waiters.splice(0))waiter.reject(error);
+      return;
+    }
+    if(error instanceof LiveInputValidationError){
+      // A transient empty/invalid value has not been sent. A later correction
+      // can run normally, so its caller must not observe a spurious rejection.
+      job.state='invalid';this.#reject(job,error);return;
+    }
+    job.state='failed';
+    job.failure=error instanceof Error?error.message:undefined;
+    this.#reject(job,error);
+    for(const later of this.#scheduled.values()){
+      if(later.state!=='ready'||later.receipt.sequence<=job.receipt.sequence||later.key!==job.key)continue;
+      if(later.follows===job.receipt.sequence){
+        // Only the surviving absolute value from this uninterrupted focus
+        // can be retried. Do not replay an obsolete prefix automatically.
+        this.#scheduled.delete(job.receipt.sequence);
+        later.state='failed';later.failure=job.failure;
+        this.#reject(later,error);
+      }else{
+        for(const waiter of later.waiters.splice(0))waiter.reject(this.#earlierError(job));
+      }
+    }
+  }
   #startPump():void{
-    if(this.#pumping)return;this.#pumping=true;
+    if(this.#pumping)return;
+    this.#pumping=true;
     this.#idle=(async()=>{
-      try{for(;;){const jobs=[...this.#scheduled.values()];const job=jobs.filter(item=>item.state==='ready'&&!this.#suspended.has(item.receipt.target.session)&&!jobs.some(old=>old.state==='failed'&&old.receipt.sequence<item.receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(item.receipt.target))).sort((a,b)=>a.receipt.sequence-b.receipt.sequence)[0];if(!job)break;
-        job.replaceable=false;job.state='running';try{await job.execute();this.#scheduled.delete(job.receipt.sequence);for(const old of this.#scheduled.values())if(old.state==='invalid'&&old.receipt.sequence<job.receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===LiveInputCoordinator.key(job.receipt.target))this.discardReceipt(old.receipt);for(const waiter of job.waiters.splice(0))waiter.resolve();}
-        catch(error){const uncertain=error instanceof Error&&error.name==='ProjectEditOutcomeError';job.state=uncertain?((error as Error&{originating?:boolean}).originating===false?'ready':'unknown'):error instanceof LiveInputValidationError?'invalid':'failed';try{job.onError?.(error);}catch{/* A notification cannot change the publication result. */}
-          if(uncertain){this.#suspended.set(job.receipt.target.session,error);for(const later of this.#scheduled.values())if(later.receipt.target.session===job.receipt.target.session)for(const waiter of later.waiters.splice(0))waiter.reject(error);}
-          else{for(const waiter of job.waiters.splice(0))waiter.reject(error);for(const later of this.#scheduled.values())if(later.state==='ready'&&later.receipt.sequence>job.receipt.sequence&&LiveInputCoordinator.key(later.receipt.target)===LiveInputCoordinator.key(job.receipt.target))for(const waiter of later.waiters.splice(0))waiter.reject(Error('请先处理同一字段较早的输入。'));}
+      try{
+        for(let job=this.#nextReady();job;job=this.#nextReady()){
+          job.state='running';
+          try{
+            await job.execute();
+            this.#scheduled.delete(job.receipt.sequence);
+            for(const old of this.#scheduled.values()){
+              if(old.state==='invalid'&&old.receipt.sequence<job.receipt.sequence&&old.key===job.key)this.discardReceipt(old.receipt);
+            }
+            for(const waiter of job.waiters.splice(0))waiter.resolve();
+          }catch(error){this.#fail(job,error);}
         }
-      }}finally{this.#pumping=false;}
+      }finally{this.#pumping=false;}
     })();
   }
   /** A newer keystroke may share the focus, but cannot take ownership of an in-flight publication. */
@@ -137,8 +214,7 @@ export class LiveInputCoordinator {
     if(!job||job.receipt!==receipt||this.#suspended.has(receipt.target.session))return false;
     if(job.state==='running')return true;
     if(job.state!=='ready')return false;
-    const key=LiveInputCoordinator.key(receipt.target);
-    return ![...this.#scheduled.values()].some(old=>old.state==='failed'&&old.receipt.sequence<receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===key);
+    return !this.#blockedBy(job);
   }
   async idle():Promise<void>{await this.#idle;}
   hasUnprocessed(session:string):boolean{return [...this.#scheduled.values()].some(job=>job.receipt.target.session===session&&job.state!=='failed'&&job.state!=='invalid');}

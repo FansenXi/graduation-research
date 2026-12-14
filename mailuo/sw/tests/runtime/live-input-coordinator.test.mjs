@@ -178,3 +178,58 @@ test('panel state and rebased history aliases live through recovery, then releas
     assert.equal(entries.size,0);
   }
 });
+
+test('a definite rejection leaves the final compacted text retryable, including after blur',async()=>{
+  const input=new LiveInputCoordinator(),field=target('project','record','book','title');
+  const hold=Promise.withResolvers(),calls=[],jobs=[];
+  for(const value of ['E','Eq','Equ','Equipment']){
+    const receipt=input.accept(field,'focus',value);
+    jobs.push(input.scheduleLatest(receipt,async()=>{
+      calls.push(value);
+      if(value==='E'){await hold.promise;throw Error('写入已拒绝');}
+      input.settle(receipt,'applied');
+    },()=>input.settle(receipt,'failed')));
+  }
+  input.close('focus');
+  hold.resolve();
+  const outcomes=await Promise.allSettled(jobs);
+  assert.deepEqual(calls,['E']);
+  assert.deepEqual(outcomes.map(item=>item.status),['rejected','fulfilled','fulfilled','rejected']);
+  assert.match(outcomes.at(-1).reason.message,/写入已拒绝/);
+  const retry=input.latest(field);
+  assert.equal(retry.value,'Equipment');
+  assert.equal(input.canRetryScheduled(retry),true);
+  assert.equal(input.retryScheduled(retry),true);
+  await input.idle();
+  assert.deepEqual(calls,['E','Equipment']);
+  assert.equal(input.pending('project').length,0);
+  assert.equal(input.group('focus'),undefined);
+});
+
+test('correcting an invalid intermediate value can complete without an artificial earlier-input failure',async()=>{
+  const input=new LiveInputCoordinator(),field=target('project','record','book','title');
+  const hold=Promise.withResolvers(),empty=input.accept(field,'focus','');
+  const invalid=input.scheduleLatest(empty,async()=>{await hold.promise;throw new LiveInputValidationError('required');},
+    ()=>input.settle(empty,'failed'));
+  const valid=input.accept(field,'focus','ok');
+  const saved=input.scheduleLatest(valid,async()=>input.settle(valid,'applied'));
+  hold.resolve();
+  const result=await Promise.allSettled([invalid,saved]);
+  assert.deepEqual(result.map(it=>it.status),['rejected','fulfilled']);
+  assert.equal(input.pending('project').length,0);
+});
+
+test('a different focus stays blocked by a failed write and reports the original reason',async()=>{
+  const input=new LiveInputCoordinator(),field=target('project','record','book','title');
+  const hold=Promise.withResolvers(),first=input.accept(field,'one','A');
+  const earlier=input.scheduleLatest(first,async()=>{await hold.promise;throw Error('文档已只读');},
+    ()=>input.settle(first,'failed'));
+  input.close('one');
+  const second=input.accept(field,'two','AB');
+  const later=input.scheduleLatest(second,async()=>assert.fail('blocked focus must not write'));
+  hold.resolve();
+  const result=await Promise.allSettled([earlier,later]);
+  assert.match(result[1].reason.message,/较早.*文档已只读/);
+  assert.equal(input.canRetryScheduled(first),true);
+  assert.equal(input.canRetryScheduled(second),false);
+});
