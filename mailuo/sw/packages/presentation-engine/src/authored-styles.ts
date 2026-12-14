@@ -90,6 +90,10 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const nodeDisplays=new Map(styles.node?.displays?.map(node=>[node.nodeDisplayId,node.style])??[]);
   const edgeRules=ordered(styles.edge?.rules??[]),nodeRules=ordered(styles.node?.rules??[]);
   const edgeCache=new Map<string,EdgeStyleResolution>(),nodeCache=new Map<string,NodeStyleResolution>();
+  // Style precedence and target validity depend on the display, not its label
+  // stage. The three stage results remain private and are cloned on every read.
+  type NodeBase=Exclude<NodeStyleResolution,{status:'resolved'}>|Omit<Extract<NodeStyleResolution,{status:'resolved'}>,'label'>;
+  const nodeBases=new Map<string,NodeBase>();
 
   function cachedEdge(target:{displayId:string;branchId?:string}):EdgeStyleResolution{
     if(typeof target?.displayId!=='string'||!target.displayId.trim()||
@@ -130,8 +134,9 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
           style.widthPx=valid?mapping.rangePx[0]+t*(mapping.rangePx[1]-mapping.rangePx[0]):mapping.fallback;
           sources.widthPx={...source,fieldId:mapping.fieldId,fallbackUsed:!valid};
         }else {
-          // Each property, including a direction object, overrides only itself.
-          (style as Record<string,unknown>)[key]=structuredClone(value);sources[key]={...source};
+          // The validated candidates are private to this preparation. Public
+          // edge results are cloned on read, including any direction extensions.
+          (style as Record<string,unknown>)[key]=value;sources[key]={...source};
         }
       }
     };
@@ -155,10 +160,23 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     if(!labelStages.includes(target.stage))throw Error('invalid label stage');
     const key=JSON.stringify([target.nodeDisplayId,target.stage]);
     let result=nodeCache.get(key);
-    if(!result){result=resolveNodeUncached(target);nodeCache.set(key,result);}
+    if(!result){result=resolveNodeUncached(target);if(result.status!=='missing-node-display')nodeCache.set(key,result);}
     return result;
   }
-  function resolveNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{return structuredClone(cachedNode(target));}
+  function resolveNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
+    const result=cachedNode(target);
+    if(result.status!=='resolved'||typeof result.viewId!=='string')return structuredClone(result);
+    // These containers are built by this resolver from scalar properties. Label
+    // specifications can carry arbitrary extension data, so clone those deeply.
+    const style:AuthoredNodeStyle={...result.style};
+    if(result.style.labels)style.labels=structuredClone(result.style.labels);
+    const sources:Partial<Record<NodeStyleProperty,AuthoredStyleSource>>={};
+    for(const [key,source] of Object.entries(result.sources))
+      (sources as Record<string,AuthoredStyleSource>)[key]={...source};
+    const label=result.label&&{...result.label,fields:result.label.fields.map(field=>({...field})),
+      attempts:result.label.attempts.map(attempt=>({...attempt}))};
+    return {...result,style,sources,...(label?{label}:{})};
+  }
   function layoutNodeLabel(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):AuthoredLayoutNodeLabel|undefined{
     const result=cachedNode(target);
     if(result.status!=='resolved'||!result.label)return;
@@ -166,7 +184,18 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
       separator:result.style.labels?.[result.label.sourceStage]?.separator??' · '};
   }
   function resolveNodeUncached(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
-    const node=nodes.get(target.nodeDisplayId);
+    let base=nodeBases.get(target.nodeDisplayId);
+    if(!base){base=resolveNodeBase(target.nodeDisplayId);if(base.status!=='missing-node-display')nodeBases.set(target.nodeDisplayId,base);}
+    if(base.status!=='resolved')return base;
+    const record=snapshot.records.get(base.entityId)!;
+    const stages:AuthoredLabelStage[]=target.stage==='selected'?['selected','detail','overview']:
+      target.stage==='detail'?['detail','overview']:['overview'];
+    const sourceStage=stages.find(stage=>base.style.labels?.[stage]!==undefined);
+    const label=sourceStage?resolveLabel(base.style.labels![sourceStage]!,record.fields,target.stage,sourceStage,fieldTypes.get(record.typeId)):undefined;
+    return {...base,...(label?{label}:{})};
+  }
+  function resolveNodeBase(nodeDisplayId:string):NodeBase{
+    const node=nodes.get(nodeDisplayId);
     if(!node)return {status:'missing-node-display'};
     const record=snapshot.records.get(node.entityId);
     if(!record)return {status:'missing-record'};
@@ -178,7 +207,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
       for(const key of nodeProperties){const value=candidate[key];if(value!==undefined){(style as Record<string,unknown>)[key]=value;sources[key]={...source};}}
       for(const stage of labelStages){
         const spec=candidate.labels?.[stage];if(spec===undefined)continue;
-        style.labels??={};style.labels[stage]=structuredClone(spec);sources[`labels.${stage}`]={...source};
+        style.labels??={};style.labels[stage]=spec;sources[`labels.${stage}`]={...source};
       }
     };
     apply(styles.node?.defaults,{level:'view'});
@@ -186,11 +215,12 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     for(const rule of nodeRules)if(matches(rule.match,node.layerId,record.typeId,record.fields)&&
       (!rule.match.layerId||!stale({scope:'node-rule',ruleId:rule.id,layerId:rule.match.layerId})))apply(rule.style,{level:'rule',id:rule.id});
     if(!stale({scope:'node-display',nodeDisplayId:node.id}))apply(nodeDisplays.get(node.id),{level:'display',id:node.id});
-    const stages:AuthoredLabelStage[]=target.stage==='selected'?['selected','detail','overview']:
-      target.stage==='detail'?['detail','overview']:['overview'];
-    const sourceStage=stages.find(stage=>style.labels?.[stage]!==undefined);
-    const label=sourceStage?resolveLabel(style.labels![sourceStage]!,record.fields,target.stage,sourceStage,fieldTypes.get(record.typeId)):undefined;
-    return {status:'resolved',viewId:viewCopy.id,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources,...(label?{label}:{})};
+    // Clone only the winning spec at each stage. Independent clones preserve
+    // the original aliasing and extension semantics when stages share input.
+    if(style.labels)for(const stage of labelStages){
+      const spec=style.labels[stage];if(spec!==undefined)style.labels[stage]=structuredClone(spec);
+    }
+    return {status:'resolved',viewId:viewCopy.id,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources};
   }
   return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode,
     layoutEdgeLabel,layoutNodeLabel};
