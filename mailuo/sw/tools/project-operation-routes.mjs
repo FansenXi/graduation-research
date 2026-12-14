@@ -31,6 +31,7 @@ export const projectPostOperations = Object.freeze({
   preview: 'preview',
   commit: 'commit',
   'mark-cut': 'markCut',
+  'commit-layer-visibility': 'commitLayerVisibility',
   'preview-view-action': 'previewViewAction',
   'preview-initial-layer': 'previewInitialLayer',
   'schema-impact': 'schemaImpact',

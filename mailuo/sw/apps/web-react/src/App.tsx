@@ -3562,11 +3562,15 @@ function App(){
         const result=inspectAuthoredDisplay(latestWorkspace.current!.view);if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');return result.config;
       }
       if(action.type==='remove-layer'&&JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==action.revisionToken)throw Error('图层或影响内容已变化，请重新预览。');
-      const plan=await projectService.previewLayerAction(viewId,inspected.status==='absent'?initialLayerPreview?.previewId:undefined,action);
-      if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
-      const confirmed=plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false;
-      if(plan.requiresConfirmation.length&&!confirmed)throw Error('已取消启用自动排布。');
-      await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan,confirmed));
+      if(action.type==='visibility'&&inspected.status==='authored'){
+        await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerVisibility(viewId,action));
+      }else{
+        const plan=await projectService.previewLayerAction(viewId,inspected.status==='absent'?initialLayerPreview?.previewId:undefined,action);
+        if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
+        const confirmed=plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false;
+        if(plan.requiresConfirmation.length&&!confirmed)throw Error('已取消启用自动排布。');
+        await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan,confirmed));
+      }
       const result=inspectAuthoredDisplay(latestWorkspace.current!.view);
       if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');
       if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){

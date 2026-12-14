@@ -302,6 +302,11 @@ export class ProjectService {
   async commitSchemaMigration(preview:ProjectSchemaMigrationPreview){
     return this.#commitRemotePlan('commit-schema-migration',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
+  async commitLayerVisibility(viewId:string,action:Extract<LayerEditorAction,{type:'visibility'}>){
+    const remote=this.#remote;if(!remote)throw Error('项目服务尚未连接');
+    const expectedRevision=remote.snapshot.revision;
+    return this.#commitRemotePlan('commit-layer-visibility',{expectedRevision,requestId:crypto.randomUUID(),intent:{viewId,action}},expectedRevision);
+  }
   async commitLayerAction(preview:ProjectLayerActionPreview,confirmManualLayout=false){
     return this.#commitRemotePlan('commit-layer-action',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent,confirmManualLayout},preview.revision);
   }

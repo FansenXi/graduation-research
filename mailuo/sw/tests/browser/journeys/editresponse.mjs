@@ -84,13 +84,13 @@ export async function run(ctx){
   const pending=page.locator('[data-edit-pending]');
   const record=request=>{
     const operation=new URL(request.url()).pathname.split('/').at(-1);
-    if(!['preview-layer-action','commit-layer-action','commit'].includes(operation))return;
+    if(!['preview-layer-action','commit-layer-action','commit-layer-visibility','commit'].includes(operation))return;
     const {expectedRevision,requestId,action}=request.postDataJSON();
     report.requests.push({operation,expectedRevision,requestId,kind:action?.kind});
   };
   page.on('request',record);
   async function begin(name,visible){
-    const operation=['撤销','重做'].includes(name)?'commit':'commit-layer-action';
+    const operation=['撤销','重做'].includes(name)?'commit':'commit-layer-visibility';
     const target=button(name);
     await target.hover();
     await target.evaluate(observe,{name,visible,operation,ids:displayIds(visible)});
@@ -124,7 +124,7 @@ export async function run(ctx){
     });
   }
   const held=Promise.withResolvers(),resume=Promise.withResolvers();
-  const path='**/commit-layer-action';
+  const path='**/commit-layer-visibility';
   const hold=async route=>{
     try{
       const response=await route.fetch();
@@ -156,19 +156,21 @@ export async function run(ctx){
       assert.deepEqual(commits.map(r=>r.expectedRevision),[0,1,2,3,4,5,6]);
       assert.deepEqual(commits.map(r=>r.kind??'layer'),['layer','undo','redo','layer','undo','redo','layer']);
       assert.equal(new Set(commits.map(r=>r.requestId)).size,7);
-      assert.equal(report.requests.filter(r=>r.operation==='preview-layer-action').length,3);
+      assert.equal(report.requests.filter(r=>r.operation==='preview-layer-action').length,0);
+      assert.equal(report.requests.filter(r=>r.operation==='commit-layer-visibility').length,3);
     });
-    await step('拒绝隐藏「小事件」的预览，核对按钮恢复且原图层仍显示',async()=>{
+    await step('拒绝隐藏「小事件」的提交，核对按钮恢复且原图层仍显示',async()=>{
       const message='模拟项目拒绝隐藏图层';
-      await page.route('**/preview-layer-action',route=>route.fulfill({status:400,json:{error:message}}),{times:1});
+      await page.route(path,route=>route.fulfill({status:400,json:{error:message}}),{times:1});
       await button(hide).click();
       await page.getByText(new RegExp(message)).first().waitFor();
       await pending.waitFor({state:'detached'});
       assert.ok(await button(hide).isEnabled());
       assert.equal(await button(hide).getAttribute('aria-pressed'),'true');
-      assert.equal(report.requests.at(-1).operation,'preview-layer-action');
+      assert.equal(report.requests.at(-1).operation,'commit-layer-visibility');
       assert.equal(report.requests.at(-1).expectedRevision,7);
-      assert.equal(report.requests.filter(r=>r.operation.startsWith('commit')).length,7);
+      assert.equal(report.requests.filter(r=>r.operation.startsWith('commit')).length,8);
+      assert.equal(report.requests.length,8);
     });
     await step('下载副本，核对仅「小事件」图层的可见性发生变化',async()=>{
       const expected=structuredClone(original);

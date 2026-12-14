@@ -180,6 +180,92 @@ async function preparePreview(api,current,requestId,action){
     live:new WeakRef({current,prepared})});
 }
 
+// Both the interactive preview and a direct visibility change use the
+// authoritative view, including the same position and layer validations.
+async function planLayerAction(session,clientId,current,intent){
+  const decoded=projectSession(current);
+  const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
+  if(!view)throw Error('视图已不存在');
+  const inspected=inspectAuthoredDisplay(view);
+  if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
+  const initial=inspected.status==='absent'?session.previews.get(intent.initialPreviewId):undefined;
+  if(inspected.status==='absent'&&(!initial||initial.kind!=='initial-layer'||initial.clientId!==clientId||initial.revision!==current.revision||initial.viewId!==view.id))throw Error('图层初始预览已失效，请重新打开。');
+  const before=inspected.status==='authored'?inspected.config:initial.config,action=intent.action;
+  if(!before||!action)throw Error('图层操作无效');
+  const targetLayer=action.type==='set-layout'?before.layers.find(layer=>layer.id===action.id):undefined;
+  const targetNodes=targetLayer?before.nodeDisplays.filter(node=>node.layerId===targetLayer.id):[];
+  // Confirmation is about the state this action actually deletes, not the legacy mode label:
+  // a fixed-only node and a stale position on an explicit auto layer are authored state too.
+  const removesAuthorLayoutState=action.type==='set-layout'&&action.mode==='auto'&&
+    targetNodes.some(node=>node.position!==undefined||node.fixed===true);
+  const requiresConfirmation=removesAuthorLayoutState&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
+  let next;
+  if(action.type==='add-layer'){
+    if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
+    if(action.autoLayout!==undefined&&typeof action.autoLayout!=='boolean')throw Error('图层排布选择无效。');
+    next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true,mailuoLayoutMode:action.autoLayout===false?'manual':'auto'}]};
+  }else if(action.type==='set-layout'){
+    if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
+    const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+    if(prepared.status!=='authored')throw Error('图层排布不可用。');
+    next=planAuthoredLayerLayout(lockMissingLayerSpaces(before,prepared,action.id),action.id,action.mode,prepared.layout.nodePositions);
+  }else if(action.type==='visibility'){
+    if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
+    next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,visible:action.visible}:layer)};
+  }else if(action.type==='rename-layer'){
+    if(typeof action.name!=='string'||!action.name.trim()||!before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
+    next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,name:action.name}:layer)};
+  }else if(action.type==='add-node'){
+    if(!before.layers.some(layer=>layer.id===action.display.layerId)||!decoded.snapshot.records.has(action.display.entityId)||before.nodeDisplays.some(item=>item.id===action.display.id))throw Error('节点或图层已变化，请重新选择。');
+    next={...before,nodeDisplays:[...before.nodeDisplays,action.display]};
+  }else if(action.type==='remove-node'){
+    const node=before.nodeDisplays.find(item=>item.id===action.id&&item.entityId===action.entityId);
+    if(!node)throw Error('节点显示已变化，请重新选择。');
+    if(before.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))||before.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id))throw Error('请先移除引用此显示的关系或层间对应。');
+    next={...before,nodeDisplays:retainTopicParents(before.nodeDisplays.filter(item=>item.id!==node.id))};
+  }else if(action.type==='add-relation'){
+    const display=bindLayerRelation(before,action.display,decoded.snapshot.relations.get(action.display.relationId));
+    next={...before,relationDisplays:[...before.relationDisplays,display]};
+  }else if(action.type==='remove-branch'){
+    const display=before.relationDisplays.find(item=>item.id===action.displayId);
+    if(!display||!display.branches.some(branch=>branch.id===action.branchId))throw Error('关系分支已变化，请重新选择。');
+    const relation=decoded.snapshot.relations.get(display.relationId);
+    if(relation?.mailuoSemantics?.items.length>1)throw Error('多语义关系不能单独移除一条分支，请编辑语义或移除整处显示。');
+    const branches=display.branches.filter(branch=>branch.id!==action.branchId);
+    next={...before,relationDisplays:before.relationDisplays.flatMap(item=>item.id!==display.id?[item]:branches.length?[{...item,branches}]:[])};
+  }else if(action.type==='transitions'){
+    if(!sameValue(before.transitions??[],action.before))throw Error('层间对应已变化，请重新选择。');
+    next={...before,transitions:action.after};
+  }else if(action.type==='remove-layer'){
+    if(!sameValue(before,action.expected))throw Error('图层或影响内容已变化，请重新预览。');
+    next=planAuthoredLayerRemoval(before,action.id).config;
+  }else throw Error('不支持的图层操作');
+  const oldIds=new Set(inspected.status==='authored'?inspected.config.layers.map(layer=>layer.id):[]);
+  let working={...next,layers:next.layers.filter(layer=>oldIds.has(layer.id))};
+  for(const layer of next.layers)if(!oldIds.has(layer.id)){
+    working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
+    // decodeWorkspaceV3 has already checked raw.formatVersion. New manual
+    // layers start in the same units used for picking on their empty plane.
+    // Automatic layouts keep their adaptive scale until switched to manual.
+    if(authoredLayerModeOf(working,layer.id)==='manual'&&!Object.hasOwn(layer,'mailuoLayerSpace'))
+      working=setAuthoredLayerSpace(working,{type:'layer.space.set',id:layer.id,scale:parseSpatialConfig(view).unitScale,originX:0,originY:0});
+  }
+  const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
+  next={...next,layers:next.layers.map(layer=>byId.get(layer.id))};
+  next=assignNewManualLayerPositions(before,next);
+  const historyAction={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
+  return {historyAction,requiresConfirmation};
+}
+
+function captureVisibility(input){
+  const request=clone(input),{expectedRevision,requestId,intent}=request??{};
+  const viewId=intent?.viewId,{id,visible}=intent?.action??{};
+  if(typeof viewId!=='string'||!viewId.trim()||typeof id!=='string'||!id.trim()||typeof visible!=='boolean'||
+    !sameValue(request,{expectedRevision,requestId,intent:{viewId,action:{type:'visibility',id,visible}}}))
+    throw Error('显隐操作只能更改一个已有图层的可见性。');
+  return request;
+}
+
 export class ProjectOutcomeUnknown extends Error {
   constructor() { super('操作结果尚未确认，请恢复连接后核对原请求'); this.name='ProjectOutcomeUnknown'; }
 }
@@ -919,77 +1005,7 @@ export class LocalProjectAuthority {
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'layer action');
-      const decoded=projectSession(current);
-      const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
-      if(!view)throw Error('视图已不存在');
-      const inspected=inspectAuthoredDisplay(view);
-      if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
-      const initial=inspected.status==='absent'?session.previews.get(intent.initialPreviewId):undefined;
-      if(inspected.status==='absent'&&(!initial||initial.kind!=='initial-layer'||initial.clientId!==clientId||initial.revision!==current.revision||initial.viewId!==view.id))throw Error('图层初始预览已失效，请重新打开。');
-      const before=inspected.status==='authored'?inspected.config:initial.config,action=intent.action;
-      if(!before||!action)throw Error('图层操作无效');
-      const targetLayer=action.type==='set-layout'?before.layers.find(layer=>layer.id===action.id):undefined;
-      const targetNodes=targetLayer?before.nodeDisplays.filter(node=>node.layerId===targetLayer.id):[];
-      // Confirmation is about the state this action actually deletes, not the legacy mode label:
-      // a fixed-only node and a stale position on an explicit auto layer are authored state too.
-      const removesAuthorLayoutState=action.type==='set-layout'&&action.mode==='auto'&&
-        targetNodes.some(node=>node.position!==undefined||node.fixed===true);
-      const requiresConfirmation=removesAuthorLayoutState&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
-      let next;
-      if(action.type==='add-layer'){
-        if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
-        if(action.autoLayout!==undefined&&typeof action.autoLayout!=='boolean')throw Error('图层排布选择无效。');
-        next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true,mailuoLayoutMode:action.autoLayout===false?'manual':'auto'}]};
-      }else if(action.type==='set-layout'){
-        if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
-        const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
-        if(prepared.status!=='authored')throw Error('图层排布不可用。');
-        next=planAuthoredLayerLayout(lockMissingLayerSpaces(before,prepared,action.id),action.id,action.mode,prepared.layout.nodePositions);
-      }else if(action.type==='visibility'){
-        if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
-        next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,visible:action.visible}:layer)};
-      }else if(action.type==='rename-layer'){
-        if(typeof action.name!=='string'||!action.name.trim()||!before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
-        next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,name:action.name}:layer)};
-      }else if(action.type==='add-node'){
-        if(!before.layers.some(layer=>layer.id===action.display.layerId)||!decoded.snapshot.records.has(action.display.entityId)||before.nodeDisplays.some(item=>item.id===action.display.id))throw Error('节点或图层已变化，请重新选择。');
-        next={...before,nodeDisplays:[...before.nodeDisplays,action.display]};
-      }else if(action.type==='remove-node'){
-        const node=before.nodeDisplays.find(item=>item.id===action.id&&item.entityId===action.entityId);
-        if(!node)throw Error('节点显示已变化，请重新选择。');
-        if(before.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))||before.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id))throw Error('请先移除引用此显示的关系或层间对应。');
-        next={...before,nodeDisplays:retainTopicParents(before.nodeDisplays.filter(item=>item.id!==node.id))};
-      }else if(action.type==='add-relation'){
-        const display=bindLayerRelation(before,action.display,decoded.snapshot.relations.get(action.display.relationId));
-        next={...before,relationDisplays:[...before.relationDisplays,display]};
-      }else if(action.type==='remove-branch'){
-        const display=before.relationDisplays.find(item=>item.id===action.displayId);
-        if(!display||!display.branches.some(branch=>branch.id===action.branchId))throw Error('关系分支已变化，请重新选择。');
-        const relation=decoded.snapshot.relations.get(display.relationId);
-        if(relation?.mailuoSemantics?.items.length>1)throw Error('多语义关系不能单独移除一条分支，请编辑语义或移除整处显示。');
-        const branches=display.branches.filter(branch=>branch.id!==action.branchId);
-        next={...before,relationDisplays:before.relationDisplays.flatMap(item=>item.id!==display.id?[item]:branches.length?[{...item,branches}]:[])};
-      }else if(action.type==='transitions'){
-        if(!sameValue(before.transitions??[],action.before))throw Error('层间对应已变化，请重新选择。');
-        next={...before,transitions:action.after};
-      }else if(action.type==='remove-layer'){
-        if(!sameValue(before,action.expected))throw Error('图层或影响内容已变化，请重新预览。');
-        next=planAuthoredLayerRemoval(before,action.id).config;
-      }else throw Error('不支持的图层操作');
-      const oldIds=new Set(inspected.status==='authored'?inspected.config.layers.map(layer=>layer.id):[]);
-      let working={...next,layers:next.layers.filter(layer=>oldIds.has(layer.id))};
-      for(const layer of next.layers)if(!oldIds.has(layer.id)){
-        working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
-        // decodeWorkspaceV3 has already checked raw.formatVersion. New manual
-        // layers start in the same units used for picking on their empty plane.
-        // Automatic layouts keep their adaptive scale until switched to manual.
-        if(authoredLayerModeOf(working,layer.id)==='manual'&&!Object.hasOwn(layer,'mailuoLayerSpace'))
-          working=setAuthoredLayerSpace(working,{type:'layer.space.set',id:layer.id,scale:parseSpatialConfig(view).unitScale,originX:0,originY:0});
-      }
-      const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
-      next={...next,layers:next.layers.map(layer=>byId.get(layer.id))};
-      next=assignNewManualLayerPositions(before,next);
-      const historyAction={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
+      const {historyAction,requiresConfirmation}=await planLayerAction(session,clientId,current,intent);
       await preparePreview(api,current,input.requestId,historyAction);
       const previewId=randomUUID();registerPreview(session,previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true,requiresConfirmation});
       return {previewId,revision:current.revision,intent,requiresConfirmation};
@@ -1154,7 +1170,13 @@ export class LocalProjectAuthority {
     });
   }
 
-  async #commitPlanned(sessionId,clientId,input,kind){
+  // Keep the same external digest as an explicit visibility preview + commit.
+  // A lost response must replay before inspecting a possibly newer revision.
+  async commitLayerVisibility(sessionId,clientId,input){
+    return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',true);
+  }
+
+  async #commitPlanned(sessionId,clientId,input,kind,visibilityOnly=false){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
@@ -1178,21 +1200,31 @@ export class LocalProjectAuthority {
       }
       if(stored.recorded)
         throw Error(stored.untrusted?'历史请求结果未知，未重复执行':'history request ID was reused with different content');
-      const preview=session.previews.get(input.previewId),matches=kind==='copy'?sameValue(preview?.request,input.request):sameValue(preview?.intent,input.intent);
-      const captured=preparedActions.get(preview?.action);
-      if(!preview||preview.kind!==kind||preview.clientId!==clientId||preview.revision!==input.expectedRevision||preview.requestId!==input.requestId||
-        !matches||stored.revision!==preview.revision||captured&&captured.digest!==stored.digest||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
-        throw Error('操作预览已失效，请重新预览');
-      if(!preview.canCommit)throw Error('请先处理预览中的问题');
-      if(confirmationKinds.has(kind)&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
-        throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
+      let preview,captured;
+      if(!visibilityOnly){
+        preview=session.previews.get(input.previewId);
+        const matches=kind==='copy'?sameValue(preview?.request,input.request):sameValue(preview?.intent,input.intent);
+        captured=preparedActions.get(preview?.action);
+        if(!preview||preview.kind!==kind||preview.clientId!==clientId||preview.revision!==input.expectedRevision||preview.requestId!==input.requestId||
+          !matches||captured&&captured.digest!==stored.digest||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
+          throw Error('操作预览已失效，请重新预览');
+        if(!preview.canCommit)throw Error('请先处理预览中的问题');
+        if(confirmationKinds.has(kind)&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
+          throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
+      }
+      if(stored.revision!==input.expectedRevision)throw Error('操作预览已失效，请重新预览');
       const live=captured?.live.deref();
-      const current=live?.current??await api.loadWorkspaceSession(session.manifest.projectId);
-      if(!live&&(current.revision!==preview.revision||hash(api.serializeWorkspaceSession(current))!==stored.digest))
+      const current=live?.current??await api.loadWorkspaceSession(session.manifest.projectId,stored);
+      if(!live&&(current.revision!==input.expectedRevision||hash(api.serializeWorkspaceSession(current))!==stored.digest))
         throw Error('操作预览已失效，请重新预览');
       let history;
       if(kind!=='cut'){
-        const {action}=preview;
+        let action=preview?.action;
+        if(visibilityOnly){
+          const plan=await planLayerAction(session,clientId,current,input.intent);
+          if(plan.requiresConfirmation.length)throw Error('请先确认图层操作。');
+          action=plan.historyAction;
+        }
         history=live?.prepared;
         if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
           history.requestId!==input.requestId||!sameValue(history.action,action))
@@ -1201,7 +1233,7 @@ export class LocalProjectAuthority {
       session.external={requestId:input.requestId,digest};let result;
       try{
         result=kind==='cut'?await preview.controller.commit({sessionKey:sessionId,session:current,preview:preview.preview,targetViewId:preview.intent.targetViewId}):
-          await api.commitHistoryAction(current,history);
+          await api.commitHistoryAction(current,history,stored);
       }catch(error){
         let proof;try{proof=await session.store.inspect();}catch{throw new ProjectOutcomeUnknown();}
         const committed=(proof.record.externalReceipts??[]).find(item=>item.requestId===input.requestId);
