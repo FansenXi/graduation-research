@@ -62,7 +62,9 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
  * returns result-unknown and must not execute again. create retains imported
  * receipts for audit, without granting them local authority.
  * The request digest is SHA-256 over the canonical, key-sorted JSON request;
- * use digestHistoryRequest to validate and calculate it.
+ * use digestHistoryRequest to validate and calculate it. Treat the request
+ * and all nested data as read-only. The host can receive the same immutable
+ * request captured by planning, never a reference to the caller's draft.
  */
 export interface WorkspaceHistoryStore {
   /** Opt-in internal encoding for new publications. Default remains expanded v2. */

@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {expandStoredHistory,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,historyFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
@@ -99,6 +99,10 @@ function detachedRecord(record){
 function detachedPublication(input){
   const captured={...input};
   if(typeof captured.nextSerialized!=='string')throw Error('invalid history publication request');
+  if(isPublishingHistoryRequest(captured.request)){
+    const {request,nextSerialized,...metadata}=captured;
+    return {...clone(metadata),request,nextSerialized};
+  }
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
 async function readLatest(root,compactHistory){

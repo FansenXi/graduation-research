@@ -181,6 +181,8 @@ function validateAction(value:unknown):asserts value is HistoryAction{
 
 /** Hash the complete JSON request using the same canonical form as stored receipts. */
 export async function digestHistoryRequest(request:unknown):Promise<string>{
+  const active=liveRequest(request);
+  if(active)return active.requestDigest;
   const {captured}=captureJson(request,'history request');
   if(!object(request)||!nonempty(request.workspaceId)||!nonempty(request.requestId)||!safeRevision(request.expectedRevision))
     throw Error('invalid history request workspace, revision or request ID');
@@ -291,11 +293,24 @@ interface Publication {
   base:CapturedSession;
   next:CapturedSession;
   compact?:Readonly<Envelope>;
+  request:HistoryRequest;
+  requestDigest:string;
   // A private batch result computed by prepareHistoryAction. Never accept
   // this capability from the caller or persist it in the store.
-  edit?:{request:HistoryRequest;focusOwner:string;workspace:Workspace};
+  edit?:{focusOwner:string;workspace:Workspace};
 }
 let publishing:WeakRef<Publication>|undefined;
+
+// Only the exact frozen request we handed to compareAndSwap has a known
+// digest. Deep equality, a copied ID or a caller's freeze cannot mint it.
+// An overlapping publication simply makes subsequent lookups miss.
+function liveRequest(request:unknown):Publication|undefined{
+  const active=publishing?.deref();
+  return active&&request===active.request?active:undefined;
+}
+export function isPublishingHistoryRequest(request:unknown):boolean{
+  return !!liveRequest(request);
+}
 
 // The storage adapter can diff the very same frozen compact image we
 // serialized. A different host, envelope or concurrent publication falls
@@ -591,7 +606,9 @@ export async function inspectCurrentHistoryForCreate(serialized:string):Promise<
 /** Verify that one complete request produces exactly this successor before an atomic host publication. */
 export async function verifyWorkspaceHistoryTransition(currentSerialized:string,nextSerialized:string,request:HistoryRequest,readCheckpoint?:WorkspaceHistoryCheckpointReader,focusOwner?:string):
   Promise<{readonly current:WorkspaceHistoryInspection;readonly next:WorkspaceHistoryInspection}>{
-  const {text:requestText,captured:saved}=captureJson(request,'history request');
+  const known=liveRequest(request);
+  const {text:requestText,captured:saved}=known
+    ?{text:undefined,captured:known.request}:captureJson(request,'history request');
   const current=await parse(currentSerialized,true,true,readCheckpoint),next=await parse(nextSerialized,true,true,readCheckpoint);
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
@@ -603,14 +620,15 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   const active=publishing?.deref();
   const reusable=active?.edit&&active.base.state===current&&active.next.state===next&&
     active.base.serialized===currentSerialized&&active.next.serialized===nextSerialized&&
-    active.edit.focusOwner===focusOwner&&JSON.stringify(active.edit.request)===requestText?active.edit.workspace:undefined;
-  const requestDigest=await digest(canonical(saved));
+    active.edit.focusOwner===focusOwner&&(active.request===saved||JSON.stringify(active.request)===requestText)
+    ?active.edit.workspace:undefined;
+  const requestDigest=known?.requestDigest??await digest(canonical(saved));
   const applied=await applyAction(current,saved.action,focusOwner,readCheckpoint,reusable);
   applied.state.revision++;
   applied.state.receipts.push({requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
-  if(requireJsonValue(request,'history request')!==requestText||!sameValue(applied.state,next))throw Error('history transition does not match the complete request');
+  if((!known&&requireJsonValue(request,'history request')!==requestText)||!sameValue(applied.state,next))throw Error('history transition does not match the complete request');
   const [before,after]=await Promise.all([inspection(current,currentSerialized,true),inspection(next,nextSerialized,true)]);
-  if(JSON.stringify(request)!==requestText)throw Error('history request changed during verification');
+  if(!known&&JSON.stringify(request)!==requestText)throw Error('history request changed during verification');
   return {current:before,next:after};
 }
 
@@ -755,14 +773,15 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const envelope=await sessionEnvelope(successor,store.compactHistory);
       const nextSerialized=writeEnvelope(envelope,successor,plan.base);
       const publication:Publication={base:plan.base,next:{state:successor,serialized:nextSerialized},
+        request:freeze(plan.request),requestDigest:plan.requestDigest,
         ...(envelope.version===3?{compact:Object.freeze(envelope)}:{}),
         ...(plan.request.action.kind==='edit'&&!plan.request.action.cancelGroup&&plan.edit?
-          {edit:{request:plan.request,focusOwner,workspace:plan.edit.workspace}}:{})};
+          {edit:{focusOwner,workspace:plan.edit.workspace}}:{})};
       publishing=new WeakRef(publication);
       let result;
       try{
         result=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
-          expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized,focusOwner});
+          expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:publication.request,nextSerialized,focusOwner});
       }finally{
         if(publishing?.deref()===publication)publishing=undefined;
       }

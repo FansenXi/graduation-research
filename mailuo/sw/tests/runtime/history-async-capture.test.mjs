@@ -77,3 +77,35 @@ test('a private view edit stays detached from its caller and a copied preview ca
   assert.equal((await api.commitHistoryAction(saved.session,plan)).receipt.replayed,true);
   assert.deepEqual(session.workspace,workspace);
 });
+
+test('only the immutable request in an active publication supplies a verified digest',async()=>{
+  const {isPublishingHistoryRequest}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const inner=commands.createInMemoryWorkspaceHistoryStore();
+  const workspace=await initial(),draft=request(workspace);
+  draft.extension=JSON.parse('{"metadata":{"x":2,"__proto__":{"value":true}}}');
+  const knownDigest=await commands.digestHistoryRequest(draft);
+  let received;
+  const api=commands.createWorkspaceHistoryApi({...inner,compareAndSwap:async input=>{
+    received=input.request;
+    assert.equal(isPublishingHistoryRequest(received),true);
+    assert.equal(isPublishingHistoryRequest(draft),false);
+    assert.equal(isPublishingHistoryRequest(Object.freeze(structuredClone(received))),false);
+    assert.equal(Object.isFrozen(received),true);
+    assert.equal(Object.isFrozen(received.extension.metadata.__proto__),true);
+    assert.throws(()=>{received.extension.metadata.x=8;},TypeError);
+    assert.throws(()=>{received.action.operations[0].value.fields.name='未确认';},TypeError);
+    assert.equal(await commands.digestHistoryRequest(received),knownDigest);
+    const copy=structuredClone(received);
+    copy.extension.metadata.x=5;
+    assert.notEqual(await commands.digestHistoryRequest(copy),knownDigest);
+    await assert.rejects(inner.compareAndSwap({...input,request:copy}),/invalid history publication/);
+    return inner.compareAndSwap(input);
+  }});
+  const session=await api.startWorkspaceSession(draft.workspaceId,workspace);
+  const plan=await api.prepareHistoryAction(session,draft);
+  const result=await api.commitHistoryAction(session,plan);
+  assert.equal(isPublishingHistoryRequest(received),false);
+  assert.equal(await commands.digestHistoryRequest(received),knownDigest);
+  assert.equal(result.session.revision,1);
+  assert.equal(result.session.workspace.records[0].fields.name,'预览甲');
+});
