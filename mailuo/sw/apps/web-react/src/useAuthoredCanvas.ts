@@ -1,10 +1,12 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,type AuthoredSpatialResult,type PreparedAuthoredSpatial} from '../../../packages/spatial-engine/src/index.js';
+import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,planAuthoredSpatial,
+  type AuthoredSpatialResult,type PreparedAuthoredSpatial,type ReusableAuthoredLayout} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
-import {captureWorkspaceProjection,type Workspace} from './workspace.js';
+import type {Workspace} from './workspace.js';
+import type {EditorPanelData} from './editor-panel-data.js';
 
 export type DisplayScope=ReadonlyMap<string,ReadonlySet<string>>;
 
@@ -73,41 +75,56 @@ export function useAuthoredCanvas(
   return {scene,error:layout?.scope===scope?layout?.error:undefined};
 }
 
-type VersionedProjection=Awaited<ReturnType<typeof captureWorkspaceProjection>>;
-type VersionedLayout={scope:string;workspace:Workspace;revision:number;projection?:VersionedProjection;prepared?:PreparedAuthoredSpatial;error?:string};
-/** Read all projection inputs from one validated session; pass the app's edit revision. */
-export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
+type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
+
+/** Only geometry crosses revisions. The plan owns cloned inputs for this
+ * render; an identical layout key does not imply identical labels or styles. */
+export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
+  data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
   sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
-  const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
+  const [failure,setFailure]=useState<{token:object;message:string}>();
+  const request=useMemo(()=>{
+    if(!scope||!workspace||!data||workspace.editor!==data.editor)return;
+    try{
+      // The panel snapshot and schema are already detached from this editor.
+      // planAuthoredSpatial takes its own copy before any asynchronous work.
+      const plan=planAuthoredSpatial({view:workspace.view,snapshot:data.snapshot,
+        schema:data.definitions,presentation:workspace.presentation,measureLabels:measureAuthoredLayoutLabels});
+      if(plan.status!=='authored')return;
+      return {plan,token:{}};
+    }catch(error){return {error:String(error)};}
+  },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
+  const plan=request?.plan;
+  const previous=layout?.scope===scope?layout?.value:undefined;
+  const hit=!!plan&&previous?.layoutKey===plan.base.layoutKey;
   useEffect(()=>{
-    if(!scope||!workspace)return;
+    if(!scope){
+      setLayout(undefined);setFailure(undefined);return;
+    }
+    if(!request?.plan||hit)return;
+    const {plan}=request;
     let active=true;
-    void (async()=>{
-      const projection=await captureWorkspaceProjection(workspace);
-      const prepared=await prepareAuthoredSpatial({view:projection.view,snapshot:projection.graph,presentation:projection.presentation,schema:projection.schema,
-        measureLabels:measureAuthoredLayoutLabels,reuseLayoutFrom:previous.current?.scope===scope?previous.current.prepared:undefined});
-      if(active){previous.current={scope,prepared};setLayout({scope,workspace,revision,projection,prepared});}
-    })().catch(error=>{if(active)setLayout({scope,workspace,revision,error:String(error)});});
+    // The effect owns scheduling. A superseded scope or revision cannot
+    // publish either a layout or an error over the new request.
+    void plan.layout(previous).then(value=>{
+      if(active)setLayout({scope,value:{status:'authored',layoutKey:plan.base.layoutKey,layout:value}});
+    },error=>{if(active)setFailure({token:request.token,message:String(error)});});
     return ()=>{active=false;};
-  },[scope,workspace,revision]);
-  const current=layout&&layout.scope===scope&&layout.workspace===workspace&&layout.revision===revision?layout:undefined;
+  },[scope,request,hit,previous]);
   const scene=useMemo(()=>{
-    if(!current?.prepared||!current.projection)return;
-    const inspection=inspectAuthoredDisplay(current.projection.view);
-    if(inspection.status!=='authored')return;
-    const config=inspection.config;
-    const isV3=current.projection.formatVersion==='0.5.3';
-    const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,revealedNodeDisplayIds,
-      ...displayFilters(current.prepared,sessionNodeDisplayIdsByLayer,relationIds),
+    if(!plan||!hit||!previous)return;
+    const prepared={...plan.base,layout:previous.layout};
+    const config=prepared.config;
+    const isV3=workspace?.exchangeState.raw.formatVersion==='0.5.3';
+    const result=composePreparedAuthoredSpatial(prepared,{selectedId,revealedNodeDisplayIds,
+      ...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
     return result.status==='authored'?result:undefined;
-  },[current,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
-  // Only the previous scene of this exact session and view may remain
-  // visible. The canvas stays inert until its replacement is ready.
-  const refreshing=!current&&!!scope&&layout?.scope===scope&&layout.prepared?.status==='authored';
-  return {scene,error:current?.error,refreshing};
+  },[workspace,plan,hit,previous,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  const error=request?.error??(failure&&failure.token===request?.token?failure.message:undefined);
+  return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous};
 }

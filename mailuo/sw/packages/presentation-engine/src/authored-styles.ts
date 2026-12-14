@@ -1,6 +1,6 @@
 import type {AuthoredDirection,AuthoredEdgeStyle,AuthoredLabelSpec,AuthoredLabelStage,AuthoredNodeStyle,DomainSchema,
   AuthoredStyleMatch,AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {authoredStyleTargetKey,diagnoseAuthoredDisplay,diagnoseAuthoredStyleTargets,inspectAuthoredDisplay,inspectAuthoredStyles,
+import {authoredStyleTargetKey,inspectAuthoredStyleTargets,inspectAuthoredStyles,
   type AuthoredDisplayGraph,type AuthoredDisplayIssue,type AuthoredStyleIssue,type AuthoredStyleTarget} from '../../view-engine/src/index.js';
 
 export interface AuthoredStyleSource {
@@ -63,12 +63,8 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const viewCopy=structuredClone(view),inspection=inspectAuthoredStyles(viewCopy);
   if(inspection.status!=='authored')return inspection;
   const snapshot:AuthoredDisplayGraph={records:structuredClone(graph.records),relations:structuredClone(graph.relations)};
-  const styles=inspection.config,displayInspection=inspectAuthoredDisplay(viewCopy);
-  const authored=displayInspection.status==='authored'?displayInspection.config:undefined;
-  const displays=new Map(authored?.relationDisplays.map(display=>[display.id,display])??[]);
-  const nodes=new Map(authored?.nodeDisplays.map(node=>[node.id,node])??[]);
-  const targetIssues=authored?diagnoseAuthoredDisplay(authored,snapshot):[];
-  const issues=diagnoseAuthoredStyleTargets(viewCopy,styles,snapshot);
+  const styles=inspection.config;
+  const {displays,nodes,targetIssues,issues}=inspectAuthoredStyleTargets(viewCopy,styles,snapshot);
   const knownTargets=styleTargets(styles),invalidated=new Map<string,AuthoredStyleTarget>();
   for(const target of options.invalidatedTargets??[]){
     const key=authoredStyleTargetKey(target),known=knownTargets.get(key);

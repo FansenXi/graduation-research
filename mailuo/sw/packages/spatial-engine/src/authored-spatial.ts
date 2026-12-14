@@ -1,12 +1,12 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ID,ViewDefinition} from '../../core-model/src/index.js';
 import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
-import {isDashedRelationStatus,resolvePresentation,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {topicChildren,inspectAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {topicChildren,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
 import {refineAuthoredLayout} from './authored-layout-refinement.js';
-import {authoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
+import {resolveAuthoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
 export interface PrepareAuthoredSpatialInput {
@@ -57,21 +57,34 @@ export type AuthoredSpatialResult=
   |{status:'authored';config:AuthoredDisplayConfig;graph:AuthoredGraphProjection;projection:AuthoredSpatialProjection;
     positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[]};
 
-/** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */
-export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
-  const view=structuredClone(input.view),inspection=inspectAuthoredDisplay(view);
-  if(inspection.status!=='authored')return inspection;
+/** Full layer projection and style resolver for one snapshot. Neither depends
+ * on selection, zoom, visibility overrides or an in-progress style edit. */
+export interface AuthoredRenderRegistry {
+  readonly projection:AuthoredGraphProjection;
+  readonly styles:PreparedAuthoredStyles;
+}
+type SpatialBase=Omit<Extract<PreparedAuthoredSpatial,{status:'authored'}>,'layout'>;
+export type ReusableAuthoredLayout=Pick<Extract<PreparedAuthoredSpatial,{status:'authored'}>,'status'|'layoutKey'|'layout'>;
+export type AuthoredLayoutPlan=
+  |Exclude<PreparedAuthoredSpatial,{status:'authored'}>
+  |{status:'authored';base:SpatialBase;registry:AuthoredRenderRegistry;
+    layout:(previous?:ReusableAuthoredLayout)=>Promise<AuthoredDisplayLayout>};
+
+/** Build the immutable inputs before scheduling layout. A render that already
+ * has a matching layout can consume the new data without a pending frame. */
+export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredLayoutPlan{
+  const view=structuredClone(input.view);
   const sourceMap=(input.snapshot as Partial<GraphSnapshot>).sources;
   const snapshot:AuthoredDisplayGraph&{sources?:GraphSnapshot['sources']}={records:structuredClone(input.snapshot.records),relations:structuredClone(input.snapshot.relations),
     ...(sourceMap?{sources:structuredClone(sourceMap)}:{})};
-  const allLayers=new Set(inspection.config.layers.map(layer=>layer.id));
-  const full=projectAuthoredView(view,snapshot,{sessionRevealedLayerIds:allLayers,includeCollapsedTopics:true});
-  if(full.status!=='authored')throw Error('authored view changed during preparation');
+  const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+  if(full.status!=='authored')return full;
   const spatial=structuredClone(input.spatial??parseSpatialConfig(view));
   if(!Number.isFinite(spatial.unitScale)||spatial.unitScale<=0)throw Error('spatial unitScale must be positive');
   const visuals=structuredClone(input.visuals??parseVisuals(view));
   const presentation=structuredClone(input.presentation??resolvePresentation(input.schema,view));
-  const resolvedLabels=authoredLayoutLabels(view,full.projection,snapshot,presentation,input.schema);
+  const styles=prepareAuthoredStyles(view,snapshot,{schema:input.schema});
+  const resolvedLabels=resolveAuthoredLayoutLabels(full.config.layers,full.projection,snapshot,presentation,styles,input.schema);
   const labelMetrics=input.labelMetrics??(input.measureLabels?input.measureLabels(resolvedLabels):resolvedLabels);
   // Recompute for topology, position or a changed label footprint; selection,
   // visibility and the reader's camera do not change the layout.
@@ -84,10 +97,18 @@ export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):
     full.projection.edges.map(edge=>[edge.renderId,edge.relationId,edge.source,edge.target]),
     [...labelMetrics.nodes].map(([id,label])=>[id,label.width,label.height]),
     [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
-  const previous=input.reuseLayoutFrom;
-  const layout=previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
+  const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
+  const layout=async(previous?:ReusableAuthoredLayout)=>previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
     refineAuthoredLayout(full.config,full.projection,await layoutAuthoredDisplays(view.id,full.config,full.projection),spatial.unitScale,labelMetrics);
-  return {status:'authored',view,snapshot,config:full.config,layout,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
+  return {status:'authored',base,registry:{projection:full.projection,styles},layout};
+}
+
+/** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */
+export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
+  const plan=planAuthoredSpatial(input);
+  if(plan.status!=='authored')return plan;
+  const previous=input.reuseLayoutFrom;
+  return {...plan.base,layout:await plan.layout(previous?.status==='authored'?previous:undefined)};
 }
 
 /** Apply session filters and selection to an existing prepared layout without running ELK again. */

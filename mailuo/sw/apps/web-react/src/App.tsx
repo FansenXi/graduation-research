@@ -1409,7 +1409,7 @@ function App(){
     return ids;
   },[authoredConfig,canvasSelection,pendingReadingFocus?.nodeDisplayId]);
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
-  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   const dragRevision=projectService.historyState()?.revision;
@@ -1428,9 +1428,9 @@ function App(){
     try{return {value:buildAuthoredCanvasNodeStyles(ws.view,wsSnapshot,canvasSchema!,{
       recordName:id=>getName(wsSnapshot.records.get(id),ws.presentation)||'找不到原记录',
       sourceName:id=>referenceText(wsSnapshot.sources.get(id)?.title)||'找不到原来源',
-    })};}
+    },versionedCanvas.registry)};}
     catch(error){return {error:String(error)};}
-  },[ws?.view,wsSnapshot,ws?.editor,ws?.presentation,authoredConfig]);
+  },[ws?.view,wsSnapshot,ws?.editor,ws?.presentation,authoredConfig,versionedCanvas.registry]);
   const snapshot=wsSnapshot;
   useEffect(()=>{
     if(!editingSource||liveSourceGroup.current)return;
@@ -4933,6 +4933,7 @@ function App(){
         organization={reveal?undefined:ws.organization}
         graph={projection}
         authoredProjection={currentSpatialProjection} dragPreview={dragQueue.preview} authoredUnitScale={authoredCanvas.scene?.unitScale}
+        authoredRegistry={versionedCanvas.registry}
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}

@@ -10,6 +10,8 @@ export interface AuthoredViewProjectionOptions {
   revealedNodeDisplayIds?:ReadonlySet<string>;
   /** Layout and style preparation require even currently folded descendants. */
   includeCollapsedTopics?:boolean;
+  /** Include hidden layers for complete registries. Explicit session masks still win. */
+  includeHiddenLayers?:boolean;
   visibleNodeDisplayIds?:ReadonlySet<string>;
   visibleRelationDisplayIds?:ReadonlySet<string>;
   invalidatedTargets?:readonly DisplayTarget[];
@@ -26,7 +28,7 @@ export function projectAuthoredView(view:ViewDefinition,graph:AuthoredDisplayGra
   if(inspected.status!=='authored')return inspected;
   const {config}=inspected;
   const visibleLayers=new Set(config.layers.filter(layer=>
-    (layer.visible||(options.sessionRevealedLayerIds?.has(layer.id)??false))&&!(options.sessionHiddenLayerIds?.has(layer.id)??false),
+    (layer.visible||options.includeHiddenLayers||(options.sessionRevealedLayerIds?.has(layer.id)??false))&&!(options.sessionHiddenLayerIds?.has(layer.id)??false),
   ).map(layer=>layer.id));
   const folded=options.includeCollapsedTopics?undefined:collapsedTopicDisplays(config.nodeDisplays,options.revealedNodeDisplayIds);
   const visibleNodeDisplayIds=new Set(config.nodeDisplays.filter(node=>visibleLayers.has(node.layerId)&&

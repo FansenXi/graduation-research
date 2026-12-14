@@ -378,6 +378,7 @@ export interface SpatialWorkspaceProps extends ReadingInteraction {
   authoredProjection?:SpatialProjection;
   dragPreview?:import('./drag-preview.js').DragPreview;
   authoredUnitScale?:number;
+  authoredRegistry?:import('../../../../packages/spatial-engine/src/index.js').AuthoredRenderRegistry;
   authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;

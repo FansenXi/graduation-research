@@ -1,5 +1,5 @@
-import type {AuthoredGraphProjection,DomainSchema,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
-import {prepareAuthoredStyles,resolveDateNumber,resolveRecordLabel,resolveTypeLabelWithLegacy,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import {prepareAuthoredStyles,resolveDateNumber,resolveRecordLabel,resolveTypeLabelWithLegacy,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {roleLabel} from '../../presentation-engine/src/role-label.js';
 import type {AuthoredDisplayGraph} from '../../view-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
@@ -15,8 +15,14 @@ function width(text:string,font:number,max:number,padding:number):number{
 
 export function authoredLayoutLabels(view:ViewDefinition,graph:AuthoredGraphProjection,snapshot:AuthoredDisplayGraph,
   presentation:PresentationConfig,schema?:DomainSchema):LayoutLabels{
-  const styles=prepareAuthoredStyles(view,snapshot,{schema}),nodes=new Map<string,LayoutLabel>(),edges=new Map<string,LayoutLabel>();
   const inspection=inspectAuthoredDisplay(view),layers=inspection.status==='authored'?inspection.config.layers:[];
+  return resolveAuthoredLayoutLabels(layers,graph,snapshot,presentation,prepareAuthoredStyles(view,snapshot,{schema}),schema);
+}
+
+/** Measurements are mutable per layout. Keep them separate from style and projection caches. */
+export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers'],graph:AuthoredGraphProjection,
+  snapshot:AuthoredDisplayGraph,presentation:PresentationConfig,styles:PreparedAuthoredStyles,schema?:DomainSchema):LayoutLabels{
+  const nodes=new Map<string,LayoutLabel>(),edges=new Map<string,LayoutLabel>();
   const counts=new Map<string,number>();for(const node of graph.nodes)if(node.kind==='record')counts.set(node.entityId,(counts.get(node.entityId)??0)+1);
   const sources=(snapshot as Partial<GraphSnapshot>).sources;
   for(const node of graph.nodes){

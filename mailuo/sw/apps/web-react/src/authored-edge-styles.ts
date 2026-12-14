@@ -1,7 +1,7 @@
 import type {RecordEntity,RelationEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {projectAuthoredView} from '../../../packages/projection-engine/src/index.js';
 import {colorAtLightness,prepareAuthoredStyles,type EdgeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
-import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import type {AuthoredRenderRegistry} from '../../../packages/spatial-engine/src/index.js';
 import type {ResolvedAuthoredEdgeStyle} from './spatial/scene/AuthoredEdgeField.js';
 import {authoredStyleDiagnostics} from './authored-style-warning.js';
 import {visualTokens} from './spatial/visual-tokens.js';
@@ -17,14 +17,16 @@ export interface AuthoredCanvasEdgeStyles {
 /** Resolve all valid branches, including hidden layers, without changing the authored view. */
 export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:ReadonlyMap<string,RecordEntity>,
   relations:readonly RelationEntity[],roleName?:(relationId:string,role:string,semanticId?:string)=>string):AuthoredCanvasEdgeStyles|undefined{
-  const display=inspectAuthoredDisplay(view);
-  if(display.status!=='authored')return;
   const graph={records:new Map(records),relations:new Map(relations.map(relation=>[relation.id,relation]))};
-  const projected=projectAuthoredView(view,graph,{includeCollapsedTopics:true,sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
+  const projected=projectAuthoredView(view,graph,{includeCollapsedTopics:true,includeHiddenLayers:true});
   if(projected.status!=='authored')return;
-  const prepared=prepareAuthoredStyles(view,graph);
+  return resolveAuthoredCanvasEdgeStyles({projection:projected.projection,styles:prepareAuthoredStyles(view,graph)},roleName);
+}
+
+export function resolveAuthoredCanvasEdgeStyles({projection,styles:prepared}:AuthoredRenderRegistry,
+  roleName?:(relationId:string,role:string,semanticId?:string)=>string):AuthoredCanvasEdgeStyles{
   const styles=new Map<string,ResolvedAuthoredEdgeStyle>(),resolutions=new Map<string,EdgeStyleResolution>();
-  for(const edge of projected.projection.edges){
+  for(const edge of projection.edges){
     const resolution=prepared.status==='ready'?prepared.resolveEdge({displayId:edge.displayId,branchId:edge.branchId}):undefined;
     if(resolution)resolutions.set(edge.renderId,resolution);
     const resolved=resolution?.status==='resolved'?resolution:undefined;

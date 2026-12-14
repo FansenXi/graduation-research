@@ -1,7 +1,8 @@
 import type {AuthoredLabelStage,AuthoredNodeStyle,DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {projectAuthoredView} from '../../../packages/projection-engine/src/index.js';
 import {DEFAULT_FIELD_ROLES,prepareAuthoredStyles,resolvePresentation,type FieldRoles,type NodeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
-import {inspectAuthoredDisplay,inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
+import type {AuthoredRenderRegistry} from '../../../packages/spatial-engine/src/index.js';
+import {inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
 import {titleContainsDate} from './title-date.js';
 
 export type ResolvedNodeStyle=Extract<NodeStyleResolution,{status:'resolved'}>;
@@ -22,19 +23,23 @@ const hasStyle=(style:AuthoredNodeStyle|undefined)=>!!style&&(
 
 /** Resolve every valid display once; zoom and selection only choose a prepared label stage. */
 export function buildAuthoredCanvasNodeStyles(view:ViewDefinition,graph:GraphSnapshot,schema:DomainSchema,
-  references:NodeReferenceNames):AuthoredCanvasNodeStyles|undefined{
-  const display=inspectAuthoredDisplay(view),inspection=inspectAuthoredStyles(view);
-  if(display.status!=='authored'||inspection.status!=='authored'||!inspection.config.node)return;
+  references:NodeReferenceNames,registry?:AuthoredRenderRegistry):AuthoredCanvasNodeStyles|undefined{
+  const inspection=inspectAuthoredStyles(view);
+  if(inspection.status!=='authored'||!inspection.config.node)return;
   const node=inspection.config.node;
   if(!hasStyle(node.defaults)&&!(node.layers??[]).some(item=>hasStyle(item.style))&&
     !(node.rules??[]).some(item=>hasStyle(item.style))&&!(node.displays??[]).some(item=>hasStyle(item.style)))return;
-  const prepared=prepareAuthoredStyles(view,graph,{schema});
+  const prepared=registry?.styles??prepareAuthoredStyles(view,graph,{schema});
   if(prepared.status!=='ready')return;
-  const projected=projectAuthoredView(view,graph,{includeCollapsedTopics:true,sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
-  if(projected.status!=='authored')return;
+  let projection=registry?.projection;
+  if(!projection){
+    const full=projectAuthoredView(view,graph,{includeCollapsedTopics:true,includeHiddenLayers:true});
+    if(full.status!=='authored')return;
+    projection=full.projection;
+  }
   const {fieldRoles}=resolvePresentation(schema,view);
   const styles=new Map<string,AuthoredCanvasNodeStyle>();
-  for(const item of projected.projection.nodes){
+  for(const item of projection.nodes){
     if(!('nodeDisplayId' in item))continue;
     const overview=prepared.resolveNode({nodeDisplayId:item.nodeDisplayId,stage:'overview'});
     const detail=prepared.resolveNode({nodeDisplayId:item.nodeDisplayId,stage:'detail'});

@@ -133,6 +133,11 @@ export function inspectAuthoredStyles(view:ViewDefinition):AuthoredStylesInspect
 /** Report stale targets, retaining the original overrides for later deletion or explicit reattachment. */
 export function diagnoseAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,
   graph?:AuthoredDisplayGraph):AuthoredStyleIssue[]{
+  return inspectAuthoredStyleTargets(view,styles,graph).issues;
+}
+
+/** One checked display index drives both target diagnostics and style resolution. */
+export function inspectAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,graph?:AuthoredDisplayGraph){
   const inspected=inspectAuthoredDisplay(view),authored=inspected.status==='authored'?inspected.config:undefined;
   const layers=new Set(authored?.layers.map(layer=>layer.id)??[]);
   const displays=new Map(authored?.relationDisplays.map(display=>[display.id,display])??[]);
@@ -167,7 +172,8 @@ export function diagnoseAuthoredStyleTargets(view:ViewDefinition,styles:Authored
       issues.push({scope:'node-display',reason:'target-invalid',nodeDisplayId:entry.nodeDisplayId,cause:issue.reason});
   }
   const seen=new Set<string>();
-  return issues.filter(issue=>{const key=issueKey(issue);if(seen.has(key))return false;seen.add(key);return true;});
+  const unique=issues.filter(issue=>{const key=issueKey(issue);if(seen.has(key))return false;seen.add(key);return true;});
+  return {issues:unique,displays,nodes,targetIssues};
 }
 const issueKey=(issue:AuthoredStyleIssue)=>JSON.stringify([issue.scope,issue.reason,issue.layerId??null,issue.ruleId??null,
   issue.displayId??null,issue.branchId??null,issue.nodeDisplayId??null,issue.cause??null]);
