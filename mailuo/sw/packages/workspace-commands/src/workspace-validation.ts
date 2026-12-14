@@ -11,6 +11,30 @@ const host=(globalThis as {process?:{versions?:{node?:string};getBuiltinModule?:
 const nativeCrypto=host?.versions?.node&&typeof host.getBuiltinModule==='function'?
   host.getBuiltinModule('node:crypto') as NativeCrypto:undefined;
 const maxSynchronousHashLength=1024*1024;
+const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('node:buffer') as {Buffer?:{byteLength(text:string):number}})?.Buffer:undefined;
+// Keep large digests on Web Crypto. The native host can measure and
+// encode its segments directly into one contiguous input without first
+// allocating a second full JavaScript string.
+export function historyWireLimit(){
+  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?4*maxSynchronousHashLength:0;
+}
+export async function digestHistoryWire(parts:readonly string[]){
+  if(!nativeBuffer||!nativeCrypto||!historyWireLimit()){
+    const data=new TextEncoder().encode(parts.join(''));
+    return {bytes:data.length,value:await digest(data)};
+  }
+  let bytes=0;
+  for(let i=0;i<parts.length;i++)bytes+=nativeBuffer.byteLength(parts[i]!);
+  if(bytes<=maxSynchronousHashLength){
+    const hash=nativeCrypto.createHash('sha256');
+    for(let i=0;i<parts.length;i++)hash.update(parts[i]!);
+    return {bytes,value:hash.digest('hex')};
+  }
+  const encoded=new Uint8Array(bytes),encoder=new TextEncoder();
+  let offset=0;
+  for(let i=0;i<parts.length;i++)offset+=encoder.encodeInto(parts[i]!,encoded.subarray(offset)).written;
+  return {bytes,value:await digest(encoded)};
+}
 export async function digest(value:string|Uint8Array<ArrayBuffer>):Promise<string>{
   if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&value.length<=maxSynchronousHashLength)
     return nativeCrypto.createHash('sha256').update(value).digest('hex');

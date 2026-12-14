@@ -46,12 +46,15 @@ export function createHistoryFootprint(){
     visit(state,base);
     return used;
   }
-  return function fits(state:HistoryRoots,limit:number,base?:HistoryRoots):boolean{
+  function fits(state:HistoryRoots,limit:number,base?:HistoryRoots):boolean{
     const prior=base&&sizes.get(base);
     const bound=sizes.get(state)??(prior!==undefined&&prior<limit?measure(state,limit,base,prior):Infinity);
     const bytes=bound<=limit?bound:measure(state,limit);
     if(!(bytes<=limit))return false;
     sizes.set(state,bytes);
     return true;
-  };
+  }
+  // Optional accelerators may use the space left by this conservative
+  // estimate. Do not repeat the full traversal to admit a second copy.
+  return Object.assign(fits,{remaining(state:HistoryRoots,limit:number){return limit-(sizes.get(state)??Infinity);}});
 }

@@ -2,7 +2,7 @@
 // extension key order. Default store handles expose the public v2 session.
 import {createHash} from 'node:crypto';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
-import {compactImageForStore} from '../dist/workspace-commands/src/workspace-history.js';
+import {compactImageForStore,compactWireBytesForStore} from '../dist/workspace-commands/src/workspace-history.js';
 import {parseExactJson} from '../dist/package-io/src/index.js';
 import {transformHistoryStacks} from '../dist/workspace-commands/src/history-stacks.js';
 import {diffJson,applyJsonDelta} from './history-json-delta.mjs';
@@ -40,9 +40,10 @@ export function historyFootprint(record,image){
   return measure(record,image,Buffer.byteLength(JSON.stringify({...record,serialized:null})));
 }
 function measure(record,image,metadataBytes){
-  const sessionBytes=Buffer.byteLength(record.serialized);
+  const wireBytes=compactWireBytesForStore(record.serialized);
+  const sessionBytes=wireBytes??Buffer.byteLength(record.serialized);
   if(!image)return metadataBytes+sessionBytes;
-  const identical=image.serialized.version===3&&record.serialized.startsWith(compactHeader);
+  const identical=image.serialized.version===3&&(wireBytes!==undefined||record.serialized.startsWith(compactHeader));
   const imageBytes=identical?metadataBytes-'null'.length+sessionBytes:Buffer.byteLength(JSON.stringify(image));
   return metadataBytes+sessionBytes+imageBytes;
 }

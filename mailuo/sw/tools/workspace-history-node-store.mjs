@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
@@ -200,7 +200,8 @@ async function append(root,record,inspection,previous,compactHistory,checkpointE
   if(warning)console.error(warning);
   // Only a successfully published, verified transition may prime the next
   // read. Older envelopes must still pass through genesis migration above.
-  if(inspection&&(record.serialized.startsWith(currentHeader)||compactHistory&&record.serialized.startsWith(compactHeader)))
+  if(inspection&&(compactHistory&&compactWireBytesForStore(record.serialized)!==undefined||
+      record.serialized.startsWith(currentHeader)||compactHistory&&record.serialized.startsWith(compactHeader)))
     remember(root,record,inspection,frame,compactHistory);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}

@@ -4,7 +4,7 @@ import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {digest,digestHistoryParts,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -19,7 +19,7 @@ interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'|'res
 interface StoredReceipt {requestId:string;requestDigest:string;committedRevision:number;}
 interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];untrustedRequestIds?:string[];activeGroupId?:string;activeGroupOwner?:string;}
 interface Envelope {format:'mailuo-workspace-history-session';version:2|3;state:State|Record<string,unknown>;checksum:string;}
-interface CapturedSession {state:State;serialized:string;}
+interface CapturedSession {state:State;serialized:string;wire?:{parts:readonly string[];bytes:number};}
 interface CapturedPlan {base:CapturedSession;request:HistoryRequest;requestDigest:string;edit?:State;}
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -258,7 +258,13 @@ export function pinHistoryForStore(serialized:string,budget:number):object|undef
   if(capture)return pinCapture(capture,budget,capture===active?.next?active.base.state:undefined);
 }
 function pinCapture(capture:CapturedSession,budget:number,base?:State):object|undefined{
+  // A host may flatten the public string. Budget for the extra UTF-16
+  // storage even then. The writer itself retains only a weak block index.
   if(!withinBudget(capture.state,budget,base))return;
+  if(capture.wire){
+    const cost=capture.serialized.length*2+128+capture.wire.parts.length*64;
+    if(cost>withinBudget.remaining(capture.state,budget))capture={state:capture.state,serialized:capture.serialized};
+  }
   const key={};pins.set(key,capture);
   retained=new WeakRef(capture);
   return key;
@@ -320,6 +326,10 @@ export function compactImageForStore(serialized:string):Readonly<Envelope>|undef
   const current=publishing?.deref();
   if(current&&current.next.serialized===serialized)return current.compact;
   return undefined;
+}
+export function compactWireBytesForStore(serialized:string):number|undefined{
+  const active=publishing?.deref();
+  if(active?.compact&&active.next.serialized===serialized)return active.next.wire?.bytes;
 }
 async function parseState(serialized:string):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');
@@ -833,8 +843,16 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const successor:State={...candidate,revision,receipts:[...candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
       const envelope=await sessionEnvelope(successor,store.compactHistory);
-      const nextSerialized=writeEnvelope(envelope,successor,plan.base);
-      const publication:Publication={base:plan.base,next:{state:successor,serialized:nextSerialized},
+      const limit=envelope.version===3?historyWireLimit():0;
+      const stream:{limit:number;parts?:readonly string[]}|undefined=limit?{limit}:undefined;
+      const nextSerialized=writeEnvelope(envelope,successor,plan.base,undefined,stream);
+      const next:CapturedSession={state:successor,serialized:nextSerialized};
+      if(stream?.parts){
+        const {value,bytes}=await digestHistoryWire(stream.parts);
+        sessionDigests.set(successor,{serialized:nextSerialized,value});
+        next.wire={parts:stream.parts,bytes};
+      }
+      const publication:Publication={base:plan.base,next,
         request:freeze(plan.request),requestDigest:plan.requestDigest,
         ...(envelope.version===3?{compact:Object.freeze(envelope)}:{}),
         ...(plan.request.action.kind==='edit'&&!plan.request.action.cancelGroup&&plan.edit?

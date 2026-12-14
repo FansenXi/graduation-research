@@ -1,10 +1,11 @@
+import {createWireParts} from './history-wire-parts.js';
 // Divide the history text allowance between canonical fragments and the
 // two offset tables that can coexist while preparing a new publication.
 export const offsetBudget=64*1024;
 const bytesPerPass=offsetBudget/2;
 type Index={rows:WeakRef<readonly unknown[]>;ends:Uint32Array};
 type WorkspaceIndex={value:WeakRef<object>;positions:Uint32Array};
-type Layout={text:string;arrays:Map<string,Index>;workspace?:WorkspaceIndex};
+type Layout={text:string;parts?:WeakRef<readonly string[]>;arrays:Map<string,Index>;workspace?:WorkspaceIndex};
 // Include the table's map entry, weak reference and key, in addition to its
 // backing buffer. Both the predecessor and successor are live for one pass.
 const indexCost=(key:string,length:number)=>128+2*key.length+length*Uint32Array.BYTES_PER_ELEMENT;
@@ -19,7 +20,8 @@ type Envelope={version:number;state:object};
  */
 export function createCompactWriter(){
   let last=new WeakMap<object,Layout>();
-  return function write(envelope:Envelope,owner:object,base:{state:object;serialized:string},expected?:string):string{
+  return function write(envelope:Envelope,owner:object,base:{state:object;serialized:string},expected?:string,stream?:{limit:number;parts?:readonly string[]}):string{
+    if(stream)stream.parts=undefined;
     if(envelope.version!==3||!Object.isFrozen(envelope.state))return JSON.stringify(envelope);
     const hint=last.get(base.state);
     const prior=hint?.text===base.serialized?hint:undefined;
@@ -37,8 +39,20 @@ export function createCompactWriter(){
       }
     }
     const chunks:string[]=[];
+    // Only the native host can hash a segmented publication directly.
+    // Reopening a stored session must still compare the complete original.
+    const output=stream&&expected===undefined&&base.serialized.length<=stream.limit&&
+      !Object.hasOwn(Object.prototype,'toJSON')&&!Object.hasOwn(Array.prototype,'toJSON')
+      ?createWireParts(base.serialized,prior?.parts?.deref()):undefined;
     let length=0;
-    const append=(text:string)=>{chunks.push(text);length+=text.length;};
+    const append=(text:string)=>{
+      if(output)output.append(text);else chunks.push(text);
+      length+=text.length;
+    };
+    function span(start:number,end:number){
+      if(output){output.span(start,end);length+=end-start;}
+      else append(base.serialized.slice(start,end));
+    }
     function rows(key:string,values:readonly unknown[],workspace=false){
       const cost=indexCost(key,values.length+1);
       if(!workspace&&cost<=reserved)reserved-=cost;
@@ -60,7 +74,7 @@ export function createCompactWriter(){
             i++;
             ends[i]=previous.ends[i]+shift;
           }while(i<values.length&&i<old.length&&values[i]===old[i]&&Object.isFrozen(values[i]));
-          append(base.serialized.slice(start,previous.ends[i]-1));
+          span(start,previous.ends[i]-1);
         }else{
           append(JSON.stringify(values[i]));
           ends[++i]=length+1;
@@ -92,7 +106,7 @@ export function createCompactWriter(){
         positions[2*i]=length;
         if(Array.isArray(item)&&Object.isFrozen(item))rows('workspace:'+i,item,true);
         else if(oldValues&&oldPositions&&2*i+1<oldPositions.length&&oldValues[i]===item&&Object.isFrozen(item))
-          append(base.serialized.slice(oldPositions[2*i],oldPositions[2*i+1]));
+          span(oldPositions[2*i]!,oldPositions[2*i+1]!);
         else append(JSON.stringify(item));
         positions[2*i+1]=length;
       }
@@ -116,11 +130,12 @@ export function createCompactWriter(){
       append('}');
     }
     fields(envelope,true);
-    const text=chunks.join('');
+    const {text,parts}=output&&stream?output.finish(stream.limit):{text:chunks.join(''),parts:undefined};
+    if(stream)stream.parts=parts;
     // A verified store can rebuild an index after reopening. Keep the
     // store-owned string only when this local encoding is byte-for-byte equal.
     if(expected===undefined||expected===text)
-      last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex}]]);
+      last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex,parts:parts&&new WeakRef(parts)}]]);
     return text;
   };
 }
