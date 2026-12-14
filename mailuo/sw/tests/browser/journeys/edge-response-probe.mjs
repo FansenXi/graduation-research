@@ -34,9 +34,24 @@ function arm(trigger,spec){
       case 'scene':{
         if(document.querySelector('.canvas-frame[data-projection-pending="true"]'))return false;
         const d=window.__spatialDebug?.diagnose?.();if(!d)return false;
+        if(c.stable&&window.__spatialDebug?.snapshot?.()?.animating!==false)return false;
         const records=d.nodes.filter(n=>n.kind==='record'&&n.frame?.visible);
         if(c.count!==undefined&&records.length!==c.count)return false;
-        if(c.names&&!c.names.every(name=>els('.spatial-label').some(el=>el.querySelector('.spatial-label-text')?.textContent===name&&records.some(n=>n.renderId===el.dataset.renderId))))return false;
+        if(c.names&&!c.names.every(name=>els('.spatial-label').some(el=>{
+          const text=el.querySelector('.spatial-label-text'),node=records.find(n=>n.renderId===el.dataset.renderId);
+          if(text?.textContent!==name||!node)return false;
+          if(!c.readableNames)return true;
+          const canvas=document.querySelector('.spatial-canvas-host canvas'),host=canvas?.closest('.spatial-canvas-host');
+          if(!canvas||!host||!node.screen?.inFront||node.screen.x<0||node.screen.y<0||node.screen.x>=canvas.clientWidth||node.screen.y>=canvas.clientHeight)return false;
+          const canvasRect=canvas.getBoundingClientRect();
+          const uncovered=(x,y)=>{const hit=document.elementFromPoint(x,y);return hit===canvas||hit===el||el.contains(hit);};
+          if(!uncovered(canvasRect.left+node.screen.x,canvasRect.top+node.screen.y)||Number(getComputedStyle(el).opacity)<.85)return false;
+          const range=document.createRange();range.selectNodeContents(text);
+          const lines=[...range.getClientRects()],bounds=[el.getBoundingClientRect(),host.getBoundingClientRect()];
+          return lines.length>0&&lines.every(r=>r.width>0&&r.height>0&&bounds.every(b=>
+            r.left>=b.left-1&&r.top>=b.top-1&&r.right<=b.right+1&&r.bottom<=b.bottom+1)&&
+            r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&uncovered((r.left+r.right)/2,(r.top+r.bottom)/2));
+        })))return false;
         if(c.expected&&!c.expected.every(item=>records.some(n=>{
           if(n.renderId!==item.renderId||n.layerId!==item.layerId)return false;
           if(!c.inViewport)return true;
@@ -70,9 +85,12 @@ function arm(trigger,spec){
       const ms=+(performance.now()-sample.start).toFixed(2);sample.firstFrameMs??=ms;
       if(sample.pendingMs===null&&pending()){sample.pendingMs=ms;if(!sample.feedback)sample.feedback={kind:'pending-button',ms};}
       if(spec.feedback&&condition(spec.feedback)&&!sample.feedback)sample.feedback={kind:spec.feedbackName??'visible-change',ms};
-      if(condition(spec.complete)){
+      if(spec.observation&&sample.observationMs==null&&condition(spec.observation))sample.observationMs=ms;
+      if(sample.resultMs===null&&condition(spec.complete)){
         sample.resultMs=ms;
         if(!sample.feedback)sample.feedback={kind:'result',ms};
+      }
+      if(sample.resultMs!==null&&(!spec.observation||sample.observationMs!=null||ms-sample.resultMs>=(spec.observeForMs??1000))){
         sample.requests=performance.getEntriesByType('resource').filter(r=>r.initiatorType==='fetch'&&r.startTime>=sample.start)
           .map(r=>({operation:new URL(r.name).pathname.split('/').at(-1),startMs:+(r.startTime-sample.start).toFixed(2),
             responseMs:r.responseEnd?+(r.responseEnd-sample.start).toFixed(2):null,status:r.responseStatus}));
@@ -94,7 +112,8 @@ export function edgeResponse({page,dir}){
     const sample=await page.evaluate(()=>window.__edgeResponse);
     sample.feedbackWithin50ms=sample.feedback!==null&&sample.feedback.ms<=50;
     sample.resultWithin50ms=sample.resultMs!==null&&sample.resultMs<=50;
-    report.samples.push({...sample,pendingTarget:spec.pendingSelector??spec.pendingButton??'input target',feedbackCriterion:spec.feedback??null,resultCriterion:spec.complete});await save();
+    report.samples.push({...sample,observationMs:sample.observationMs??null,pendingTarget:spec.pendingSelector??spec.pendingButton??'input target',feedbackCriterion:spec.feedback??null,resultCriterion:spec.complete,
+      observationCriterion:spec.observation??null,observationWindowMs:spec.observation?(spec.observeForMs??1000):null});await save();
     console.log(spec.name,JSON.stringify({feedback:sample.feedback,pendingMs:sample.pendingMs,resultMs:sample.resultMs}));
     if(error)throw error;
     assert.ok(sample.started&&sample.done&&!sample.timeout,'未观察到输入或操作结果：'+spec.name);
