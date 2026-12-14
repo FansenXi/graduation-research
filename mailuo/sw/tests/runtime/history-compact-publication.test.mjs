@@ -55,3 +55,24 @@ test('compact publications preserve ordered opaque JSON, canonical checksums and
   assert.equal(inspection.receipts.length,SNAPSHOT_INTERVAL+2);
   assert.throws(()=>{inspection.receipts[0].requestId='changed';},TypeError);
 });
+
+test('an oversized checksum pass preserves shared entries and returns the budget of dropped pieces',async()=>{
+  const {historyTextCache}=await import('../../dist/workspace-commands/src/history-text-cache.js');
+  const encode=historyTextCache(2*(64+2));
+  const [a,b,c]=['a','b','c'].map(name=>Object.freeze({name}));
+  const computed=[];
+  const run=items=>encode(piece=>items.map(row=>piece(row,()=>{computed.push(row.name);return row.name;})).join(''));
+  assert.equal(run([a,a,b,c]),'aabc');
+  assert.deepEqual(computed.splice(0),['a','b','c']);
+  assert.equal(run([c,b,a]),'cba');
+  assert.deepEqual(computed.splice(0),['c']);
+  assert.equal(run([b,c]),'bc');
+  assert.deepEqual(computed.splice(0),['c']); // a is still reserved during this pass
+  assert.equal(run([b,c]),'bc');
+  assert.deepEqual(computed.splice(0),['c']);
+  assert.equal(run([c,b]),'cb');
+  assert.deepEqual(computed,[]);
+  assert.throws(()=>encode(()=>{throw Error('abort');}),/abort/);
+  assert.equal(run([b,c]),'bc');
+  assert.deepEqual(computed,[]);
+});

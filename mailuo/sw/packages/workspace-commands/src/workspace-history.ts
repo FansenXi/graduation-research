@@ -1,3 +1,4 @@
+import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson} from '../../package-io/src/index.js';
 import {digest,validateWorkspaceJson} from './workspace-validation.js';
@@ -60,22 +61,14 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 // compact envelope boundary, workspace rows, compact entries and receipts
 // are immutable and shared across revisions. Only keep the canonical text
 // of these disjoint pieces, with weak keys and a fixed per-module budget.
-const maxPartBytes=1024*1024;
-let parts=new WeakMap<object,string>(),remaining=maxPartBytes;
-function canonicalPiece(value:unknown):string{
-  if(!object(value)||!deeplyFrozen.has(value))return canonical(value);
-  const known=parts.get(value);
-  if(known!==undefined)return known;
-  const text=canonical(value),bytes=2*text.length+64;
-  if(bytes>maxPartBytes)return text;
-  if(remaining<bytes){parts=new WeakMap();remaining=maxPartBytes;}
-  remaining-=bytes;
-  parts.set(value,text);
-  return text;
-}
+const encodeCompact=historyTextCache(1024*1024);
 function canonicalCompact(payload:unknown):string{
-  const field=(value:unknown)=>Array.isArray(value)?canonicalChildren(value,canonicalPiece):canonicalPiece(value);
-  return canonicalChildren(payload,value=>canonicalChildren(value,field));
+  return encodeCompact(reuse=>{
+    const piece=(value:unknown):string=>object(value)&&deeplyFrozen.has(value)
+      ?reuse(value,()=>canonical(value)):canonical(value);
+    const field=(value:unknown)=>Array.isArray(value)?canonicalChildren(value,piece):piece(value);
+    return canonicalChildren(payload,value=>canonicalChildren(value,field));
+  });
 }
 /** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */
 export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:string,workspace:unknown):Promise<string>{
