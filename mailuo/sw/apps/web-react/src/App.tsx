@@ -2447,7 +2447,7 @@ function App(){
       if(selection.kind!=='type')throw Error('关系类型尚未准备好');
       setCanvasTypeChoice(undefined);setCanvasLinkCompletion(pending);setCanvasLinkMode(false);setRelationType(selection.id);
       setEditingRelation(undefined);setRelRoles(preview.roles);setRelationValues({});setRelationDisplayChoices({});setMode('relation');
-      setNotice('请检查已选端点的角色，并补充此类型需要的内容。');return;
+      setNotice('');return;
     }
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成。');
     writingWorkspace.current=true;setCanvasCommitPending(true);
@@ -4982,7 +4982,7 @@ function App(){
     <aside id="properties-dock" className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {!previewReading&&!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
-          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
+          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?'编辑记录':mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
           {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {panelData?.recordTypes.get(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}

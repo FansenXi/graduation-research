@@ -96,6 +96,7 @@ export async function run(ctx){
     const line=frame.relations[0].click;
     await page.mouse.click(line.x,line.y);
     await button('编辑该关系',page.getByRole('region',{name:'关系详情'})).click();
+    await page.locator('.properties-head').getByText('编辑关系',{exact:true}).waitFor();
     await check('收件人',['乙'],'已选 1 · 需 1–2');
   });
   await step('加入第二位收件人后达到上限',async()=>{
