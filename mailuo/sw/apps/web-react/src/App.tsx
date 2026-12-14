@@ -3759,9 +3759,17 @@ function App(){
       const plan=await projectService.previewRecordCreation(intent);
       if(latestWorkspace.current!==ws)throw Error('工作区已变化，请重新操作。');
       await commitUnifiedHistory(ws,{kind:'edit',operations:[]},canCommit,undefined,undefined,undefined,undefined,()=>projectService.commitRecordCreation(plan),{kind:'record',id:plan.record.id,typeId:typeIdRef.current,fieldIds:Object.keys(plan.record.fields),wasNew:true});
-      if(plan.layerId){setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);}
+      const next=latestWorkspace.current;
+      if(!next||next.view.id!==ws.view.id||draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])
+        ||transition!==transitionIntent.current||modeRef.current!=='record')return;
+      const config=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
+      // A form supplies a record, not a clicked point. Resolve its committed
+      // occurrence in this view before asking the camera to make room for it.
+      const display=plan.layerId?config?.nodeDisplays.find(node=>node.entityId===id&&node.layerId===plan.layerId):undefined;
+      if(display)selectAuthoredDisplay(display,'record');
+      else {setSelected(id);setSelectedNodeRenderId(undefined);}
       if(!chosenType)setTypeId(plan.typeId);
-      setSelected(id);setValues({});setRecordDraftTarget(undefined);clearEditorDraft();setNotice('已创建节点');
+      setValues({});setRecordDraftTarget(undefined);clearEditorDraft();setNotice('已创建节点');
     }catch(error){setNotice(error instanceof ProjectEditOutcomeError?error.message:`节点未创建：${error instanceof Error?error.message:String(error)}`);}
   };
   const createRecordButton=useRef<HTMLButtonElement>(null);
@@ -4541,7 +4549,16 @@ function App(){
   const literature=useMemo(()=>!chosenType||editedRecord?.mailuoFieldSources===undefined?emptyFieldSources():
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   const topicCanvas=useRef<HTMLElement>(null);
-  const topicFocus=useRef<{renderId:string;scope:string}|undefined>(undefined);
+  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore'}|undefined>(undefined);
+  function selectAuthoredDisplay(node:AuthoredViewNodeDisplay,revealMode?:'record'|'explore'){
+    if(!ws||!viewScopeId)return;
+    const renderId=nodeDisplayRenderId(ws.view.id,node.id);
+    const chosen=[{recordId:node.entityId,nodeDisplayId:node.id,renderId}];
+    setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
+    canvasSelectionRef.current=chosen;setCanvasSelection(chosen);latestNodeDisplay.current=node.id;
+    setSelected(node.entityId);setSelectedNodeRenderId(renderId);
+    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode}:undefined;
+  }
   // Canvas focus is explicit. A clean record form can release its mode for a
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
@@ -4565,12 +4582,7 @@ function App(){
         const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
         const node=display?.nodeDisplays.find(n=>n.id===displayId);
         if(node&&sameValue(canvasSelectionRef.current,canvasSelection)){
-          const renderId=nodeDisplayRenderId(op.viewId,displayId);
-          const chosen=[{recordId:node.entityId,nodeDisplayId:displayId,renderId}];
-          setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
-          canvasSelectionRef.current=chosen;setCanvasSelection(chosen);latestNodeDisplay.current=displayId;
-          setSelected(node.entityId);setSelectedNodeRenderId(renderId);
-          if(viewScopeId&&(op.type==='branch.copy'||op.action!=='collapse'))topicFocus.current={renderId,scope:viewScopeId};
+          selectAuthoredDisplay(node,op.type==='branch.copy'||op.action!=='collapse'?'explore':undefined);
           if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
         }
@@ -4580,16 +4592,17 @@ function App(){
   });
   const topicDialogOpen=!!topicTools.prompt;
   useLayoutEffect(()=>{
-    const request=topicFocus.current;
+    const request=displayReveal.current;
     if(!request)return;
-    if(request.scope!==viewScopeId||request.renderId!==selectedNodeRenderId||mode!=='explore'||layerWorkspaceMode!=='edit'||authoredCanvas.error){
-      topicFocus.current=undefined;return;
+    if(request.scope!==viewScopeId||request.renderId!==selectedNodeRenderId||mode!==request.mode||layerWorkspaceMode!=='edit'||authoredCanvas.error){
+      displayReveal.current=undefined;return;
     }
     // Wait for the new occurrence in this view. Never fit the whole map just
-    // because one newly created child is beyond the current viewport.
+    // because one newly created display is beyond the current viewport.
     if(topicDialogOpen||historyPending||projectPreparing||spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
     if(!spatialControls.current?.revealDisplayInView(request.renderId))return;
-    topicFocus.current=undefined;
+    displayReveal.current=undefined;
+    if(request.mode!=='explore')return;
     const canvas=topicCanvas.current?.querySelector('canvas');
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
