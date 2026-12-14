@@ -56,3 +56,26 @@ test('an earlier WebGL frame retains the preview until it draws the adopted proj
   handoff.stage('other',a);
   assert.equal(handoff.forFrame(c),undefined);
 });
+
+test('idle projections do not index nodes or schedule another draw, and preview cancellation wakes a settled scene',()=>{
+  let indexes=0;
+  const projection={get layers(){indexes++;return [];},get nodes(){indexes++;return [{renderId:'n',layerId:'l',position:[0,0,0]}];}};
+  const project=dragProjector(projection,'view',1),frames=new DragFrames();
+  const positions=new Map([['n',{x:1,y:2}]]);
+  for(const input of [undefined,{scope:'other',positions},{scope:'view',positions:new Map()}])
+    assert.equal(frames.stage('view',projection,project(input)),false);
+  assert.equal(indexes,0);
+  for(const x of [1,2]){
+    positions.set('n',{x,y:2});
+    assert.equal(frames.stage('view',projection,project({scope:'view',positions})),true);
+    assert.deepEqual(frames.forFrame(projection).get('n'),[x,-2,0]);
+  }
+  assert.equal(indexes,2);
+  assert.equal(frames.stage('view',projection),true);
+  assert.equal(frames.forFrame(projection),undefined);
+  assert.equal(frames.stage('view',projection),false);
+  frames.stage('view',projection,project({scope:'view',positions}));
+  frames.forFrame(projection);
+  assert.equal(frames.stage('other',projection),true);
+  assert.equal(frames.forFrame(projection),undefined);
+});

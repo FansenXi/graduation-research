@@ -24,10 +24,14 @@ export type DragPreview=ReturnType<typeof createDragPreview>;
 // paths, labels, picking and diagnostics all read the same frame positions.
 // Keep the saved layout and camera bounds fixed until the service publishes.
 export function dragProjector(projection:SpatialProjection,scope:string|undefined,unitScale:number){
-  const layers=new Map(projection.layers.map(layer=>[layer.id,layer]));
-  const nodes=new Map(projection.nodes.map(node=>[node.renderId,node]));
+  // Most projections never see a drag. Index only when the first matching
+  // preview arrives, then reuse the indexes for the rest of this projection.
+  let layers:Map<string,SpatialProjection['layers'][number]>|undefined;
+  let nodes:Map<string,SpatialProjection['nodes'][number]>|undefined;
   return (preview:Preview|undefined)=>{
-    if(!preview||preview.scope!==scope)return;
+    if(!preview||preview.scope!==scope||!preview.positions.size)return;
+    layers??=new Map(projection.layers.map(layer=>[layer.id,layer]));
+    nodes??=new Map(projection.nodes.map(node=>[node.renderId,node]));
     const positions=new Map<string,Vec3>();
     for(const [id,point] of preview.positions){
       const node=nodes.get(id);
@@ -48,10 +52,15 @@ export class DragFrames {
   private latest?:ReadonlyMap<string,Vec3>;
   private painted?:ReadonlyMap<string,Vec3>;
   stage(scope:string|undefined,target:SpatialProjection,latest?:ReadonlyMap<string,Vec3>){
+    // Installing an idle projection already schedules a draw in GraphScene.
+    // A preview or its removal, including a scope switch, can need a draw
+    // without a new projection.
+    const redraw=!!(latest||this.latest||this.painted);
     if(this.scope!==scope)this.reset();
     this.scope=scope;
     this.target=target;
     this.latest=latest;
+    return redraw;
   }
   forFrame(projection:SpatialProjection){
     if(this.latest||projection===this.target)this.painted=this.latest;

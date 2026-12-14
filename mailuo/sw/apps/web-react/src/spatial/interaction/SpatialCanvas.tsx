@@ -314,8 +314,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!store||!adapter.authoredLayers){runtime.dragFrames.reset();return;}
     const project=dragProjector(adapter.projection,props.viewScopeId,props.authoredUnitScale??1);
     const sync=()=>{
-      runtime.dragFrames.stage(props.viewScopeId,adapter.projection,project(store.read()));
-      runtime.requestFrame();
+      if(runtime.dragFrames.stage(props.viewScopeId,adapter.projection,project(store.read())))runtime.requestFrame();
     };
     const detach=store.subscribe(sync);
     sync();

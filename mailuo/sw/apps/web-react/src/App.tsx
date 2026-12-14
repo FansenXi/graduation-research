@@ -4341,14 +4341,17 @@ function App(){
     const same=fields.filter(item=>(item.label?.trim()||'未命名字段')===label);
     return same.length>1?`${label}（同名字段第 ${same.findIndex(item=>item.id===field.id)+1} 项）`:label;
   }
-  const searchFieldHits=new Map<string,SearchFieldHit[]>();
-  if(search.trim())for(const record of snapshot?.records.values()??[]){
-    const hits=searchRecordFields(record,types.find(type=>type.id===record.typeId),search,{
-      record:id=>referenceRecordNames.get(id)??'找不到原引用',source:id=>referenceSourceNames.get(id)??'找不到原引用'});
-    if(hits.length)searchFieldHits.set(record.id,hits);
-  }
-  const searchMatches=search.trim()?[...snapshot?.records.values()??[]].filter(record=>searchFieldHits.has(record.id)||
-    (referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
+  const {searchMatches,searchFieldHits}=useMemo(()=>{
+    const searchFieldHits=new Map<string,SearchFieldHit[]>();
+    const needle=search.trim().toLocaleLowerCase();
+    const searchMatches=needle?[...snapshot?.records.values()??[]].filter(record=>{
+      const hits=searchRecordFields(record,types.find(type=>type.id===record.typeId),search,{
+        record:id=>referenceRecordNames.get(id)??'找不到原引用',source:id=>referenceSourceNames.get(id)??'找不到原引用'});
+      if(hits.length)searchFieldHits.set(record.id,hits);
+      return hits.length>0||(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(needle);
+    }):[];
+    return {searchFieldHits,searchMatches};
+  },[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
   const batchOptions:SearchBatchOption[]=[];
   const pickedIds=new Set(canvasSelection.filter(item=>item.renderId&&searchPicked.includes(item.renderId)).map(item=>item.recordId));
   for(const id of pickedIds)for(const hit of searchFieldHits.get(id)??[]){
@@ -4370,8 +4373,14 @@ function App(){
   }
   const missingListSources=[...listSources.keys()].filter(id=>!referenceSourceNames.has(id));
   const listSourceLabel=(id:string)=>referenceSourceNames.get(id)??(missingListSources.length>1?`找不到原来源（第 ${missingListSources.indexOf(id)+1} 项）`:'找不到原来源');
-  const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
-  const searchMatchRenderIds=new Set((currentSpatialProjection?.nodes??projection?.nodes??[]).flatMap(node=>node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId)?[node.renderId]:[]));
+  const searchNodes=currentSpatialProjection?.nodes??projection?.nodes;
+  const searchMatchRenderIds=useMemo(()=>{
+    const renderIds=new Set<string>();
+    if(!searchMatches.length)return renderIds;
+    const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
+    for(const node of searchNodes??[])if(node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId))renderIds.add(node.renderId);
+    return renderIds;
+  },[searchMatches,searchNodes]);
   function queueSearchResult(recordId:string,requireUnique=false){
     if(!ws)return;
     const intent=++transitionIntent.current;
