@@ -1,11 +1,12 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ID,ViewDefinition} from '../../core-model/src/index.js';
-import {layoutAuthoredDisplays,layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
+import {layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,explicitAuthoredLayerLayoutMode,
   checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
+import {solveAuthoredLayout} from './authored-layout-task.js';
 import {refineAuthoredLayout} from './authored-layout-refinement.js';
 import {resolveAuthoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
@@ -130,7 +131,7 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
     full.projection.nodes.map(node=>node.kind==='record'
       ?[node.kind,node.renderId,node.nodeDisplayId,node.layerId]
       :[node.kind,node.renderId,node.displayId,node.layerId,node.memberRenderIds]),
-    full.projection.edges.map(edge=>[edge.renderId,edge.relationId,edge.source,edge.target]),
+    full.projection.edges.map(edge=>[edge.renderId,edge.relationId,edge.displayId,edge.source,edge.target]),
     [...labelMetrics.nodes].map(([id,label])=>[id,label.width,label.height]),
     [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
   const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
@@ -146,10 +147,8 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
     return raw&&refine(raw);
   };
   const layout=async(previous?:ReusableAuthoredLayout)=>previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
-    await layoutAuthoredDisplays(view.id,full.config,full.projection,{
-      previous:previous?.status==='authored'?previous.layout:undefined,
-      refine,
-    });
+    await solveAuthoredLayout({viewId:view.id,config:full.config,graph:full.projection,unitScale:spatial.unitScale,labels:labelMetrics},
+      previous?.status==='authored'?previous.layout:undefined);
   return {status:'authored',base,registry:{projection:full.projection,styles},layoutNow,layout};
 }
 

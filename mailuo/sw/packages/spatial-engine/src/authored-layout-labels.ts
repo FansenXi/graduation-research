@@ -5,7 +5,11 @@ import type {AuthoredDisplayGraph} from '../../view-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 
 export interface LayoutLabel {text:string;width:number;height:number;scope?:'relation'|'branch';}
-export interface LayoutLabels {nodes:Map<string,LayoutLabel>;edges:Map<string,LayoutLabel>;}
+export interface LayoutMetrics {
+  nodes:ReadonlyMap<string,Pick<LayoutLabel,'width'|'height'>>;
+  edges:ReadonlyMap<string,Pick<LayoutLabel,'width'|'height'|'scope'>>;
+}
+export interface LayoutLabels extends LayoutMetrics {nodes:Map<string,LayoutLabel>;edges:Map<string,LayoutLabel>;}
 
 // Existing callers can supply a custom resolver with only the original full
 // resolution methods. Built-in resolvers avoid copying unused properties.

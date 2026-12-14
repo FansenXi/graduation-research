@@ -1,8 +1,7 @@
-import type {AuthoredGraphProjection} from '../../core-model/src/index.js';
-import type {Position} from '../../layout-engine/src/index.js';
+import type {LayoutProjection,Position} from '../../layout-engine/src/index.js';
 import {lineIntersectsRect,placeEdgeLabels,type EdgeLabelRequest,type LabelLine,type LabelRect} from '../../layout-engine/src/edge-label-placement.js';
 import {classifyBranchIntersection} from '../../layout-engine/src/branch-intersections.js';
-import type {LayoutLabels} from './authored-layout-labels.js';
+import type {LayoutMetrics} from './authored-layout-labels.js';
 
 type Point={x:number;y:number};
 type Segment=LabelLine&{fromId?:string;toId?:string};
@@ -36,7 +35,7 @@ interface Reference {
   width:number;height:number;tx:number;ty:number;tz:number;distance:number;visibleLayers:ReadonlySet<string>;
 }
 interface Scene {
-  graph:AuthoredGraphProjection;depths:ReadonlyMap<string,number>;unitScale:number;labels:LayoutLabels;
+  graph:LayoutProjection;depths:ReadonlyMap<string,number>;unitScale:number;labels:LayoutMetrics;
 }
 type Body=LabelRect&{id:string};
 type Caption={id:string;displayId:string|undefined;rect:LabelRect};
@@ -80,7 +79,7 @@ function projectReference({graph,depths,unitScale}:Scene,points:ReadonlyMap<stri
   return {visible,projected,segments};
 }
 
-function nodeOptions(bodies:Body[],projected:ReadonlyMap<string,Point>,segments:Segment[],labels:LayoutLabels,{width,height}:Reference){
+function nodeOptions(bodies:Body[],projected:ReadonlyMap<string,Point>,segments:Segment[],labels:LayoutMetrics,{width,height}:Reference){
   const candidates:{id:string;options:LabelRect[];fallback:LabelRect}[]=[];
   for(const {id} of bodies){
     const p=projected.get(id)!,label=labels.nodes.get(id);

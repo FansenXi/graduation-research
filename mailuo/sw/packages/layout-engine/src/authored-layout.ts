@@ -5,6 +5,9 @@ import {placeAuthoredHubs} from './authored-hubs.js';
 import type {LayoutConstraint} from './local-layout.js';
 import {authoredLayerLayoutMode} from '../../view-engine/src/authored-layer-layout.js';
 
+export type LayoutSettings=Pick<AuthoredDisplayConfig,'layers'|'nodeDisplays'>;
+export type LayoutProjection=Pick<AuthoredGraphProjection,'nodes'|'edges'>;
+
 export type LabelSide='above'|'below'|'left'|'right';
 /** A deterministic label-side decision made by layout; the renderer measures the glyph box. */
 export interface LabelPlacement {side:LabelSide;}
@@ -60,8 +63,8 @@ interface LayoutPass {
  * IDs, not entity IDs, are the layout inputs; explicit positions always remain exact. Relation
  * hubs are resolved against same-layer participants after every layer has been prepared.
  */
-function* layoutSteps(viewId:string,config:AuthoredDisplayConfig,
-  fullGraph:AuthoredGraphProjection,pass?:LayoutPass):Generator<LayerProblem,AuthoredDisplayLayout,RawLayer> {
+function* layoutSteps(viewId:string,config:LayoutSettings,
+  fullGraph:LayoutProjection,pass?:LayoutPass):Generator<LayerProblem,AuthoredDisplayLayout,RawLayer> {
   const previous=pass?.previous?rawLayers.get(pass.previous):undefined;
   const current=new Map<string,RawLayer>();
   function finish(raw:AuthoredDisplayLayout){
@@ -168,13 +171,13 @@ function* layoutSteps(viewId:string,config:AuthoredDisplayConfig,
 
 // A frame may be built synchronously only when no layer asks for a solver.
 // Do not start ELK or retain intermediate state during a React render.
-export function layoutWithoutSolver(viewId:string,config:AuthoredDisplayConfig,graph:AuthoredGraphProjection){
+export function layoutWithoutSolver(viewId:string,config:LayoutSettings,graph:LayoutProjection){
   const first=layoutSteps(viewId,config,graph).next();
   return first.done?first.value:undefined;
 }
 
-export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDisplayConfig,
-  fullGraph:AuthoredGraphProjection,pass?:LayoutPass):Promise<AuthoredDisplayLayout>{
+export async function layoutAuthoredDisplays(viewId:string,config:LayoutSettings,
+  fullGraph:LayoutProjection,pass?:LayoutPass):Promise<AuthoredDisplayLayout>{
   const steps=layoutSteps(viewId,config,fullGraph,pass);
   let step=steps.next();
   while(!step.done){

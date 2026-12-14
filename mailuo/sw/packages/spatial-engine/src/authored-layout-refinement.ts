@@ -1,10 +1,9 @@
-import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-model/src/index.js';
-import type {AuthoredDisplayLayout,EdgeLabelPlacement,LabelPlacement,LabelSide,Position} from '../../layout-engine/src/index.js';
+import type {LayoutSettings,LayoutProjection,AuthoredDisplayLayout,EdgeLabelPlacement,LabelPlacement,LabelSide,Position} from '../../layout-engine/src/index.js';
 import {lineIntersectsRect,type LabelRect} from '../../layout-engine/src/edge-label-placement.js';
 import {placeAuthoredHubs} from '../../layout-engine/src/authored-hubs.js';
 import {describeScore,rectsOverlap,sameIds,scoreReference,type ReferenceScore as Score} from './authored-layout-score.js';
 import {authoredLayerLayoutMode,inspectAuthoredLayerDepths} from '../../view-engine/src/index.js';
-import type {LayoutLabels} from './authored-layout-labels.js';
+import type {LayoutMetrics} from './authored-layout-labels.js';
 
 const VIEWPORTS=[{width:907,height:781},{width:606,height:649}] as const;
 type DiagnosticScore=ReturnType<typeof describeScore>;
@@ -12,8 +11,8 @@ type DiagnosticScore=ReturnType<typeof describeScore>;
 /** A diagnostic switch permits a controlled comparison with identical candidate geometry. */
 export interface RefinementDiagnostics {attempts:number;acceptedLayers:string[];decisions?:{layerId:string;changes:[string,Position][];baseline:DiagnosticScore[];candidate:DiagnosticScore[];eligible:boolean}[];}
 /** Try a small, deterministic set of swaps; the incoming ELK arrangement is always a candidate. */
-export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:AuthoredGraphProjection,
-  original:AuthoredDisplayLayout,unitScale:number,labels:LayoutLabels,
+export function refineAuthoredLayout(config:LayoutSettings,graph:LayoutProjection,
+  original:AuthoredDisplayLayout,unitScale:number,labels:LayoutMetrics,
   diagnostic?:{geometryOnly?:boolean;report?:RefinementDiagnostics}):AuthoredDisplayLayout {
   const inspection=inspectAuthoredLayerDepths(config);
   // Very large graphs retain the existing ELK result rather than delaying input.
