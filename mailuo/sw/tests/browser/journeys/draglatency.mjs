@@ -46,7 +46,7 @@ function observe(id){
   },{capture:true,once:true});
 }
 const percentile=(values,p)=>values.slice().sort((a,b)=>a-b)[Math.ceil(values.length*p)-1];
-function summarize({moves,frames,release,requests,timeout}){
+function summarize({moves,frames,release,requests,timeout},index){
   assert.ok(!timeout&&moves.length&&release,'未收到完整的拖动与位置提交');
   const active=moves.find(m=>Math.hypot(m.x,m.y)>4); // editor drag threshold
   assert.ok(active,'指针未超过拖动阈值');
@@ -61,11 +61,14 @@ function summarize({moves,frames,release,requests,timeout}){
     return Math.hypot(f.x-input.x,f.y-input.y);
   });
   assert.ok(intervals.length&&first&&first.at<release.at&&reached,'拖动期间应看到节点移动并抵达终点');
-  assert.deepEqual(requests.map(r=>[r.name,r.status]),[['preview-position-offset',200],['commit-position-offset',200]]);
+  const direct=index>1&&(process.env.MAILUO_REQUIRE_DIRECT_OFFSET==='1'||requests.length===1);
+  const expected=[['commit-position-offset',200]];
+  if(!direct)expected.unshift(['preview-position-offset',200]);
+  assert.deepEqual(requests.map(r=>[r.name,r.status]),expected);
   const settled=frames.filter(f=>f.at>=Math.max(release.at,reached.at));
   assert.ok(settled.length&&settled.every(f=>Math.hypot(f.x-release.x,f.y-release.y)<2),
     '抵达落点后，切换正式坐标时节点不应回跳');
-  const response=requests[1].end;
+  const response=requests.at(-1).end;
   const responseGaps=frames.slice(1).flatMap((f,i)=>f.at>=response?[f.at-frames[i].at]:[]);
   return {moves:moves.length,frames:held.length,missing:held.length-visible.length,
     downToThresholdMs:active.at,downToFirstMotionMs:first.at,firstMotionMs:first.at-active.at,
@@ -121,7 +124,7 @@ export async function run(ctx){
       await page.waitForFunction(()=>window.__dragTrace,null,{timeout:65000});
       const trace=await page.evaluate(()=>window.__dragTrace);
       const sample={from:[a,b],to:[c,d],trace};report.samples.push(sample);await save();
-      sample.metrics=summarize(trace);await save();
+      sample.metrics=summarize(trace,i);await save();
       await page.getByText('已移动 1 个节点显示',{exact:true}).waitFor();
       sample.positions=await check([c,d]);await save();
       console.log(i,sample.metrics);

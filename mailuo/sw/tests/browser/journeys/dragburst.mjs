@@ -76,8 +76,8 @@ export async function run(ctx){
   const onRequest=request=>{
     const kind=request.url().match(/\/(preview|commit)-position-offset$/)?.[1];
     if(!kind)return;
-    const {expectedRevision,requestId,intent}=request.postDataJSON();
-    report.requests.push({kind,revision:expectedRevision,requestId,point:intent.items[0].position,delta:intent.delta});
+    const {expectedRevision,requestId,intent,direct,expectedWorkspaceSha256}=request.postDataJSON();
+    report.requests.push({kind,direct,expectedWorkspaceSha256,revision:expectedRevision,requestId,point:intent.items[0].position,delta:intent.delta});
   };
   page.on('request',onRequest);
   await page.route(pattern,async route=>{
@@ -116,9 +116,18 @@ export async function run(ctx){
       assert.ok(report.frames.length&&report.frames.every(p=>p&&Math.hypot(p.x-origin.x-dx,p.y-origin.y-dy)<3),
         '放行后节点应持续停留在最后的落点');
       const [a,b,c,d]=report.requests;
-      assert.deepEqual(report.requests.map(r=>[r.kind,r.revision]),[
-        ['preview',revision],['commit',revision],['preview',revision+1],['commit',revision+1]]);
-      assert.equal(a.requestId,b.requestId);assert.equal(c.requestId,d.requestId);assert.notEqual(a.requestId,c.requestId);
+      // The first drag resolves missing layer transforms. Once those are
+      // fixed, the next drag can publish directly on a compatible service.
+      const direct=process.env.MAILUO_REQUIRE_DIRECT_OFFSET==='1'||c?.direct===true;
+      const expected=[['preview',revision],['commit',revision]];
+      if(!direct)expected.push(['preview',revision+1]);
+      expected.push(['commit',revision+1]);
+      assert.deepEqual(report.requests.map(r=>[r.kind,r.revision]),expected);
+      assert.equal(a.requestId,b.requestId);assert.notEqual(a.requestId,c.requestId);
+      if(direct){
+        assert.equal(c.direct,true);
+        assert.match(c.expectedWorkspaceSha256,/^[a-f0-9]{64}$/);
+      }else assert.equal(c.requestId,d.requestId);
       assert.deepEqual(a.point,target(workspace).position);
       assert.deepEqual(c.point,{x:a.point.x+a.delta.x,y:a.point.y+a.delta.y});
       await button('选择').click();await verify(2,'两次移动后');
