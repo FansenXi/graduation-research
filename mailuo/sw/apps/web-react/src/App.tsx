@@ -5225,7 +5225,8 @@ function App(){
     {mode!=='explore'&&<section className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={event=>{
       const target=event.target as HTMLElement;
       if(mode==='context'||mode==='position'||target.closest('[data-live-property]'))return;
-      if(mode==='schema'&&target.closest('[data-schema-selection]'))return;
+      // Page and type pickers only change what is being inspected.
+      if(target.closest('[data-inspector-navigation]'))return;
       if(mode==='record'){
         // Record inputs track their own changes. Selecting a file invalidates
         // outstanding actions without creating or replacing a record draft.
@@ -5342,7 +5343,7 @@ function App(){
             }else if(relationType===intent.id){setRelationType('');setRelRoles({});setRelationValues({});}
             setNotice('已删除类型，可撤销。');
           }}/>}
-        {!!types.length&&<label className="field">记录类型操作<select data-schema-selection value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
+        {!!types.length&&<label className="field">记录类型操作<select data-inspector-navigation value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
           <option value="">新建记录类型</option>
           {typeOptions.map(type=>
             <option key={type.id} value={type.id}>修改「{type.label}」</option>)}
@@ -5522,7 +5523,7 @@ function App(){
         {editingSource&&<button onClick={()=>loadSource('')}>新建来源</button>}
         <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button onClick={importSources}>导入来源</button></details>
         <h2>来源目录</h2>
-        {[...snapshot?.sources.values()??[]].map(source=><details key={source.id}>
+        {[...snapshot?.sources.values()??[]].map(source=><details className="source-entry" key={source.id}>
           <summary>{referenceSourceNames.get(source.id)}</summary>
           <button onClick={()=>loadSource(source.id)}>编辑此来源</button>
           <dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&key!=='id'&&typeof value==='string'&&value).map(([key,value])=><div key={key}>

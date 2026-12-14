@@ -1,9 +1,28 @@
 import {useRef,useState} from 'react';
 import type {SourceVersionEntity,SourceVersionPage} from '../../../packages/citation-engine/src/index.js';
-import {pageName,versionName} from './CitationEvidence';
+import {pageLabel,versionName} from './CitationEvidence';
 import {isSubmitEnter} from './keyboard-submit';
 
 type PageDraft={id:string;label:string;text:string};
+
+function VersionPages({version,title}:{version:SourceVersionEntity;title:string}){
+  const [expanded,setExpanded]=useState(false);
+  const [selected,setSelected]=useState('');
+  const pages=version.pages??[];
+  if(!pages.length)return <span>{title} · 未收录正文</span>;
+  const index=expanded&&selected?Math.max(0,pages.findIndex(p=>p.pageId===selected)):0;
+  const page=pages[index]!;
+  return <details className="source-version-pages" onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary>{title} · {pages.length===1?pageLabel(page.pageId,page.label,0):`共 ${pages.length} 页`}</summary>
+    {expanded&&<>
+      {pages.length>1&&
+        <select data-inspector-navigation aria-label={title+'的页面'} value={page.pageId} onChange={event=>setSelected(event.target.value)}>
+          {pages.map((item,i)=><option key={item.pageId} value={item.pageId}>{pageLabel(item.pageId,item.label,i)}</option>)}
+        </select>}
+      <p key={page.pageId} className="citation-page">{page.text||'此页未收录正文'}</p>
+    </>}
+  </details>;
+}
 
 export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
   sourceId:string;versions:readonly SourceVersionEntity[];saving:boolean;
@@ -17,7 +36,7 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
 
   function begin(){
     const previous=versions.at(-1);
-    setPages((previous?.pages??[]).map(page=>({id:page.pageId,label:pageName(previous,page.pageId),text:page.text??''})));
+    setPages((previous?.pages??[]).map((page,i)=>({id:page.pageId,label:pageLabel(page.pageId,page.label,i),text:page.text??''})));
     setOpen(true);
   }
   function updatePage(index:number,change:Partial<PageDraft>){
@@ -39,9 +58,7 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}finally{inFlight.current=false;}
   }
   return <section className="source-version-editor" aria-label="来源正文版本">
-    {!!versions.length&&<ul>{versions.map(version=><li key={version.versionId}>
-      {versionName(versions,version.versionId)} · {version.pages?.length??0} 页
-    </li>)}</ul>}
+    {versions.map(version=><VersionPages key={version.versionId} version={version} title={versionName(versions,version.versionId)}/>)}
     {!open?<button type="button" className="zoom-chip" disabled={saving} onClick={begin}>添加正文版本</button>:
       <fieldset disabled={saving} onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;}} onKeyDownCapture={event=>{const target=event.target;if((target instanceof HTMLInputElement&&target.type==='text'||target instanceof HTMLTextAreaElement)&&isSubmitEnter(event,composing.current,target instanceof HTMLTextAreaElement)){event.preventDefault();event.stopPropagation();void submit();}}}>
         <legend>新正文版本</legend>

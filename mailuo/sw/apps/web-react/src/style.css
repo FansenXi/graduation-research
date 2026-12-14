@@ -885,6 +885,29 @@ button.primary:only-child,
   border-radius:var(--ml-radius);
   background:var(--ml-panel-raised);
 }
+.source-entry > summary,
+.source-version-pages > summary {
+  padding:3px 0;
+  font-size:12px;
+  color:var(--ml-text);
+  overflow-wrap:anywhere;
+}
+:is(.source-entry,.source-version-pages) > summary::before {
+  content:"";
+  display:inline-block;
+  width:6px;
+  height:6px;
+  margin:0 8px 2px 3px;
+  border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg);
+}
+:is(.source-entry,.source-version-pages)[open] > summary::before { transform:rotate(45deg); }
+:is(.source-entry,.source-version-pages) > summary:hover { color:var(--ml-accent); }
+.source-version-pages[open] summary { margin-bottom:6px; color:var(--ml-accent); }
+.source-version-pages select { width:100%; }
+.source-version-pages .citation-page { margin:5px 0 0; user-select:text; line-height:1.65; font-size:13px; color:var(--ml-text); }
+
 .source-version-editor h2,
 .source-version-editor h3 { margin:0; }
 .source-version-editor dl { margin:4px 0; }

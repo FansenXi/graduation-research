@@ -47,7 +47,7 @@ export async function run({page,button,step,dir,openProject}){
     await label('页面名称',sourceEntry).fill('笔记页');
     await label('正文',sourceEntry).fill(initial);
     await button('保存正文版本',sourceEntry).click();
-    await sourceEntry.getByText('初稿 · 1 页',{exact:true}).waitFor();
+    await sourceEntry.getByText('初稿 · 笔记页',{exact:true}).waitFor();
   });
   await step('从初稿另建修订稿，保留页名并在摘录前插入文字',async()=>{
     await button('添加正文版本',sourceEntry).click();
@@ -55,7 +55,7 @@ export async function run({page,button,step,dir,openProject}){
     await label('版本名称',sourceEntry).fill('修订稿');
     await label('正文',sourceEntry).fill(revised);
     await button('保存正文版本',sourceEntry).click();
-    await sourceEntry.getByText('修订稿 · 1 页',{exact:true}).waitFor();
+    await sourceEntry.getByText('修订稿 · 笔记页',{exact:true}).waitFor();
   });
   await step('打开科学发现中的阅读编排，为这条关系选择笔记初稿',async()=>{
     await button('关闭编辑面板').click();
