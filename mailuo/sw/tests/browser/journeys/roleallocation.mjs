@@ -65,9 +65,21 @@ export async function run(ctx){
   const pick=button('在画布选择：学生',form);
   await step('进入学生的画布点选状态',async()=>{
     await pick.click();assert.equal(await pick.getAttribute('aria-pressed'),'true');
+    await page.getByRole('main').getByText('选择学生',{exact:true}).waitFor();
   });
-  await step('点选林秋并退出点选，核对姓名和已选数量',async()=>{
-    await node('林秋');await page.keyboard.press('Escape');
+  await step('点选林秋，下一次点选将更换学生',async()=>{
+    await node('林秋');
+    await page.getByRole('main').getByText('更换学生',{exact:true}).waitFor();
+    await check('老师',['叶宁'],'已选 1 / 1');
+    await check('学生',['林秋'],'已选 1 / 1');
+  });
+  await step('切换画布点选角色，核对退出和 Esc 均保留姓名和已选数量',async()=>{
+    await button('在画布选择：老师',form).click();
+    await page.getByRole('main').getByText('更换老师',{exact:true}).waitFor();
+    await button('退出画布点选').click();
+    assert.equal(await button('退出画布点选').count(),0);
+    await pick.click();await page.keyboard.press('Escape');
+    assert.equal(await button('退出画布点选').count(),0);
     await check('学生',['林秋'],'已选 1 / 1');
     assert.equal(await pick.getAttribute('aria-pressed'),'false');
     await form.getByLabel('简述').fill('叶宁指导林秋整理星图');

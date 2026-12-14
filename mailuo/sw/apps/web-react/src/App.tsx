@@ -249,6 +249,11 @@ function ReadingHistory({count,children}:{count:number;children:()=>ReactNode}){
     <div>{open&&children()}</div>
   </details>;
 }
+function roleAction(count:number,max?:number){
+  if(max===1&&count)return '更换';
+  if(max!==undefined&&count>=max)return '已选满';
+  return count?'添加':'选择';
+}
 function App(){
   const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];auto:boolean;resolve:(confirmed:boolean)=>void}>();
   const manualLayoutPromptRef=useRef<{resolve:(confirmed:boolean)=>void}|undefined>(undefined);
@@ -4810,6 +4815,13 @@ function App(){
         {canvasCreateMode&&!canvasCreateDraft&&<button type="button" className="canvas-create-hint" aria-keyshortcuts="Escape" onClick={exitCanvasCreation}>
           退出建点 <kbd aria-hidden="true">Esc</kbd>
         </button>}
+        {activeRelationRole!==null&&relationRolePick&&<div className="canvas-role-pick">
+          <span role="status" aria-atomic="true">
+            {roleAction(relRoles[activeRelationRole]?.length??0,relationRolePick.max)}{roleLabel(activeRelationRole,relationRolePick.label)}
+          </span>
+          <button type="button" aria-label="退出画布点选" aria-keyshortcuts="Escape"
+            onClick={()=>setActiveRelationRole(null)}>退出点选 <kbd>Esc</kbd></button>
+        </div>}
         {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具">
           <div className="canvas-link-status__text" role="status">            {canvasLinkStart&&<strong className="canvas-link-status__origin">起点：{canvasLinkStart.name}</strong>}
             <span>{canvasCommitPending||relationChoiceBusy?'正在处理连线…':canvasTargetChecking||canvasTypeBusy?'正在核对端点…':
@@ -5456,7 +5468,7 @@ function App(){
             !rule.min?(rule.max===undefined?' · 可选':` · 最多 ${rule.max}`):
             rule.max===undefined?` · 至少 ${rule.min}`:` · 需 ${rule.min}–${rule.max}`;
           const picking=activeRelationRole===role;
-          const action=count===0?'选择':rule.max===1?'更换':'添加';
+          const action=roleAction(count,rule.max);
           return <section className="relation-role" key={role} aria-label={`${title}参与者`}>
           <div className="relation-role-head">
             <h3>{title}</h3>
@@ -5480,7 +5492,7 @@ function App(){
           })}</ul>}
           <div className="relation-role-pick">
             <ReferenceSelect compact label={`选择${title}记录`} value=""
-              placeholder={rule.max!==1&&count===rule.max?'已选满':action+title}
+              placeholder={action==='已选满'?action:action+title}
               options={fieldReferences['record-reference'].filter(record=>!participants.includes(record.id)&&
                 (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??'')))}
               onChange={id=>{if(id)addRelationParticipant(role,id);}}/>

@@ -240,7 +240,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
     const sourceLabel=(source:AuthoredStyleSource|undefined)=>{
       if(!source)return '画布默认';
       const base=source.level==='view'?'当前视图':source.level==='layer'?`图层「${model.layerName}」`:
-        source.level==='display'?'这次关系显示':source.level==='branch'?'选中分支':
+        source.level==='display'?'整条线（本次显示）':source.level==='branch'?'选中分支':
         (model.rules.find(rule=>rule.id===source.id)?ruleLabel(model.rules.find(rule=>rule.id===source.id)!):'规则');
       return source.fieldId?`${base} · ${fieldLabel(source.fieldId)}${source.fallbackUsed?'（使用缺省值）':''}`:base;
     };
@@ -263,7 +263,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
           <option value="view">整个视图</option>
           <option value="layer">当前图层 · {model.layerName}</option>
           <option value="rule" disabled={!model.rules.length}>匹配的已有规则</option>
-          <option value="display">这次关系显示</option>
+          <option value="display">整条线（本次显示）</option>
           <option value="branch" disabled={!selectedBranch}>选中分支</option>
         </select></label>
         {scope==='rule'&&<label className="field">规则<select aria-label="规则" value={chosenRule??''} onChange={event=>{

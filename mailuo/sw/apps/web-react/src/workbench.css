@@ -217,6 +217,21 @@
   pointer-events:none;
 }
 .canvas-toolbar > * { pointer-events:auto; }
+.canvas-role-pick {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  padding:2px 2px 2px 9px;
+  background:var(--ml-panel-raised);
+  color:var(--ml-accent);
+  border:1px solid currentColor;
+  border-radius:var(--ml-radius);
+  font-size:12px;
+}
+.canvas-role-pick span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.canvas-role-pick button { flex:none; padding:4px 7px; min-height:26px; font-size:11px; }
+.canvas-role-pick kbd { color:var(--ml-text-muted); }
 
 .canvas-tool-capsule {
   display:flex;
@@ -230,7 +245,7 @@
 }
 .canvas-mode-tools { display:flex; align-items:center; gap:2px; }
 .canvas-mode-tools.reading-steps { border-left:1px solid var(--ml-line-strong); padding-left:3px; }
-.canvas-mode-tools.reading-steps button:last-child:enabled span { color:#ffce77; }
+.canvas-mode-tools.reading-steps button:nth-child(2):enabled span { color:#ffce77; }
 .workbench .return-arrow { color:#82decd; }
 .canvas-tool-capsule button {
   height:28px;

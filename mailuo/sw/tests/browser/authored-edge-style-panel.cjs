@@ -31,7 +31,7 @@ async function run(){
     assert.match(await panel.innerText(),/甲乙通信 · 通信 · 发件人：甲/);
     assert.doesNotMatch(await panel.innerText(),/private-rule|display:letter|person:a|layer:letters/);
     assert.match(await text('线宽'),/本范围：6 像素/);
-    assert.match(await text('线宽'),/继承：5 像素 · 这次关系显示/);
+    assert.match(await text('线宽'),/继承：5 像素 · 整条线（本次显示）/);
     assert.match(await text('线宽'),/当前分支：6 像素 · 选中分支/);
     await page.screenshot({path:path.join(evidence,'panel-initial.png')});
 
@@ -194,7 +194,7 @@ async function run(){
     const displayPanel=displayPage.getByRole('complementary',{name:'关系线样式'});
     assert.equal(await displayPanel.getByLabel('作用范围').inputValue(),'display');
     assert.equal(await displayPanel.getByLabel('作用范围').locator('option[value="branch"]').isDisabled(),true);
-    assert.match(await displayPanel.getByRole('group',{name:'线宽属性',exact:true}).innerText(),/当前显示：5 像素 · 这次关系显示/);
+    assert.match(await displayPanel.getByRole('group',{name:'线宽属性',exact:true}).innerText(),/当前显示：5 像素 · 整条线（本次显示）/);
     await displayContext.close();
     fs.writeFileSync(path.join(evidence,'result.json'),JSON.stringify({browser:browser.version(),headed:process.env.MAILUO_HEADED==='1',
       tests:['scope and rule inheritance','all eight properties','atomic command save and reload','stale selection',
