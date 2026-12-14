@@ -66,7 +66,8 @@ export async function run({page,step,button}){
     });
   }finally{release();await page.unroute('**/api/sessions',intercept);}
   await step('再次展开历史并从原会话链接打开，复核首节点和撤销',async()=>{
-    await history.locator('summary').first().click();
+    await history.locator('summary').first().press('Enter');
+    assert.equal(await history.locator('.session-node').count(),1);
     await history.getByRole('link',{name:/^打开/}).click();
     await page.getByRole('main').getByText(topic,{exact:true}).first().waitFor();
     assert.equal(new URL(page.url()).searchParams.get('project-session'),id);

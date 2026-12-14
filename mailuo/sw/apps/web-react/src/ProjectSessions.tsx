@@ -77,8 +77,10 @@ function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:G
       <a className="project-row__open" href={`?project-session=${encodeURIComponent(latest.sessionId)}`} aria-label={`打开项目${name}`}>打开</a>
     </summary>
     <div className="project-row__history">
+      {/* Keep native pointer and keyboard activation. Install the branch in
+          the activating click, before the later toggle event and next paint. */}
       <details className="history-branches" onToggle={event=>setExpanded(event.currentTarget.open)}>
-        <summary>历史分支 · {items.length} 个会话{checkpoints?` · ${checkpoints} 个命名快照`:''}</summary>
+        <summary onClick={()=>setExpanded(true)}>历史分支 · {items.length} 个会话{checkpoints?` · ${checkpoints} 个命名快照`:''}</summary>
         {expanded&&<SessionTree items={items} name={name} timePeers={timePeers}/>}
       </details>
     </div>
