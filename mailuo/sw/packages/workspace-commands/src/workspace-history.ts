@@ -38,10 +38,10 @@ function retainSchemaReminder(target:Workspace,current:Workspace):Workspace{
   const recognized=(value:unknown)=>object(value)&&value.format==='mailuo-editor-preferences'&&value.version===1;
   if(existing!==undefined&&!recognized(existing)){
     if(!sameValue(existing,prior))throw Error('项目提醒设置包含无法识别的数据，无法安全撤销或重做');
-    return clone(target);
+    return target;
   }
   if(prior!==undefined&&!recognized(prior))throw Error('项目提醒设置包含无法识别的数据，无法安全撤销或重做');
-  const result=clone(target),value=object(existing)?existing.schemaDropReminderDisabled:undefined;
+  const result={...target},value=object(existing)?existing.schemaDropReminderDisabled:undefined;
   if(value!==undefined&&typeof value!=='boolean')throw Error('项目提醒设置无效，无法安全撤销或重做');
   const restored:Record<string,unknown>=object(prior)?{...prior}:{format:'mailuo-editor-preferences',version:1};
   if(value===undefined)delete restored.schemaDropReminderDisabled;else restored.schemaDropReminderDisabled=value;
@@ -232,7 +232,13 @@ function remember(state:State,serialized:string):CapturedSession{
 // A host verifies the transition while compareAndSwap is on the stack.
 // Reuse the materialized input and output of that exact publication only.
 // The store still re-derives the transition from the complete request.
-interface Publication {base:CapturedSession;next:CapturedSession}
+interface Publication {
+  base:CapturedSession;
+  next:CapturedSession;
+  // A private batch result computed by prepareHistoryAction. Never accept
+  // this capability from the caller or persist it in the store.
+  edit?:{request:HistoryRequest;focusOwner:string;workspace:Workspace};
+}
 let publishing:WeakRef<Publication>|undefined;
 async function parseState(serialized:string):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');
@@ -250,7 +256,7 @@ async function parseState(serialized:string):Promise<State>{
   const state=envelope.version===3?transformHistoryStacks(envelope.state,false):envelope.state;
   validateState(state);
   if(envelope.version!==1&&!Array.isArray(state.untrustedRequestIds))throw Error('missing history receipt provenance');
-  await validateWorkspace(state.workspace,JSON.stringify(state.workspace));
+  await checkSnapshot(state.workspace);
   if(envelope.version!==1)remember(state,serialized);
   return state;
 }
@@ -276,11 +282,19 @@ async function resolveCheckpoint(workspaceId:string,current:Workspace,action:Ext
 // Only entries with no authoritative lookup are reusable. An imported
 // history always replays each command even if the exact bytes were seen.
 const verifiedSnapshots=new WeakSet<Entry>();
+// Only private JSON snapshots reach this point. Neighbouring history entries
+// share a workspace by identity, including when a compact session is opened.
+const checkedWorkspaces=new WeakSet<Workspace>();
+async function checkSnapshot(workspace:Workspace):Promise<void>{
+  if(checkedWorkspaces.has(workspace))return;
+  await validateWorkspace(workspace,JSON.stringify(workspace));
+  checkedWorkspaces.add(workspace);
+}
 async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<void>{
   if(authority&&verifiedSnapshots.has(entry))return;
   // Entries have crossed the exact JSON boundary before verification.
-  await validateWorkspace(entry.before,JSON.stringify(entry.before));
-  await validateWorkspace(entry.after,JSON.stringify(entry.after));
+  await checkSnapshot(entry.before);
+  await checkSnapshot(entry.after);
   if(entry.action.kind==='edit'){
     if(!authority){const result=await prepareVersionedWorkspaceBatch(entry.before,entry.action.operations);
       if(result.blocked||!sameValue(result.workspace,entry.after))throw Error('history entry no longer matches its edit');}
@@ -333,7 +347,7 @@ export async function activeEditBaseline(serialized:string):Promise<Workspace>{
 export async function inspectTrustedWorkspaceHistorySession(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<WorkspaceHistoryInspection>{
   return inspection(await parse(serialized,true,true,readCheckpoint),serialized,true);
 }
-async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<{state:State;changes:unknown[]}>{
+async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,preparedWorkspace?:Workspace):Promise<{state:State;changes:unknown[]}>{
   // Entries are private snapshots. Only the active tail or the entry moving
   // between stacks may change. Keep the input untouched even if planning fails.
   const next={...state,past:[...state.past],future:[...state.future],receipts:[...state.receipts]};
@@ -365,9 +379,15 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
   if(action.kind==='edit'){
-    const result=await prepareVersionedWorkspaceBatch(sameGroup&&previous?previous.before:next.workspace,action.operations);
-    if(result.blocked)throw Error('history preview has unresolved blockers');
-    after=result.workspace;changes=result.changes;
+    if(preparedWorkspace){
+      // Only verification supplies this result. It independently rebuilds
+      // the history stacks and receipts, and never consumes a changes list.
+      after=preparedWorkspace;changes=[];
+    }else{
+      const result=await prepareVersionedWorkspaceBatch(sameGroup&&previous?previous.before:next.workspace,action.operations);
+      if(result.blocked)throw Error('history preview has unresolved blockers');
+      after=result.workspace;changes=result.changes;
+    }
   }else if(action.kind==='copy-selection'){
     const result=await commitWorkspaceSelectionCopy(next.workspace as VersionedCopyWorkspace,action.plan as CitationPreservingCopyPlan);
     after=result.workspace as Workspace;copyHistory=result.history;
@@ -377,9 +397,12 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     after=await resolveCheckpoint(state.workspaceId,next.workspace,action,readCheckpoint);
     changes=[{kind:'restore-checkpoint',checkpointId:action.checkpointId,resourceDiagnostics:diagnoseCheckpointCitationResources(after)}];
   }
-  after=shareJson(next.workspace,after) as Workspace;
+  if(!preparedWorkspace)after=shareJson(next.workspace,after) as Workspace;
   if(sameValue(after,next.workspace))throw Error('history action made no change');
-  await validateWorkspace(after);
+  if(!preparedWorkspace){
+    await validateWorkspace(after);
+    checkedWorkspaces.add(after);
+  }
   const storedAction=mapDisplayValues(action,after,shareJson) as Entry['action'];
   if(action.kind==='edit'&&sameGroup&&previous){
     next.past[next.past.length-1]={...previous,action:storedAction,after};
@@ -393,16 +416,20 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   else{delete next.activeGroupId;delete next.activeGroupOwner;}
   return {state:next,changes:clone(changes)};
 }
+// Session/inspection workspaces are deeply read-only by contract. Freeze
+// private snapshots in place, visiting each shared subtree once. A caller's
+// shallow Object.freeze is never sufficient proof of deep immutability.
+const deeplyFrozen=new WeakSet<object>();
 function freeze<T>(value:T):T{
-  if(value&&typeof value==='object'){
+  if(value&&typeof value==='object'&&!deeplyFrozen.has(value)){
     for(const child of Object.values(value))freeze(child);
-    Object.freeze(value);
+    Object.freeze(value);deeplyFrozen.add(value);
   }
   return value;
 }
 
 async function inspection(state:State,serialized:string,authority=false):Promise<WorkspaceHistoryInspection>{
-  return freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
+  return freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:state.workspace,
     canUndo:state.past.length>0,canRedo:state.future.length>0,digest:await digest(serialized),receipts:clone(state.receipts),
     untrustedRequestIds:authority?clone(state.untrustedRequestIds??[]):state.receipts.map(item=>item.requestId)});
 }
@@ -430,11 +457,22 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
   if(current.receipts.some(item=>item.requestId===saved.requestId))throw Error('history request ID already exists');
-  const requestDigest=await digestHistoryRequest(saved),applied=await applyAction(current,saved.action,focusOwner,readCheckpoint);
+  // Bind both exact envelopes and the whole request, including extension
+  // fields and the focus owner. A foreign or concurrent publication simply
+  // follows the normal path. Checkpoints and copies always resolve afresh.
+  const active=publishing?.deref();
+  const reusable=active?.edit&&active.base.state===current&&active.next.state===next&&
+    active.base.serialized===currentSerialized&&active.next.serialized===nextSerialized&&
+    active.edit.focusOwner===focusOwner&&sameValue(active.edit.request,saved)?active.edit.workspace:undefined;
+  const requestDigest=await digest(canonical(saved));
+  const applied=await applyAction(current,saved.action,focusOwner,readCheckpoint,reusable);
   applied.state.revision++;
   applied.state.receipts.push({requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
+  requireJsonValue(request,'history request');
   if(!sameValue(applied.state,next)||!sameValue(request,saved))throw Error('history transition does not match the complete request');
-  return {current:await inspection(current,currentSerialized,true),next:await inspection(next,nextSerialized,true)};
+  const [before,after]=await Promise.all([inspection(current,currentSerialized,true),inspection(next,nextSerialized,true)]);
+  if(!sameValue(request,saved))throw Error('history request changed during verification');
+  return {current:before,next:after};
 }
 
 /** This store is authoritative only for callers sharing this JavaScript instance. */
@@ -484,7 +522,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
   const sessions=new WeakMap<WorkspaceSession,CapturedSession>(),plans=new WeakMap<PreparedHistoryAction,CapturedPlan>();
   const focusOwner=crypto.randomUUID();
   function makeSession(state:State,serialized:string):WorkspaceSession{
-    const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
+    const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:state.workspace,
       canUndo:state.past.length>0,canRedo:state.future.length>0});
     sessions.set(session,remember(state,serialized));return session;
   }
@@ -510,7 +548,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       if(!object(request)||request.workspaceId!==base.state.workspaceId||!nonempty(request.requestId)||
         !safeRevision(request.expectedRevision))throw Error('history request workspace or revision is invalid');
       validateAction(request.action);
-      const saved=clone(request),requestDigest=await digestHistoryRequest(saved);
+      const saved=clone(request),requestDigest=await digest(canonical(saved));
       const receipt=base.state.receipts.find(item=>item.requestId===saved.requestId);
       if(receipt){
         if(base.state.untrustedRequestIds?.includes(saved.requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
@@ -561,7 +599,9 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const successor:State={...candidate,revision,receipts:[...candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
       const nextSerialized=await serialize(successor,store.compactHistory);
-      const publication={base:plan.base,next:{state:successor,serialized:nextSerialized}};
+      const publication:Publication={base:plan.base,next:{state:successor,serialized:nextSerialized},
+        ...(plan.request.action.kind==='edit'&&!plan.request.action.cancelGroup&&plan.edit?
+          {edit:{request:plan.request,focusOwner,workspace:plan.edit.workspace}}:{})};
       publishing=new WeakRef(publication);
       let result;
       try{
