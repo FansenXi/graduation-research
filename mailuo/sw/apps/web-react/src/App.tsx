@@ -1,3 +1,4 @@
+import {readPanelData,displayLabels,type EditorPanelData} from './editor-panel-data';
 import {evidenceStatusLabel} from './evidence-status';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ChangeEvent,KeyboardEvent as ReactKeyboardEvent,ReactNode} from 'react';
@@ -415,8 +416,9 @@ function App(){
   const draftSession=JSON.stringify([workspaceCacheKey,projectSessionId]);
   const pendingInputs=liveInputs.current.pending(draftSession);
   const recoveredLiveDraft=pendingInputs.length>0;
-  // Canvas drafts already have a visible name form with its own submit/cancel actions.
-  const pendingBannerItems=pendingInputs.filter(item=>item.target.kind!=='canvas');
+  // A scheduled input keeps the workspace dirty while the queue processes it.
+  // Opening recovery controls on every keystroke would shift the entire editor.
+  const pendingBannerItems=pendingInputs.filter(item=>item.target.kind!=='canvas'&&!liveInputs.current.advancing(item));
   const hasBatchPositionDraft=[...batchPositionDrafts.current.keys()].some(key=>key.startsWith(`[${JSON.stringify(draftSession)},`));
   const recoveryOtherDraftRef=useRef({positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft});
   recoveryOtherDraftRef.current={positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft};
@@ -553,10 +555,10 @@ function App(){
     const captured=group,invalidKey=JSON.stringify([captured.session,captured.recordId,field.id]);
     const input=retry??invalidRecordValues.current.accept(invalidKey,captured.id,raw,captured.composing);
     if(discrete)liveInputs.current.close(input.groupId);
-    const acceptedRecord=latestWorkspace.current?.editor.snapshot.records.get(captured.recordId);if(acceptedRecord)liveInputs.current.captureBaseline(input,acceptedRecord);
+    const acceptedRecord=acceptedGraph()?.records.get(captured.recordId);if(acceptedRecord)liveInputs.current.captureBaseline(input,acceptedRecord);
     setValues(previous=>({...previous,[field.id]:raw}));touchEditorDraft();
     if(captured.composing)return;
-    try{const current=latestWorkspace.current?.editor.snapshot.records.get(captured.recordId);if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'record',captured.recordId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
+    try{const current=acceptedRecord;if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'record',captured.recordId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
     setLivePending(count=>count+1);
     let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
@@ -564,13 +566,14 @@ function App(){
       await new Promise(resolve=>setTimeout(resolve,0));
       const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择对象');
-      const record=current.editor.snapshot.records.get(captured.recordId);
+      const {snapshot:graph,schema}=editorData(current);
+      const record=graph.records.get(captured.recordId);
       if(!record)throw Error('记录已不存在');
-      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,ownField(record.fields,field.id),value,previous=>parseLiveField(field,previous),previous=>{const fields={...record.fields};if(previous===undefined)delete fields[field.id];else fields[field.id]=previous;return !current.editor.schema.validateRecord({...record,fields}).errors.some(error=>error.startsWith(`${field.id}:`));});
+      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,ownField(record.fields,field.id),value,previous=>parseLiveField(field,previous),previous=>{const fields={...record.fields};if(previous===undefined)delete fields[field.id];else fields[field.id]=previous;return !schema.validateRecord({...record,fields}).errors.some(error=>error.startsWith(`${field.id}:`));});
       const base=await currentInputBaseline(input,record),group=liveInputs.current.group(input.groupId)!;
       if(!group.committed&&!sameValue(ownField(record.fields,field.id),ownField(base.fields,field.id))&&!sameValue(ownField(record.fields,field.id),value))throw Error('输入字段已被修改，请保留输入并检查冲突。');
       const candidateFields={...record.fields};if(value===undefined)delete candidateFields[field.id];else candidateFields[field.id]=value;
-      const errors=current.editor.schema.validateRecord({...record,fields:candidateFields}).errors.filter(error=>error.startsWith(`${field.id}:`));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');
+      const errors=schema.validateRecord({...record,fields:candidateFields}).errors.filter(error=>error.startsWith(`${field.id}:`));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');
       if(sameValue(value,ownField(base.fields,field.id))){
         projectService.requireResolvedEditForRevert([{kind:'record',id:captured.recordId,field:field.id}]);
         if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);
@@ -610,12 +613,13 @@ function App(){
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||!current.viewEditors.some(item=>item.view.id===captured.viewId))
         throw Error('项目或视图已变化，请重新选择');
+      const {snapshot:graph,recordTypes,schema}=editorData(current);
       const updates=new Map<string,Map<string,unknown>>();
       for(const option of captured.options){
-        const type=current.editor.schema.getRecordType(option.typeId),field=type?.fields.find(item=>item.id===option.field.id);
+        const type=recordTypes.get(option.typeId),field=type?.fields.find(item=>item.id===option.field.id);
         if(!field||!sameValue(field,option.field))throw Error('字段定义已变化，请重新选择');
         if(field.required&&!raw.trim())throw new LiveInputValidationError('必填字段尚未填写');
-        for(const id of option.recordIds){const record=current.editor.snapshot.records.get(id);
+        for(const id of option.recordIds){const record=graph.records.get(id);
           if(!record||record.typeId!==option.typeId)throw Error('所选对象已变化，请重新选择');
           let value:unknown;
           if(listAction){
@@ -626,9 +630,9 @@ function App(){
           }else value=parseLiveField(field,raw);
           const fields=updates.get(id)??new Map<string,unknown>();fields.set(field.id,value);updates.set(id,fields);}
       }
-      const records=[...updates.keys()].map(id=>current.editor.snapshot.records.get(id)!);
+      const records=[...updates.keys()].map(id=>graph.records.get(id)!);
       for(const record of records){const fields={...record.fields},changed=updates.get(record.id)!;for(const [id,value] of changed)if(value===undefined)delete fields[id];else fields[id]=value;
-        const errors=current.editor.schema.validateRecord({...record,fields}).errors.filter(error=>[...changed.keys()].some(id=>error.startsWith(`${id}:`)));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');}
+        const errors=schema.validateRecord({...record,fields}).errors.filter(error=>[...changed.keys()].some(id=>error.startsWith(`${id}:`)));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');}
       let historyId=captured.historyId??captured.id;
       if(captured.committed&&!await projectService.canCancelGroup(historyId)){captured.bases=undefined;captured.committed=false;historyId=crypto.randomUUID();captured.historyId=historyId;}
       if(!captured.bases)captured.bases=records.map(record=>structuredClone(record));
@@ -636,7 +640,7 @@ function App(){
       const unchanged=captured.bases.every(record=>sameValue(record.fields,nextFields(record)));
       if(unchanged){projectService.requireResolvedEditForRevert(captured.options.flatMap(option=>option.recordIds.map(id=>({kind:'record' as const,id,field:option.field.id}))));if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,captured,input);captured.committed=false;}}
       else if(records.some(record=>!sameValue(record.fields,nextFields(record)))){
-        const edits=records.flatMap(record=>[...(updates.get(record.id)??[])].map(([field,value])=>({kind:'record' as const,id:record.id,typeId:record.typeId,field,definition:current.editor.schema.getRecordType(record.typeId)!.fields.find(item=>item.id===field)!,...(listAction?{op:listAction.kind==='add'?'add-source' as const:'remove-source' as const,value:listAction.sourceId}:value===undefined?{op:'remove' as const}:{op:'set' as const,value})})));
+        const edits=records.flatMap(record=>[...(updates.get(record.id)??[])].map(([field,value])=>({kind:'record' as const,id:record.id,typeId:record.typeId,field,definition:recordTypes.get(record.typeId)!.fields.find(item=>item.id===field)!,...(listAction?{op:listAction.kind==='add'?'add-source' as const:'remove-source' as const,value:listAction.sourceId}:value===undefined?{op:'remove' as const}:{op:'set' as const,value})})));
         const plan=await projectService.previewFieldIntent({groupId:historyId,edits});
         await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,captured,input,undefined,()=>projectService.commitFieldIntent(plan));captured.committed=true;
       }
@@ -754,11 +758,15 @@ function App(){
     liveQueue.current=result.catch(report).finally(()=>setLivePending(count=>count-1));
     return result;
   }
+  function styleWorkspace(current:Workspace,view:ViewDefinition){
+    const {snapshot,definitions}=editorData(current);
+    return {views:[view],records:[...snapshot.records.values()],relations:[...snapshot.relations.values()],schema:definitions};
+  }
   function queueStyleEdit(operation:LiveStyleOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor,effectiveBefore?:unknown):Promise<void>{
     const current=latestWorkspace.current;if(!current)return Promise.reject(Error('工作区不可用，请保留输入。'));
     const identity=operation.type==='view.style.rule.set'||operation.type==='view.style.rule.remove'
       ?[operation.viewId,'node','rule',operation.ruleId]:[operation.viewId,operation.kind??'edge',operation.target,operation.property];
-    const raw={views:[baseline],records:[...current.editor.snapshot.records.values()],relations:[...current.editor.snapshot.relations.values()],schema:current.editor.schema.toJSON()};
+    const raw=styleWorkspace(current,baseline);
     let before:unknown;try{before=inspectLiveStyle(raw,operation,anchor);}catch(error){const input=liveInputs.current.accept({session:draftSession,kind:'style',path:identity},groupId,JSON.stringify({operation,cancel,before:null,anchor,effectiveBefore}));liveInputs.current.settle(input,'failed');refreshLiveInputs();return Promise.reject(error);}
     const input=liveInputs.current.accept({session:draftSession,kind:'style',path:identity},groupId,JSON.stringify({operation,cancel,before,anchor,effectiveBefore}));
     liveInputs.current.captureBaseline(input,before);refreshLiveInputs();
@@ -766,7 +774,7 @@ function App(){
   }
   function queueStyleRaw(operation:LiveStyleOperation,groupId:string,baseline:ViewDefinition,anchor:LiveStyleAnchor,rawValue:string,composing:boolean,effectiveBefore?:unknown):void{
     const current=latestWorkspace.current;if(!current||operation.type!=='view.style.set')return;
-    const path=[operation.viewId,operation.kind??'edge',operation.target,operation.property],raw={views:[baseline],records:[...current.editor.snapshot.records.values()],relations:[...current.editor.snapshot.relations.values()],schema:current.editor.schema.toJSON()};
+    const path=[operation.viewId,operation.kind??'edge',operation.target,operation.property],raw=styleWorkspace(current,baseline);
     let before:unknown;try{before=inspectLiveStyle(raw,operation,anchor);}
     catch(error){const input=liveInputs.current.accept({session:draftSession,kind:'style',path},groupId,JSON.stringify({operation,before:null,anchor,raw:rawValue,invalid:true,effectiveBefore}),composing);if(!composing)liveInputs.current.settle(input,'failed');advanceDraftClock();refreshLiveInputs();setNotice(error instanceof Error?error.message:String(error));return;}
     const input=liveInputs.current.accept({session:draftSession,kind:'style',path},groupId,JSON.stringify({operation,before,anchor,raw:rawValue,invalid:true,effectiveBefore}),composing);
@@ -782,7 +790,7 @@ function App(){
     let result=view;const current=latestWorkspace.current;if(!current)return result;
     for(const item of liveInputs.current.pending(draftSession))if(item.target.kind==='style'&&item.target.path[0]===view.id){
       try{const value=JSON.parse(String(item.value)) as {operation:LiveStyleOperation;before:unknown;anchor:LiveStyleAnchor;invalid?:boolean;effectiveBefore?:unknown};if(!value.invalid||value.operation.type==='view.style.set'&&value.operation.value!==undefined){
-        const raw={views:[result],records:[...current.editor.snapshot.records.values()],relations:[...current.editor.snapshot.relations.values()],schema:current.editor.schema.toJSON()};
+        const raw=styleWorkspace(current,result);
         try{result=applyLiveStyle(result,mergeLiveStyle(value.operation,value.before,inspectLiveStyle(raw,value.operation,value.anchor),value.effectiveBefore));}
         catch{result=applyLiveStyle(result,value.operation); /* Preview only; publication still checks the original baseline. */}
       }}catch{/* Keep the pending input visible in the shared draft list. */}
@@ -793,7 +801,7 @@ function App(){
     const current=latestWorkspace.current;if(!current)return Promise.reject(Error('工作区不可用，请保留输入。'));
     const key=JSON.stringify([draftSession,pin.viewId,pin.contextId,pin.recordId,pin.axis]);
     const view=current.viewEditors.find(item=>item.view.id===pin.viewId)?.view;if(!view){const input=pinInputs.current.accept(key,groupId,JSON.stringify({pin,before:null}),composing);if(!composing)pinInputs.current.settle(input,'failed');refreshLiveInputs();return Promise.reject(Error('专题所在视图已不存在，输入已保留。'));}
-    const raw={views:[view],contexts:current.contexts,records:[...current.editor.snapshot.records.values()]};
+    const raw={views:[view],contexts:current.contexts,records:[...editorData(current).snapshot.records.values()]};
     let before:unknown;try{before=inspectLiveContextPin(raw,pin);
       const prior=pinInputs.current.receipt(key);if(prior&&prior.groupId!==groupId&&pin.focusInitial.trim()&&Number.isFinite(Number(pin.focusInitial))){
         const previous=(JSON.parse(prior.value) as {pin:LiveContextPin}).pin;
@@ -877,22 +885,23 @@ function App(){
     const captured=group,invalidKey=JSON.stringify([captured.session,captured.relationId,field.id]);
     const input=retry??invalidRelationValues.current.accept(invalidKey,captured.id,raw,captured.composing);
     if(discrete)liveInputs.current.close(input.groupId);
-    const acceptedRelation=latestWorkspace.current?.editor.snapshot.relations.get(captured.relationId);if(acceptedRelation)liveInputs.current.captureBaseline(input,acceptedRelation);
+    const acceptedRelation=acceptedGraph()?.relations.get(captured.relationId);if(acceptedRelation)liveInputs.current.captureBaseline(input,acceptedRelation);
     setRelationValues(previous=>({...previous,[field.id]:raw}));touchEditorDraft();
     if(captured.composing)return;
-    try{const current=latestWorkspace.current?.editor.snapshot.relations.get(captured.relationId);if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'relation',captured.relationId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
+    try{const current=acceptedRelation;if(current&&(!field.required||!!raw.trim())&&discardUnpublishedRevert(input,'relation',captured.relationId,field.id,parseFieldValue(field,raw),ownField(current.fields,field.id)))return;}catch{/* Invalid intermediate input remains visible. */}
     setLivePending(count=>count+1);
     let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择关系');
-      const relation=current.editor.snapshot.relations.get(captured.relationId);if(!relation)throw Error('关系已不存在');
-      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,ownField(relation.fields,field.id),value,previous=>parseLiveField(field,previous),previous=>{const fields={...relation.fields};if(previous===undefined)delete fields[field.id];else fields[field.id]=previous;return !current.editor.schema.validateRelation({...relation,fields},current.editor.snapshot.records,{allowIncomplete:true}).errors.some(error=>error.startsWith(`${field.id}:`));});
+      const {snapshot:graph,schema}=editorData(current);
+      const relation=graph.relations.get(captured.relationId);if(!relation)throw Error('关系已不存在');
+      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,ownField(relation.fields,field.id),value,previous=>parseLiveField(field,previous),previous=>{const fields={...relation.fields};if(previous===undefined)delete fields[field.id];else fields[field.id]=previous;return !schema.validateRelation({...relation,fields},graph.records,{allowIncomplete:true}).errors.some(error=>error.startsWith(`${field.id}:`));});
       const base=await currentInputBaseline(input,relation),group=liveInputs.current.group(input.groupId)!;
       if(!group.committed&&!sameValue(ownField(relation.fields,field.id),ownField(base.fields,field.id))&&!sameValue(ownField(relation.fields,field.id),value))throw Error('输入字段已被修改，请保留输入并检查冲突。');
       const candidateFields={...relation.fields};if(value===undefined)delete candidateFields[field.id];else candidateFields[field.id]=value;
-      const errors=current.editor.schema.validateRelation({...relation,fields:candidateFields},current.editor.snapshot.records,{allowIncomplete:true}).errors.filter(error=>error.startsWith(`${field.id}:`));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');
+      const errors=schema.validateRelation({...relation,fields:candidateFields},graph.records,{allowIncomplete:true}).errors.filter(error=>error.startsWith(`${field.id}:`));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');
       if(sameValue(value,ownField(base.fields,field.id))){projectService.requireResolvedEditForRevert([{kind:'relation',id:captured.relationId,field:field.id}]);if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);}
       else if(!sameValue(ownField(relation.fields,field.id),value)){
         const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'relation',id:relation.id,typeId:relation.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]});
@@ -1076,9 +1085,9 @@ function App(){
     }
     const captured=group,key=JSON.stringify([captured.session,captured.sourceId,field]);touchEditorDraft();
     const input=retry??invalidSourceValues.current.accept(key,captured.id,raw,captured.composing);
-    const acceptedSource=latestWorkspace.current?.editor.snapshot.sources.get(captured.sourceId);if(acceptedSource)liveInputs.current.captureBaseline(input,acceptedSource);
+    const acceptedSource=acceptedGraph()?.sources.get(captured.sourceId);if(acceptedSource)liveInputs.current.captureBaseline(input,acceptedSource);
     if(captured.composing)return;
-    const currentSource=latestWorkspace.current?.editor.snapshot.sources.get(captured.sourceId);
+    const currentSource=acceptedSource;
     if(currentSource&&(field!=='title'||!!raw.trim())&&discardUnpublishedRevert(input,'source',captured.sourceId,field,raw,String(currentSource[field]??'')))return;
     setLivePending(count=>count+1);
     let reported:unknown;
@@ -1086,7 +1095,7 @@ function App(){
     const execute=async()=>{try{
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择来源');
-      const source=current.editor.snapshot.sources.get(captured.sourceId);if(!source)throw Error('来源已不存在');
+      const source=editorData(current).snapshot.sources.get(captured.sourceId);if(!source)throw Error('来源已不存在');
       if(field==='title'&&!raw.trim())throw new LiveInputValidationError('来源标题不能为空');
       rebaseFollowingFocus(input,String(source[field]??''),raw,previous=>previous,previous=>field!=='title'||typeof previous==='string'&&!!previous.trim());
       const base=await currentInputBaseline(input,source),group=liveInputs.current.group(input.groupId)!;
@@ -1189,7 +1198,15 @@ function App(){
   },[]);
   const writingWorkspace=useRef(false);
   const autoSaveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
-  const wsSnapshot=useMemo(()=>ws?.editor.snapshot,[ws,revision]);
+  const panelData=useMemo(()=>ws?readPanelData(ws.editor):undefined,[ws?.editor]);
+  const wsSnapshot=panelData?.snapshot;
+  // A queued edit may run after another response replaced the workspace.
+  // Only reuse the rendered snapshot while its editor identity still matches.
+  function editorData(current:Workspace){return readPanelData(current.editor,panelData);}
+  function acceptedGraph(){
+    const current=latestWorkspace.current;
+    return current&&editorData(current).snapshot;
+  }
   const authoredView=useMemo(()=>ws?inspectAuthoredDisplay(ws.view):undefined,[ws?.view]);
   const authoredConfig=authoredView?.status==='authored'?authoredView.config:undefined;
   const authoringLayer=authoredConfig?.layers.find(layer=>layer.id===authoringLayerId)??
@@ -1325,7 +1342,7 @@ function App(){
     const nodeDisplayId=pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id;
     if(!authoredConfig||!ws||!wsSnapshot||!nodeDisplayId)return [];
     return authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId,graph:wsSnapshot,
-      schema:ws.editor.schema,allowIncompleteRelations:true});
+      schema:panelData!.schema,allowIncompleteRelations:true});
   },[authoredConfig,ws,wsSnapshot,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId]);
   const previousLayerVisit=layerVisits.at(-1);
   // The label can name a visit in another view. Only a marker from this
@@ -1366,7 +1383,7 @@ function App(){
       return {...context,previousRenderId:visit?.renderId};
     return context;
   },[previewReadingPlan,layerVisits,viewScopeId,authoredConfig,ws?.view.id]);
-  const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
+  const canvasSchema=panelData?.definitions;
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
@@ -1390,7 +1407,7 @@ function App(){
     ?selectedNodeRenderId:undefined;
   const authoredNodeStyles=useMemo(()=>{
     if(!ws||!wsSnapshot||!authoredConfig)return undefined;
-    try{return {value:buildAuthoredCanvasNodeStyles(ws.view,wsSnapshot,ws.editor.schema.toJSON(),{
+    try{return {value:buildAuthoredCanvasNodeStyles(ws.view,wsSnapshot,canvasSchema!,{
       recordName:id=>getName(wsSnapshot.records.get(id),ws.presentation)||'找不到原记录',
       sourceName:id=>referenceText(wsSnapshot.sources.get(id)?.title)||'找不到原来源',
     })};}
@@ -1405,8 +1422,8 @@ function App(){
     setSourceUri(invalidSourceValues.current.get(locatorKey)??String(source[editingSource.locator]??''));
   },[snapshot,editingSource,draftSession]);
   const workspaceCitations=useMemo(()=>snapshot?readWorkspaceCitations(ws?.exchangeState,snapshot):undefined,[ws?.exchangeState,snapshot]);
-  const types=useMemo(()=>ws?.editor.schema.listRecordTypes()??[],[ws]);
-  const relationTypes=useMemo(()=>ws?.editor.schema.toJSON().relationTypes??[],[ws]);
+  const types=useMemo(()=>canvasSchema?.recordTypes??[],[canvasSchema]);
+  const relationTypes=useMemo(()=>canvasSchema?.relationTypes??[],[canvasSchema]);
   const typeOptions=useMemo(()=>disambiguateOptions(types.map(type=>({id:type.id,label:type.label??'未命名类型',
     context:type.fields.map(field=>field.label??field.id).slice(0,4).join('、'),
   }))),[types]);
@@ -2176,17 +2193,16 @@ function App(){
   const defaultRelation:RelationTypeDefinition={id:'relation.default.pending',version:1,label:'待分类关系',
     roles:{source:{min:1,max:1,label:'起点'},target:{min:1,max:1,label:'终点'}},fields:[]};
   const relationDraftType=chosenRelation??(!relationType&&!editingRelation?defaultRelation:undefined);
-  function buildFieldReferenceOptions(project:Workspace|null|undefined){
-    const graph=project?.editor.snapshot,recordTypes=new Map((project?.editor.schema.listRecordTypes()??[]).map(type=>[type.id,type]));
-    const inspected=project&&inspectAuthoredDisplay(project.view),config=inspected?.status==='authored'?inspected.config:undefined;
+  function buildFieldReferenceOptions(project:Workspace|null|undefined,data?:EditorPanelData,config?:AuthoredDisplayConfig){
+    const graph=data?.snapshot,recordTypes=data?.recordTypes;
     const layerNames=new Map(config?.layers.map(layer=>[layer.id,layer.name])),recordLayers=new Map<string,Set<string>>();
     for(const display of config?.nodeDisplays??[]){const name=layerNames.get(display.layerId);if(!name)continue;const names=recordLayers.get(display.entityId)??new Set<string>();names.add(name);recordLayers.set(display.entityId,names);}
     return {
       'source-reference':disambiguateOptions([...graph?.sources.values()??[]].map(source=>{const locator=[source.archive_id,source.uri,source.url].find(value=>typeof value==='string'&&value.trim());return {id:source.id,label:referenceText(source.title)||'未命名来源',context:[referenceText(source.date),referenceText(locator,96)].filter(Boolean).join(' · ')};})),
-      'record-reference':disambiguateOptions([...graph?.records.values()??[]].map(record=>{const label=getName(record,project?.presentation)||'未命名记录',type=recordTypes.get(record.typeId);const details=(type?.fields??[]).flatMap(field=>{if(['record-reference','source-reference','source-reference-list'].includes(field.dataType))return [];const value=referenceText(record.fields[field.id],48);return value&&value!==label?[value]:[];});const layers=[...recordLayers.get(record.id)??[]].slice(0,2);return {id:record.id,label,context:[type?.label,...layers,...new Set(details)].filter(Boolean).slice(0,5).join(' · ')};})),
+      'record-reference':disambiguateOptions([...graph?.records.values()??[]].map(record=>{const label=getName(record,project?.presentation)||'未命名记录',type=recordTypes?.get(record.typeId);const details=(type?.fields??[]).flatMap(field=>{if(['record-reference','source-reference','source-reference-list'].includes(field.dataType))return [];const value=referenceText(record.fields[field.id],48);return value&&value!==label?[value]:[];});const layers=[...recordLayers.get(record.id)??[]].slice(0,2);return {id:record.id,label,context:[type?.label,...layers,...new Set(details)].filter(Boolean).slice(0,5).join(' · ')};})),
     };
   }
-  const fieldReferences=useMemo(()=>buildFieldReferenceOptions(ws),[snapshot,ws?.presentation,types,authoredConfig]);
+  const fieldReferences=useMemo(()=>buildFieldReferenceOptions(ws,panelData,authoredConfig),[panelData,ws?.presentation,authoredConfig]);
   const referenceRecordNames=useMemo(()=>new Map(fieldReferences['record-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   const referenceSourceNames=useMemo(()=>new Map(fieldReferences['source-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   async function editFieldLiterature(recordId:string,fieldId:string,action:{kind:'add'|'remove';sourceId:string}|{kind:'create';title:string}){
@@ -2660,14 +2676,20 @@ function App(){
     'nodeDisplayId' in node&&node.entityId===selected?[node]:[])??[];
   const selectedNodeDisplay=authoredSelection.find(node=>node.renderId===selectedNodeRenderId)??
     (authoredSelection.length===1?authoredSelection[0]:undefined);
-  const routes=authoredConfig&&ws&&snapshot&&selectedNodeDisplay&&!reveal
-    ?authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId:selectedNodeDisplay.nodeDisplayId,
-      graph:snapshot,schema:ws.editor.schema,allowIncompleteRelations:true}):[];
-  const routeOptions=disambiguateOptions(routes.map(item=>{
+  const routes=useMemo(()=>{
+    if(!authoredConfig||!ws||!snapshot||!selectedNodeDisplay||reveal)return [];
+    const nodeDisplayId=selectedNodeDisplay.nodeDisplayId;
+    // Navigation may still target an incoming selection. Reuse its routes
+    // only when both panels are describing the same occurrence.
+    if(nodeDisplayId===(pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id))return readingRoutes;
+    return authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId,
+      graph:snapshot,schema:panelData!.schema,allowIncompleteRelations:true});
+  },[authoredConfig,ws,snapshot,selectedNodeDisplay?.nodeDisplayId,!!reveal,pendingReadingFocus?.nodeDisplayId,readingSelectedDisplay?.id,readingRoutes,panelData]);
+  const routeOptions=useMemo(()=>disambiguateOptions(routes.map(item=>{
     const name=authoredNodeDisplayName(item.node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录');
     const prefix=`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · `;
     return {...item,id:JSON.stringify([item.node.id,item.direction]),renderId:nodeDisplayRenderId(ws!.view.id,item.node.id),prefix,label:prefix+name};
-  }));
+  })),[routes,authoredConfig,referenceRecordNames,ws?.view.id]);
   const showLayerReturn=!!previousLayerVisit&&!reveal&&
     (previousLayerVisit.viewScope===viewScopeId||!!(previewReading&&previousLayerVisit.reader));
   const layerNavigationAllowed=canUseLayerNavigation({mode:layerWorkspaceMode,
@@ -3436,10 +3458,10 @@ function App(){
   function nameOfRole(relationId:string,role:string){
     return canvasRoleName(relationId,role);
   }
-  const relationReferences=disambiguateOptions(relationsList.map(relation=>({id:relation.id,
+  const relationReferences=useMemo(()=>disambiguateOptions(relationsList.map(relation=>({id:relation.id,
     label:[relationName(relation.id),...new Set(Object.values(relation.roles).flat().map(id=>referenceRecordNames.get(id)??'未命名记录'))].join(' · '),
     context:referenceText(relation.fields.description),
-  })));
+  }))),[relationsList,referenceRecordNames,snapshot,relationTypes]);
   const relationChoices=relationLineChoices.map(line=>{
     const branch=authoredBranchFor(line.renderId);
     const relation=relationName(line.relationId);
@@ -3543,30 +3565,31 @@ function App(){
         const preview=await projectService.previewDeletion('record',{type:'record.delete-linked',id:operation.id,expectedRevision:operation.expectedRevision});
         if(latestWorkspace.current!==current||cacheKeyRef.current!==key||revisionClock.current!==revision)throw Error('工作区已变化，请重新预览。');
         const recordName=(id:string)=>{const name=referenceRecordNames.get(id);return !name?'找不到原节点':name===id?'未命名节点':name;};
-        const relationLabel=(id:string)=>{if(!current.editor.snapshot.relations.has(id))return '找不到原关系';
+        const {snapshot:graph,recordTypes,relationTypes}=editorData(current);
+        const relationLabel=(id:string)=>{if(!graph.relations.has(id))return '找不到原关系';
           const name=relationName(id);return name===id?'未命名关系':name;};
         const fieldName=(kind:'record'|'relation',id:string,fieldId:string)=>{
-          const owner=kind==='record'?current.editor.snapshot.records.get(id):current.editor.snapshot.relations.get(id);
-          const type=owner&&(kind==='record'?current.editor.schema.getRecordType(owner.typeId):current.editor.schema.getRelationType(owner.typeId));
+          const owner=kind==='record'?graph.records.get(id):graph.relations.get(id);
+          const type=owner&&(kind==='record'?recordTypes.get(owner.typeId):relationTypes.get(owner.typeId));
           const name=referenceText(type?.fields.find(field=>field.id===fieldId)?.label);
           return name&&name!==fieldId?name:'未命名字段';
         };
         const refs=[...preview.fieldReferences,...preview.blockers.filter(item=>item.kind==='field-reference')];
         const names={
-          records:Object.fromEntries([...current.editor.snapshot.records.keys()].map(id=>[id,recordName(id)])),
-          relations:Object.fromEntries([...current.editor.snapshot.relations.keys()].map(id=>[id,relationLabel(id)])),
-          sources:Object.fromEntries([...current.editor.snapshot.sources.values()].map(source=>{const name=referenceText(source.title);return [source.id,name&&name!==source.id?name:'未命名来源'];})),
+          records:Object.fromEntries([...graph.records.keys()].map(id=>[id,recordName(id)])),
+          relations:Object.fromEntries([...graph.relations.keys()].map(id=>[id,relationLabel(id)])),
+          sources:Object.fromEntries([...graph.sources.values()].map(source=>{const name=referenceText(source.title);return [source.id,name&&name!==source.id?name:'未命名来源'];})),
           fields:Object.fromEntries(refs.map(item=>[JSON.stringify([item.ownerKind,item.ownerId,item.fieldId]),fieldName(item.ownerKind,item.ownerId,item.fieldId)])),
         };
         const describeRole=(relationId:string,role:string)=>{
-          const relation=current.editor.snapshot.relations.get(relationId);
-          const definition=relation&&current.editor.schema.getRelationType(relation.typeId)?.roles[role];
+          const relation=graph.relations.get(relationId);
+          const definition=relation&&relationTypes.get(relation.typeId)?.roles[role];
           const label=referenceText(definition?.label);
           return label&&label!==role?label:['source','target','sender','recipient','author'].includes(role)?roleLabel(role):'未命名角色';
         };
         const relationDetails=Object.fromEntries(preview.relations.map(effect=>{
-          const relation=current.editor.snapshot.relations.get(effect.relationId);
-          const type=relation&&current.editor.schema.getRelationType(relation.typeId);
+          const relation=graph.relations.get(effect.relationId);
+          const type=relation&&relationTypes.get(relation.typeId);
           const describe=(role:string)=>describeRole(effect.relationId,role);
           const missingRoles=relation&&type?Object.entries(type.roles).filter(([role,rule])=>
             (relation.roles[role]??[]).filter(id=>id!==operation.id).length<rule.min).map(([role])=>describe(role)):[];
@@ -4157,9 +4180,11 @@ function App(){
       setSelected('');setSelectedNodeRenderId(undefined);setRecordDraftTarget(undefined);setValues({});clearEditorDraft();
     });
   }
-  const layerContents=new Map<string,AuthoringLayerContent>((authoredConfig?.layers??[]).map(layer=>[layer.id,{
+  const nodeLabels=useMemo(()=>displayLabels(authoredConfig?.nodeDisplays??[],
+    id=>referenceRecordNames.get(id)??'未命名节点'),[authoredConfig,referenceRecordNames]);
+  const layerContents=useMemo(()=>new Map<string,AuthoringLayerContent>((authoredConfig?.layers??[]).map(layer=>[layer.id,{
     nodes:(authoredConfig?.nodeDisplays??[]).filter(item=>item.layerId===layer.id).map(item=>({
-      id:item.id,label:authoredNodeDisplayName(item,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名节点'),
+      id:item.id,label:nodeLabels.get(item.id)!,
     })),
     relations:disambiguateOptions((authoredConfig?.relationDisplays??[]).filter(item=>item.layerId===layer.id).map(item=>{
       const rel=snapshot?.relations.get(item.relationId);
@@ -4167,13 +4192,13 @@ function App(){
       return {id:item.id,label:name||relationName(item.relationId),
         context:item.branches.map(b=>referenceRecordNames.get(b.participantId)).filter(Boolean).join('、')};
     })),
-  }]));
+  }])),[authoredConfig,nodeLabels,snapshot,!!previewReading,ws?.presentation,relationTypes,referenceRecordNames]);
   const layerSelectionCounts=new Map<string,number>();
   for(const item of canvasSelection){
     const layer=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId)?.layerId;
     if(layer)layerSelectionCounts.set(layer,(layerSelectionCounts.get(layer)??0)+1);
   }
-  const similarDisplays=(()=>{
+  const similarDisplays=useMemo(()=>{
     if(!ws||!snapshot||!authoredConfig||canvasSelection.length!==1)return [];
     const current=authoredConfig.nodeDisplays.find(node=>node.id===canvasSelection[0]?.nodeDisplayId&&node.entityId===canvasSelection[0]?.recordId);
     if(!current)return [];
@@ -4182,7 +4207,7 @@ function App(){
     return authoredConfig.nodeDisplays.filter(node=>{if(node.layerId!==current.layerId||node.entityId===current.entityId)return false;
       if(separated.some(pair=>pair.includes(current.entityId)&&pair.includes(node.entityId)))return false;
       const other=getName(snapshot.records.get(node.entityId),ws.presentation);return similarRecordNames(name,other);});
-  })();
+  },[ws,snapshot,authoredConfig,canvasSelection]);
   const similarGroups=[...new Set(similarDisplays.map(node=>node.entityId))].map(id=>({id,displays:similarDisplays.filter(node=>node.entityId===id)}));
   const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
@@ -4294,13 +4319,14 @@ function App(){
     const current=latestWorkspace.current, inspected=current&&inspectAuthoredDisplay(current.view);
     if(!current||current.view.id!==viewId||inspected?.status!=='authored'||items.length!==2)return false;
     const nodes=items.map(item=>inspected.config.nodeDisplays.find(node=>node.id===item.nodeDisplayId&&node.entityId===item.recordId));
-    const records=items.map(item=>current.editor.snapshot.records.get(item.recordId));
+    const data=editorData(current),graph=data.snapshot;
+    const records=items.map(item=>graph.records.get(item.recordId));
     if(new Set(items.map(item=>item.recordId)).size!==2||nodes.some(node=>!node)||records.some(record=>!record)||nodes[0]!.layerId!==nodes[1]!.layerId)return false;
-    const liveTypes=current.editor.schema.listRecordTypes(),graph=current.editor.snapshot;
-    const refs=buildFieldReferenceOptions(current),recordNames=new Map(refs['record-reference'].map(option=>[option.id,option.label])),sourceNames=new Map(refs['source-reference'].map(option=>[option.id,option.label]));
-    const prepared=buildAuthoredCanvasNodeStyles(current.view,graph,current.editor.schema.toJSON(),{recordName:id=>recordNames.get(id)??'未命名对象',sourceName:id=>sourceNames.get(id)??'找不到来源'});
+    const liveTypes=data.definitions.recordTypes;
+    const refs=buildFieldReferenceOptions(current,data,inspected.config),recordNames=new Map(refs['record-reference'].map(option=>[option.id,option.label])),sourceNames=new Map(refs['source-reference'].map(option=>[option.id,option.label]));
+    const prepared=buildAuthoredCanvasNodeStyles(current.view,graph,data.definitions,{recordName:id=>recordNames.get(id)??'未命名对象',sourceName:id=>sourceNames.get(id)??'找不到来源'});
     const appearances=new Map(items.map(item=>{const style=item.renderId&&prepared?.styles.get(item.renderId);return [item.nodeDisplayId!,style?{shape:style.shape,fill:style.fill,stroke:style.stroke}:{}];}));
-    let separated=false;try{separated=(readRecordSeparation((current.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(current.editor.snapshot.records.keys()))??[]).some(pair=>pair.includes(items[0]!.recordId)&&pair.includes(items[1]!.recordId));}catch{setNotice('项目中的对象区分决定无法读取。');return false;}
+    let separated=false;try{separated=(readRecordSeparation((current.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(graph.records.keys()))??[]).some(pair=>pair.includes(items[0]!.recordId)&&pair.includes(items[1]!.recordId));}catch{setNotice('项目中的对象区分决定无法读取。');return false;}
     // The two candidates get distinct markers and their own layer and type in the comparison.
     // Keep the longer, disambiguated reference labels for all other participants.
     for(const record of records)if(record)recordNames.set(record.id,getName(record,current.presentation));
@@ -4309,11 +4335,11 @@ function App(){
       session,viewId,revision:revisionClock.current,items:structuredClone(items),view:structuredClone(current.view),
       nodes:structuredClone(nodes) as [AuthoredViewNodeDisplay,AuthoredViewNodeDisplay],
       records:structuredClone(records) as [RecordEntity,RecordEntity],snapshot:structuredClone(graph),
-      types:fusionRecordTypes(liveTypes,labelField),relationTypes:current.editor.schema.toJSON().relationTypes,labelField,
+      types:fusionRecordTypes(liveTypes,labelField),relationTypes:structuredClone(data.definitions.relationTypes),labelField,
       recordNames,sourceNames,
-      relationNames:new Map([...graph.relations.values()].map(relation=>[relation.id,typeof relation.fields.alias==='string'?relation.fields.alias:current.editor.schema.getRelationType(relation.typeId)?.label??'未命名关系'])),
+      relationNames:new Map([...graph.relations.values()].map(relation=>[relation.id,typeof relation.fields.alias==='string'?relation.fields.alias:data.relationTypes.get(relation.typeId)?.label??'未命名关系'])),
       roleNames:new Map([...graph.relations.values()].flatMap(relation=>{
-        const roles=current.editor.schema.getRelationType(relation.typeId)?.roles??{};
+        const roles=data.relationTypes.get(relation.typeId)?.roles??{};
         return Object.keys(relation.roles).map(role=>[JSON.stringify([relation.id,role]),fusionRole(role,roles[role]?.label)]);
       })),
       viewNames:new Map(current.viewEditors.map(editor=>[editor.view.id,typeof editor.view.label==='string'?editor.view.label:'未命名视图'])),
@@ -4430,10 +4456,10 @@ function App(){
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
       {pendingBannerItems.map((item,index)=>{
         const id=typeof item.target.path[0]==='string'?item.target.path[0]:'',field=typeof item.target.path[1]==='string'?item.target.path[1]:'';
-        const record=ws?.editor.snapshot.records.get(id),relation=ws?.editor.snapshot.relations.get(id),source=ws?.editor.snapshot.sources.get(id);
+        const record=snapshot?.records.get(id),relation=snapshot?.relations.get(id),source=snapshot?.sources.get(id);
         const view=ws?.viewEditors.find(value=>value.view.id===id)?.view,viewLabel=typeof view?.label==='string'&&view.label?view.label:'未命名视图';
-        const label=item.target.kind==='record'?getName(record,ws?.presentation):item.target.kind==='relation'?(relation&&ws?.editor.schema.getRelationType(relation.typeId)?.label)||'未命名关系':item.target.kind==='source'?referenceText(source?.title)||'未命名来源':item.target.kind==='context'?ws?.contexts?.find(value=>value.context.id===id)?.context.label??'未命名专题':viewLabel;
-        const fieldLabel=item.target.kind==='record'?ws?.editor.schema.getRecordType(record?.typeId??'')?.fields.find(value=>value.id===field)?.label:item.target.kind==='relation'?ws?.editor.schema.getRelationType(relation?.typeId??'')?.fields?.find(value=>value.id===field)?.label:item.target.kind==='source'?(field==='title'?'标题':'定位'):item.target.kind==='position'?`${getName(ws?.editor.snapshot.records.get(field),ws?.presentation)||'未命名对象'} · ${item.target.path.at(-1)==='x'?'横坐标':'纵坐标'}`:item.target.kind==='layer'?'图层名称':item.target.kind==='context'?'专题输入':item.target.kind==='context-pin'?`专题固定位置 · ${item.target.path.at(-1)==='x'?'横坐标':'纵坐标'}`:item.target.kind==='style'?'样式输入':item.target.kind==='batch-position'?'批量位移':'批量字段';
+        const label=item.target.kind==='record'?getName(record,ws?.presentation):item.target.kind==='relation'?(relation&&panelData?.relationTypes.get(relation.typeId)?.label)||'未命名关系':item.target.kind==='source'?referenceText(source?.title)||'未命名来源':item.target.kind==='context'?ws?.contexts?.find(value=>value.context.id===id)?.context.label??'未命名专题':viewLabel;
+        const fieldLabel=item.target.kind==='record'?panelData?.recordTypes.get(record?.typeId??'')?.fields.find(value=>value.id===field)?.label:item.target.kind==='relation'?panelData?.relationTypes.get(relation?.typeId??'')?.fields?.find(value=>value.id===field)?.label:item.target.kind==='source'?(field==='title'?'标题':'定位'):item.target.kind==='position'?`${getName(snapshot?.records.get(field),ws?.presentation)||'未命名对象'} · ${item.target.path.at(-1)==='x'?'横坐标':'纵坐标'}`:item.target.kind==='layer'?'图层名称':item.target.kind==='context'?'专题输入':item.target.kind==='context-pin'?`专题固定位置 · ${item.target.path.at(-1)==='x'?'横坐标':'纵坐标'}`:item.target.kind==='style'?'样式输入':item.target.kind==='batch-position'?'批量位移':'批量字段';
         let content=String(item.value??'');if(item.target.kind==='position')try{const raw=JSON.parse(content) as {x:string;y:string},axis=item.target.path.at(-1);if(axis==='x'||axis==='y')content=raw[axis];}catch{/* Retain the original input for inspection. */}
         if(item.target.kind==='context-pin')try{const {pin}=JSON.parse(content) as {pin:LiveContextPin};content=pin.axis==='x'?pin.rawX:pin.rawY;}catch{/* Preserve raw input. */}
         if(item.target.kind==='style')try{const value=JSON.parse(content) as {raw?:string;operation:LiveStyleOperation};content=value.raw??(value.operation.type==='view.style.clear'?'清除本范围样式':value.operation.type==='view.style.set'?JSON.stringify(value.operation.value):'样式规则');}catch{/* Preserve raw input. */}
@@ -4876,9 +4902,9 @@ function App(){
             {[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions].map((item,index)=><div key={item.recordId+index}>
               <p>{referenceRecordNames.get(item.recordId)??'未命名节点'}：{item.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示；{item.relations.filter(relation=>relation.action==='delete').length} 条二元关系删除，{item.relations.filter(relation=>relation.action==='update').length} 条多角色关系更新并可能待补全。</p>
               {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
-              {item.relations.map(relation=>{const entity=ws?.editor.snapshot.relations.get(relation.relationId),type=entity&&ws?.editor.schema.getRelationType(entity.typeId);const missing=entity&&type?Object.entries(type.roles).filter(([role,rule])=>(entity.roles[role]??[]).filter(id=>!selectionDelete.recordIds.includes(id)).length<rule.min).map(([role])=>roleLabel(role,type.roles[role]?.label)):[];return <p key={relation.relationId}>{relationName(relation.relationId)}：{relation.action==='delete'?'删除':relation.action==='update'?`更新参与者${missing.length?`，${missing.join('、')}待补全`:''}`:'无法安全判断'}。</p>;})}
+              {item.relations.map(relation=>{const entity=snapshot?.relations.get(relation.relationId),type=entity&&panelData?.relationTypes.get(entity.typeId);const missing=entity&&type?Object.entries(type.roles).filter(([role,rule])=>(entity.roles[role]??[]).filter(id=>!selectionDelete.recordIds.includes(id)).length<rule.min).map(([role])=>roleLabel(role,type.roles[role]?.label)):[];return <p key={relation.relationId}>{relationName(relation.relationId)}：{relation.action==='delete'?'删除':relation.action==='update'?`更新参与者${missing.length?`，${missing.join('、')}待补全`:''}`:'无法安全判断'}。</p>;})}
               {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationSummary(citation.citation,ws?.exchangeState?.raw.sourceVersions,referenceSourceNames)).join('；')}。</p>}
-              {!!item.fieldSources.length&&<p>移除资料与文献的关联：{item.fieldSources.map(entry=>`${ws?.editor.schema.getRecordType(ws.editor.snapshot.records.get(item.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}。</p>}
+              {!!item.fieldSources.length&&<p>移除资料与文献的关联：{item.fieldSources.map(entry=>`${panelData?.recordTypes.get(snapshot!.records.get(item.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}。</p>}
               {!!item.preservedSources.length&&<p>保留来源：{item.preservedSources.map(source=>referenceSourceNames.get(source.id)??'未命名来源').join('、')}。</p>}
               {!!item.missingSourceIds.length&&<p>找不到来源：{item.missingSourceIds.join('、')}。</p>}
               {item.blockers.map((blocker,n)=><p role="alert" key={n}>{blocker.kind==='field-reference'?'其他节点或关系的必填字段仍引用该节点。':blocker.kind==='resource-reference'?'研究语境或其他资料仍有引用。':blocker.kind==='opaque-resource'?'扩展数据中仍有无法安全处理的引用。':'关联数据存在无法安全处理的引用或角色约束。'}</p>)}
@@ -4916,7 +4942,7 @@ function App(){
             {!!deletePrompt.preview.relatedNodes.length&&<p>{deletePrompt.preview.relatedNodes.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')}</p>}
             <p>受影响图层：{deletePrompt.preview.views.flatMap(view=>[...view.nodes,...view.branches].map(item=>`${view.label===view.viewId?'未命名视图':view.label} / ${item.layerName===item.layerId?'未命名图层':item.layerName}`)).filter((item,index,all)=>all.indexOf(item)===index).join('、')||'无'}</p>
             {!!deletePrompt.preview.preservedSources.length&&<p>保留来源：{deletePrompt.preview.preservedSources.map(source=>deletePrompt.names?.sources[source.id]??'找不到原来源').join('、')}</p>}
-            {!!deletePrompt.preview.fieldSources.length&&<p>将移除资料与文献的关联：{deletePrompt.preview.fieldSources.map(entry=>`${ws?.editor.schema.getRecordType(ws.editor.snapshot.records.get(deletePrompt.preview!.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}；文献保留。</p>}
+            {!!deletePrompt.preview.fieldSources.length&&<p>将移除资料与文献的关联：{deletePrompt.preview.fieldSources.map(entry=>`${panelData?.recordTypes.get(snapshot!.records.get(deletePrompt.preview!.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}；文献保留。</p>}
             {!!deletePrompt.preview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.preview.missingSourceIds.join('、')}</p>}
             {!!deletePrompt.preview.citations.length&&<><p>将移除 {deletePrompt.preview.citations.length} 条直接引文：</p><ul>{deletePrompt.preview.citations.map(citation=><li key={citation.citationId}>
               {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · {deletionCitationSummary(citation.citation,ws?.exchangeState?.raw.sourceVersions,new Map(Object.entries(deletePrompt.names?.sources??{})))}
@@ -4956,7 +4982,7 @@ function App(){
         <div className="properties-head__identity">
           <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
-          {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'}</span>}
+          {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {panelData?.recordTypes.get(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
         </div>
         {semanticInspector?<span ref={setSemanticEditHost}/>:<div className="properties-tabs" role="tablist" aria-label="属性视图">
@@ -5038,13 +5064,13 @@ function App(){
             partner={partner?.recordId} layerId={selectedNodeDisplay?.layerId}
             onCompare={(id,display)=>compareWith(id,nodeDisplayRenderId(ws.view.id,display))}
             onChangePartner={()=>inspection.open({kind:'compare'})}
-            snapshot={snapshot} config={authoredConfig} schema={ws.editor.schema}
+            snapshot={snapshot} config={authoredConfig} schema={panelData!.schema}
             presentation={ws.presentation} contexts={ws.contexts??[]} citations={workspaceCitations?.evidence}
             labelField={ws.presentation.fieldRoles.label} dateField={ws.presentation.fieldRoles.date}
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} hidden={!!activeRoute||!!observation} record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
@@ -5198,7 +5224,7 @@ function App(){
           draftCache={invalidPositionValues.current} draftKey={JSON.stringify([draftSession,ws.view.id,selectedRecord.id,positionDisplayId])} outcomePending={historyOutcome?.session===draftSession} inputRevision={liveInputRevision}
           onLivePosition={(value,group,cancel,axis,input)=>queuePosition(value,group,cancel,ws.view.id,selectedRecord.id,positionDisplayId,axis,input)} onEdit={changeNodePosition}/>
       </div>}
-      {mode==='context'&&ws&&<ResearchContextPanel layoutHost={authoredConfig&&detailsOpen&&!layerEditorOpen&&!previewReading&&!copyPanelOpen&&!cutPanelOpen&&!stylePanelOpen&&!nodeStyleOpen&&!fusionSelection?topicHost:null} key={JSON.stringify([draftSession,contextId])} workspace={ws} document={context} state={contextState}
+      {mode==='context'&&ws&&<ResearchContextPanel layoutHost={authoredConfig&&detailsOpen&&!layerEditorOpen&&!previewReading&&!copyPanelOpen&&!cutPanelOpen&&!stylePanelOpen&&!nodeStyleOpen&&!fusionSelection?topicHost:null} key={JSON.stringify([draftSession,contextId])} workspace={ws} panelData={panelData!} document={context} state={contextState}
         recordName={id=>referenceRecordNames.get(id)??context?.claims.find(claim=>claim.id===id)?.statement??'找不到原记录'}
         sourceOptions={fieldReferences['source-reference']} relationOptions={relationReferences}
         activeViewId={activeContextView} onChooseView={viewId=>{
@@ -5265,7 +5291,7 @@ function App(){
           if(!node.entityId||!('nodeDisplayId' in node))return [];
           const display=authoredConfig.nodeDisplays.find(item=>item.id===node.nodeDisplayId);
           const layer=display&&authoredConfig.layers.find(item=>item.id===display.layerId&&item.visible);
-          return display&&layer?[{recordId:node.entityId,renderId:node.renderId,label:`${layer.name} · ${authoredNodeDisplayName(display,authoredConfig.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名节点')}`}]:[];
+          return display&&layer?[{recordId:node.entityId,renderId:node.renderId,label:`${layer.name} · ${nodeLabels.get(display.id)}`}]:[];
         })??[]):undefined}
         onLocateDisplay={(recordId,renderId)=>{if(!spatialControls.current?.locate(recordId,renderId,undefined,{visibleOnly:true})){setNotice('此显示当前无法定位，画布保持原位。');return;}selectCanvasRecord(recordId,renderId);}} onLayout={async intent=>{
           const session=draftSession,target=JSON.stringify([session,intent.contextId,'context',intent.viewId]);
@@ -5508,7 +5534,7 @@ function App(){
     {import.meta.env.DEV&&inspectOpen&&<InspectPanel selection={inspectSelection()} onClose={()=>setInspectOpen(false)}
       camera={()=>spatialControls.current?.snapshot().camera}
       canvas={()=>document.querySelector<HTMLCanvasElement>('.spatial-canvas-host canvas')??undefined}/>}
-    {nodeStyleOpen&&ws&&snapshot&&<AuthoredNodeStylePanel view={styleDraftView(ws.view)} snapshot={snapshot} schema={ws.editor.schema.toJSON()}
+    {nodeStyleOpen&&ws&&snapshot&&<AuthoredNodeStylePanel view={styleDraftView(ws.view)} snapshot={snapshot} schema={panelData!.definitions}
       nodeDisplayId={selectedStyleNode?.nodeDisplayId??latestNodeDisplay.current??''} workspaceToken={ws.editor} sessionKey={draftSession} requestedScope={requestedStyle?.kind==='node'?requestedStyle:undefined} outcomePending={historyOutcome?.session===draftSession}
       inputGroups={liveInputs.current} onLive={queueStyleEdit} onRaw={queueStyleRaw}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}

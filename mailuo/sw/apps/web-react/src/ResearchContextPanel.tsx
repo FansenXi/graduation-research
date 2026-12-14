@@ -1,3 +1,4 @@
+import type {EditorPanelData} from './editor-panel-data';
 import {useViewInputFocus} from './useViewInputFocus';
 import {createPortal} from 'react-dom';
 import {ContextLayoutPreview} from './ContextLayoutPreview';
@@ -21,6 +22,7 @@ import type {ContextLayoutIntent} from '../../../packages/workspace-commands/src
 type Props={
   layoutHost?:HTMLDivElement|null;
   workspace:Workspace;
+  panelData:EditorPanelData;
   document?:ResearchContextDocument;
   state?:ContextProjectionState;
   recordName:(id:string)=>string;
@@ -75,7 +77,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({layoutHost,workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onLayout}:Props){
+export function ResearchContextPanel({layoutHost,workspace,panelData,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onLayout}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
@@ -92,7 +94,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
   const latestLiveInput=useRef<LiveInputReceipt<string>|undefined>(undefined);
   const [liveInvalid,setLiveInvalid]=useState(false),[jsonInvalid,setJsonInvalid]=useState(false);
   const documents=workspace.contexts??[];
-  const snapshot=workspace.editor.snapshot;
+  const snapshot=panelData.snapshot;
   const [busy,setBusy]=useState(false);
   const [savedLayoutContext,setSavedLayoutContext]=useState<string>();
   const contextId=document?.context.id;
@@ -128,7 +130,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
       if(relation.fields.status==='rejected')continue;
       const ids=new Set(Object.values(relation.roles).flat());
       if(!ids.has(selectedId))continue;
-      const type=workspace.editor.schema.getRelationType(relation.typeId);
+      const type=panelData.relationTypes.get(relation.typeId);
       for(const member of visibleMembers){
         const recordId=member.subject.id;
         if(member.sectionId===scopedSectionId||recordId===selectedId||!ids.has(recordId))continue;
@@ -582,9 +584,9 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
           {restorePreview.mappingGroups.length?<><p>历史版本中的对象会按已记录的融合身份改接：</p><ul>{restorePreview.mappingGroups.map(group=>{
             const name=group.source.name.trim()||'未命名对象',same=restorePreview.mappingGroups.filter(item=>(item.source.name.trim()||'未命名对象')===name),ordinal=same.findIndex(item=>item.from===group.from)+1;
             const location=group.source.display,position=location.position?`（${location.position.x}, ${location.position.y}）`:'';
-            const target=snapshot.records.get(group.to),targetInfo=target&&describeFusionRecord(target,workspace.editor.schema.getRecordType(target.typeId),workspace.presentation);
+            const target=snapshot.records.get(group.to),targetInfo=target&&describeFusionRecord(target,panelData.recordTypes.get(target.typeId),workspace.presentation);
             const targetName=targetInfo?.name.trim()||'未命名对象';
-            const peers=[...snapshot.records.values()].filter(item=>(describeFusionRecord(item,workspace.editor.schema.getRecordType(item.typeId),workspace.presentation).name.trim()||'未命名对象')===targetName);
+            const peers=[...snapshot.records.values()].filter(item=>(describeFusionRecord(item,panelData.recordTypes.get(item.typeId),workspace.presentation).name.trim()||'未命名对象')===targetName);
             const targetOrdinal=peers.length>1?` ${peers.findIndex(item=>item.id===group.to)+1}`:'';
             const targetLocations=workspace.viewEditors.flatMap((editor,index)=>{
               const view=editor.view,inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')return [];
@@ -689,7 +691,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
           <ul>{claim.evidence.relationIds.map(id=>{
             const relation=snapshot.relations.get(id);
             if(!relation)return null;
-            const type=workspace.editor.schema.getRelationType(relation.typeId);
+            const type=panelData.relationTypes.get(relation.typeId);
             return <li key={id}>
               <span>{type?.label??relation.typeId}</span>
               <dl>{Object.entries(relation.roles).map(([role,ids])=><div key={role}>

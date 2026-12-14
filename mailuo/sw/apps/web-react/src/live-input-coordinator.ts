@@ -126,6 +126,16 @@ export class LiveInputCoordinator {
     // Retries and resumed publications can have settled their original waiters.
     return this.#outstanding.has(receipt.sequence)||this.latest(receipt.target)===receipt||this.#earlier.get(receipt.sequence)?.receipt===receipt;
   }
+  /** Recovery controls belong to inputs that cannot advance on their own.
+   * Pending inputs still guard against navigation and stale writes. */
+  advancing(receipt:LiveInputReceipt):boolean{
+    const job=this.#scheduled.get(receipt.sequence);
+    if(!job||job.receipt!==receipt||this.#suspended.has(receipt.target.session))return false;
+    if(job.state==='running')return true;
+    if(job.state!=='ready')return false;
+    const key=LiveInputCoordinator.key(receipt.target);
+    return ![...this.#scheduled.values()].some(old=>old.state==='failed'&&old.receipt.sequence<receipt.sequence&&LiveInputCoordinator.key(old.receipt.target)===key);
+  }
   async idle():Promise<void>{await this.#idle;}
   hasUnprocessed(session:string):boolean{return [...this.#scheduled.values()].some(job=>job.receipt.target.session===session&&job.state!=='failed'&&job.state!=='invalid');}
   uncertain(session:string):LiveInputReceipt|undefined{return [...this.#scheduled.values()].find(job=>job.receipt.target.session===session&&job.state==='unknown')?.receipt;}
