@@ -208,6 +208,14 @@ function validReceipt(item:StoredReceipt){
   return object(item)&&nonempty(item.requestId)&&typeof item.requestDigest==='string'&&sha256Pattern.test(item.requestDigest)&&
     safeRevision(item.committedRevision);
 }
+// Receipts are dense, private arrays. Allocate their final storage once
+// both when preparing the successor and when replaying the transition.
+function appendReceipt(receipts:readonly StoredReceipt[],added:StoredReceipt):StoredReceipt[]{
+  const result=new Array<StoredReceipt>(receipts.length+1);
+  for(let i=0;i<receipts.length;i++)result[i]=receipts[i]!;
+  result[receipts.length]=added;
+  return result;
+}
 function checkedAppend(state:State,previous:StoredReceipt[]){
   if(previous.length+1!==state.revision||!state.untrustedRequestIds||
     verifiedReceipts.get(previous)!==state.untrustedRequestIds)return false;
@@ -405,7 +413,10 @@ async function parse(serialized:string,verifyEntries=false,authority=false,readC
     // A compact history can have many distinct versions of a single row.
     // Their exact text already crossed the session checksum boundary.
     const validateV3=authority?createFrozenWorkspaceValidatorV3():undefined;
-    for(const entry of [...state.past,...state.future]){
+    // Both stacks are session-owned. Inspect them in order without
+    // constructing another array of the entire undo and redo history.
+    for(const stack of [state.past,state.future])for(let i=0;i<stack.length;i++){
+      const entry=stack[i]!;
       if(authority&&verifiedSnapshots.has(entry))continue;
       await verifyEntry(entry,state.workspaceId,authority,readCheckpoint,validateV3);
     }
@@ -568,7 +579,7 @@ export async function inspectTrustedWorkspaceHistorySession(serialized:string,re
 async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,preparedWorkspace?:Workspace):Promise<{state:State;changes:unknown[]}>{
   // Entries are private snapshots. Only the active tail or the entry moving
   // between stacks may change. Keep the input untouched even if planning fails.
-  const next={...state,past:[...state.past],future:[...state.future]};
+  const next={...state,past:state.past.slice(),future:state.future.slice()};
   if(action.kind==='edit'&&action.groupId&&!nonempty(focusOwner))throw Error('history focus owner is missing');
   if(action.kind==='undo'||action.kind==='redo'){
     delete next.activeGroupId;
@@ -719,7 +730,7 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   const requestDigest=known?.requestDigest??await digest(canonical(saved));
   const applied=await applyAction(current,saved.action,focusOwner,readCheckpoint,reusable);
   applied.state.revision++;
-  applied.state.receipts=[...applied.state.receipts,{requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision}];
+  applied.state.receipts=appendReceipt(applied.state.receipts,{requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
   if((!known&&requireJsonValue(request,'history request')!==requestText)||!sameValue(applied.state,next))throw Error('history transition does not match the complete request');
   const [before,after]=await Promise.all([inspection(current,currentSerialized,true),inspection(next,nextSerialized,true)]);
   if(!known&&JSON.stringify(request)!==requestText)throw Error('history request changed during verification');
@@ -892,8 +903,8 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         candidate=applied.state;
       }
       const revision=candidate.revision+1;
-      const successor:State={...candidate,revision,receipts:[...candidate.receipts,
-        {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
+      const successor:State={...candidate,revision,receipts:appendReceipt(candidate.receipts,
+        {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision})};
       const envelope=await sessionEnvelope(successor,{compact:store.compactHistory,previous:plan.base.state.receipts});
       const limit=envelope.version===3?historyWireLimit():0;
       const stream:{limit:number;parts?:readonly string[]}|undefined=limit?{limit}:undefined;

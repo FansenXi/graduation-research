@@ -24,3 +24,18 @@ test('undefined is omitted only in optional object fields when explicitly reques
   assert.equal(sameValue({a:[undefined]},{a:[]},true),false);
   assert.equal(sameValue({a:undefined},{b:undefined}),false);
 });
+
+test('shared array entries do not hide an edited row or read a slot twice',()=>{
+  const shared=Object.freeze({fields:{name:'前一条'}});
+  for(const index of [0,123,2047]){
+    const left=Array(2048).fill(shared),right=left.slice();
+    let reads=0;
+    Object.defineProperty(left,index,{get(){reads++;return shared;}});
+    right[index]=structuredClone(shared);
+    assert.ok(sameValue(left,right));
+    assert.equal(reads,1);
+    right[index].fields.name='新一条';
+    assert.equal(sameValue(left,right),false);
+    assert.equal(reads,2);
+  }
+});

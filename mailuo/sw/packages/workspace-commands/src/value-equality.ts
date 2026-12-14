@@ -3,7 +3,12 @@ export function sameValue(left:unknown,right:unknown,omitUndefined=false):boolea
   if(Array.isArray(left)||Array.isArray(right)){
     if(!Array.isArray(left)||!Array.isArray(right)||left.length!==right.length)return false;
     const length=left.length;
-    for(let i=0;i<length;i++)if(i in left&&!sameValue(left[i],right[i],omitUndefined))return false;
+    // Most slots in two consecutive private stacks are the same object.
+    // Read each element once and only recurse for a changed reference.
+    for(let i=0;i<length;i++)if(i in left){
+      const a=left[i],b=right[i];
+      if(a!==b&&!sameValue(a,b,omitUndefined))return false;
+    }
     return true;
   }
   if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
