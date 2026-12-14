@@ -1,3 +1,4 @@
+import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import type {AuthoredStylesConfig,AuthoredViewNodeDisplay,AuthoredRelationBranch} from '../../core-model/src/index.js';
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles,type ViewOp} from '../../view-engine/src/index.js';
@@ -81,7 +82,7 @@ export async function planCrossViewCut(input:unknown,sourceViewId:string,targetV
   const movedEdgeStyles=(beforeStyles?.edge?.displays??[]).flatMap(s=>{const effect=relations.find(r=>r.displayId===s.displayId);if(!effect)return [];return [{...clone(s),displayId:displayIds[s.displayId]!,...(s.branches?{branches:s.branches.filter(b=>effect.branchIds.includes(b.branchId)).map(b=>({...clone(b),branchId:movedBranchIds.get(JSON.stringify([s.displayId,b.branchId]))!}))}:{})}];});
   if(!supportsExistingLayerStyleCopy({format:'mailuo-authored-styles',version:1,node:{displays:movedNodeStyles},edge:{displays:movedEdgeStyles}}))throw Error('受影响的显示样式含未知扩展，无法安全移动。');
   const transferred=touched.filter(t=>!invalid.includes(t)).map(t=>{const id=unique(t.id,'transition');transitionIds[t.id]=id;return {...clone(t),id,upperNodeDisplayId:nodeIds[t.upperNodeDisplayId]!,lowerNodeDisplayId:nodeIds[t.lowerNodeDisplayId]!};});
-  const targetConfig={...dst,nodeDisplays:[...dst.nodeDisplays,...movedNodes],relationDisplays:[...dst.relationDisplays,...movedDisplays],...(transferred.length?{transitions:[...dst.transitions??[],...transferred]}:{})};
+  const targetConfig={...dst,nodeDisplays:[...dst.nodeDisplays,...retainTopicParents(movedNodes,new Map(Object.entries(nodeIds)))],relationDisplays:[...dst.relationDisplays,...movedDisplays],...(transferred.length?{transitions:[...dst.transitions??[],...transferred]}:{})};
   const targetOps:ViewOp[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:targetConfig}];
   if(movedNodeStyles.length||movedEdgeStyles.length){
     const next={...styles,...(movedNodeStyles.length?{node:{...styles.node,displays:[...styles.node?.displays??[],...movedNodeStyles]}}:{}),

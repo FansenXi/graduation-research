@@ -1,3 +1,4 @@
+import {retainTopicParents} from './topic-integrity.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,ViewDefinition} from '../../core-model/src/index.js';
 import {inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 import type {NodeDisplayMoveConflict,NodeDisplayMoveOp,NodeDisplayMovePolicy,NodeDisplayMovePreview,
@@ -192,7 +193,7 @@ export function planNodeDisplayMoves(view:ViewDefinition,graph:AuthoredDisplayGr
   }
 
   const transitions=config.transitions?.filter(route=>!removed.has(route.id));
-  const finalConfig:AuthoredDisplayConfig={...config,nodeDisplays:config.nodeDisplays.map(node=>finalNodes.get(node.id)!),
+  const finalConfig:AuthoredDisplayConfig={...config,nodeDisplays:retainTopicParents(config.nodeDisplays.map(node=>finalNodes.get(node.id)!)),
     ...(transitions?{transitions}:{})};
   const relations:NodeDisplayMoveRelationSummary[]=relationEffects.map(effect=>({
     displayId:effect.display.id,relationId:effect.display.relationId,relationTypeId:effect.relationTypeId,

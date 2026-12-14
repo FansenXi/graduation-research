@@ -53,7 +53,7 @@ function knownPath(path:string[],isKey:boolean):boolean{
     if(p[2]==='authoredDisplay'){
       if(p.length===4&&one(p[3],['format','version']))return true;
       if(one(p[3],['layers','nodeDisplays','relationDisplays','transitions'])&&n(p[4])){
-        if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
+        if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed','mailuoParentDisplayId','mailuoCollapsed']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
         if(p[3]==='nodeDisplays'&&p[5]==='position'&&(p.length===6&&isKey||p.length===7&&one(p[6],['x','y'])))return true;
         if(p[3]==='relationDisplays'&&p[5]==='branches'&&n(p[6])&&p.length===8&&one(p[7],['id','role','participantId','nodeDisplayId']))return true;
         if(p[3]==='layers'&&p[5]==='mailuoLayerDepth'&&p.length===7&&one(p[6],['format','version','depth']))return true;
@@ -257,6 +257,7 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
       if(p.length===6&&!isKey){
         if(field==='id'&&one(section,['layers','nodeDisplays','relationDisplays','transitions']))return result('identity',section==='layers'?'layer':section==='nodeDisplays'?'node-display':section==='relationDisplays'?'relation-display':'transition',scope);
         if(field==='layerId'&&one(section,['nodeDisplays','relationDisplays']))return result('reference','layer',scope);
+        if(section==='nodeDisplays'&&field==='mailuoParentDisplayId')return result('reference','node-display',scope);
         if(section==='nodeDisplays'&&field==='entityId')return result('reference','record');
         if(section==='relationDisplays'&&field==='relationId')return result('reference','relation');
         if(section==='transitions'&&one(field,['upperNodeDisplayId','lowerNodeDisplayId']))return result('reference','node-display',scope);

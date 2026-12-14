@@ -110,6 +110,31 @@ function crossesNode({start,end}:Segment,point:Position):boolean{
   return Math.abs((point.x-start.x)*dy-(point.y-start.y)*dx)<=w*Math.abs(dy)+h*Math.abs(dx);
 }
 
+function freeNodeSpace(candidate:Position,points:readonly Position[],segments:readonly Segment[]):boolean{
+  return points.every(existing=>Math.abs(existing.x-candidate.x)>=MANUAL_GRID_X||
+    Math.abs(existing.y-candidate.y)>=MANUAL_GRID_Y)&&!segments.some(segment=>crossesNode(segment,candidate));
+}
+
+export const TOPIC_COLUMN=150,TOPIC_ROW=78;
+
+/** Place one new topic on an existing manual layer. Automatic layers leave
+ * positions to the tree layout. Never shift an author's existing points. */
+export function initialTopicPosition(config:AuthoredDisplayConfig,anchor:AuthoredViewNodeDisplay,action:'child'|'sibling'):Position|undefined{
+  if(authoredLayerModeOf(config,anchor.layerId)!=='manual')return;
+  const points=layerNodes(config,anchor.layerId).map(node=>{
+    if(!node.position)throw Error('此图层的手动坐标不完整，请先确认排布。');
+    return node.position;
+  });
+  const segments=manualLayerSegments(config,anchor.layerId,points);
+  const start=anchor.position!;
+  const x=start.x+(action==='child'?TOPIC_COLUMN:0);
+  for(let row=action==='child'?0:1;row<10000;row++){
+    const point={x,y:start.y+row*TOPIC_ROW};
+    if(freeNodeSpace(point,points,segments))return point;
+  }
+  throw Error('没有可放置新主题的空位。');
+}
+
 /** Position only newly inserted displays. Existing author positions are never adjusted. */
 export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:AuthoredDisplayConfig):AuthoredDisplayConfig {
   const oldIds=new Set(before.nodeDisplays.map(node=>node.id));
@@ -131,9 +156,7 @@ export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:
     let point:Position|undefined;
     for(let ring=0;ring<10000&&!point;ring++){
       const column=ring%20,row=Math.floor(ring/20),candidate={x:column*MANUAL_GRID_X,y:row*MANUAL_GRID_Y};
-      const clear=target.points.every(existing=>Math.abs(existing.x-candidate.x)>=
-        MANUAL_NODE_WIDTH+MANUAL_NODE_GAP||Math.abs(existing.y-candidate.y)>=MANUAL_NODE_HEIGHT+MANUAL_NODE_GAP);
-      if(clear&&!segments.some(segment=>crossesNode(segment,candidate)))point=candidate;
+      if(freeNodeSpace(candidate,target.points,segments))point=candidate;
     }
     if(!point)throw Error('无法为新节点找到初始位置');
     target.points.push(point);

@@ -1,3 +1,4 @@
+import {checkTopicParents} from './topic-integrity.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,FieldDefinition,GraphSnapshot,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 
@@ -55,6 +56,7 @@ export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConf
       throw Error(`${label}.mailuoLayoutMode must be auto or manual`);
     unique(layerIds,layer.id,'layer');
   });
+  let hasParents=false;
   nodeDisplays.forEach((raw,index)=>{
     const label=`authoredDisplay.nodeDisplays[${index}]`,node=fieldObject(raw,label);
     id(node.id,`${label}.id`);id(node.entityId,`${label}.entityId`);id(node.layerId,`${label}.layerId`);
@@ -64,9 +66,16 @@ export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConf
       if(!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error(`${label}.position must have finite x and y`);
     }
     if(node.fixed!==undefined&&typeof node.fixed!=='boolean')throw Error(`${label}.fixed must be a boolean`);
+    if(node.mailuoParentDisplayId!==undefined){
+      id(node.mailuoParentDisplayId,`${label}.mailuoParentDisplayId`);
+      hasParents=true;
+    }
+    if(node.mailuoCollapsed!==undefined&&typeof node.mailuoCollapsed!=='boolean')
+      throw Error(`${label}.mailuoCollapsed must be a boolean`);
     // Legacy projects may contain a fixed flag before positions were materialized. Keep that state
     // readable so manual -> auto can ask for confirmation instead of silently deleting it.
   });
+  if(hasParents)checkTopicParents(nodeDisplays as AuthoredDisplayConfig['nodeDisplays']);
   relationDisplays.forEach((raw,index)=>{
     const label=`authoredDisplay.relationDisplays[${index}]`,display=fieldObject(raw,label);
     id(display.id,`${label}.id`);id(display.relationId,`${label}.relationId`);id(display.layerId,`${label}.layerId`);
