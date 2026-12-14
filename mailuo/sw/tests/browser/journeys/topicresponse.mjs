@@ -77,7 +77,9 @@ export async function run(ctx){
       await input.press('Enter');
       await page.waitForFunction(name=>{const v=window.__topicResponse;return v?.title===name&&(v.readyMs!==null||v.timeout);},title);
       const sample=await page.evaluate(()=>window.__topicResponse);
-      samples.push({...sample,key});
+      const firstFeedbackMs=sample.pendingFrameMs??sample.dialogClosedMs;
+      const feedbackKind=sample.pendingFrameMs!==null?'pending':sample.dialogClosedMs!==null?'closed':null;
+      samples.push({...sample,key,firstFeedbackMs,feedbackKind});
       await writeFile(join(dir,'samples.json'),JSON.stringify(samples,null,2));
       assert.ok(!sample.timeout);assert.equal(sample.commitCount,1);
       assert.ok(sample.canvasFrameSerial>(sample.initialSerial??0));

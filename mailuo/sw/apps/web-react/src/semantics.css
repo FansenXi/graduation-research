@@ -15,7 +15,7 @@
 .semantic-list > details .form.relation-details { padding:0 10px 10px; }
 .semantic-actions { padding:4px 10px 12px; justify-content:flex-start; }
 .semantic-dialog { width:min(440px,94vw); max-height:88dvh; padding:20px; background:var(--ml-panel); color:var(--ml-text);
-  border:1px solid var(--ml-line-strong); border-radius:8px; box-shadow:0 16px 60px #0006; font-size:13px; }
+  border:1px solid var(--ml-line-strong); border-radius:8px; font-size:13px; }
 .semantic-editor[open] { display:flex; flex-direction:column; }
 .semantic-editor > :not(.semantic-body) { flex-shrink:0; }
 .semantic-editor .semantic-body { min-height:0; overflow:auto; padding-inline:3px; margin-inline:-3px; }
