@@ -24,6 +24,41 @@ test('a cold wire span keeps UTF-8 scalars intact at block boundaries',async()=>
   await equalBytes(source,parts);
 });
 
+test('unchanged medium spans stay independent of the edited text on either side',async()=>{
+  const text='汉𠮷语'.repeat(800),stable=JSON.stringify({text});
+  let source=Array(9).fill(stable).join(','),parts;
+  for(let i=0;i<5;i++){
+    const buffer=createWireParts(source,parts);
+    const replacement=JSON.stringify({name:'修改 🪐 '+i});
+    let expected='',from=0;
+    for(let k=0;k<9;k++){
+      const header=(k?',':'')+replacement+',';
+      buffer.append(header);
+      const start=source.indexOf(stable,from);
+      assert.ok(start>=from);from=start+stable.length;
+      buffer.span(start,start+stable.length);
+      expected+=header+stable;
+    }
+    const next=buffer.finish(1024*1024);
+    assert.equal(next.text,expected);
+    await equalBytes(expected,next.parts);
+    assert.equal(next.parts.filter(part=>part===stable).length,9);
+    source=next.text;parts=next.parts;
+  }
+});
+
+test('thousands of short shared ranges cannot exhaust the ordered block index',async()=>{
+  const row='𠮷'.repeat(700),source=(row+'-').repeat(1800);
+  const buffer=createWireParts(source);
+  for(let i=0;i<source.length;i+=row.length+1){
+    buffer.span(i,i+row.length);buffer.append('!');
+  }
+  const {text,parts}=buffer.finish(8*1024*1024);
+  assert.equal(text,(row+'!').repeat(1800));
+  assert.ok(parts&&parts.length<512);
+  await equalBytes(text,parts);
+});
+
 test('successive publications preserve ordered opaque JSON, shifted spans and exact digests',async()=>{
   const writer=createCompactWriter(),shared=Object.freeze(JSON.parse('{"r":"\\ud800","__proto__":0,"10":1,"2":2}'));
   const rows=Array.from({length:260},(_,i)=>Object.freeze({id:i,text:'𠮷 文😀'.repeat(80),shared}));
