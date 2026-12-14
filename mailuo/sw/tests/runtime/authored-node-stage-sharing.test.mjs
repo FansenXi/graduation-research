@@ -19,6 +19,26 @@ function input(){
  return {view,snapshot:{records:byId(d.records),relations:byId(d.relations)},schema:d.schema};
 }
 
+test('layout and paint do not copy label specifications after preparation, including cyclic extensions',()=>{
+ const {view,snapshot,schema}=input(),resolver=prepareAuthoredStyles(view,snapshot,{schema});
+ const clone=globalThis.structuredClone;
+ let reads=0;
+ globalThis.structuredClone=(value,options)=>{reads++;return clone(value,options);};
+ try{
+  for(const stage of ['overview','detail','selected']){
+   const target={nodeDisplayId:'node:a:letters',stage};
+   const layout=resolver.layoutNodeLabel(target),paint=resolver.nodePaint(target);
+   assert.equal(paint.separator,layout.separator);
+   assert.deepEqual(paint.label.fields,layout.fields);
+   layout.fields[0].value='改动';paint.label.fields[0].value='涂改';
+   assert.equal(resolver.nodePaint(target).label.text,stage==='overview'?'甲':'馆藏甲');
+  }
+ }finally{globalThis.structuredClone=clone;}
+ assert.equal(reads,0);
+ const {style}=resolver.resolveNode({nodeDisplayId:'node:a:letters',stage:'overview'});
+ assert.deepEqual(style.labels.detail.extra.nested.get('e').value,['保留']);
+});
+
 test('each stage retains its own mutable style, source, label and extension copies',()=>{
  const {view,snapshot,schema}=input(),resolver=prepareAuthoredStyles(view,snapshot,{schema});
  assert.equal(resolver.status,'ready');

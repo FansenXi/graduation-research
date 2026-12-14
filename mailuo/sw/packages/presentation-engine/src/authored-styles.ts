@@ -203,10 +203,17 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   function resolveNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
     const result=cachedNode(target);
     if(result.status!=='resolved'||typeof result.viewId!=='string')return structuredClone(result);
-    // These containers are built by this resolver from scalar properties. Label
-    // specifications can carry arbitrary extension data, so clone those deeply.
+    // Only inspectors read the winning specifications. Clone each stage
+    // independently so shared input (including nested extensions) cannot
+    // couple edits to two returned stages or change the private resolver.
     const style:AuthoredNodeStyle={...result.style};
-    if(result.style.labels)style.labels=structuredClone(result.style.labels);
+    if(result.style.labels){
+      style.labels={...result.style.labels};
+      for(const stage of labelStages){
+        const spec=style.labels[stage];
+        if(spec!==undefined)style.labels[stage]=structuredClone(spec);
+      }
+    }
     const sources:Partial<Record<NodeStyleProperty,AuthoredStyleSource>>={};
     for(const [key,source] of Object.entries(result.sources))
       (sources as Record<string,AuthoredStyleSource>)[key]={...source};
@@ -260,11 +267,8 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     for(const rule of nodeRules)if(matches(rule.match,node.layerId,record.typeId,record.fields)&&
       (!rule.match.layerId||!stale({scope:'node-rule',ruleId:rule.id,layerId:rule.match.layerId})))apply(rule.style,{level:'rule',id:rule.id});
     if(!stale({scope:'node-display',nodeDisplayId:node.id}))apply(nodeDisplays.get(node.id),{level:'display',id:node.id});
-    // Clone only the winning spec at each stage. Independent clones preserve
-    // the original aliasing and extension semantics when stages share input.
-    if(style.labels)for(const stage of labelStages){
-      const spec=style.labels[stage];if(spec!==undefined)style.labels[stage]=structuredClone(spec);
-    }
+    // inspectAuthoredStyles already detached every candidate. Placement
+    // and paint only read scalar fields, even for repeated display styles.
     return {status:'resolved',viewId,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources};
   }
   return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode,
