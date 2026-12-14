@@ -575,6 +575,15 @@ function App(){
     return commitUnifiedHistory(current,{kind:'edit',groupId:intent.groupId,operations:[]},owner,
       undefined,batch,input,undefined,()=>projectService.publishFieldInput(intent,owner));
   }
+  function scheduleField(input:LiveInputReceipt,replaceable:boolean,execute:()=>Promise<void>,report:(error:unknown)=>void){
+    // Finish the input handler and register the receipt before reading the
+    // workspace. The coordinator already waits for earlier publications,
+    // and setWs installs their result synchronously, even before a paint.
+    const publish=()=>Promise.resolve().then(execute);
+    const saved=replaceable?liveInputs.current.scheduleLatest(input,publish,report)
+      :liveInputs.current.schedule(input,publish,report);
+    liveQueue.current=saved.catch(report).finally(()=>setLivePending(count=>count-1));
+  }
   function queueRecordField(field:FieldDefinition,raw:string,discrete=false,retry?:LiveInputReceipt<string>){
     if(!recordDraftTarget)return;
     let group=retry?{id:retry.groupId,session:retry.target.session,recordId:retry.target.path[0] as string,fieldId:field.id,composing:false}:liveRecordGroup.current;
@@ -593,7 +602,6 @@ function App(){
     let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
-      await new Promise(resolve=>setTimeout(resolve,0));
       const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择对象');
       const {snapshot:graph,schema}=editorData(current);
@@ -613,9 +621,7 @@ function App(){
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
-    const saved=retry||discrete?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
-    liveQueue.current=saved.catch(report)
-      .finally(()=>setLivePending(count=>count-1));
+    scheduleField(input,!retry&&!discrete,execute,report);
   }
   function beginSearchBatch(options:SearchBatchOption[],focused=true){
     if(!ws)return;
@@ -921,7 +927,7 @@ function App(){
     let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
-      await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
+      const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择关系');
       const {snapshot:graph,schema}=editorData(current);
       const relation=graph.relations.get(captured.relationId);if(!relation)throw Error('关系已不存在');
@@ -936,9 +942,7 @@ function App(){
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
-    const saved=retry||discrete?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
-    liveQueue.current=saved.catch(report)
-      .finally(()=>setLivePending(count=>count-1));
+    scheduleField(input,!retry&&!discrete,execute,report);
   }
   function changeRecordValues(next:Record<string,string>){
     const baseline=recordDraftTarget?.values??{};
@@ -1123,7 +1127,7 @@ function App(){
     let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`来源输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
     const execute=async()=>{try{
-      await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
+      const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择来源');
       const source=editorData(current).snapshot.sources.get(captured.sourceId);if(!source)throw Error('来源已不存在');
       if(field==='title'&&!raw.trim())throw new LiveInputValidationError('来源标题不能为空');
@@ -1135,8 +1139,7 @@ function App(){
       else if(source[field]!==raw){await publishFieldInput(current,input,{groupId:group.historyId,edits:[{kind:'source',id:source.id,field,op:'set',value:raw}]});liveInputs.current.markCommitted(input.groupId,true);}
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
-    const saved=retry?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
-    liveQueue.current=saved.catch(report).finally(()=>setLivePending(count=>count-1));
+    scheduleField(input,!retry,execute,report);
   }
   const [search,setSearch]=useState('');
   const lookupOrigin=useRef<{viewScope:string;renderId?:string;dock:ReadingDock}|undefined>(undefined);
