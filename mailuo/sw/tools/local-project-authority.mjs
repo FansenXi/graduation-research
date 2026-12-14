@@ -10,7 +10,7 @@ import {CutPasteHistoryController} from '../dist/workspace-commands/src/cut-past
 import {SchemaRegistry} from '../dist/schema-engine/src/index.js';
 import {WorkspaceEditor} from '../dist/command-engine/src/index.js';
 import {decodeWorkspaceV3} from '../dist/package-io/src/index.js';
-import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace,ViewEditor} from '../dist/view-engine/src/index.js';
+import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace} from '../dist/view-engine/src/index.js';
 import {synchronizeSemanticDisplay} from '../dist/view-engine/src/semantic-display.js';
 import {relationEndpointUniquenessKey} from '../dist/core-model/src/relation-semantics.js';
 import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
@@ -22,10 +22,10 @@ import {planContextIntent} from '../dist/workspace-commands/src/context-intent-p
 import {planSchemaStyleCleanup,schemaStyleImpact} from '../dist/workspace-commands/src/schema-style-impact.js';
 import {inspectLiveContextPin} from '../dist/workspace-commands/src/live-context-pin.js';
 import {previewNodeDisplayDeletion} from '../dist/workspace-commands/src/node-display-deletion.js';
-import {previewRelationDeletion} from '../dist/workspace-commands/src/relation-deletion.js';
+import {prepareRelationDeletionForHistory} from '../dist/workspace-commands/src/relation-deletion.js';
 import {canCompleteCanvasLink,planCanvasLink} from '../dist/workspace-commands/src/canvas-link.js';
-import {stageLayerAuthoring} from '../dist/workspace-commands/src/layer-authoring.js';
-import {planCanvasNodeCreation} from '../dist/workspace-commands/src/canvas-node-create.js';
+import {planNewLayerDisplay} from '../dist/workspace-commands/src/layer-authoring.js';
+import {planCanvasNodeIntent} from '../dist/workspace-commands/src/canvas-node-create.js';
 import {previewRecordFusion,publicRecordFusionPreview} from '../dist/workspace-commands/src/record-fusion.js';
 import {prepareAuthoredStyles,resolvePresentation,resolveRecordLabel} from '../dist/presentation-engine/src/index.js';
 import {createNodeWorkspaceHistoryStore} from './workspace-history-node-store.mjs';
@@ -33,8 +33,8 @@ import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
-import {assignNewManualLayerPositions,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
-import {prepareAuthoredSpatial,deriveAuthoredLayerPlan,parseSpatialConfig} from '../dist/spatial-engine/src/index.js';
+import {assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
+import {prepareAuthoredSpatial,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
 
 const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -61,6 +61,14 @@ function bindLayerRelation(config,display,relation){
   }
   return synchronizeSemanticDisplay(display,relation,relation);
 }
+function withInitialLayerDepths(before,config){
+  if(before.status==='authored')return config;
+  let working={...config,layers:[]};
+  for(const layer of config.layers)working=Object.hasOwn(layer,'mailuoLayerDepth')
+    ?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
+  return {...config,layers:working.layers};
+}
+
 function lockMissingLayerSpaces(config,prepared,targetLayerId){
   const spaces=inspectAuthoredLayerSpaces(config).spaces;
   const plan=deriveAuthoredLayerPlan(config,prepared.layout,prepared.unitScale,undefined,id=>spaces.get(id));
@@ -472,7 +480,7 @@ export class LocalProjectAuthority {
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
-      let plan,operations,summary;
+      let plan,operations,summary,action;
       if(input.kind==='display'){
         plan=await previewNodeDisplayDeletion(current.workspace,input.intent);
         const {baseline,operations:ops,intent:sourceIntent,...rest}=plan;operations=ops;summary=rest;
@@ -483,13 +491,17 @@ export class LocalProjectAuthority {
         plan=await previewNodeDeletionV3(current.workspace,input.intent);
         const {baseline,operation,...rest}=plan;operations=[operation];summary=rest;
       }else if(input.kind==='relation'){
-        plan=await previewRelationDeletion(current.workspace,input.intent);
-        const {baseline,candidate,changes,operation,...rest}=plan;
-        operations=[{...operation,expectedPreviewSha256:plan.previewSha256}];summary=rest;
+        const result=await prepareRelationDeletionForHistory(current.workspace,input.intent,async command=>{
+          action={kind:'edit',operations:[command]};
+          await preparePreview(api,current,input.requestId,action);
+        });
+        operations=[result.command];summary=result.summary;
       }else throw Error('不支持的删除预览');
       const canCommit=summary.canCommit!==false;
-      const action={kind:'edit',operations};
-      if(canCommit)await preparePreview(api,current,input.requestId,action);
+      if(!action){
+        action={kind:'edit',operations};
+        if(canCommit)await preparePreview(api,current,input.requestId,action);
+      }
       const previewId=randomUUID(),intent={kind:input.kind,request:clone(input.intent)};
       registerPreview(session,previewId,{kind:'deletion',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit});
       return {previewId,revision:current.revision,intent,...clone(summary)};
@@ -647,22 +659,44 @@ export class LocalProjectAuthority {
       const decoded=projectSession(current),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
       const inspection=view&&inspectAuthoredDisplay(view);
       if(!view||inspection?.status!=='authored'||!Array.isArray(intent.items)||!intent.items.length)throw Error('节点显示不可用');
-      const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
-      if(prepared.status!=='authored')throw Error('图层排布不可用');
+      const {config}=inspection,byId=new Map(config.nodeDisplays.map(node=>[node.id,node]));
       const positions=new Map(),groups=new Map();
       for(const item of intent.items){
-        const id=item?.nodeDisplayId??item?.node?.id,node=inspection.config.nodeDisplays.find(entry=>entry.id===id);
+        const node=byId.get(item?.nodeDisplayId??item?.node?.id);
         if(!node||item.node&&!sameValue(node,item.node))throw Error('选中节点的位置已变化，请重新输入');
-        const point=item.position??prepared.layout.nodePositions.get(node.id);if(!point)throw Error('节点的当前排布不可用');
-        positions.set(node.id,point);const ids=groups.get(node.layerId)??[];ids.push(node.id);groups.set(node.layerId,ids);
+        positions.set(node.id,item.position);
+        const ids=groups.get(node.layerId)??[];ids.push(node.id);groups.set(node.layerId,ids);
+      }
+      // A manual drag supplies the positions already on screen. Only automatic
+      // placement, a missing point or a missing layer transform requires ELK.
+      const spaces=inspectAuthoredLayerSpaces(config);
+      const nodesByLayer=new Map();
+      for(const node of config.nodeDisplays){
+        const nodes=nodesByLayer.get(node.layerId)??[];
+        nodes.push(node);nodesByLayer.set(node.layerId,nodes);
+      }
+      const modes=new Map(config.layers.map(layer=>[layer.id,authoredLayerLayoutMode(layer,nodesByLayer.get(layer.id))]));
+      const needsLayout=spaces.issues.length>0||config.nodeDisplays.some(node=>!spaces.spaces.has(node.layerId))||
+        [...groups.keys()].some(id=>modes.get(id)!=='manual')||[...positions.values()].some(point=>point==null);
+      let prepared;
+      if(needsLayout){
+        prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+        if(prepared.status!=='authored')throw Error('图层排布不可用');
+      }else{
+        parseSpatialConfig(view);parseVisuals(view);resolvePresentation(decoded.schema.toJSON(),view);
+      }
+      for(const [id,point] of positions){
+        const currentPoint=point??prepared.layout.nodePositions.get(id);
+        if(!currentPoint)throw Error('节点的当前排布不可用');
+        positions.set(id,currentPoint);
       }
       if(!intent.delta||!Number.isFinite(intent.delta.x)||!Number.isFinite(intent.delta.y))throw Error('位移无效');
       if(intent.delta.x===0&&intent.delta.y===0)return {revision:current.revision,intent,positions:[],unchanged:true,requiresConfirmation:[]};
-      let next=lockMissingLayerSpaces(inspection.config,prepared);const requiresConfirmation=[];
+      let next=prepared?lockMissingLayerSpaces(config,prepared):config;const requiresConfirmation=[];
       for(const [layerId,ids] of groups){
         const layer=next.layers.find(item=>item.id===layerId);
         if(!layer)throw Error('图层已不存在');
-        if(authoredLayerModeOf(next,layer.id)==='auto'){
+        if(modes.get(layer.id)==='auto'){
           for(const id of ids)if(!sameValue(positions.get(id),prepared.layout.nodePositions.get(id)))throw Error('节点的当前排布已变化，请重新移动');
           requiresConfirmation.push({id:layer.id,name:layer.name});
           next=planAuthoredLayerLayout(next,layerId,'manual',prepared.layout.nodePositions);
@@ -723,7 +757,7 @@ export class LocalProjectAuthority {
       const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId),draft=intent.draft;
       if(!view||!draft||typeof draft.id!=='string'||!draft.roles)throw Error('关系输入无效');
       const typeId=intent.defaultType?`relation.default.${randomUUID()}`:draft.typeId;
-      const graphOperations=intent.defaultType?defaultRelationOperations(decoded.editor,{relationId:draft.id,typeId,sourceId:draft.roles.source?.[0],targetId:draft.roles.target?.[0]}):[{type:'relation.upsert',value:draft}];
+      const graphOperations=intent.defaultType?defaultRelationOperations(decoded,{relationId:draft.id,typeId,sourceId:draft.roles.source?.[0],targetId:draft.roles.target?.[0]}):[{type:'relation.upsert',value:draft}];
       const relation=graphOperations.find(op=>op.type==='relation.upsert').value,inspection=inspectAuthoredDisplay(view);
       if(inspection.status==='occupied')throw Error('图层显示不可用');
       let operations=[...graphOperations];
@@ -739,10 +773,9 @@ export class LocalProjectAuthority {
           if(!node)throw Error('请选择参与者在目标图层中的具体显示。');
           return {id:`branch:${randomUUID()}`,role,participantId,nodeDisplayId:node.id};
         }));
-        const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),{graphOperations,display:{kind:'relation',id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId,branches}});
-        const result=inspectAuthoredDisplay(staged.viewEditor.view);if(result.status!=='authored')throw Error('关系显示不可用');
+        const config=planNewLayerDisplay(decoded.snapshot,view,{graphOperations,display:{kind:'relation',id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId,branches}});
         if(canvas)operations.push({type:'project.preference.canvas-link-type',typeId:relation.typeId});
-        operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:result.config}]});
+        operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]});
       }
       const action={kind:'edit',operations};
       await preparePreview(api,current,input.requestId,action);
@@ -779,7 +812,7 @@ export class LocalProjectAuthority {
       if(intent.typeId&&!existing)throw Error('所选类型已不存在，请重新选择。');
       const typeId=existing?.id??`record.default.${randomUUID()}`;
       const graphOperations=existing?[{type:'record.upsert',value:{id:intent.recordId,typeId,schemaVersion:existing.version,fields:intent.fields}}]:
-        defaultNodeOperations(decoded.editor,{recordId:intent.recordId,typeId,name:typeof intent.name==='string'?intent.name:''});
+        defaultNodeOperations(decoded,{recordId:intent.recordId,typeId,name:typeof intent.name==='string'?intent.name:''});
       const inspected=inspectAuthoredDisplay(view);
       if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
       const initialize=inspected.status==='absent'&&graph.records.size===0&&graph.relations.size===0;
@@ -788,14 +821,9 @@ export class LocalProjectAuthority {
       if(inspected.status==='authored'||initialConfig){
         layerId=initialConfig?.layers[0]?.id??intent.layerId;
         if(!layerId)throw Error('请先创建一个图层。');
-        const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),{graphOperations,initialConfig,
+        const created=planNewLayerDisplay(graph,view,{graphOperations,initialConfig,
           display:{kind:'node',id:`node-display:${randomUUID()}`,recordId:intent.recordId,layerId}});
-        const result=inspectAuthoredDisplay(staged.viewEditor.view);if(result.status!=='authored')throw Error('图层显示不可用');
-        const oldIds=new Set(inspected.status==='authored'?inspected.config.layers.map(layer=>layer.id):[]);
-        let working={...result.config,layers:result.config.layers.filter(layer=>oldIds.has(layer.id))};
-        for(const layer of result.config.layers)if(!oldIds.has(layer.id))working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
-        const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
-        const rawConfig={...result.config,layers:result.config.layers.map(layer=>byId.get(layer.id))};
+        const rawConfig=withInitialLayerDepths(inspected,created);
         const baseline=inspected.status==='authored'?inspected.config:initialConfig??rawConfig;
         const config=assignNewManualLayerPositions(baseline,rawConfig);
         operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]});
@@ -906,7 +934,7 @@ export class LocalProjectAuthority {
       const removesAuthorLayoutState=action.type==='set-layout'&&action.mode==='auto'&&
         targetNodes.some(node=>node.position!==undefined||node.fixed===true);
       const requiresConfirmation=removesAuthorLayoutState&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
-      let next=clone(before);
+      let next;
       if(action.type==='add-layer'){
         if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
         if(action.autoLayout!==undefined&&typeof action.autoLayout!=='boolean')throw Error('图层排布选择无效。');
@@ -1005,17 +1033,10 @@ export class LocalProjectAuthority {
       const decoded=projectSession(current);
       const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent?.viewId);
       if(!view)throw Error('当前视图已不存在');
-      const editor=new ViewEditor(view),plan=planCanvasNodeCreation(decoded.editor,editor,intent.input);
+      const plan=planCanvasNodeIntent(decoded,view,intent.input);
       const before=inspectAuthoredDisplay(view);
-      const staged=stageLayerAuthoring(decoded.editor,editor,plan.input);
-      const result=inspectAuthoredDisplay(staged.viewEditor.view);
-      if(result.status!=='authored'||before.status==='occupied')throw Error('图层显示不可用');
-      const oldIds=new Set(before.status==='authored'?before.config.layers.map(layer=>layer.id):[]);
-      let working={...result.config,layers:result.config.layers.filter(layer=>oldIds.has(layer.id))};
-      for(const layer of result.config.layers)if(!oldIds.has(layer.id))
-        working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
-      const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
-      let config={...result.config,layers:result.config.layers.map(layer=>byId.get(layer.id))};
+      const created=planNewLayerDisplay(decoded.snapshot,view,plan.input);
+      let config=withInitialLayerDepths(before,created);
       // Older manual layers can lack a persisted space. Capture the pre-edit
       // transform, while it still matches the plane the author actually clicked.
       if(before.status==='authored'&&plan.input.display.kind==='node'){
@@ -1059,13 +1080,14 @@ export class LocalProjectAuthority {
       const existing=intent.selection.kind==='type'?decoded.schema.getRelationType(intent.selection.id):undefined;
       if(intent.selection.kind==='type'&&!existing)throw Error('所选关系类型已不存在，请重新选择');
       const accepts=(role,record)=>{const rule=existing?.roles[role];return !!rule&&(rule.max===undefined||rule.max>=1)&&(!rule.allowedTypes?.length||rule.allowedTypes.includes(record.typeId));};
-      if(existing&&!canCompleteCanvasLink(decoded.editor,existing,source.entityId,target.entityId,`relation:${randomUUID()}`))
+      if(existing&&!canCompleteCanvasLink(decoded,existing,source.entityId,target.entityId,`relation:${randomUUID()}`))
         return {revision:current.revision,requiresDetails:true,roles:{...(accepts('source',sourceRecord)?{source:[source.entityId]}:{}),...(accepts('target',targetRecord)?{target:[target.entityId]}:{})}};
       const typeId=existing?.id??`relation.default.${randomUUID()}`;
-      const planned=planCanvasLink(decoded.editor,view,{sourceDisplayId:source.id,targetDisplayId:target.id,typeId,
+      const planned=planCanvasLink(decoded,view,{sourceDisplayId:source.id,targetDisplayId:target.id,typeId,
         relationId:`user-relation:${randomUUID()}`,displayId:`relation-display:${randomUUID()}`,sourceBranchId:`branch:${randomUUID()}`,targetBranchId:`branch:${randomUUID()}`});
-      const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),planned);
-      const action={kind:'edit',operations:[...staged.operations.slice(0,-1),{type:'project.preference.canvas-link-type',typeId},staged.operations.at(-1)]};
+      const config=planNewLayerDisplay(decoded.snapshot,view,planned);
+      const action={kind:'edit',operations:[...planned.graphOperations,{type:'project.preference.canvas-link-type',typeId},
+        {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
       await preparePreview(api,current,input.requestId,action);
       const previewId=randomUUID();
       registerPreview(session,previewId,{kind:'canvas',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});

@@ -157,6 +157,8 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
   // nested objects or arrays are considered together without joining local displays.
   function scanForeignViewExtensions(view:Record<string,unknown>,viewIndex:number){
     if(typeof view.id!=='string')return;
+    const foreign=[...viewIds].filter(([target])=>target!==view.id);
+    if(!foreign.length)return;
     function inspect(value:unknown,path:string[],propertyKey?:string){
       const occurrences=new Map<string,number>();
       const add=(text:string)=>occurrences.set(text,(occurrences.get(text)??0)+1);
@@ -167,8 +169,8 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
         if(object(item))for(const [key,child] of Object.entries(item)){add(key);collect(child);}
       }
       collect(value);
-      for(const [target,removed] of viewIds){
-        if(target===view.id||!occurrences.has(target))continue;
+      for(const [target,removed] of foreign){
+        if(!occurrences.has(target))continue;
         if([...removed].some(id=>occurrences.has(id)&&(id!==target||(occurrences.get(id)??0)>1))){
           recordPath(path);return;
         }

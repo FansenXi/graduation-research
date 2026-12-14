@@ -8,7 +8,7 @@ function requireId(value:unknown,label:string):asserts value is string {
 }
 
 /** Prepare a new default record type and its first record as one graph transaction. */
-export function defaultNodeOperations(editor:WorkspaceEditor,input:DefaultNodeInput):EditOperation[] {
+export function defaultNodeOperations(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,input:DefaultNodeInput):EditOperation[] {
   requireId(input.recordId,'record ID');requireId(input.typeId,'record type ID');
   if(typeof input.name!=='string')throw Error('node name must be a string');
   if(editor.snapshot.records.has(input.recordId))throw Error('record ID already exists');
@@ -20,7 +20,7 @@ export function defaultNodeOperations(editor:WorkspaceEditor,input:DefaultNodeIn
 }
 
 /** Prepare a new unspecified relation type and relation; graph validation checks both endpoints. */
-export function defaultRelationOperations(editor:WorkspaceEditor,input:DefaultRelationInput):EditOperation[] {
+export function defaultRelationOperations(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,input:DefaultRelationInput):EditOperation[] {
   requireId(input.relationId,'relation ID');requireId(input.typeId,'relation type ID');
   requireId(input.sourceId,'source ID');requireId(input.targetId,'target ID');
   if(editor.snapshot.relations.has(input.relationId))throw Error('relation ID already exists');

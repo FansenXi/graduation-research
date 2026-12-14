@@ -1,5 +1,5 @@
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
-import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,ViewDefinition,GraphSnapshot,RelationEntity} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
 
@@ -12,27 +12,25 @@ export interface CoordinatedLayerHistoryEntry {
   beforeImplicitView?:boolean;afterImplicitView?:boolean;
 }
 
-/** Stage a newly created graph object and its explicit layer display on private editor copies. */
-export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
-  const beforeGraph=current.snapshot,beforeView=currentView.view,inspection=inspectAuthoredDisplay(beforeView);
+function creationTarget(beforeGraph:GraphSnapshot,beforeView:ViewDefinition,input:LayerCreationInput){
+  const inspection=inspectAuthoredDisplay(beforeView);
   if(inspection.status==='occupied'||inspection.status==='absent'&&!input.initialConfig)throw Error('a supported layer configuration is required');
   if(inspection.status==='authored'&&input.initialConfig)throw Error('cannot replace an existing layer configuration');
   const config=inspection.status==='authored'?inspection.config:structuredClone(input.initialConfig!),display=input.display;
   if(!config.layers.some(layer=>layer.id===display.layerId))throw Error('target layer does not exist');
   if(display.kind==='node'&&beforeGraph.records.has(display.recordId))throw Error('record already exists');
   if(display.kind==='relation'&&beforeGraph.relations.has(display.relationId))throw Error('relation already exists');
-  const editor=WorkspaceEditor.restoreSession(current.exportSession());
-  const viewEditor=ViewEditor.restoreSession(currentView.exportSession());
-  editor.transact(input.graphOperations);
+  return config;
+}
+
+function appendDisplay(config:AuthoredDisplayConfig,display:LayerCreationDisplay,relation?:RelationEntity){
   let next;
   if(display.kind==='node'){
-    if(!editor.snapshot.records.has(display.recordId))throw Error('new record was not created');
     const node:AuthoredViewNodeDisplay={id:display.id,entityId:display.recordId,layerId:display.layerId,
       ...(display.position?{position:structuredClone(display.position)}:{}),
       ...(display.fixed!==undefined?{fixed:display.fixed}:{})};
     next={...config,nodeDisplays:[...config.nodeDisplays,node]};
   }else{
-    const relation=editor.snapshot.relations.get(display.relationId);
     if(!relation)throw Error('new relation was not created');
     const expected=Object.entries(relation.roles).flatMap(([role,ids])=>ids.map(id=>JSON.stringify([role,id]))).sort();
     const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
@@ -45,9 +43,41 @@ export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEdit
     const relationDisplay={id:display.id,relationId:display.relationId,layerId:display.layerId,branches:structuredClone(display.branches)};
     next={...config,relationDisplays:[...config.relationDisplays,relationDisplay]};
   }
+  return next;
+}
+
+/** Compose a single new object's display for a subsequent unified graph/view
+ * transaction. The service generates only an optional type followed by a new
+ * entity. Bind roles to that exact upsert. The combined transaction performs
+ * the schema, graph and final view checks on the actual resulting workspace. */
+export function planNewLayerDisplay(beforeGraph:GraphSnapshot,view:ViewDefinition,input:LayerCreationInput){
+  const config=creationTarget(beforeGraph,view,input);
+  const {display,graphOperations:ops}=input;
+  const definition=display.kind==='node'?'schema.publish':'schema.relation.publish';
+  if(ops.length!==1&&(ops.length!==2||ops[0]!.type!==definition))
+    throw Error('expected a single new object and optional schema');
+  const op=ops.at(-1)!;
+  if(display.kind==='node'){
+    if(op.type!=='record.upsert'||op.value.id!==display.recordId)throw Error('new record was not created');
+    return appendDisplay(config,display);
+  }
+  if(op.type!=='relation.upsert'||op.value.id!==display.relationId)throw Error('new relation was not created');
+  return appendDisplay(config,display,op.value);
+}
+
+/** Stage a newly created graph object and its explicit layer display on private editor copies. */
+export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
+  const beforeGraph=current.snapshot,beforeView=currentView.view;
+  const config=creationTarget(beforeGraph,beforeView,input),display=input.display;
+  const editor=WorkspaceEditor.restoreSession(current.exportSession());
+  const viewEditor=ViewEditor.restoreSession(currentView.exportSession());
+  editor.transact(input.graphOperations);
+  const afterGraph=editor.snapshot;
+  if(display.kind==='node'&&!afterGraph.records.has(display.recordId))throw Error('new record was not created');
+  const next=appendDisplay(config,display,display.kind==='relation'?afterGraph.relations.get(display.relationId):undefined);
   const viewOperation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:next};
-  viewEditor.transact([viewOperation],editor.snapshot,input.v3?{authoredLayerDepth:'v3'}:{});
-  const historyEntry:CoordinatedLayerHistoryEntry={beforeGraphRevision:beforeGraph.revision,afterGraphRevision:editor.snapshot.revision,
+  viewEditor.transact([viewOperation],afterGraph,input.v3?{authoredLayerDepth:'v3'}:{});
+  const historyEntry:CoordinatedLayerHistoryEntry={beforeGraphRevision:beforeGraph.revision,afterGraphRevision:afterGraph.revision,
     viewId:beforeView.id,beforeView,afterView:viewEditor.view};
   const operations=[...structuredClone(input.graphOperations),{type:'view.edit' as const,viewId:beforeView.id,operations:[viewOperation]}];
   return {editor,viewEditor,historyEntry,operations};

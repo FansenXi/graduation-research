@@ -1,4 +1,4 @@
-import {decodeWorkspaceV3} from '../../package-io/src/index.js';
+import {decodeWorkspaceV3,validateWorkspaceV3Json} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,ViewEditor,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {assertDeletionReferences} from './deletion-references.js';
@@ -21,9 +21,29 @@ const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Arr
 const nonempty=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 const extra=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).some(key=>!keys.includes(key));
 
+// History captures JSON into private copies, so identity alone cannot match a
+// plan. Only an exact workspace + digest-bound command can reuse this result.
+// A concurrent preview or GC can evict the slot, in which case we replan.
+type PendingDeletion={workspace:string;command:string;plan:RelationDeletionPreview};
+let pending:WeakRef<PendingDeletion>|undefined;
+
+export async function prepareRelationDeletionForHistory(input:unknown,operation:RelationDeletionOperation,
+  prepare:(command:RelationDeletionOperation)=>Promise<void>){
+  const plan=await previewRelationDeletion(input,operation);
+  const {operation:original,...summary}=publicRelationDeletionPreview(plan);
+  const command={...original,expectedPreviewSha256:plan.previewSha256};
+  if(plan.canCommit){
+    const ticket={workspace:JSON.stringify(plan.baseline),command:JSON.stringify(command),plan};
+    pending=new WeakRef(ticket);
+    try{await prepare(structuredClone(command));}
+    finally{if(pending?.deref()===ticket)pending=undefined;}
+  }
+  return {command,summary};
+}
+
 /** Capture the complete workspace and intent; the digest binds a later commit to both. */
 export async function previewRelationDeletion(input:unknown,operation:RelationDeletionOperation):Promise<RelationDeletionPreview>{
-  requireJsonValue(input,'workspace');requireJsonValue(operation,'operation');
+  const text=requireJsonValue(input,'workspace'),command=requireJsonValue(operation,'operation');
   if(!object(operation)||!['relation.display.remove','relation.delete-with-displays'].includes(operation.type)||
     !Number.isSafeInteger(operation.expectedRelationRevision)||operation.expectedRelationRevision<0||
     operation.expectedPreviewSha256!==undefined&&!/^[0-9a-f]{64}$/.test(operation.expectedPreviewSha256))
@@ -33,8 +53,14 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
       extra(operation,['type','viewId','displayId','expectedRelationRevision','expectedPreviewSha256'])
     : !nonempty(operation.id)||extra(operation,['type','id','expectedRelationRevision','expectedPreviewSha256']))
     throw Error('invalid relation deletion operation');
-  const captured=structuredClone(input),op=structuredClone(operation);
-  const decoded=await decodeWorkspaceV3(JSON.stringify(captured)),raw=decoded.raw;
+  const op=structuredClone(operation),ticket=pending?.deref();
+  if(ticket?.workspace===text&&ticket.command===command){
+    const result=structuredClone(ticket.plan);
+    await Promise.resolve();
+    if(!sameValue(input,result.baseline)||!sameValue(operation,op))throw Error('relation deletion input changed');
+    return {...result,operation:op};
+  }
+  const decoded=await decodeWorkspaceV3(text),raw=decoded.raw,captured=raw;
   const {expectedPreviewSha256:_,...intent}=op;
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['mailuo-relation-deletion',1,captured,intent])));
   const previewSha256=[...new Uint8Array(hash)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -112,7 +138,7 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
   for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,
     removedEntities,removedByView,allBranchIds,nonBranch,'',removedCitations))
     block('opaque-reference','remaining resource references removed identity',resource);
-  if(!blockers.length)await decodeWorkspaceV3(JSON.stringify(candidate));
+  if(!blockers.length)await validateWorkspaceV3Json(JSON.stringify(candidate));
   if(!sameValue(input,captured)||!sameValue(operation,op))throw Error('relation deletion input changed');
   return {operation:op,previewSha256,relationId,displays,citationIds:local?[]:citationIds,preservedSourceIds,missingSourceIds,
     blockers,canCommit:blockers.length===0,baseline:raw as unknown as Record<string,unknown>,

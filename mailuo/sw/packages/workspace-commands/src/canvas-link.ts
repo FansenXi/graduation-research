@@ -9,14 +9,14 @@ export interface CanvasLinkInput {
   displayId:string;sourceBranchId:string;targetBranchId:string;
 }
 /** The named endpoint roles are explicit; the actual schema validates the proposed relation. */
-export function canCompleteCanvasLink(editor:WorkspaceEditor,type:RelationTypeDefinition|undefined,sourceId:string,targetId:string,relationId:string):boolean{
+export function canCompleteCanvasLink(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,type:RelationTypeDefinition|undefined,sourceId:string,targetId:string,relationId:string):boolean{
   if(!type||!Object.hasOwn(type.roles,'source')||!Object.hasOwn(type.roles,'target'))return false;
   const relation:RelationEntity={id:relationId,typeId:type.id,schemaVersion:type.version,roles:{source:[sourceId],target:[targetId]},fields:{}};
   return editor.schema.validateRelation(relation,editor.snapshot.records).ok;
 }
 
 /** Resolve the two concrete appearances before preparing the graph and layer transaction. */
-export function planCanvasLink(editor:WorkspaceEditor,view:ViewDefinition,input:CanvasLinkInput):LayerCreationInput{
+export function planCanvasLink(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,view:ViewDefinition,input:CanvasLinkInput):LayerCreationInput{
   for(const [name,value] of Object.entries(input))if(typeof value!=='string'||!value.trim())throw Error(`${name} must be a nonempty ID`);
   const inspection=inspectAuthoredDisplay(view);
   if(inspection.status!=='authored')throw Error('a supported layer configuration is required');

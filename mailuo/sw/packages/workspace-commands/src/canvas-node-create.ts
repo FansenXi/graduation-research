@@ -1,5 +1,5 @@
 import type {WorkspaceEditor,EditOperation} from '../../command-engine/src/index.js';
-import type {AuthoredDisplayConfig,TypeDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,TypeDefinition,ViewDefinition} from '../../core-model/src/index.js';
 import {createInitialAuthoredLayer,inspectAuthoredDisplay,type ViewEditor} from '../../view-engine/src/index.js';
 import {defaultNodeOperations} from './default-authoring.js';
 import {stageLayerAuthoring,type LayerCreationInput} from './layer-authoring.js';
@@ -43,11 +43,19 @@ function isReusableDefault(type:TypeDefinition):boolean{
 /** Prepare the same graph-and-display transaction used by the layer authoring form, without mutating either editor. */
 export function planCanvasNodeCreation(editor:WorkspaceEditor,viewEditor:ViewEditor,input:CanvasNodeCreationInput,
   createId:CanvasNodeIdFactory=randomId):CanvasNodeCreationPlan{
+  const {input:creation,...intent}=planCanvasNodeIntent(editor,viewEditor.view,input,createId);
+  return {...intent,baseline:captureCanvasNodeBaseline(editor,viewEditor,input.target),input:creation};
+}
+
+/** For the project service the checked session itself is the baseline. The
+ * standalone editor API still captures both editors for later revalidation. */
+export function planCanvasNodeIntent(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,view:ViewDefinition,input:CanvasNodeCreationInput,
+  createId:CanvasNodeIdFactory=randomId):Omit<CanvasNodeCreationPlan,'baseline'>{
   const position=input?.position;
   if(!position||typeof position.x!=='number'||typeof position.y!=='number'||!Number.isFinite(position.x)||!Number.isFinite(position.y))
     throw Error('落点坐标无效，请重新选择位置。');
   if(typeof input.name!=='string')throw Error('节点名称无效。');
-  const graph=editor.snapshot,view=viewEditor.view,inspection=inspectAuthoredDisplay(view);
+  const graph=editor.snapshot,inspection=inspectAuthoredDisplay(view);
   let initialConfig:AuthoredDisplayConfig|undefined,layerId:string;
   const nextId=(kind:CanvasNodeIdKind)=>{
     const id=createId(kind);
@@ -81,7 +89,7 @@ export function planCanvasNodeCreation(editor:WorkspaceEditor,viewEditor:ViewEdi
   const graphOperations:EditOperation[]=existing
     ?[{type:'record.upsert',value:{id:recordId,typeId,schemaVersion:existing.version,fields:{name}}}]
     :defaultNodeOperations(editor,{recordId,typeId,name});
-  return {recordId,displayId,layerId,typeId,baseline:captureCanvasNodeBaseline(editor,viewEditor,input.target),input:{graphOperations,
+  return {recordId,displayId,layerId,typeId,input:{graphOperations,
     ...(initialConfig?{initialConfig}:{}),
     display:{kind:'node',id:displayId,recordId,layerId,position:{x:position.x,y:position.y},fixed:true}}};
 }
