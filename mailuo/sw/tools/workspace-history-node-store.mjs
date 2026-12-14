@@ -75,10 +75,10 @@ async function sequence(root){
   if(!count||max+1!==count)throw Error('missing history store generation');
   return max;
 }
-// All store handles share at most one private, verified generation. A new
-// read checks the directory and hashes every byte from disk again. Retaining
-// the raw UTF-8 buffer alongside the serialized history would double its cost.
-const maxCachedBytes=32*1024*1024;
+// Share one verified generation across this process, never one per project.
+// Always rescan the directory and hash every dependency from disk. Keep
+// the expanded graph ahead of optional wire blocks when space runs short.
+const maxCachedBytes=64*1024*1024;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const measureHistory=createStoreHistoryFootprint();
 let latestVerified;

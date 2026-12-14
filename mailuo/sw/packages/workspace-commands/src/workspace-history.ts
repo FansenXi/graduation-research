@@ -64,7 +64,7 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 // The fragment allowance includes both ordered indexes, the three group
 // tables, the byte views and their backing buffers. Keep one weak generation.
 const groupIndexes=historyWireLimit()?new Map(['past','future','receipts'].map(name=>[name,createHistoryGroupIndex()])):undefined;
-const textAllowance=groupIndexes?6*1024*1024-groupIndexBudget:1024*1024;
+const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget:1024*1024;
 const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
 const writeEnvelope=createCompactWriter();
 function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:number}{

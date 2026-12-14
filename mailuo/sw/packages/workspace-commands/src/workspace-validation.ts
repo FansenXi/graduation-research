@@ -1,3 +1,4 @@
+import {maxWireParts} from './history-wire-parts.js';
 import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
 import {decodeWorkspaceVersioned,validateFrozenWorkspaceV3,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
 
@@ -13,29 +14,72 @@ const nativeCrypto=host?.versions?.node&&typeof host.getBuiltinModule==='functio
 const maxSynchronousHashLength=1024*1024;
 // When native publishing already owns the input in fragments it can hash
 // those bytes in place. Still bound synchronous work for oversized images.
-const maxFragmentBytes=8*1024*1024;
+const maxFragmentBytes=12*1024*1024;
 const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('node:buffer') as {Buffer?:{byteLength(text:string):number}})?.Buffer:undefined;
 // Keep large digests on Web Crypto. The native host can measure and
 // encode its segments directly into one contiguous input without first
 // allocating a second full JavaScript string.
 export function historyWireLimit(){
-  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?4*maxSynchronousHashLength:0;
+  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?8*maxSynchronousHashLength:0;
 }
+// A compact publication often differs in just the ends of a few blocks.
+// Encoding every unchanged multilingual block twice (byteLength + update)
+// can take longer than SHA-256. Keep one weak generation by exact string
+// value. The frozen parts array already owns the keys. The byte buffers
+// never leave this module or become a substitute for hashing the new order.
+type WireBlocks={encoded:Map<string,Uint8Array>;size:number};
+const wireByteBudget=8*1024*1024;
+let previousParts:WeakRef<readonly string[]>|undefined;
+let previousEncoding=new WeakMap<readonly string[],WireBlocks>();
+
+function wireInput(parts:readonly string[],byteLength:(text:string)=>number){
+  const remember=Object.isFrozen(parts)&&parts.length<=maxWireParts;
+  const prior=remember?previousParts?.deref():undefined;
+  const known=prior&&previousEncoding.get(prior);
+  const encoded=new Map<string,Uint8Array>(),input:(string|Uint8Array)[]=[];
+  // Reserve space for the entire previous pass while issuing new buffers.
+  let free=wireByteBudget-(known?.size??0),size=0,bytes=0;
+  const encoder=new TextEncoder();
+  for(let i=0;i<parts.length;i++){
+    const text=parts[i]!;
+    let block=encoded.get(text)??known?.encoded.get(text);
+    const length=block?.byteLength??byteLength(text);
+    if(!block&&remember&&length!==text.length&&length>=1024&&length+256<=free){
+      const data=encoder.encode(text);
+      const cost=data.buffer.byteLength+256;
+      if(cost<=free){block=data;free-=cost;}
+    }
+    if(block&&!encoded.has(text)){
+      encoded.set(text,block);
+      size+=block.buffer.byteLength+256;
+    }
+    input.push(block??text);
+    bytes+=length;
+  }
+  if(remember){
+    previousParts=new WeakRef(parts);
+    previousEncoding=new WeakMap([[parts,{encoded,size}]]);
+  }
+  return {input,bytes};
+}
+
 export async function digestHistoryWire(parts:readonly string[]){
   if(!nativeBuffer||!nativeCrypto||!historyWireLimit()){
     const data=new TextEncoder().encode(parts.join(''));
     return {bytes:data.length,value:await digest(data)};
   }
-  let bytes=0;
-  for(let i=0;i<parts.length;i++)bytes+=nativeBuffer.byteLength(parts[i]!);
+  const {input,bytes}=wireInput(parts,nativeBuffer.byteLength);
   if(bytes<=maxFragmentBytes){
     const hash=nativeCrypto.createHash('sha256');
-    for(let i=0;i<parts.length;i++)hash.update(parts[i]!);
+    for(let i=0;i<input.length;i++)hash.update(input[i]!);
     return {bytes,value:hash.digest('hex')};
   }
   const encoded=new Uint8Array(bytes),encoder=new TextEncoder();
   let offset=0;
-  for(let i=0;i<parts.length;i++)offset+=encoder.encodeInto(parts[i]!,encoded.subarray(offset)).written;
+  for(const block of input){
+    if(typeof block==='string')offset+=encoder.encodeInto(block,encoded.subarray(offset)).written;
+    else{encoded.set(block,offset);offset+=block.byteLength;}
+  }
   return {bytes,value:await digest(encoded)};
 }
 export async function digest(value:string|Uint8Array<ArrayBuffer>):Promise<string>{

@@ -76,3 +76,43 @@ test('large native and Web Crypto digests agree with the complete ordered UTF-8 
     }
   }
 });
+
+test('ordered hashing reuses only exact immutable UTF-8 blocks, including duplicates and reordered spans',async()=>{
+  const block='跨层引用 🪐'.repeat(1600),edit=block.slice(0,-2)+'🚀';
+  const original=TextEncoder.prototype.encode;
+  const count=new Map();
+  TextEncoder.prototype.encode=function(text){
+    if(text===block||text===edit)count.set(text,(count.get(text)??0)+1);
+    return original.call(this,text);
+  };
+  try{
+    const first=Object.freeze(['[',block,',',block,']']);
+    await equalBytes(first.join(''),first);
+    const second=Object.freeze([edit,'|',block,'|',edit]);
+    await equalBytes(second.join(''),second);
+    const next=Object.freeze([block,edit]);
+    await equalBytes(next.join(''),next);
+    // The public mutable input can change even between repeated calls.
+    const draft=[block,'?'];
+    const before=digestHistoryWire(draft);
+    draft[0]=edit;
+    assert.equal((await before).value,hash(block+'?'));
+    assert.equal((await digestHistoryWire(draft)).value,hash(edit+'?'));
+    if(typeof process.getBuiltinModule==='function'){
+      assert.equal(count.get(block),1);
+      assert.equal(count.get(edit),1);
+    }
+    assert.equal(first[1],block);
+  }finally{TextEncoder.prototype.encode=original;}
+});
+
+test('a long multilingual wire image can switch projects, roll the byte budget and return exactly',async()=>{
+  const blocks=Array.from({length:290},(_,i)=>i+'汉🪐'.repeat(5500));
+  const ascii='x'.repeat(64*1024);
+  for(const image of [blocks,blocks.slice().reverse(),[ascii,blocks[2],ascii],blocks,
+    [...blocks,...blocks.slice(0,80)].reverse()]){
+    const frozen=Object.freeze(image);
+    const expected=frozen.join('');
+    assert.deepEqual(await digestHistoryWire(frozen),{bytes:Buffer.byteLength(expected),value:hash(expected)});
+  }
+});

@@ -2,7 +2,8 @@
 // The ordered stream can reuse complete string blocks. Only the two edges
 // of a span need copying, so a small slice never owns a previous envelope.
 const blockSize=16*1024;
-const maxParts=256;
+// Bound the block index alongside the separate text length limit.
+export const maxWireParts=512;
 
 export function createWireParts(source:string,previous:readonly string[]|undefined){
   const parts:string[]=[],pending:string[]=[];
@@ -48,7 +49,7 @@ export function createWireParts(source:string,previous:readonly string[]|undefin
   function finish(limit:number){
     flush();
     const length=parts.reduce((sum,part)=>sum+part.length,0);
-    if(length<blockSize||length>limit||parts.length>maxParts)return {text:parts.join('')};
+    if(length<blockSize||length>limit||parts.length>maxWireParts)return {text:parts.join('')};
     let text='';
     for(let i=0;i<parts.length;i++)text+=parts[i]!;
     return {text,parts:Object.freeze(parts)};

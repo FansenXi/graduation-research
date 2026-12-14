@@ -1,7 +1,7 @@
 import {createWireParts} from './history-wire-parts.js';
 // Divide the history text allowance between canonical fragments and the
 // two offset tables that can coexist while preparing a new publication.
-export const offsetBudget=128*1024;
+export const offsetBudget=256*1024;
 const bytesPerPass=offsetBudget/2;
 type Index={rows:WeakRef<readonly unknown[]>;ends:Uint32Array};
 type WorkspaceIndex={value:WeakRef<object>;positions:Uint32Array};
