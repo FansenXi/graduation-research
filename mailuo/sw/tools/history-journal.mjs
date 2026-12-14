@@ -135,15 +135,17 @@ function snapshotFile(common,image,serialized){
   if(bytes.length>=MIN_IMAGE&&bytes.length<=MAX_IMAGE){
     const packed=deflateRawSync(bytes,{level:1});
     if(4*Math.ceil(packed.length/3)+128<bytes.length){
-      return file({...common,version:PACKED_VERSION,kind:'snapshot',codec:'deflate-raw',
-        rawLength:bytes.length,data:packed.toString('base64')});
+      return {bytes:file({...common,version:PACKED_VERSION,kind:'snapshot',codec:'deflate-raw',
+        rawLength:bytes.length,data:packed.toString('base64')})};
     }
   }
   const prefix=JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":';
-  // The checksum includes the closing brace of the body. The stored frame
-  // replaces it with the checksum member, exactly as checksummed() does.
-  const checksum=createHash('sha256').update(prefix).update(bytes).update('}').digest('hex');
-  return Buffer.concat([Buffer.from(prefix),bytes,Buffer.from(',"checksum":"'+checksum+'"}\n')]);
+  // The body checksum and file digest cover the exact same image. Only
+  // their endings differ, so fork the SHA-256 state before the closing brace.
+  const hash=createHash('sha256').update(prefix).update(bytes);
+  const checksum=hash.copy().update('}').digest('hex');
+  const trailer=Buffer.from(',"checksum":"'+checksum+'"}\n');
+  return {bytes:Buffer.concat([Buffer.from(prefix),bytes,trailer]),digest:hash.update(trailer).digest('hex')};
 }
 function readSnapshot(frame){
   if(frame.version===VERSION)return frame.image;
@@ -166,20 +168,20 @@ export function writeFrame(record,previous,inspection,checkpointEnvelope){
   const {sequence}=record;
   const compact=inspection&&(checkpointEnvelope??compactImageForStore(record.serialized));
   const packed=compact?{image:{...record,serialized:compact}}:inspection?packRecord(record):{};
-  let bytes,parents=[];
+  let bytes,digest,parents=[];
   if(!packed.image||!previous&&!checkpointEnvelope){
     bytes=encode(record);
   }else{
     const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
     if(checkpointEnvelope||sequence%SNAPSHOT_INTERVAL===0||!previous?.image){
-      bytes=snapshotFile(common,packed.image,compact?record.serialized:undefined);
+      ({bytes,digest}=snapshotFile(common,packed.image,compact?record.serialized:undefined));
     }else{
       parents=previous.chain;
       const delta=diffJson(previous.image,packed.image);
       bytes=file({...common,kind:'delta',parent:parents.at(-1).digest,delta});
     }
   }
-  const chain=[...parents,{sequence,digest:hashBytes(bytes),size:bytes.byteLength}];
+  const chain=[...parents,{sequence,digest:digest??hashBytes(bytes),size:bytes.byteLength}];
   return {...packed,bytes,chain};
 }
 

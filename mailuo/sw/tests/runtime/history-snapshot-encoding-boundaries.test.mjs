@@ -50,6 +50,7 @@ for(const [description,target,fill] of [
   const {record,image,bytes}=makeRecord(target,fill);
   const frame=writeFrame(record,previous,{digest:hash(record.serialized)});
   assert.deepEqual(frame.bytes,reference(record,image,bytes));
+  assert.deepEqual(frame.chain,[{sequence,digest:hash(frame.bytes),size:frame.bytes.length}]);
   const saved=JSON.parse(frame.bytes.toString('utf8'));
   assert.equal(saved.version,['at minimum','at maximum'].includes(description)?2:1);
   if(saved.version===2)assert.deepEqual(inflateRawSync(Buffer.from(saved.data,'base64')),bytes);
