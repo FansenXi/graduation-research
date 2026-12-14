@@ -237,3 +237,50 @@ test('a compact store starts with the same checked v2 bytes and rejects a forged
   await assert.rejects(b.startWorkspaceSession('initial',{...input,id:'another'}),/already exists/);
   assert.equal(JSON.stringify((await b.loadWorkspaceSession('initial')).workspace),JSON.stringify(input));
 });
+
+test('canonical stack groups survive complete and partial undo runs, reordering and a new redo branch',async()=>{
+  const store=createInMemoryWorkspaceHistoryStore();store.compactHistory=true;
+  const api=createWorkspaceHistoryApi(store),workspaceId='stack-group-boundaries';
+  let session=await api.startWorkspaceSession(workspaceId,fixture);
+  const start=structuredClone(session.workspace),seen=new Set();
+  const commit=async action=>{
+    const revision=session.revision+1,requestId='request-'+revision;
+    const prepared=await api.prepareHistoryAction(session,{workspaceId,requestId,expectedRevision:revision-1,action});
+    session=(await api.commitHistoryAction(session,prepared)).session;
+    const serialized=api.serializeWorkspaceSession(session),envelope=JSON.parse(serialized);
+    // The independent encoder neither consults indexes nor reuses bytes.
+    assert.equal(envelope.checksum,hash(canonical(envelope.state)));
+    assert.equal(envelope.state.revision,revision);
+    assert.equal(envelope.state.receipts.length,revision);
+    assert.equal(envelope.state.receipts.at(-1).requestId,requestId);
+    assert.equal(envelope.version,3);
+    seen.add(envelope.checksum);
+  };
+  const rename=async name=>{
+    const value=structuredClone(session.workspace.records[0]);
+    value.fields.name=name;
+    await commit({kind:'edit',operations:[{type:'record.upsert',expectedRevision:value.revision??0,value}]});
+  };
+  for(let i=1;i<=65;i++)await rename('第'+i+'章「𠮷😀」');
+  for(let i=0;i<34;i++)await commit({kind:'undo'});
+  assert.equal(session.workspace.records[0].fields.name,'第31章「𠮷😀」');
+  for(let i=0;i<2;i++)await commit({kind:'redo'});
+  await rename('新分支');assert.equal(session.canRedo,false);
+  for(let i=0;i<34;i++)await commit({kind:'undo'});
+  assert.deepEqual(session.workspace,start);
+  assert.equal(seen.size,session.revision);
+  await commit({kind:'redo'});assert.equal(session.workspace.records[0].fields.name,'第1章「𠮷😀」');
+});
+
+test('fixed-size history groups never retain a token for different rows in the same slots',async()=>{
+  const {createHistoryGroupIndex,rowsPerGroup}=await import('../../dist/workspace-commands/src/history-text-cache.js');
+  const group=createHistoryGroupIndex();
+  const rows=Object.freeze(Array.from({length:2*rowsPerGroup+1},(_,n)=>Object.freeze({n})));
+  const keys=group(rows);assert.equal(keys.length,2);
+  const same=group(Object.freeze(rows.slice(0,-1)));
+  assert.equal(keys[0],same[0]);assert.equal(keys[1],same[1]);
+  const changed=rows.with(rowsPerGroup,Object.freeze({...rows[rowsPerGroup]}));
+  const next=group(Object.freeze(changed));assert.equal(next[0],keys[0]);assert.notEqual(next[1],keys[1]);
+  const moved=changed.with(0,changed[1]).with(1,changed[0]);
+  const after=group(Object.freeze(moved));assert.notEqual(after[0],next[0]);assert.equal(after[1],next[1]);
+});

@@ -1,7 +1,7 @@
 import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
-import {historyTextCache} from './history-text-cache.js';
+import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
 import {digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
@@ -60,25 +60,41 @@ function canonicalChildren(value:unknown,encode:(child:unknown)=>string):string{
 }
 function canonical(value:unknown):string{return canonicalChildren(value,canonical);}
 
-// The checksum uses canonical JSON, independent of the ordered wire format.
-// Retain UTF-8 fragments under the same cap so a shared row is encoded only
-// once. Never expose a cached view or its backing buffer to a caller.
-const encodeCompact=historyTextCache<Uint8Array>(1024*1024-offsetBudget);
+// The canonical checksum and ordered session are separate byte streams.
+// The fragment allowance includes both ordered indexes, the three group
+// tables, the byte views and their backing buffers. Keep one weak generation.
+const groupIndexes=historyWireLimit()?new Map(['past','future','receipts'].map(name=>[name,createHistoryGroupIndex()])):undefined;
+const textAllowance=groupIndexes?6*1024*1024-groupIndexBudget:1024*1024;
+const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
 const writeEnvelope=createCompactWriter();
 function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:number}{
   return encodeCompact(reuse=>{
-    const encoder=new TextEncoder();
+    const encoder=new TextEncoder(),encode=(value:unknown)=>encoder.encode(canonical(value));
     const parts:(Uint8Array|number)[]=[];
     let length=0;
     const bytes=(part:Uint8Array)=>{parts.push(part);length+=part.byteLength;};
     const punctuation=(token:string)=>{parts.push(token.charCodeAt(0));length++;};
-    function append(value:unknown,depth:number):void{
-      // Expose individual past, future and receipt entries, plus rows of
-      // the workspace's collections. Each fragment is a whole JSON value:
-      // surrogate pairs and escape sequences never cross a boundary.
+    function append(value:unknown,depth:number,field?:string):void{
       if(Array.isArray(value)&&depth<=2){
         punctuation('[');
-        for(let i=0;i<value.length;i++){
+        // Only group complete runs in a private, deeply frozen stack.
+        // An incomplete tail still reuses its individual unchanged rows.
+        const group=depth===1&&field&&value.length>=rowsPerGroup&&deeplyFrozen.has(value)?groupIndexes?.get(field):undefined;
+        let i=0;
+        if(group){
+          const keys=group(value);
+          for(let j=0;j<keys.length;j++){
+            if(i)punctuation(',');
+            const start=i;
+            bytes(reuse(keys[j]!,()=>{
+              const items=new Array<string>(rowsPerGroup);
+              for(let k=0;k<rowsPerGroup;k++)items[k]=canonical(value[start+k]);
+              return encoder.encode(items.join(','));
+            }));
+            i+=rowsPerGroup;
+          }
+        }
+        for(;i<value.length;i++){
           if(i)punctuation(',');
           append(value[i],depth+1);
         }
@@ -91,12 +107,11 @@ function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:n
           first=false;
           bytes(encoder.encode(JSON.stringify(key)));
           punctuation(':');
-          append(value[key],depth+1);
+          append(value[key],depth+1,key);
         }
         punctuation('}');
       }else{
-        const encode=()=>encoder.encode(canonical(value));
-        bytes(object(value)&&deeplyFrozen.has(value)?reuse(value,encode):encode());
+        bytes(object(value)&&deeplyFrozen.has(value)?reuse(value,encode):encode(value));
       }
     }
     append(payload,0);

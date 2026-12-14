@@ -11,6 +11,9 @@ const host=(globalThis as {process?:{versions?:{node?:string};getBuiltinModule?:
 const nativeCrypto=host?.versions?.node&&typeof host.getBuiltinModule==='function'?
   host.getBuiltinModule('node:crypto') as NativeCrypto:undefined;
 const maxSynchronousHashLength=1024*1024;
+// When native publishing already owns the input in fragments it can hash
+// those bytes in place. Still bound synchronous work for oversized images.
+const maxFragmentBytes=8*1024*1024;
 const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('node:buffer') as {Buffer?:{byteLength(text:string):number}})?.Buffer:undefined;
 // Keep large digests on Web Crypto. The native host can measure and
 // encode its segments directly into one contiguous input without first
@@ -25,7 +28,7 @@ export async function digestHistoryWire(parts:readonly string[]){
   }
   let bytes=0;
   for(let i=0;i<parts.length;i++)bytes+=nativeBuffer.byteLength(parts[i]!);
-  if(bytes<=maxSynchronousHashLength){
+  if(bytes<=maxFragmentBytes){
     const hash=nativeCrypto.createHash('sha256');
     for(let i=0;i<parts.length;i++)hash.update(parts[i]!);
     return {bytes,value:hash.digest('hex')};
@@ -46,12 +49,13 @@ export async function digest(value:string|Uint8Array<ArrayBuffer>):Promise<strin
 // bounded batches to Node's synchronous hash instead of making a second full
 // image. Other hosts retain the existing contiguous Web Crypto input.
 export async function digestHistoryParts(parts:readonly (Uint8Array|number)[],length:number):Promise<string>{
-  if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&length<=maxSynchronousHashLength){
+  if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&length<=maxFragmentBytes){
     const hash=nativeCrypto.createHash('sha256');
     const buffer=new Uint8Array(Math.min(length,64*1024));
     let used=0;
     const flush=()=>{if(used){hash.update(buffer.subarray(0,used));used=0;}};
-    for(const part of parts){
+    for(let i=0;i<parts.length;i++){
+      const part=parts[i]!;
       if(typeof part==='number'){
         if(used===buffer.length)flush();
         buffer[used++]=part;
@@ -67,7 +71,8 @@ export async function digestHistoryParts(parts:readonly (Uint8Array|number)[],le
   }
   const bytes=new Uint8Array(length);
   let offset=0;
-  for(const part of parts){
+  for(let i=0;i<parts.length;i++){
+    const part=parts[i]!;
     if(typeof part==='number')bytes[offset++]=part;
     else{bytes.set(part,offset);offset+=part.byteLength;}
   }
