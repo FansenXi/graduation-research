@@ -83,6 +83,8 @@ test('geometry updates keep only the unchanged registry and recompute placement 
   const changes=[
     d=>{d.nodeDisplays[0].position.x+=170;},
     d=>{d.nodeDisplays[0].position.y+=90;d.layers[1].visible=false;},
+    d=>{d.nodeDisplays[1].mailuoParentDisplayId=d.nodeDisplays[0].id;d.nodeDisplays[0].mailuoCollapsed=true;},
+    d=>{d.nodeDisplays[1].mailuoParentDisplayId=d.nodeDisplays[0].id;},
     d=>{d.layers[0].mailuoLayoutMode='auto';for(const node of d.nodeDisplays)if(node.layerId===d.layers[0].id){delete node.position;delete node.fixed;}},
     d=>{d.layers[0].mailuoLayoutMode='manual';},
   ];
@@ -105,4 +107,30 @@ test('geometry updates keep only the unchanged registry and recompute placement 
     previous=reused;
   }
   assert.deepEqual(initial.plan.base,before);
+});
+
+test('a renamed or reordered plane has fresh labels and order while the unchanged style targets stay reusable',async()=>{
+  const {ws,data,initial}=await first();
+  const original=structuredClone(initial.labels);
+  const large=raw=>{
+    for(const label of raw.nodes.values()){label.width+=350;label.text+=' 拍摄时的字体';}
+    return raw;
+  };
+  const wider=planCanvas('here',ws,data,large,initial);
+  assert.notDeepEqual(wider.labels,original);
+  const current=planCanvas('here',ws,data,measure,wider);
+  assert.deepEqual(current.labels,original);
+  const next=await parseProjectWorkspace(changed(c=>{
+    c.layers[0].name='修改后的图层名称会影响下方的说明与标签尺寸';
+    c.layers.reverse();
+  }),ws);
+  const refreshed=planCanvas('here',next,data,measure,current),fresh=planCanvas('here',next,data,measure);
+  assert.equal(refreshed.plan.registry.styles===initial.plan.registry.styles,true);
+  assert.equal(refreshed.plan.registry.projection===initial.plan.registry.projection,true);
+  assert.notEqual(refreshed.plan.registry,initial.plan.registry);
+  assert.deepEqual(refreshed.labels,fresh.labels);
+  assert.notDeepEqual(refreshed.labels,original);
+  assert.deepEqual(refreshed.plan.base,fresh.plan.base);
+  assert.deepEqual(await refreshed.plan.layout(),await fresh.plan.layout());
+  assert.deepEqual(initial.labels,original);
 });

@@ -81,8 +81,8 @@ export function useAuthoredCanvas(
 
 type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
 
-/** Keep geometry by layout key. Additional reuse needs an identical
- * graph and proof that only placement or visibility changed in this view. */
+/** Reuse geometry by layout key. A shared style resolver also requires
+ * the same graph, display identities and style inputs in this view. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
   data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
   sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
