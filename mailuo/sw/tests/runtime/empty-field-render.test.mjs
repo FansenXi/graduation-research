@@ -122,7 +122,7 @@ test('empty structural nodes retain their material and resume after a skipped up
   const structural=meshFrom(element.props.children[1]);
   const update=(present,position)=>ref.current.update(present?[node('group',position)]:[],frames(position),{},view);
   const measured=verifyCycles({object:structural,update,attribute:()=>structural.geometry.getAttribute('aOffset'),
-    expectedWarmCalls:9,expectedWarmBytes:1104,expectedChangedCalls:7,expectedChangedBytes:528,counts:()=>ref.current.counts().structural});
+    expectedWarmCalls:9,expectedWarmBytes:1104,expectedChangedCalls:1,expectedChangedBytes:12,counts:()=>ref.current.counts().structural});
   t.diagnostic(JSON.stringify(measured));
 });
 
@@ -131,7 +131,7 @@ test('empty ordinary records resume after all nodes switch to custom styles',t=>
   const records=meshFrom(element.props.children[0]);
   const update=(present,position)=>ref.current.update(present?[node('record',position)]:[],frames(position),{},view);
   const measured=verifyCycles({object:records,update,attribute:()=>records.geometry.getAttribute('aOffset'),
-    expectedWarmCalls:9,expectedWarmBytes:4256,expectedChangedCalls:7,expectedChangedBytes:2816,counts:()=>ref.current.counts().records});
+    expectedWarmCalls:9,expectedWarmBytes:4256,expectedChangedCalls:1,expectedChangedBytes:12,counts:()=>ref.current.counts().records});
   t.diagnostic(JSON.stringify(measured));
 });
 
@@ -173,4 +173,83 @@ test('capacity growth after an empty frame retains the live node material',()=>{
   ref.current.update([],new Map(),{},view);assert.deepEqual(gl.render(object),[]);
   ref.current.update(nodes,positions,{},view);gl.render(object);assertUploaded(gl,object);
   assert.equal(gl.programCount,1);
+});
+
+test('node uploads preserve pending changes, exact float values, and restored contexts',()=>{
+  const ref={current:null},element=NodeField({adapter,quality:{}},ref),object=meshFrom(element.props.children[0]);
+  const nodes=Array.from({length:3},(_,i)=>({...node('record',[i,0,0]),renderId:`node-${i}`,state:'default'}));
+  const current=new Map(nodes.map(item=>[item.renderId,{position:[...item.position],opacity:1,weight:1,emphasis:0}]));
+  const update=(focusDepth=45)=>ref.current.update(nodes,current,{}, {...view,focusDepth});
+  const offset=()=>object.geometry.getAttribute('aOffset');
+  const gl=renderer();
+  update();gl.render(object);assertUploaded(gl,object);
+  for(const attribute of Object.values(object.geometry.attributes))assert.equal(attribute.updateRanges.length,0);
+
+  // Uniforms can change even when no instance attribute needs uploading.
+  update(70);assert.equal(object.material.uniforms.uFocusDepth.value,70);
+  assert.deepEqual(gl.render(object),[]);
+  current.get('node-1').position[0]=1+Number.EPSILON;
+  update(70);assert.deepEqual(gl.render(object),[],'values with identical Float32 representation need no upload');
+
+  // Disjoint writes accumulate across skipped frames; restoring a previous
+  // value before the next draw must not discard the pending GPU update.
+  const before=Buffer.from(gl.contents(offset()));
+  current.get('node-0').position[0]=10;update();
+  current.get('node-2').position[0]=20;update();
+  for(let i=0;i<100;i++){
+    current.get('node-0').position[0]=i%2?10:11;update();
+    assert.equal(offset().updateRanges.length,1,'pending range storage stays bounded');
+  }
+  assert.ok(gl.contents(offset()).equals(before));
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:36});assertUploaded(gl,object);
+  current.get('node-1').position[0]=8;update();
+  current.get('node-1').position[0]=1;update();
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:12});assertUploaded(gl,object);
+
+  current.get('node-1').position[1]=-0;update();
+  assert.equal(Object.is(offset().array[4],-0),true);
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:12});assertUploaded(gl,object);
+  current.get('node-1').position[1]=0;update();
+  assert.equal(Object.is(offset().array[4],0),true);
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:12});assertUploaded(gl,object);
+  current.get('node-1').position[2]=NaN;update();gl.render(object);assertUploaded(gl,object);
+  update();assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:12},'NaN is conservatively treated as changed');
+  current.get('node-1').position[2]=0;update();gl.render(object);assertUploaded(gl,object);
+
+  // A new renderer models a restored WebGL context: Three must create all
+  // buffers from the current arrays even when the application did not change.
+  const restored=renderer();update();
+  assert.deepEqual(summary(restored.render(object)),{calls:9,bytes:4256});assertUploaded(restored,object);
+  current.get('node-2').position[2]=7;update();
+  assert.deepEqual(summary(restored.render(object)),{calls:1,bytes:12});assertUploaded(restored,object);
+});
+
+test('node transitions and search changes update their shader attributes',()=>{
+  const ref={current:null},element=NodeField({adapter,quality:{}},ref),object=meshFrom(element.props.children[0]);
+  const item={...node('record',[2,0,0]),state:'default'},frame={position:[2,0,0],opacity:1,weight:1,emphasis:0};
+  const current=new Map([['node',frame]]),matches=new Set(),gl=renderer();
+  const update=()=>ref.current.update([item],current,{},view,matches);
+  const attr=name=>object.geometry.getAttribute(name);
+  update();gl.render(object);assertUploaded(gl,object);
+  const initial=new Map(Object.entries(object.geometry.attributes).map(([name,value])=>[name,Buffer.from(bytes(value))]));
+
+  frame.opacity=.4;frame.weight=.5;frame.emphasis=.2;update();
+  assert.deepEqual(summary(gl.render(object)),{calls:3,bytes:12});assertUploaded(gl,object);
+  assert.equal(attr('aOpacity').getX(0),Math.fround(.4));
+  assert.equal(attr('aEmphasis').getX(0),Math.fround(.2));
+  item.semanticLevel=2;update();
+  assert.deepEqual(summary(gl.render(object)),{calls:2,bytes:8});assertUploaded(gl,object);
+  assert.equal(attr('aSemanticLevel').getX(0),2);
+
+  matches.add('node');update();gl.render(object);assertUploaded(gl,object);
+  assert.equal(attr('aHighlight').getX(0),1);
+  assert.equal(attr('aOpacity').getX(0),1);
+  assert.equal(attr('aColor').getX(0),Math.fround(0x6d/255));
+
+  // Restore all inputs before drawing; the last frame and the GPU must both
+  // match the original buffers, including the transition-related attributes.
+  matches.clear();update();item.semanticLevel=0;update();
+  frame.opacity=1;frame.weight=1;frame.emphasis=0;update();
+  gl.render(object);assertUploaded(gl,object);
+  for(const [name,value] of Object.entries(object.geometry.attributes))assert.ok(bytes(value).equals(initial.get(name)),name);
 });

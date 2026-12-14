@@ -24,8 +24,34 @@ const hexToRgb = (hex: string): [number, number, number] => {
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 };
 
+// Buffer attributes contain Float32, so compare their actual representation,
+// including the sign of zero. NaNs always count as changed.
+function sameFloat32(current: number, next: number): boolean {
+  const rounded = Math.fround(next);
+  return current === rounded && (rounded !== 0 || 1 / current === 1 / rounded);
+}
+
+// Keep one bounded range per attribute, including any update not yet sent by
+// Three. A hidden/skipped frame may be followed by several new writes.
+function updateRange(attribute: THREE.BufferAttribute, first: number, last: number): void {
+  if (last < 0) return;
+  let start = first * attribute.itemSize, end = (last + 1) * attribute.itemSize;
+  for (const pending of attribute.updateRanges) {
+    start = Math.min(start, pending.start);
+    end = Math.max(end, pending.start + pending.count);
+  }
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(start, end - start);
+  attribute.needsUpdate = true;
+}
+
 function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, adapter: SpatialAdapterResult, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number},searchMatches?:ReadonlySet<string>) {
   const count = Math.min(nodes.length, field.capacity);
+  const offsets = field.offsets.array as Float32Array, scales = field.scales.array as Float32Array;
+  const colors = field.colors.array as Float32Array, opacities = field.opacities.array as Float32Array;
+  const emphasisValues = field.emphasis.array as Float32Array, levels = field.levels.array as Float32Array, highlight = field.highlight.array as Float32Array;
+  let offsetFirst = count, offsetLast = -1, scaleFirst = count, scaleLast = -1, colorFirst = count, colorLast = -1;
+  let opacityFirst = count, opacityLast = -1, emphasisFirst = count, emphasisLast = -1, levelFirst = count, levelLast = -1, highlightFirst = count, highlightLast = -1;
   for (let index = 0; index < count; index++) {
     const node = nodes[index]!;
     const frame = frames.get(node.renderId);
@@ -53,25 +79,45 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
     if (node.state === 'dimmed'&&!frame?.relationEndpoint) opacity *= .48;
     if (selected) opacity = Math.min(1, opacity + .18);
     if(selected||match)opacity=1;
-    field.offsets.setXYZ(index, position[0], position[1], position[2]);
     // Faded context nodes shrink so a dived camera is not blocked by the macro plane.
     const contextScale = .55 + .45 * Math.min(1, opacity);
-    field.scales.setX(index, (desiredPx / Math.max(.5, view.pxPerWorld)) * (.9 + .2 * weight) * contextScale);
-    field.colors.setXYZ(index, red, green, blue);
-    field.opacities.setX(index, Math.max(0, Math.min(1, opacity)));
-    field.emphasis.setX(index, Math.min(1, emphasis + (selected ? .45 : related ? .18 : 0)));
-    field.levels.setX(index, node.semanticLevel);
-    field.highlight.setX(index,selected||match?1:0);
+    const scale = (desiredPx / Math.max(.5, view.pxPerWorld)) * (.9 + .2 * weight) * contextScale;
+    const alpha = Math.max(0, Math.min(1, opacity));
+    const emphasisValue = Math.min(1, emphasis + (selected ? .45 : related ? .18 : 0));
+    const isHighlighted = selected || match ? 1 : 0, at = index * 3;
+    if (!sameFloat32(offsets[at]!, position[0]) || !sameFloat32(offsets[at + 1]!, position[1]) || !sameFloat32(offsets[at + 2]!, position[2])) {
+      field.offsets.setXYZ(index, position[0], position[1], position[2]);
+      if (offsetLast < 0) offsetFirst = index;
+      offsetLast = index;
+    }
+    if (!sameFloat32(scales[index]!, scale)) {
+      field.scales.setX(index, scale); if (scaleLast < 0) scaleFirst = index; scaleLast = index;
+    }
+    if (!sameFloat32(colors[at]!, red) || !sameFloat32(colors[at + 1]!, green) || !sameFloat32(colors[at + 2]!, blue)) {
+      field.colors.setXYZ(index, red, green, blue); if (colorLast < 0) colorFirst = index; colorLast = index;
+    }
+    if (!sameFloat32(opacities[index]!, alpha)) {
+      field.opacities.setX(index, alpha); if (opacityLast < 0) opacityFirst = index; opacityLast = index;
+    }
+    if (!sameFloat32(emphasisValues[index]!, emphasisValue)) {
+      field.emphasis.setX(index, emphasisValue); if (emphasisLast < 0) emphasisFirst = index; emphasisLast = index;
+    }
+    if (!sameFloat32(levels[index]!, node.semanticLevel)) {
+      field.levels.setX(index, node.semanticLevel); if (levelLast < 0) levelFirst = index; levelLast = index;
+    }
+    if (!sameFloat32(highlight[index]!, isHighlighted)) {
+      field.highlight.setX(index, isHighlighted); if (highlightLast < 0) highlightFirst = index; highlightLast = index;
+    }
   }
   field.geometry.instanceCount = count;
-  if(!count)return count;
-  field.offsets.needsUpdate = true;
-  field.scales.needsUpdate = true;
-  field.colors.needsUpdate = true;
-  field.opacities.needsUpdate = true;
-  field.emphasis.needsUpdate = true;
-  field.levels.needsUpdate = true;
-  field.highlight.needsUpdate = true;
+  if (!count) return count;
+  updateRange(field.offsets, offsetFirst, offsetLast);
+  updateRange(field.scales, scaleFirst, scaleLast);
+  updateRange(field.colors, colorFirst, colorLast);
+  updateRange(field.opacities, opacityFirst, opacityLast);
+  updateRange(field.emphasis, emphasisFirst, emphasisLast);
+  updateRange(field.levels, levelFirst, levelLast);
+  updateRange(field.highlight, highlightFirst, highlightLast);
   return count;
 }
 
