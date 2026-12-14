@@ -4,7 +4,7 @@ import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
 import {activeEditBaselineForSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
-import {sameValue} from '../dist/workspace-commands/src/value-equality.js';
+import {sameOrderedJson,sameValue} from '../dist/workspace-commands/src/value-equality.js';
 import {retainTopicParents} from '../dist/view-engine/src/topic-integrity.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
 import {requireJsonValue} from '../dist/workspace-commands/src/versioned-batch.js';
@@ -418,14 +418,6 @@ export class ProjectOutcomeUnknown extends Error {
 
 /** The store owns the document and history; a client owns only its focus groups. */
 // Preview and direct offset publication must use the same checked plan.
-function sameOrderedJson(left,right){
-  if(left===right)return true;
-  if(Array.isArray(left)||Array.isArray(right))return Array.isArray(left)&&Array.isArray(right)&&
-    left.length===right.length&&left.every((value,i)=>sameOrderedJson(value,right[i]));
-  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
-  const a=Object.keys(left),b=Object.keys(right);
-  return a.length===b.length&&a.every((key,i)=>key===b[i]&&sameOrderedJson(left[key],right[key]));
-}
 
 export function offsetMatchesFocus(focus,viewId,config,operations){
   const before=focus.views.find(view=>view.id===viewId)?.authoredDisplay;

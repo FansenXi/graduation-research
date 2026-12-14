@@ -19,3 +19,23 @@ export function sameValue(left:unknown,right:unknown,omitUndefined=false):boolea
   for(const key of aKeys)if(!Object.hasOwn(b,key)||!sameValue(a[key],b[key],omitUndefined))return false;
   return true;
 }
+
+// Compare complete JSON data including the order of object keys. In grouped
+// edits and direct requests the serialized bytes are part of the identity.
+export function sameOrderedJson(left:unknown,right:unknown):boolean{
+  if(left===right)return true;
+  if(Array.isArray(left)||Array.isArray(right)){
+    if(!Array.isArray(left)||!Array.isArray(right)||left.length!==right.length)return false;
+    for(let i=0;i<left.length;i++)if(!sameOrderedJson(left[i],right[i]))return false;
+    return true;
+  }
+  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+  const a=left as Record<string,unknown>,b=right as Record<string,unknown>;
+  const keys=Object.keys(a),other=Object.keys(b);
+  if(keys.length!==other.length)return false;
+  for(let i=0;i<keys.length;i++){
+    const key=keys[i];
+    if(key!==other[i]||!sameOrderedJson(a[key],b[key]))return false;
+  }
+  return true;
+}

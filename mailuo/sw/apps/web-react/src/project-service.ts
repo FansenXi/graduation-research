@@ -2,7 +2,7 @@ import {CommitWorkspaceText,workspaceSha256} from './commit-workspace';
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {relationCandidatesFor} from '../../../packages/workspace-commands/src/relation-candidates.js';
-import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
+import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import {parseWorkspace,planWorkspaceLink,planWorkspaceNode,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace} from './workspace.js';
@@ -845,14 +845,6 @@ function committedDisplay(workspace:Workspace,viewId:string){
 
 // This preflight reads only the existing projection and selected nodes. The
 // authority repeats all planning and decides whether a direct edit is legal.
-function sameOrderedJson(left:unknown,right:unknown):boolean{
-  if(left===right)return true;
-  if(Array.isArray(left)||Array.isArray(right))return Array.isArray(left)&&Array.isArray(right)&&
-    left.length===right.length&&left.every((value,i)=>sameOrderedJson(value,right[i]));
-  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
-  const a=Object.keys(left),b=Object.keys(right),x=left as Record<string,unknown>,y=right as Record<string,unknown>;
-  return a.length===b.length&&a.every((key,i)=>key===b[i]&&sameOrderedJson(x[key],y[key]));
-}
 function matchesPositionSnapshot(workspace:Workspace,snapshot:RemoteProjectSnapshot):boolean{
   return sameOrderedJson(workspace.exchangeState.raw,snapshot.workspace);
 }
