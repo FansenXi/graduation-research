@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {expandStoredHistory,pinHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {expandStoredHistory,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
@@ -75,13 +75,13 @@ const maxCachedBytes=32*1024*1024;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const compactHeader='{"format":"mailuo-workspace-history-session","version":3,';
 let latestVerified;
-function remember(root,record,inspection,frame,compactHistory){
+function remember(root,record,inspection,frame,compactHistory,pin){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory};
   const footprint=Buffer.byteLength(record.serialized)+Buffer.byteLength(JSON.stringify({...record,serialized:null}))+
     (frame.image?Buffer.byteLength(JSON.stringify(frame.image)):0);
   const budget=maxCachedBytes-footprint;
   latestVerified=record.version===VERSION&&budget>=0?state:undefined;
-  if(latestVerified&&compactHistory)state.capture=pinHistoryForStore(record.serialized,budget);
+  if(latestVerified&&compactHistory)state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
   return state;
 }
 // Inspection is deeply frozen. Only metadata crosses the mutable boundary,
@@ -149,7 +149,7 @@ async function readLatest(root,compactHistory){
   }
   if(!compactHistory&&(record.serialized.startsWith(compactHeader)||envelope?.version===3))
     record={...record,serialized:await expandStoredHistory(record.serialized)};
-  const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized,checkpointReader(record));
+  const {inspection,pin}=await inspectHistoryForStore(record.serialized,checkpointReader(record));
   const externalIds=new Set();
   if(record.externalReceipts!==undefined&&!Array.isArray(record.externalReceipts))throw Error('invalid external request receipts');
   for(const item of record.externalReceipts??[]){
@@ -162,7 +162,7 @@ async function readLatest(root,compactHistory){
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
   const image=frame.image??packRecord(frame.record).image;
-  return remember(root,record,inspection,{chain:frame.chain,image},compactHistory);
+  return remember(root,record,inspection,{chain:frame.chain,image},compactHistory,pin);
 }
 async function append(root,record,inspection,previous,compactHistory){
   const frame=writeFrame(record,previous,inspection);

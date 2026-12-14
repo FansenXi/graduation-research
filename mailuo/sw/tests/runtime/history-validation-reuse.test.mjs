@@ -72,3 +72,20 @@ test('repeated history reads still reject a changed checksum, duplicate keys and
     assert.deepEqual(await inspect(serialized),result);
   }
 });
+
+test('a verified cold read can retain its exact workspace within budget even after another session replaces the weak hint',async()=>{
+  const {inspectHistoryForStore,pinHistoryForStore}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const api=createWorkspaceHistoryApi();
+  const session=await api.startWorkspaceSession('one',workspace);
+  const serialized=api.serializeWorkspaceSession(session);
+  const {inspection,pin}=await inspectHistoryForStore(serialized);
+  await api.startWorkspaceSession('two',{...workspace,id:'changed'});
+  assert.equal(pinHistoryForStore(serialized,1024*1024),undefined);
+  assert.equal(pin(1),undefined);
+  const holder=pin(1024*1024);
+  assert.ok(holder);
+  assert.equal((await api.loadWorkspaceSession('one')).workspace,inspection.workspace);
+  assert.ok(Object.isFrozen(inspection.workspace));
+  assert.deepEqual(Object.keys(holder),[]);
+  await assert.rejects(inspectHistoryForStore(serialized.replace('"workspaceId":"one"','"workspaceId":"two"')),/checksum/);
+});

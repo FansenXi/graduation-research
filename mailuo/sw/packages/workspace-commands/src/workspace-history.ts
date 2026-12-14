@@ -225,7 +225,9 @@ const pins=new WeakMap<object,CapturedSession>();
 export function pinHistoryForStore(serialized:string,budget:number):object|undefined{
   const active=publishing?.deref();
   const capture=[active?.next,active?.base,recent?.deref(),retained?.deref()].find(item=>item?.serialized===serialized);
-  if(!capture)return;
+  if(capture)return pinCapture(capture,budget);
+}
+function pinCapture(capture:CapturedSession,budget:number):object|undefined{
   // Budget shared nodes once, but count every reference slot. A tiny field
   // delta in a large array still retains a fresh array of pointers.
   const seen=new WeakSet<object>();
@@ -381,9 +383,21 @@ export async function activeEditBaseline(serialized:string):Promise<Workspace>{
   return clone(entry.before);
 }
 
+// Verification can span thousands of asynchronous digests. Keep its private
+// capture alive until this particular read has checked its record and budget.
+// A global "last read" hint may already have been replaced or collected.
+export async function inspectHistoryForStore(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader){
+  const state=await parse(serialized,true,true,readCheckpoint);
+  const result=await inspection(state,serialized,true);
+  return {
+    inspection:result,
+    pin:(budget:number)=>pinCapture({state,serialized},budget),
+  };
+}
+
 /** Authority is supplied by the host's own storage, never by a HistoryAction. */
 export async function inspectTrustedWorkspaceHistorySession(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<WorkspaceHistoryInspection>{
-  return inspection(await parse(serialized,true,true,readCheckpoint),serialized,true);
+  return (await inspectHistoryForStore(serialized,readCheckpoint)).inspection;
 }
 async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,preparedWorkspace?:Workspace):Promise<{state:State;changes:unknown[]}>{
   // Entries are private snapshots. Only the active tail or the entry moving
