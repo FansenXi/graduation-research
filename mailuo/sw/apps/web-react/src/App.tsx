@@ -309,7 +309,6 @@ function App(){
   const copyPanelOpen=!!copyDisplayIds;
   const [revision,setRevisionValue]=useState(0),revisionClock=useRef(0);
   const setRevision=(advance:(value:number)=>number)=>{revisionClock.current=advance(revisionClock.current);setRevisionValue(revisionClock.current);};
-  const setWs=(value:Workspace|null)=>{setWorkspace(value);setRevision(previous=>previous+1);};
   const [workspaceCacheKey,setWorkspaceCacheKey]=useState('remote:pending'),cacheKeyRef=useRef('remote:pending');
   const [historyState,setHistoryState]=useState<{key:string;canUndo:boolean;canRedo:boolean}>();
   const [historyOutcome,setHistoryOutcome]=useState<{session:string;message:string}>();
@@ -372,6 +371,10 @@ function App(){
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=workspace;
   const latestWorkspace=useRef(ws);latestWorkspace.current=ws;
+  const setWs=(value:Workspace|null)=>{
+    latestWorkspace.current=value;
+    setWorkspace(value);setRevision(previous=>previous+1);
+  };
   const [layerEditorOpen,setLayerEditorOpen]=useState(false);
   const [focusNewLayerName,setFocusNewLayerName]=useState(false);
   const [initialLayerPreview,setInitialLayerPreview]=useState<(ProjectInitialLayer&{scope:string})|undefined>();
@@ -418,16 +421,18 @@ function App(){
   const hasBatchPositionDraft=[...batchPositionDrafts.current.keys()].some(key=>key.startsWith(`[${JSON.stringify(draftSession)},`));
   const recoveryOtherDraftRef=useRef({positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft});
   recoveryOtherDraftRef.current={positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft};
-  const serviceHost=useRef<ProjectServiceHost|undefined>(undefined);
+  const serviceHost=useRef<Omit<ProjectServiceHost,'workspace'|'revision'>|undefined>(undefined);
   const serviceRef=useRef<ProjectService|undefined>(undefined);
   if(!serviceRef.current)serviceRef.current=new ProjectService(()=>{
     if(!serviceHost.current)throw Error('项目服务尚未准备好');
-    return serviceHost.current;
+    // A following operation can start before React paints the previous one.
+    // Capture its workspace and UI revision together at service call time.
+    return {...serviceHost.current,workspace:latestWorkspace.current,revision:revisionClock.current};
   });
   const projectService=serviceRef.current;
   useEffect(()=>()=>projectService.dispose(),[projectService]);
   useEffect(()=>{projectService.cutSelection();setCutMark(undefined);setCutPanelOpen(false);},[projectService,draftSession]);
-  serviceHost.current={workspace:ws??null,revision:revisionClock.current,draftRevision:draftClock.current,cacheKey:workspaceCacheKey,
+  serviceHost.current={draftRevision:draftClock.current,cacheKey:workspaceCacheKey,
     sessionId:projectSessionId,pendingDraft:editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||layerHistoryDraft||layerOtherHistoryDraft||layerPositionOtherDraft||layerUntrackedDraft||edgeHistoryDraft||nodeHistoryDraft||fusionDraftDirty||!!canvasCreateDraft,readOnly:projectReadOnly,
     selectionKey:()=>JSON.stringify(canvasSelectionRef.current),
     adoptRemote:(client,snapshot,name,expected)=>adoptRemoteProject(client,snapshot,name,'edit',expected),
@@ -1157,7 +1162,7 @@ function App(){
     if(blockedCheckpoint)checkpointTarget.current=undefined;
     cacheKeyRef.current=key;setWorkspaceCacheKey(key);setProjectSessionId(client.sessionId);
     setProjectReadOnly(snapshot.readOnly);
-    importedDuringStartup.current=true;latestWorkspace.current=data;setWs(data);
+    importedDuringStartup.current=true;setWs(data);
     clearEditorDraft();clearLiteratureDrafts();setMode('explore');setLayerEditorOpen(false);setStylePanelOpen(false);setNodeStyleOpen(false);setCopyDisplayIds(undefined);
     setCanvasLinkMode(false);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setDeletePrompt(undefined);setSelectedNodeRenderId(undefined);
     setActiveRelationRole(null);setEditingRelation(undefined);setRelRoles({});setRelationValues({});loadSource('');
@@ -1846,7 +1851,7 @@ function App(){
       const before=comparison?await materializeWorkspace(current):undefined;
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
       const result=plannedCommit?await plannedCommit():canCommit?await projectService.edit(action,canCommit):await projectService.edit(action);
-      latestWorkspace.current=result.workspace;setWs(result.workspace);
+      setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
       if(comparison&&before){
         // Rebase a comparison only when the history action changed separation decisions alone.
@@ -2046,7 +2051,7 @@ function App(){
       if(tracked&&pending&&literature&&literature.session===session&&pending.kind==='record'&&literature.recordId===pending.id&&refreshed.outcome==='committed'){
         const key=JSON.stringify([session,literature.recordId,literature.fieldId]);setConfirmedLiterature(previous=>({...previous,[key]:literature.title}));
       }
-      latestWorkspace.current=refreshed.workspace;setWs(refreshed.workspace);
+      setWs(refreshed.workspace);
       setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
       outcomeDraft.current=undefined;
       outcomeBatch.current=undefined;
@@ -2403,7 +2408,7 @@ function App(){
         await checkRelationChoice(choice);
         if(writingWorkspace.current)throw Error('请等待当前工作区操作完成。');
         writingWorkspace.current=true;
-        try{const result=await projectService.commitRelationReference(preview);latestWorkspace.current=result.workspace;setWs(result.workspace);
+        try{const result=await projectService.commitRelationReference(preview);setWs(result.workspace);
           setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
         finally{writingWorkspace.current=false;}
         if(choice.canvas){setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);}
@@ -2445,7 +2450,7 @@ function App(){
     }
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成。');
     writingWorkspace.current=true;setCanvasCommitPending(true);
-    try{const result=await projectService.commitCanvasLink(preview);latestWorkspace.current=result.workspace;setWs(result.workspace);
+    try{const result=await projectService.commitCanvasLink(preview);setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
     finally{writingWorkspace.current=false;setCanvasCommitPending(false);}
     if(pending.generation===relationChoiceGeneration.current){setCanvasTypeChoice(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setNotice(canvasRelationNotice(current,pending.sourceDisplayId,pending.targetDisplayId,false));}
@@ -2559,7 +2564,7 @@ function App(){
         liveInputs.current.hasUnprocessed(preview.session)||latestWorkspace.current!==current)throw Error('项目、工作区或选择已变化，请重新预览。');
       writingWorkspace.current=true;writing=true;
       const result=await projectService.commitDeletion(preview.mode==='display'?preview.displayPreview!:preview.sharedPreview!);
-      latestWorkspace.current=result.workspace;setWs(result.workspace);setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
+      setWs(result.workspace);setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
       canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);clearRelationSelection();setSelectionDelete(undefined);
       setNotice(preview.mode==='display'?'已移除选中的显示，可撤销。':'已删除选中的共享节点，可撤销。');
     }catch(error){setSelectionDelete({...preview,pending:false,error:error instanceof Error?error.message:String(error)});}
@@ -2640,7 +2645,7 @@ function App(){
     if(!prepared||prepared.plan!==plan||prepared.key!==cacheKeyRef.current||!sameValue(prepared.selection,canvasSelectionRef.current)||latestWorkspace.current!==current)
       throw Error('工作区已变化，请重新预览。');
     writingWorkspace.current=true;
-    try{const result=await projectService.commitCopy(plan);latestWorkspace.current=result.workspace;setWs(result.workspace);
+    try{const result=await projectService.commitCopy(plan);setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});setNotice(`已复制 ${plan.nodes.length} 个节点显示和 ${plan.relations.length} 处关系显示`);}
     finally{writingWorkspace.current=false;}
   }
@@ -3513,7 +3518,7 @@ function App(){
         writingWorkspace.current=true;
         try{
           const committed=await projectService.commitDeletion(plan);
-          latestWorkspace.current=committed.workspace;setWs(committed.workspace);
+          setWs(committed.workspace);
           setHistoryState({key:committed.state.key,canUndo:committed.state.canUndo,canRedo:committed.state.canRedo});
         }finally{writingWorkspace.current=false;}
         const result=inspectAuthoredDisplay(latestWorkspace.current!.view);if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');return result.config;
@@ -3620,7 +3625,7 @@ function App(){
         if(liveInputs.current.hasUnprocessed(session))throw Error('请先核对并处理已接受的输入。');
         writingWorkspace.current=true;writing=true;
         const result=await projectService.commitDeletion((deletePrompt.relationPreview??deletePrompt.preview)!);
-        latestWorkspace.current=result.workspace;setWs(result.workspace);
+        setWs(result.workspace);
         setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
         setDeletePrompt(undefined);
         if(operation.type==='record.delete'&&selected===operation.id){setSelected('');setSelectedNodeRenderId(undefined);}
@@ -3749,7 +3754,7 @@ function App(){
     if(writingWorkspace.current||latestWorkspace.current!==current)throw Error('工作区已变化，请重新预览。');
     writingWorkspace.current=true;
     try{const result=await projectService.commitParticipants(plan);
-      latestWorkspace.current=result.workspace;setWs(result.workspace);
+      setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
     }finally{writingWorkspace.current=false;}
   }
@@ -3996,7 +4001,7 @@ function App(){
       if(!mayAdopt())throw Error('请先应用或处理当前输入；草稿仍然保留。');
       const refreshed=await projectService.refreshCurrent(mayAdopt);
       if(!mayAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
-      latestWorkspace.current=refreshed.workspace;setWs(refreshed.workspace);
+      setWs(refreshed.workspace);
       setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
       setExternalRevision(false);setServiceUnavailable(false);
       setNotice('已读取当前会话的最新修改。');
@@ -5248,7 +5253,7 @@ function App(){
           if(!canAdopt())throw Error('请先处理尚未生效的输入，草稿仍然保留。');
           const refreshed=await projectService.refreshCurrent(canAdopt);
           if(!canAdopt())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
-          latestWorkspace.current=refreshed.workspace;setWs(refreshed.workspace);
+          setWs(refreshed.workspace);
           setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
           if(refreshed.workspace.view.id!==current.view.id)throw Error('原视图已变化，请重新选择专题和版本。');
           const refreshedRevision=revisionClock.current;
@@ -5404,7 +5409,7 @@ function App(){
             throw Error('工作区已变化，请重新预览实例导入');
           writingWorkspace.current=true;
           try{
-            const result=await projectService.commitInstanceImport(plan);latestWorkspace.current=result.workspace;setWs(result.workspace);
+            const result=await projectService.commitInstanceImport(plan);setWs(result.workspace);
             setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
           }catch(error){
             if(error instanceof Error&&/stale|baseline|缓存|其他标签页|changed/i.test(error.message))throw Error('工作区已变化，请重新预览实例导入');
@@ -5511,7 +5516,7 @@ function App(){
         onCommit={async(operation,preview)=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent()||hasContextRestoreDraft(fusionSelection.session))throw Error('项目、选择或输入已变化，请重新预览。');
           await liveInputs.current.idle();if(liveInputs.current.hasUnprocessed(fusionSelection.session)||writingWorkspace.current||!stillCurrent())throw Error('请先核对并处理已接受的输入。');
           writingWorkspace.current=true;
-          try{const result=await projectService.commitFusion(preview);latestWorkspace.current=result.workspace;setWs(result.workspace);
+          try{const result=await projectService.commitFusion(preview);setWs(result.workspace);
             setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
           finally{writingWorkspace.current=false;}
           const chosen=fusionSelection.items.find(item=>item.nodeDisplayId===operation.keepDisplayId)!;const next={...chosen,recordId:operation.keepRecordId};canvasSelectionRef.current=[next];setCanvasSelection([next]);setSelected(operation.keepRecordId);setSelectedNodeRenderId(chosen.renderId);setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);setFusionSelection(undefined);setFusionDraftDirty(false);setNotice('已融合对象，可撤销。');}}
@@ -5561,7 +5566,7 @@ function App(){
           throw Error('项目、视图或选择已变化，请重新预览。');
         if(writingWorkspace.current)throw Error('请等待当前操作完成。');
         writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
-        try{const result=await projectService.confirmCut(ws.view.id,preview,JSON.stringify(cutPreviewSelection.current),layoutChanges.length>0);latestWorkspace.current=result.workspace;setWs(result.workspace);
+        try{const result=await projectService.confirmCut(ws.view.id,preview,JSON.stringify(cutPreviewSelection.current),layoutChanges.length>0);setWs(result.workspace);
           setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
           setCutMark(undefined);setCutPanelOpen(false);setNotice('已粘贴，可撤销。');
         }finally{writingWorkspace.current=false;}
