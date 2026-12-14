@@ -231,3 +231,24 @@ export const contextUpsertCommand=operation(
 export function hasCommand<T extends object>(registry:T,type:unknown):type is keyof T{
   return typeof type==='string'&&Object.hasOwn(registry,type);
 }
+
+const topicBase={viewId:identifier,displayId:identifier};
+const parentId={anyOf:[identifier,{type:'null'}]};
+const topicCommand=operation('topic.edit','Edit the hierarchy of displays in one authored view.', ['viewId','displayId','action'],{
+  ...topicBase,action:{enum:['child','sibling','parent','collapse']},name:identifier,recordId:identifier,nodeId:identifier,
+  typeId:identifier,parentId,collapsed:{type:'boolean'},
+});
+export const topicCommands={
+  'topic.edit':{...topicCommand,input:{...topicCommand.input,oneOf:[
+    operation('topic.edit','',['action','name','recordId','nodeId','typeId'],{...topicBase,action:{enum:['child','sibling']},
+      name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier}).input,
+    operation('topic.edit','',['action','parentId'],{...topicBase,action:{const:'parent'},parentId}).input,
+    operation('topic.edit','',['action','collapsed'],{...topicBase,action:{const:'collapse'},collapsed:{type:'boolean'}}).input,
+  ]}},
+  'branch.copy':operation('branch.copy','Copy selected displays as independent records or shared references, resolving partial relations.',
+    ['viewId','displayIds','mode','seed','decisions'],{
+      viewId:identifier,displayIds:{type:'array',minItems:1,uniqueItems:true,items:identifier},
+      mode:{enum:['duplicate','reference']},seed:identifier,parentId,
+      decisions:{type:'object',additionalProperties:{enum:['keep','skip']}},
+    }),
+};

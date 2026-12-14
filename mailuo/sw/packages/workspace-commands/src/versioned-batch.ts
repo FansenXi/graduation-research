@@ -10,7 +10,9 @@ import {validateWorkspaceJson} from './workspace-validation.js';
 import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
 import {planViewCollection} from './view-collection.js';
-import {viewCollectionCommands} from './registry.js';
+import {topicCommands,viewCollectionCommands} from './registry.js';
+import {applyBranchCopy} from './branch-copy.js';
+import {applyTopicEdit} from './topic-edit.js';
 import {prepareSchemaTypeRemoval,type SchemaTypeRemovalPreview} from './schema-type-removal.js';
 import {previewContextVersionRestore} from './fusion-context.js';
 
@@ -255,6 +257,17 @@ export async function prepareVersionedBatch(workspace:unknown,operations:unknown
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},
   workspaceText:string,prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(topicCommands,op.type))){
+    if(!object(workspace)||operations.length!==1)throw Error('主题和分支操作必须单独提交。');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    await validateWorkspaceJson(workspaceText,workspace.formatVersion);
+    const op=operations[0];
+    const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):applyBranchCopy(workspace,op);
+    await validateWorkspaceJson(requireJsonValue(next),workspace.formatVersion);
+    const result={workspace:next,changes:[{kind:op.type,viewId:op.viewId}]};
+    validatedOutputs.add(result);
+    return result;
+  }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(viewCollectionCommands,op.type))){
     if(operations.length!==1)throw Error('视图管理操作必须单独提交。');
     const decoded=await decodeWorkspaceV3(workspaceText);
