@@ -324,7 +324,7 @@ export class CameraRig implements CameraRigLike {
     if(depth<=this.camera.near||depth>=this.camera.far){
       this.interrupt();
       this.goal.tx=position[0];this.goal.ty=position[1];this.goal.tz=position[2];
-      this.requestFrame?.();
+      this.finishReveal(!!titleMargin);
       return;
     }
     const viewport=this.getVisibleViewport(),{width,height}=viewport;
@@ -343,6 +343,17 @@ export class CameraRig implements CameraRigLike {
     this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
     this.goal.ty+=basis.right.y*dx+basis.up.y*dy;
     this.goal.tz+=basis.right.z*dx+basis.up.z*dy;
+    this.finishReveal(!!titleMargin);
+  }
+
+  private finishReveal(editing:boolean):void{
+    // The editor must be ready for the next keystroke on the first layout
+    // frame. Snap only the missing translation, preserving zoom and tilt.
+    if(editing){
+      this.current.tx=this.goal.tx;
+      this.current.ty=this.goal.ty;
+      this.current.tz=this.goal.tz;
+    }
     this.requestFrame?.();
   }
 

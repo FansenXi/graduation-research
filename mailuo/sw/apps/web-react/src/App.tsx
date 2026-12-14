@@ -4513,7 +4513,7 @@ function App(){
     },
   });
   const topicDialogOpen=!!topicTools.prompt;
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const request=topicFocus.current;
     if(!request)return;
     if(request.scope!==viewScopeId||request.renderId!==selectedNodeRenderId||mode!=='explore'||layerWorkspaceMode!=='edit'||authoredCanvas.error){
@@ -4522,13 +4522,10 @@ function App(){
     // Wait for the new occurrence in this view. Never fit the whole map just
     // because one newly created child is beyond the current viewport.
     if(topicDialogOpen||historyPending||projectPreparing||spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
-    const frame=requestAnimationFrame(()=>{
-      if(topicFocus.current!==request||!spatialControls.current?.revealDisplayInView(request.renderId))return;
-      topicFocus.current=undefined;
-      const canvas=topicCanvas.current?.querySelector('canvas');
-      if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
-    });
-    return ()=>cancelAnimationFrame(frame);
+    if(!spatialControls.current?.revealDisplayInView(request.renderId))return;
+    topicFocus.current=undefined;
+    const canvas=topicCanvas.current?.querySelector('canvas');
+    if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const layeredSteps=layeredReading(previewReadingPlan?.scope);

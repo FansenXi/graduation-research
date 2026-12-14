@@ -129,9 +129,9 @@ test('recover the first spread of isolated records without fitting on subsequent
   rig.dispose();
 });
 
-test('editor reveals a clipped topic title by the missing pixels and retains the working zoom',()=>{
+for(const reducedMotion of [false,true])test('editor reveals a clipped topic title by the missing pixels and retains the working zoom (reduced motion: '+reducedMotion+')',()=>{
   const rig=new CameraRig({dom:{},width:878,height:823,fov:40,near:.1,far:600,
-    motion:{pitchInitial:.14,pitchMax:.5,yawLimit:.55,semanticOverviewScale:.52,panSpeed:1},reducedMotion:true});
+    motion:{pitchInitial:.14,pitchMax:.5,yawLimit:.55,semanticOverviewScale:.52,panSpeed:1},reducedMotion});
   rig.restore({...rig.snapshot(),target:[0,0,0],distance:5,yaw:0,pitch:0,fitDistance:5},0);
   rig.update(1/60);
   const initial=rig.snapshot(),margin={x:62,y:42};
