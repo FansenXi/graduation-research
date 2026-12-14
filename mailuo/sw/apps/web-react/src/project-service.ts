@@ -1,4 +1,4 @@
-import {CommitWorkspaceText,workspaceSha256} from './commit-workspace';
+import {CommitWorkspaceText,confirmsEditGroup,workspaceSha256} from './commit-workspace';
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {relationCandidatesFor} from '../../../packages/workspace-commands/src/relation-candidates.js';
@@ -653,11 +653,12 @@ export class ProjectService {
     }
     throw Error('请连接本机项目服务');
   }
-  /** Ask the history owner whether this exact focus is still the active top entry. */
+  /** The prior receipt can confirm this exact focus. The next write still
+   * checks its revision, focus owner and target set at the authority. */
   async canCancelGroup(groupId:string):Promise<boolean>{
     this.#assertEditOutcome();
     if(this.#remote){
-      if(this.#remote.pending||this.#remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
+      if(confirmsEditGroup(this.#remote.snapshot,groupId))return true;
       try{await this.#remote.client.preview({expectedRevision:this.#remote.snapshot.revision,requestId:crypto.randomUUID(),action:{kind:'edit',groupId,cancelGroup:true,operations:[]}});return true;}
       catch(error){if(error instanceof Error&&error.message==='history group is no longer current')return false;throw error;}
     }

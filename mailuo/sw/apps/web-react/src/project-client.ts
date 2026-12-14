@@ -18,6 +18,7 @@ export interface RemoteProjectListing {sessionId:string;projectId?:string;name?:
 export interface RemoteHistoryRequest {expectedRevision:number;requestId:string;action:HistoryAction;}
 export interface RemoteCommitResult extends RemoteProjectSnapshot {
   status:'committed'|'unchanged';
+  activeEditGroupId?:string;
   receipt?:{requestId:string;committedRevision:number;replayed:boolean};
 }
 

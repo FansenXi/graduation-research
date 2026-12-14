@@ -58,6 +58,20 @@ function authorityReply(current,result,format){
   const encoding=format===httpWorkspaceDeltaReply?'delta-v1':format===httpWorkspaceReply?undefined:format;
   return committedWorkspace(current,result,encoding,http?value=>value:undefined);
 }
+
+// Confirm only this writer's most recent group. A snapshot or a replay
+// cannot prove that the calling client owns the top of the undo stack.
+function continuingGroup(api,result,action){
+  if(action?.kind!=='edit'||!action.groupId||action.cancelGroup||result.receipt.replayed)return;
+  const {session}=result;
+  try{
+    if(activeEditBaselineForSession(api,session,action.groupId,session.revision))
+      return {activeEditGroupId:action.groupId};
+  }catch{
+    // Publication has already succeeded. If the baseline cannot be
+    // restored, let the next preview surface the exact validation error.
+  }
+}
 // Layer editor bindings choose concrete displays for some or all participants.
 // A role belongs to one assertion, but its chosen endpoint carries every
 // assertion in the pair. Never infer a binding for an omitted participant.
@@ -855,7 +869,7 @@ export class LocalProjectAuthority {
       }
       clearCancelledPinFocus(session,clientId,request.action);if(!result.receipt.replayed)session.fieldGroups?.clear();
       session.previews.clear();return {status:'committed', receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,
-        revision:result.session.revision, ...authorityReply(current,result,replyFormat),
+        revision:result.session.revision, ...authorityReply(current,result,replyFormat),...continuingGroup(api,result,request.action),
         canUndo:result.session.canUndo, canRedo:result.session.canRedo, readOnly:false,capabilities:serviceCapabilities()};
     });
   }
@@ -1517,7 +1531,8 @@ export class LocalProjectAuthority {
       if(kind==='field-intent'&&preview.fieldGroup){session.fieldGroups??=new Map();session.fieldGroups.set(preview.fieldGroup.key,preview.fieldGroup.targets);}
       session.previews.clear();if(kind==='cut')session.cuts.delete(clientId);
       return {status:'committed',receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,revision:result.session.revision,
-        ...authorityReply(current,result,replyFormat),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false,capabilities:serviceCapabilities()};
+        ...authorityReply(current,result,replyFormat),...continuingGroup(api,result,history?.action),
+        canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false,capabilities:serviceCapabilities()};
     });
   }
 

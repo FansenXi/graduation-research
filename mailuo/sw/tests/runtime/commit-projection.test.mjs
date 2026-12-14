@@ -8,7 +8,7 @@ import {build} from 'esbuild';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const bundle=await build({stdin:{resolveDir:root,loader:'ts',contents:`
   export {parseWorkspace,materializeWorkspace} from './apps/web-react/src/workspace.ts';
-  export {readCommitReply,CommitWorkspaceText} from './apps/web-react/src/commit-workspace.ts';
+  export {readCommitReply,CommitWorkspaceText,confirmsEditGroup} from './apps/web-react/src/commit-workspace.ts';
   export {diffJson} from './packages/workspace-commands/src/history-json-delta.ts';
 `},bundle:true,platform:'node',format:'esm',write:false});
 const api=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
@@ -19,6 +19,40 @@ const request={requestId:'request',expectedRevision:7};
 const delta=(base,next)=>({projectId:base.projectId,revision:8,status:'committed',
   receipt:{requestId:'request',committedRevision:8,replayed:false},
   workspaceDelta:{version:1,baseRevision:7,changes:api.diffJson(base.workspace,next),sha256:digest(next)}});
+
+test('a focus confirmation belongs only to its original receipt, snapshot, revision and group',async()=>{
+  const base=baseFor(input),next=structuredClone(input);
+  next.records[0].fields.name='名称甲';
+  const groupId='focus',intent={...request,intent:{groupId}};
+  const proposed={...base,...delta(base,next),activeEditGroupId:groupId};
+  delete proposed.workspace;
+  const full={...proposed,workspace:next};delete full.workspaceDelta;
+  const read=(reply,req=intent,from=base)=>api.readCommitReply(reply,req,from,()=>assert.fail('unexpected read repair'));
+  for(const [reply,req] of [[proposed,intent],[full,{...request,action:{kind:'edit',groupId}}]]){
+    const result=await read(structuredClone(reply),req);
+    assert.ok(api.confirmsEditGroup(result,groupId));
+    assert.ok(!api.confirmsEditGroup(result,'other'));
+    assert.ok(!api.confirmsEditGroup(structuredClone(result),groupId));
+    result.revision++;
+    assert.ok(!api.confirmsEditGroup(result,groupId));
+  }
+  const receipt=full.receipt;
+  for(const override of [{activeEditGroupId:undefined},{readOnly:true},{canRedo:true},{canUndo:false},
+      {projectId:'elsewhere'},{status:'unchanged'},{revision:9},{receipt:undefined},
+      {receipt:{...receipt,replayed:true}},{receipt:{...receipt,requestId:'other'}},{receipt:{...receipt,committedRevision:7}}]){
+    const result=await read({...full,...override});
+    assert.ok(!api.confirmsEditGroup(result,groupId));
+  }
+  for(const req of [request,{...request,intent:{groupId:'other'}},{...intent,expectedRevision:9},
+      {...request,action:{kind:'edit',groupId,cancelGroup:true}},{...request,action:{kind:'undo',groupId}}]){
+    assert.ok(!api.confirmsEditGroup(await read({...full},req),groupId));
+  }
+  const repaired=await api.readCommitReply({...proposed,workspaceDelta:{...proposed.workspaceDelta,sha256:'0'.repeat(64)}},
+    intent,base,async()=>({...full}));
+  assert.ok(!api.confirmsEditGroup(repaired,groupId));
+  const recovered=await api.readCommitReply({...full},intent,undefined,()=>assert.fail());
+  assert.ok(!api.confirmsEditGroup(recovered,groupId));
+});
 
 test('verified incremental and repaired full replies publish independent validated workspaces',async()=>{
   const original=structuredClone(input),base=baseFor(original),next=structuredClone(original);

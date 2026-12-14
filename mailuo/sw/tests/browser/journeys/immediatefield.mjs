@@ -26,7 +26,13 @@ export async function run(ctx){
     await field.click();await page.keyboard.press('Control+a');
   });
 
-  const previews=[],commits=[],report={text,previews,commits};
+  const previews=[],commits=[],historyPreviews=[],report={text,previews,commits,historyPreviews};
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().endsWith('/preview')){
+      const {expectedRevision,action}=request.postDataJSON();
+      historyPreviews.push({revision:expectedRevision,group:action?.groupId,cancel:action?.cancelGroup===true});
+    }
+  });
   const save=()=>writeFile(join(dir,'field.json'),JSON.stringify(report,null,2));
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
@@ -71,12 +77,13 @@ export async function run(ctx){
       await ready();
       report.releaseToReadyMs=performance.now()-start;
       await save();
-      console.log('预览',previews.length,'提交',commits.length,'放行至可下载',report.releaseToReadyMs);
+      console.log('字段预览',previews.length,'历史预览',historyPreviews.length,'提交',commits.length,'放行至可下载',report.releaseToReadyMs);
       assert.equal(await field.inputValue(),text);
       assert.equal(commits.at(-1).value,text);
       const direct=commits[0].direct;
       if(process.env.MAILUO_REQUIRE_DIRECT_FIELDS==='1')assert.ok(direct,'必须使用协商后的单请求字段提交');
       assert.equal(previews.length,direct?0:commits.length);
+      if(process.env.MAILUO_REQUIRE_CONFIRMED_GROUP==='1')assert.deepEqual(historyPreviews,[]);
       assert.ok(commits.every(item=>item.direct===direct&&(direct?item.previewId===undefined:!!item.previewId)));
       assert.equal(new Set(commits.map(item=>item.group)).size,1);
       assert.equal(new Set(commits.map(item=>item.id)).size,commits.length);

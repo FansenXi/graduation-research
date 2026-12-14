@@ -4,6 +4,29 @@ import type {RemoteCommitResult,RemoteProjectSnapshot} from './project-client';
 interface DeltaReply extends Omit<RemoteCommitResult,'workspace'> {
   workspaceDelta:{version:number;baseRevision:number;changes:unknown;sha256:string};
 }
+// Only a fresh, matching receipt can attest to a focus on this exact
+// snapshot. No document is retained through a reload, undo or recovery.
+const confirmedGroups=new WeakMap<RemoteProjectSnapshot,{id:string;revision:number;projectId:string}>();
+export function confirmsEditGroup(snapshot:RemoteProjectSnapshot,id:string):boolean{
+  const group=confirmedGroups.get(snapshot);
+  return !!group&&group.id===id&&group.revision===snapshot.revision&&group.projectId===snapshot.projectId;
+}
+
+function rememberGroup(reply:RemoteCommitResult,request:unknown,base?:RemoteProjectSnapshot){
+  const {activeEditGroupId:id,receipt}=reply;
+  if(typeof id!=='string'||!id||!base||!request||typeof request!=='object')return reply;
+  const expected=request as {requestId?:string;expectedRevision?:number;intent?:{groupId?:string};
+    action?:{kind:string;groupId?:string;cancelGroup?:boolean}};
+  const group=expected.action;
+  const requested=group?(group.kind==='edit'&&!group.cancelGroup?group.groupId:undefined):expected.intent?.groupId;
+  if(id===requested&&reply.projectId===base.projectId&&reply.status==='committed'&&
+    reply.canUndo&&!reply.canRedo&&!reply.readOnly&&receipt?.replayed===false&&
+    expected.expectedRevision===base.revision&&reply.revision===base.revision+1&&
+    typeof expected.requestId==='string'&&expected.requestId&&
+    receipt.requestId===expected.requestId&&receipt.committedRevision===reply.revision)
+    confirmedGroups.set(reply,{id,revision:reply.revision,projectId:reply.projectId});
+  return reply;
+}
 export function commitHeaders(base?:RemoteProjectSnapshot){
   const headers:Record<string,string>={'Content-Type':'application/json'};
   if(base&&globalThis.crypto?.subtle)headers['X-Mailuo-Workspace']='delta-v1';
@@ -44,7 +67,7 @@ async function reconstruct(base:RemoteProjectSnapshot,delta:DeltaReply['workspac
 export async function readCommitReply(value:RemoteCommitResult|DeltaReply,request:unknown,
   base:RemoteProjectSnapshot|undefined,refresh:()=>Promise<RemoteProjectSnapshot>,
   encoded?:CommitWorkspaceText):Promise<RemoteCommitResult>{
-  if(!('workspaceDelta' in value))return value;
+  if(!('workspaceDelta' in value))return rememberGroup(value,request,base);
   const {workspaceDelta,...result}=value;
   const expected=request as {requestId?:string;expectedRevision?:number};
   if(!base||'workspace' in result||result.status!=='committed'||result.projectId!==base.projectId||
@@ -56,7 +79,7 @@ export async function readCommitReply(value:RemoteCommitResult|DeltaReply,reques
   if(verified){
     const reply={...result,workspace:verified.workspace};
     encoded?.capture(reply,verified.text);
-    return reply;
+    return rememberGroup(reply,request,base);
   }
   // A failed comparison is a read repair only. Never resubmit the mutation.
   // If a newer edit intervened, preserve the pending receipt for recovery.
