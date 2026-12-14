@@ -84,7 +84,7 @@ import {readRecordSeparation} from '../../../packages/workspace-commands/src/rec
 import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel} from './AuthoredNodeStylePanel';
-import {authoredNodeLabel,buildAuthoredCanvasNodeStyles} from './authored-node-styles';
+import {authoredNodeLabel,buildAuthoredCanvasNodeStyles,resolveAuthoredNodePaint} from './authored-node-styles';
 import {searchRecordFields,type SearchFieldHit} from './search-fields';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
 import {sharedDirectHit,type RelationLineHit} from './network-display';
@@ -1448,7 +1448,7 @@ function App(){
     ?selectedNodeRenderId:undefined;
   const authoredNodeStyles=useMemo(()=>{
     if(!ws||!wsSnapshot||!authoredConfig)return undefined;
-    try{return {value:buildAuthoredCanvasNodeStyles(ws.view,wsSnapshot,canvasSchema!,{
+    try{return {value:resolveAuthoredNodePaint(ws.view,wsSnapshot,canvasSchema!,{
       recordName:id=>getName(wsSnapshot.records.get(id),ws.presentation)||'找不到原记录',
       sourceName:id=>referenceText(wsSnapshot.sources.get(id)?.title)||'找不到原来源',
     },versionedCanvas.registry)};}

@@ -5,7 +5,7 @@ import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
 import type {SpatialAdapterResult} from './contracts.js';
-import {buildAuthoredCanvasEdgeStyles,resolveAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
+import {buildAuthoredCanvasEdgeStyles,resolveAuthoredEdgePaint} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
 
 /**
@@ -41,7 +41,7 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
   // Styles can change independently of the prepared geometry; never re-run layout just to render them.
   const authoredStyles=useMemo(()=>{
     if(!props.authoredProjection)return undefined;
-    try{return {value:props.authoredRegistry?resolveAuthoredCanvasEdgeStyles(props.authoredRegistry,props.roleName):
+    try{return {value:props.authoredRegistry?resolveAuthoredEdgePaint(props.authoredRegistry,props.roleName):
       buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations,props.roleName)};}
     catch(error){return {error:String(error)};}
   },[props.view,props.records,props.relations,props.roleName,props.authoredRegistry,!!props.authoredProjection]);

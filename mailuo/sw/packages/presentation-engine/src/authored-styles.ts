@@ -29,6 +29,15 @@ export interface AuthoredLayoutNodeLabel {
 }
 /** Only the style properties that contribute text to a relation caption. */
 export interface AuthoredLayoutEdgeLabel {name?:string;roleLabels?:boolean;}
+/** Detached draw data. Keep source rules, arbitrary extensions, attempts and
+ * complete direction bindings in the inspector's resolveNode/resolveEdge. */
+export interface AuthoredNodePaintStage {
+  entityId:string;nodeDisplayId:string;style:Pick<AuthoredNodeStyle,'shape'|'fill'|'stroke'>;
+  label?:Pick<ResolvedLabel,'text'|'fields'>;separator:string;
+}
+export interface AuthoredEdgePaint extends Pick<ResolvedEdgeStyle,'name'|'roleLabels'|'widthPx'|'line'|'lightness'|'opacity'> {
+  effectiveColor?:string;branchRole?:'from'|'to'|'other';
+}
 export type EdgeStyleResolution=
   |{status:'missing-display'|'missing-branch'|'missing-relation'}
   |{status:'invalid-target';issues:AuthoredDisplayIssue[]}
@@ -45,6 +54,9 @@ export type PreparedAuthoredStyles=
   |{status:'ready';issues:AuthoredStyleIssue[];invalidatedTargets:AuthoredStyleTarget[];
     resolveEdge:(target:{displayId:string;branchId?:string})=>EdgeStyleResolution;
     resolveNode:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>NodeStyleResolution;
+    hasNodePaint?:boolean;
+    edgePaint?:(target:{displayId:string;branchId?:string})=>AuthoredEdgePaint|undefined;
+    nodePaint?:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>AuthoredNodePaintStage|undefined;
     layoutEdgeLabel?:(target:{displayId:string;branchId?:string})=>AuthoredLayoutEdgeLabel|undefined;
     layoutNodeLabel?:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>AuthoredLayoutNodeLabel|undefined};
 export interface AuthoredStylePreparationOptions {
@@ -56,6 +68,20 @@ export interface AuthoredStylePreparationOptions {
 const edgeProperties:readonly EdgeStyleProperty[]=['line','widthPx','color','lightness','opacity','name','direction','roleLabels'];
 const nodeProperties:readonly ('shape'|'fill'|'stroke')[]=['shape','fill','stroke'];
 const labelStages:readonly AuthoredLabelStage[]=['overview','detail','selected'];
+export function hasAuthoredNodePaint(node:AuthoredStylesConfig['node']):boolean{
+  const painted=(style?:AuthoredNodeStyle)=>!!style&&(
+    style.shape!==undefined||style.fill!==undefined||style.stroke!==undefined||
+    !!style.labels&&Object.values(style.labels).some(value=>value!==undefined));
+  return painted(node?.defaults)||!!node?.layers?.some(item=>painted(item.style))||
+    !!node?.rules?.some(item=>painted(item.style))||!!node?.displays?.some(item=>painted(item.style));
+}
+
+export function edgePaintOf(result:EdgeStyleResolution):AuthoredEdgePaint|undefined{
+  if(result.status!=='resolved')return;
+  const {name,roleLabels,widthPx,line,lightness,opacity}=result.style;
+  return {name,roleLabels,widthPx,line,lightness,opacity,effectiveColor:result.effectiveColor,
+    branchRole:result.direction.status==='resolved'?result.direction.branchRole:undefined};
+}
 const ordered=<T>(rules:readonly AuthoredStyleRule<T>[])=>rules.map((rule,index)=>({rule,index}))
   .sort((a,b)=>a.rule.priority-b.rule.priority||a.index-b.index).map(entry=>entry.rule);
 function matches(match:AuthoredStyleMatch,layerId:string,typeId:string,fields:Record<string,unknown>):boolean{
@@ -114,6 +140,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     return result;
   }
   function resolveEdge(target:{displayId:string;branchId?:string}):EdgeStyleResolution{return structuredClone(cachedEdge(target));}
+  function edgePaint(target:{displayId:string;branchId?:string}){return edgePaintOf(cachedEdge(target));}
   function layoutEdgeLabel(target:{displayId:string;branchId?:string}):AuthoredLayoutEdgeLabel|undefined{
     const result=cachedEdge(target);
     if(result.status!=='resolved')return;
@@ -193,6 +220,14 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     return {fields:result.label.fields.map(field=>({...field})),
       separator:result.style.labels?.[result.label.sourceStage]?.separator??' · '};
   }
+  function nodePaint(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):AuthoredNodePaintStage|undefined{
+    const result=cachedNode(target);
+    if(result.status!=='resolved')return;
+    const {entityId,nodeDisplayId,style,label}=result;
+    return {entityId,nodeDisplayId,style:{shape:style.shape,fill:style.fill,stroke:style.stroke},
+      label:label&&{text:label.text,fields:label.fields.map(field=>({...field}))},
+      separator:(label&&style.labels?.[label.sourceStage]?.separator)??' · '};
+  }
   function resolveNodeUncached(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
     let base=nodeBases.get(target.nodeDisplayId);
     if(!base){base=resolveNodeBase(target.nodeDisplayId);if(base.status!=='missing-node-display')nodeBases.set(target.nodeDisplayId,base);}
@@ -233,7 +268,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     return {status:'resolved',viewId,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources};
   }
   return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode,
-    layoutEdgeLabel,layoutNodeLabel};
+    hasNodePaint:hasAuthoredNodePaint(styles.node),nodePaint,edgePaint,layoutEdgeLabel,layoutNodeLabel};
 }
 
 function styleTargets(styles:AuthoredStylesConfig):Map<string,AuthoredStyleTarget>{

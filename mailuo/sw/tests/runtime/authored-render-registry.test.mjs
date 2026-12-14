@@ -10,7 +10,8 @@ import {decodeProject} from '../../dist/project-files/src/project-codec.js';
 const result=await build({stdin:{resolveDir:process.cwd(),contents:
   "export * from './apps/web-react/src/authored-node-styles.ts'; export * from './apps/web-react/src/authored-edge-styles.ts';"},
   bundle:true,format:'esm',platform:'node',write:false});
-const {buildAuthoredCanvasNodeStyles,buildAuthoredCanvasEdgeStyles,resolveAuthoredCanvasEdgeStyles}=await import(
+const {authoredNodeLabel,buildAuthoredCanvasNodeStyles,buildAuthoredCanvasEdgeStyles,resolveAuthoredCanvasEdgeStyles,
+  resolveAuthoredNodePaint,resolveAuthoredEdgePaint}=await import(
   'data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const byId=items=>new Map(items.map(item=>[item.id,item]));
@@ -36,9 +37,55 @@ function compareResolvers({view,snapshot,schema},registry){
   const edges=resolveAuthoredCanvasEdgeStyles(registry,roleName);
   assert.deepEqual(nodes,buildAuthoredCanvasNodeStyles(view,snapshot,schema,reference));
   assert.deepEqual(edges,buildAuthoredCanvasEdgeStyles(view,snapshot.records,[...snapshot.relations.values()],roleName));
+  const paint=resolveAuthoredNodePaint(view,snapshot,schema,reference,registry);
+  assert.equal(paint?.issues,nodes?.issues);
+  assert.deepEqual([...(paint?.styles.keys()??[])],[...(nodes?.styles.keys()??[])]);
+  for(const [id,full] of nodes?.styles??[]){
+    const drawn=paint.styles.get(id);
+    for(const key of ['shape','fill','stroke','fieldRoles'])assert.deepEqual(drawn[key],full[key]);
+    for(const stage of ['overview','detail','selected']){
+      assert.deepEqual(drawn.stages[stage].label?.fields,full.stages[stage].label?.fields);
+      assert.equal(authoredNodeLabel(drawn,stage,'记录标题','分组'),authoredNodeLabel(full,stage,'记录标题','分组'));
+    }
+  }
+  const {resolutions,...expected}=edges;
+  assert.deepEqual(resolveAuthoredEdgePaint(registry,roleName),expected);
   return {nodes,edges};
 }
 const sample=styles=>[...styles.styles.values()].find(item=>item.stages.overview.nodeDisplayId==='node:a:letters');
+
+test('drawing uses detached captions and arrow roles without reading complete inspector snapshots',()=>{
+  const current=styled(),{view,snapshot,schema}=current;
+  const defaults=view.authoredStyles.node.defaults;
+  defaults.labels.overview={fields:[{fieldId:'origin'},{fieldId:'measure'}],separator:' / ',extension:{notes:['保留']}};
+  delete defaults.labels.detail;
+  Object.assign(view.authoredStyles.edge.defaults,{name:'来信',direction:{fromRole:'sender',toRole:'recipient'},line:'dotted',widthPx:4,opacity:.32});
+  const {registry}=planAuthoredSpatial(current);
+  const fail=()=>assert.fail('drawing read an inspector snapshot');
+  const light={...registry,styles:{...registry.styles,resolveNode:fail,resolveEdge:fail}};
+  const refs={recordName:()=>'',sourceName:()=> '信件'};
+  const draw=()=>sample(resolveAuthoredNodePaint(view,snapshot,schema,refs,light));
+  const result=draw();
+  assert.equal(result.stages.detail.label.text,'信件 / 8 kg');
+  assert.equal(authoredNodeLabel(result,'detail','甲'),'甲 · 信件 / 8 kg');
+  result.stages.detail.label.fields[0].value='误改';
+  result.stages.detail.style.fill='#000000';
+  assert.equal(draw().stages.detail.label.fields[0].value,'信件');
+  const original=registry.styles.resolveNode({nodeDisplayId:'node:a:letters',stage:'detail'});
+  assert.equal(original.style.fill,'#314159');
+  assert.equal(original.label.fields[0].value,'source:letter');
+  assert.deepEqual(original.style.labels.overview.extension.notes,['保留']);
+  const edges=resolveAuthoredEdgePaint(light,(_,role)=>role).styles;
+  assert.deepEqual(new Set([...edges.values()].map(s=>s.arrow)),new Set(['to-source','to-target','none']));
+  for(const item of edges.values()){
+    assert.equal(item.widthPx,4);assert.equal(item.pattern,'dotted');assert.equal(item.opacity,.32);
+    assert.equal(item.roleLabel,'来信 · '+item.selectionRoleLabel);
+  }
+  const legacy={...registry,styles:{...registry.styles,edgePaint:undefined,nodePaint:undefined}};
+  assert.deepEqual(resolveAuthoredEdgePaint(legacy),resolveAuthoredEdgePaint(light));
+  assert.equal(sample(resolveAuthoredNodePaint(view,snapshot,schema,refs,legacy)).stages.detail.label.text,'信件 / 8 kg');
+  compareResolvers(current,registry);
+});
 
 test('one full registry drives all label stages and branches while session masks and folds remain independent',async()=>{
   const current=styled(),{view,snapshot}=current;
