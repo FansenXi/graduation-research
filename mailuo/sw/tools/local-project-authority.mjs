@@ -518,6 +518,13 @@ async function planCanvasNodeAction(current,intent,createId){
   return {action,record,recordId:plan.recordId,displayId:plan.displayId,layerId:plan.layerId,typeId:plan.typeId};
 }
 
+export class ProjectHistoryAdvanced extends Error {
+  constructor({workspaceId,requestId,expectedRevision},revision){
+    super('history request workspace or revision is invalid');
+    this.proof={projectId:workspaceId,requestId,expectedRevision,revision};
+  }
+}
+
 export class ProjectOutcomeUnknown extends Error {
   constructor() { super('操作结果尚未确认，请恢复连接后核对原请求'); this.name='ProjectOutcomeUnknown'; }
 }
@@ -864,6 +871,16 @@ export class LocalProjectAuthority {
         catch(error){
           if(error instanceof Error&&error.message==='history action made no change'&&current.revision===request.expectedRevision)
             return {current};
+          // Only a durable generation past the requested revision can prove
+          // that this absent request did not win. Never infer this from a
+          // generic rejection, imported receipt or another operation's ID.
+          if(Number.isSafeInteger(request.expectedRevision)&&request.expectedRevision>=0&&
+            request.expectedRevision<current.revision&&typeof request.requestId==='string'&&request.requestId.trim()){
+            const proof=await session.store.inspectReceipt(request.requestId);
+            if(proof.workspaceId===request.workspaceId&&proof.revision>=current.revision&&
+              !proof.recorded&&!proof.external&&!proof.untrusted)
+              throw new ProjectHistoryAdvanced(request,proof.revision);
+          }
           throw error;
         }
         // The upsert engine advances revisions even for identical values.

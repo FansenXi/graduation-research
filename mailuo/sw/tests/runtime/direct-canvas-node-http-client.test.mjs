@@ -18,21 +18,22 @@ async function fixture(t,stripCapability=false){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${server.address().port}`,nativeFetch=globalThis.fetch;
   const originals=Object.fromEntries(['document','sessionStorage','fetch'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
-  const storage=new Map(),calls=[];let lose;
+  const storage=new Map(),calls=[];let lose,lostPath;
+  const drop=(when,path='commit-canvas-node')=>{lose=when;lostPath='/'+path;};
   Object.defineProperty(globalThis,'document',{configurable:true,value:{querySelector:()=>({content:token})}});
   Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)}});
   Object.defineProperty(globalThis,'fetch',{configurable:true,value:async(path,init)=>{
     const url=new URL(path,base);calls.push({path:url.pathname,method:init?.method??'GET'});
-    if(lose==='before'&&url.pathname.endsWith('/commit-canvas-node')){lose=undefined;throw new TypeError('simulated loss before send');}
+    if(lose==='before'&&url.pathname.endsWith(lostPath)){lose=undefined;throw new TypeError('simulated loss before send');}
     const response=await nativeFetch(url,init);
-    if(lose==='after'&&url.pathname.endsWith('/commit-canvas-node')){lose=undefined;await response.arrayBuffer();throw new TypeError('simulated response loss');}
+    if(lose==='after'&&url.pathname.endsWith(lostPath)){lose=undefined;await response.arrayBuffer();throw new TypeError('simulated response loss');}
     return response;
   }});
   t.after(async()=>{for(const [key,descriptor] of Object.entries(originals))if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
   const opened=await ProjectClient.create('真实请求'),snapshot=stripCapability?{...opened.snapshot,capabilities:{directFieldIntent:true}}:opened.snapshot;
   const host={sessionId:opened.client.sessionId,cacheKey:'project',revision:0,draftRevision:0,pendingDraft:true,readOnly:false,outcome:()=>{}};
   const service=new ProjectService(()=>host);host.workspace=await service.bindRemote(opened.client,snapshot,snapshot.name);
-  return {service,host,opened,calls,loseNext:()=>{lose='after';},loseBeforeNext:()=>{lose='before';},storage,directory};
+  return {service,host,opened,calls,loseNext:path=>drop('after',path),loseBeforeNext:path=>drop('before',path),storage,directory};
 }
 const input={target:{kind:'initial'},position:{x:4,y:7},name:'HTTP 直提'};
 
@@ -117,4 +118,37 @@ test('a real view-only delta and its undo keep the graph while changing the disp
   const empty=(await service.edit({kind:'undo'})).workspace;
   assert.notStrictEqual(empty.editor,created.editor);
   assert.equal(empty.editor.snapshot.records.size,0);
+});
+
+
+test('a stale history retry keeps its reservation until an authoritative non-commit can be adopted',async t=>{
+  const {service,opened,host,loseBeforeNext,directory}=await fixture(t);
+  host.workspace=(await service.commitCanvasNode(await service.previewCanvasNode('default',input,0,()=>true))).workspace;
+  loseBeforeNext('commit');
+  await assert.rejects(service.edit({kind:'undo'}),ProjectEditOutcomeError);
+  const pending=opened.client.pending();
+  const peer=new LocalProjectAuthority(directory),connected=await peer.connect(opened.client.sessionId);
+  const won=await peer.commit(connected.sessionId,connected.clientId,{requestId:randomUUID(),expectedRevision:1,action:{kind:'undo'}});
+  let checks=0;
+  await assert.rejects(service.recoverEditOutcome(()=>++checks===1),/草稿仍然保留/);
+  assert.deepEqual(opened.client.pending(),pending);
+  const recovered=await service.recoverEditOutcome(()=>true);
+  assert.equal(recovered.outcome,'not-committed');
+  assert.deepEqual(recovered.workspace.exchangeState.raw,won.workspace);
+  assert.equal(opened.client.pending(),undefined);
+  assert.equal(await opened.client.revision(),won.revision);
+});
+
+test('conflicting durable request identity is never treated as a stale uncommitted request',async t=>{
+  const {service,opened,host,loseBeforeNext,directory}=await fixture(t);
+  host.workspace=(await service.commitCanvasNode(await service.previewCanvasNode('default',input,0,()=>true))).workspace;
+  loseBeforeNext('commit');
+  await assert.rejects(service.edit({kind:'undo'}),ProjectEditOutcomeError);
+  const pending=opened.client.pending(),peer=new LocalProjectAuthority(directory),other=await peer.connect(opened.client.sessionId);
+  const record=other.workspace.records[0];
+  const action={kind:'edit',operations:[{type:'record.upsert',expectedRevision:record.revision,value:{...record,fields:{...record.fields,name:'另一笔修改'}}}]};
+  await peer.commit(other.sessionId,other.clientId,{...pending.request,action});
+  await assert.rejects(service.recoverEditOutcome(()=>true),/request ID was reused/);
+  assert.deepEqual(opened.client.pending(),pending);
+  assert.equal((await opened.client.snapshot()).workspace.records[0].fields.name,'另一笔修改');
 });

@@ -3,7 +3,7 @@ import {readFile, realpath} from 'node:fs/promises';
 import {extname, join, relative, resolve, sep} from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
 import {createProjectCatalog} from './project-catalog.mjs';
-import {LocalProjectAuthority, ProjectOutcomeUnknown, httpWorkspaceReply, httpWorkspaceDeltaReply} from './local-project-authority.mjs';
+import {LocalProjectAuthority, ProjectOutcomeUnknown, ProjectHistoryAdvanced, httpWorkspaceReply, httpWorkspaceDeltaReply} from './local-project-authority.mjs';
 import {projectPostOperations} from './project-operation-routes.mjs';
 
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -109,6 +109,8 @@ export async function createProjectServer({root, site, token}) {
       return response.end(bytes);
     } catch (error) {
       if (error?.code === 'ENOENT') return json(response, 404, {error:'内容不存在'});
+      if (error instanceof ProjectHistoryAdvanced)
+        return json(response,409,{code:'history-not-committed',...error.proof,error:'项目版本已变化，本次操作未提交。'});
       if (error instanceof ProjectOutcomeUnknown) return json(response, 503, {code:'result-unknown',error:error.message});
       return json(response, 400, {error:error instanceof Error ? error.message : '操作失败'});
     }

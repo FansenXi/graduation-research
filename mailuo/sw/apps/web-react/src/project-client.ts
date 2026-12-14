@@ -29,6 +29,12 @@ export class ProjectResultUnknown extends Error {
     this.name='ProjectResultUnknown';
   }
 }
+export class ProjectHistoryNotCommitted extends Error {
+  constructor(readonly projectId:string,readonly revision:number){
+    super('项目版本已变化，本次操作未提交。');
+    this.name='ProjectHistoryNotCommitted';
+  }
+}
 export class ProjectPlanResultUnknown extends Error {
   constructor(readonly path:string,readonly request:unknown) {
     super('操作结果尚未确认。请恢复连接并核对原请求，暂勿重复操作。');this.name='ProjectPlanResultUnknown';
@@ -78,12 +84,12 @@ export class ProjectClient {
     const header=JSON.stringify({version:1,sessionId:this.sessionId,clientId:this.clientId,path});
     return header.slice(0,-1)+',"request":'+body+'}';
   }
-  private reserve(path:string,request:unknown):string{
+  private reserve(path:string,request:unknown){
     const existing=this.pending(),body=JSON.stringify(request);
     if(!body)throw Error('待保存的请求无效。');
     if(existing&&(existing.path!==path||JSON.stringify(existing.request)!==body))throw Error('请先核对先前请求的结果。');
     if(!existing)sessionStorage.setItem(this.pendingKey,this.pendingText(path,body));
-    return body;
+    return {body,recovering:!!existing};
   }
   private release(path:string,request:unknown):void{
     const raw=sessionStorage.getItem(this.pendingKey);
@@ -170,7 +176,7 @@ export class ProjectClient {
   }
   async commitPlan(path:string,input:unknown,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
     const request=structuredClone(input);let response:Response;
-    const body=this.reserve(path,request);
+    const {body,recovering}=this.reserve(path,request);
     try{response=await this.request(path,{method:'POST',headers:commitHeaders(base),body});}
     catch{throw new ProjectPlanResultUnknown(path,request);}
     if(response.status>=500||response.status===408||response.status===429)throw new ProjectPlanResultUnknown(path,request);
@@ -179,7 +185,7 @@ export class ProjectClient {
       try{failure=await response.json();}catch{throw new ProjectPlanResultUnknown(path,request);}
       const message=typeof (failure as {error?:unknown})?.error==='string'?(failure as {error:string}).error:'项目服务操作失败';
       if(message==='操作预览已失效，请重新预览')throw new ProjectPlanExpired(path,(request as {direct?:boolean})?.direct===true);
-      this.release(path,request);
+      if(!recovering)this.release(path,request);
       throw Error(message);
     }
     try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectPlanResultUnknown(path,request);}
@@ -196,7 +202,7 @@ export class ProjectClient {
     return this.sendHistory(structuredClone(input),base,encoded);
   }
   private async sendHistory(request:RemoteHistoryRequest,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult>{
-    const body=this.reserve('commit',request);
+    const {body,recovering}=this.reserve('commit',request);
     let response:Response;
     try{response=await this.request('commit',{method:'POST',headers:commitHeaders(base),body});}
     catch{throw new ProjectResultUnknown(request);}
@@ -204,7 +210,14 @@ export class ProjectClient {
     if(!response.ok){
       let failure:unknown;
       try{failure=await response.json();}catch{throw new ProjectResultUnknown(request);}
-      this.release('commit',request);
+      if(!recovering)this.release('commit',request);
+      if(response.status===409&&failure&&typeof failure==='object'){
+        const proof=failure as Record<string,unknown>;
+        if(proof.code==='history-not-committed'&&proof.requestId===request.requestId&&
+          proof.expectedRevision===request.expectedRevision&&typeof proof.projectId==='string'&&
+          typeof proof.revision==='number'&&Number.isSafeInteger(proof.revision)&&proof.revision>request.expectedRevision)
+          throw new ProjectHistoryNotCommitted(proof.projectId,proof.revision);
+      }
       throw Error(typeof (failure as {error?:unknown})?.error==='string'?(failure as {error:string}).error:'项目服务操作失败');
     }
     try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectResultUnknown(request);}

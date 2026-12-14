@@ -6,7 +6,7 @@ import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/sr
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,workspaceSource,type Workspace,type RecordCreationIntent} from './workspace.js';
-import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
+import {ProjectClient,ProjectResultUnknown,ProjectHistoryNotCommitted,ProjectPlanResultUnknown,ProjectPlanExpired,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest,type RemoteCommitResult} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
 import type {LiveContextPin} from './live-context-pin.js';
@@ -749,19 +749,28 @@ export class ProjectService {
       if(!current||this.#editing||!pending&&!plan||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
       this.#editing=true;
       try{
-        let result;
+        let result:RemoteCommitResult;
         try{result=pending?await client.commit(pending):await client.commitPlan(plan!.path,plan!.request);}
         catch(error){
-          if(!(error instanceof ProjectPlanExpired)||!plan)throw error;
-          const fresh=client.resumedPending?await client.freshClient():client;
-          const snapshot=await fresh.snapshot();
-          if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
-          const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(snapshot.workspace)),current.view.id);
-          if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
-          client.acknowledge(plan.path,plan.request);
-          remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
-          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:
-            !usesDirectCommit(plan.path,(plan.request as {direct?:boolean}).direct===true)};
+          if(pending&&error instanceof ProjectHistoryNotCommitted){
+            if(error.projectId!==remote.snapshot.projectId)throw Error('无法核对原项目，请保留输入。');
+            const latest=await client.snapshot();
+            if(latest.projectId!==error.projectId||latest.revision<error.revision)throw Error('无法核对原修订，请保留输入。');
+            // Run all the same draft and session checks as an unchanged
+            // reply. Only acknowledge after the new workspace is valid.
+            result={...latest,status:'unchanged'};
+          }else{
+            if(!(error instanceof ProjectPlanExpired)||!plan)throw error;
+            const fresh=client.resumedPending?await client.freshClient():client;
+            const snapshot=await fresh.snapshot();
+            if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
+            const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(snapshot.workspace)),current.view.id);
+            if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
+            client.acknowledge(plan.path,plan.request);
+            remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
+            return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:
+              !usesDirectCommit(plan.path,(plan.request as {direct?:boolean}).direct===true)};
+          }
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);

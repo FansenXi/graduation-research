@@ -6,7 +6,7 @@ import {readingMap} from './linked.mjs';
 
 // Lose the successful reply to an ordinary, non-preview history action.
 // A dialog must not strand the only recovery control behind its backdrop.
-export async function run(ctx){
+export async function run(ctx,{peerEdit=false}={}){
   const {page,step,button,dir}=ctx,{heading,center,count}=readingMap(ctx);
   const root='图书编排',child='核对题名与插图';
   const dialog=page.getByRole('dialog',{name:'添加子主题'});
@@ -28,6 +28,51 @@ export async function run(ctx){
   });
   page.on('request',collect);
   try{
+    if(peerEdit){
+      const other='书目索引';
+      await step('添加子主题，请求在到达服务前中断',async()=>{
+        await page.route(path,r=>r.abort('failed'),{times:1});
+        await page.keyboard.press('Tab');await input.fill(child);await input.press('Enter');
+        await recover.waitFor();assert.equal(calls.length,1);assert.equal(await input.isEditable(),false);
+      });
+      await step('第二个窗口从首页打开同一项目，添加另一条记录',async()=>{
+        const peer=await page.context().browser().newPage({viewport:page.viewportSize(),locale:'zh-CN'});peer.setDefaultTimeout(10000);
+        try{
+          await peer.goto(new URL('/',page.url()).href);
+          await peer.getByRole('link',{name:'打开项目未命名项目',exact:true}).click();
+          const otherMap=readingMap({...ctx,page:peer});
+          await otherMap.count(1);await settle(peer);
+          await peer.mouse.click(...await otherMap.center(root));await otherMap.heading(root).waitFor();
+          await button('添加同级主题',peer).click();
+          const name=peer.getByLabel('主题名称',{exact:true});
+          await name.fill(other);await name.press('Enter');
+          await otherMap.heading(other).waitFor();await otherMap.count(2);
+          await peer.screenshot({path:join(dir,'另一个窗口.png')});
+        }finally{await peer.close();}
+      });
+      await step('核对未提交，保留原话且不自动重试',async()=>{
+        const [reply]=await Promise.all([page.waitForResponse(path),recover.click()]);
+        receipts.push(await reply.json());
+        assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
+        await dialog.getByText(/操作未提交/).waitFor();
+        assert.equal(await input.inputValue(),child);assert.equal(await input.isEditable(),true);
+        await count(2);
+      });
+      await step('手动修改题名后再添加，保留另一窗口的工作',async()=>{
+        await input.fill(child+'稿');await button('添加',dialog).click();
+        await heading(child+'稿').waitFor();await count(3);
+        assert.equal(calls.length,3);assert.notEqual(calls[2].requestId,calls[1].requestId);
+        assert.equal(calls[2].expectedRevision,calls[1].expectedRevision+1);
+        const written=await save('确认添加');
+        assert.deepEqual(written.records.map(r=>r.fields.name).sort(),[root,other,child+'稿'].sort());
+        assert.equal(config(written).nodeDisplays.find(n=>n.mailuoParentDisplayId).mailuoParentDisplayId,config(before).nodeDisplays[0].id);
+      });
+      await step('一次撤销只移除最后手动提交的子主题',async()=>{
+        await button('撤销').click();await count(2);
+        assert.deepEqual((await save('撤销后')).records.map(r=>r.fields.name).sort(),[root,other].sort());
+      });
+      return;
+    }
     await step('按 Tab 添加子主题，服务已写入但回复丢失',async()=>{
       await page.route(path,async route=>{
         const response=await route.fetch();
