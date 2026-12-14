@@ -210,3 +210,93 @@ test('journal frames preserve exact JSON bytes and account for both compact and 
     }
   }
 });
+
+test('one receipt inspection is reusable only for its own store, request and transaction',async t=>{
+  const {dir,store,session}=await seed(t,2);
+  const receipt=await store.inspectReceipt('fresh');
+  assert.equal(receipt.recorded,false);
+  assert.equal(open(dir).reuseRead(id,receipt),undefined);
+  assert.equal(store.reuseRead(id,structuredClone(receipt)),undefined);
+  assert.equal(store.reuseRead('other',receipt),undefined);
+  const rejected=await store.inspectReceipt('old');
+  assert.equal(store.reuseRead(id,rejected,'different'),undefined);
+  assert.equal(store.reuseRead(id,rejected,'old'),undefined);
+  assert.equal(store.reuseRead(id,await store.inspectReceipt('request-1')),undefined);
+  // The digest, revision and payload supplied by callers are never consulted.
+  Object.assign(receipt,{revision:71,digest:'0'.repeat(64),serialized:'invented'});
+  const reads=[],reuse=[];
+  const api=createWorkspaceHistoryApi({...store,
+    read(...args){reads.push(args[0]);return store.read(...args)},
+    reuseRead(...args){
+      const snapshot=store.reuseRead(...args);
+      if(snapshot)reuse.push(args[2]??'load');
+      return snapshot;
+    }});
+  const loaded=await api.loadWorkspaceSession(id,receipt);
+  assert.deepEqual(loaded,session);
+  assert.equal(store.reuseRead(id,receipt),undefined);
+  const request={workspaceId:id,requestId:'fresh',expectedRevision:session.revision,action:{kind:'undo'}};
+  const prepared=await api.prepareHistoryAction(loaded,request);
+  const result=await api.commitHistoryAction(loaded,prepared,receipt);
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(reuse,['load','fresh']);
+  assert.equal(recordName(result.session),'条目1');
+  assert.equal(store.reuseRead(id,receipt,'fresh'),undefined);
+  const replay=await api.commitHistoryAction(loaded,prepared,receipt);
+  assert.deepEqual(replay.receipt,{requestId:'fresh',replayed:true,committedRevision:3});
+  assert.deepEqual(reads,[id]);
+  const live=await api.loadWorkspaceSession(id);
+  const redo=await api.prepareHistoryAction(live,{...request,requestId:'redo',expectedRevision:3,action:{kind:'redo'}});
+  assert.equal(recordName((await api.commitHistoryAction(live,redo)).session),'条目2');
+  assert.deepEqual(reads,[id,id]);
+  assert.deepEqual(reuse,['load','fresh','redo']);
+});
+
+test('publication rechecks every ancestor after a warm receipt even with a matching revision and length',async t=>{
+  const {dir,store,api}=await seed(t,3);
+  const receipt=await store.inspectReceipt('pending');
+  const loaded=await api.loadWorkspaceSession(id,receipt);
+  const pending=await plan(api,loaded,'pending','丢弃');
+  const saved=await readFile(path(dir,1));
+  await writeFile(path(dir,1),replaceDigest(saved));
+  await assert.rejects(pending,/checksum|chain/);
+  assert.equal((await readdir(dir)).length,4);
+  await writeFile(path(dir,1),saved);
+  assert.equal(recordName(await api.loadWorkspaceSession(id)),'条目3');
+});
+
+test('a different process may publish after inspection and still wins against a stale local plan',async t=>{
+  const {dir,store,api}=await seed(t,2);
+  const receipt=await store.inspectReceipt('pending');
+  const loaded=await api.loadWorkspaceSession(id,receipt);
+  const pending=await plan(api,loaded,'pending','丢弃');
+  const {execFile}=await import('node:child_process');
+  const {promisify}=await import('node:util');
+  // A separate Node instance cannot invalidate the hint via module globals.
+  await promisify(execFile)(process.execPath,['--input-type=module','-e',`
+    import {createWorkspaceHistoryApi} from '${new URL('../../dist/workspace-commands/src/index.js',import.meta.url).href}';
+    import {createNodeWorkspaceHistoryStore} from '${new URL('../../tools/workspace-history-node-store.mjs',import.meta.url).href}';
+    const api=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(process.argv[1],{compactHistory:true}));
+    const current=await api.loadWorkspaceSession(process.argv[2]);
+    const request={workspaceId:current.workspaceId,expectedRevision:2,requestId:'peer',action:{kind:'undo'}};
+    await api.commitHistoryAction(current,await api.prepareHistoryAction(current,request));
+  `,dir,id]);
+  await assert.rejects(pending,/stale|baseline changed/);
+  assert.equal((await readdir(dir)).length,4);
+  const after=await store.inspect();
+  assert.equal(recordName(after.inspection),'条目1');
+  assert.equal(after.inspection.receipts.at(-1).requestId,'peer');
+});
+
+test('directory continuity excludes staging files, gaps and far-future generation numbers',async t=>{
+  const {dir,store}=await seed(t,2);
+  await writeFile(join(dir,'.write.tmp'),'in progress');
+  assert.equal((await store.read(id)).revision,2);
+  await writeFile(path(dir,Number.MAX_SAFE_INTEGER),'far future');
+  await assert.rejects(store.read(id),/missing history store generation/);
+  await rm(path(dir,Number.MAX_SAFE_INTEGER));
+  await rename(path(dir,1),join(dir,'.partial.tmp'));
+  await assert.rejects(store.read(id),/missing history store generation/);
+  await mkdir(path(dir,1));
+  await assert.rejects(store.read(id),/invalid history generation/);
+});
