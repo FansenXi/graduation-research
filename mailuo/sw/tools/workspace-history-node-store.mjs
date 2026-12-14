@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {expandStoredHistory,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {expandStoredHistory,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,historyFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
@@ -82,7 +82,13 @@ function remember(root,record,inspection,frame,compactHistory,pin){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory};
   const budget=maxCachedBytes-historyFootprint(record,frame.image);
   latestVerified=record.version===VERSION&&budget>=0?state:undefined;
-  if(latestVerified&&compactHistory)state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
+  if(latestVerified&&compactHistory){
+    state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
+    if(pin&&state.capture&&frame.image?.serialized?.version===3){
+      const restored=restoreCompactImageForStore(state.capture,frame.image.serialized.checksum);
+      if(restored)state.image={...frame.image,serialized:restored};
+    }
+  }
   return state;
 }
 // Inspection is deeply frozen. Only metadata crosses the mutable boundary,

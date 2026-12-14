@@ -265,6 +265,25 @@ function remember(state:State,serialized:string):CapturedSession{
   recent=new WeakRef(capture);
   return capture;
 }
+/**
+ * Reconstruct the predecessor from a verified, budgeted local history.
+ * A checksum alone is never a cache seed. The store can substitute this
+ * private immutable image only if a fresh encoding matches its entire record.
+ */
+export function restoreCompactImageForStore(pin:object,checksum:unknown):Readonly<Envelope>|undefined{
+  const capture=pins.get(pin);
+  if(!capture||typeof checksum!=='string'||!/^[a-f0-9]{64}$/.test(checksum)||
+    Object.hasOwn(Array.prototype,'toJSON')||Object.hasOwn(Object.prototype,'toJSON'))return;
+  const {state,serialized}=capture;
+  if(!state.past.length&&!state.future.length)return;
+  const payload=freeze(transformHistoryStacks(state,true));
+  const envelope:Envelope={format:'mailuo-workspace-history-session',version:3,state:payload,checksum};
+  if(writeEnvelope(envelope,state,capture,serialized)!==serialized)return;
+  encodeCompact.clear();
+  canonicalCompact(payload);
+  return Object.freeze(envelope);
+}
+
 // A host verifies the transition while compareAndSwap is on the stack.
 // Reuse the materialized input and output of that exact publication only.
 // The store still re-derives the transition from the complete request.

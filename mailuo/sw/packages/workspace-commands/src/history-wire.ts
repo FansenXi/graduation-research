@@ -19,7 +19,7 @@ type Envelope={version:number;state:object};
  */
 export function createCompactWriter(){
   let last=new WeakMap<object,Layout>();
-  return function write(envelope:Envelope,owner:object,base:{state:object;serialized:string}):string{
+  return function write(envelope:Envelope,owner:object,base:{state:object;serialized:string},expected?:string):string{
     if(envelope.version!==3||!Object.isFrozen(envelope.state))return JSON.stringify(envelope);
     const hint=last.get(base.state);
     const prior=hint?.text===base.serialized?hint:undefined;
@@ -117,7 +117,10 @@ export function createCompactWriter(){
     }
     fields(envelope,true);
     const text=chunks.join('');
-    last=new WeakMap([[owner,{text,arrays,workspace:workspaceIndex}]]);
+    // A verified store can rebuild an index after reopening. Keep the
+    // store-owned string only when this local encoding is byte-for-byte equal.
+    if(expected===undefined||expected===text)
+      last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex}]]);
     return text;
   };
 }

@@ -5,7 +5,7 @@
  */
 export function historyTextCache<T extends string|Uint8Array=string>(budget:number){
   let previous=new WeakMap<object,T>(),available=budget;
-  return function encodePass<R>(render:(piece:(key:object,encode:()=>T)=>T)=>R):R{
+  function encodePass<R>(render:(piece:(key:object,encode:()=>T)=>T)=>R):R{
     const next=new WeakMap<object,T>();
     let free=available,retained=0;
     const result=render((key,encode)=>{
@@ -26,5 +26,8 @@ export function historyTextCache<T extends string|Uint8Array=string>(budget:numb
     previous=next;
     available=budget-retained;
     return result;
-  };
+  }
+  // A reopened document has a different set of private object identities.
+  // Release the old weak entries before budgeting its initial encoding.
+  return Object.assign(encodePass,{clear(){previous=new WeakMap<object,T>();available=budget;}});
 }

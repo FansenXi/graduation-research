@@ -158,3 +158,59 @@ test('compact ranges copy separators only inside identical contiguous rows as mo
     base={serialized,state};
   }
 });
+
+test('only an admitted local history with an exactly reproduced predecessor supplies a compact image',async()=>{
+  const {inspectHistoryForStore,restoreCompactImageForStore:restore}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const store=createInMemoryWorkspaceHistoryStore();
+  store.compactHistory=true;
+  const api=createWorkspaceHistoryApi(store);
+  const id='restore-bytes';
+  let state=await api.startWorkspaceSession(id,{...fixture,extension:JSON.parse('{"__proto__": {"other": ["组织","\\ud800"]}}')});
+  const edit=async(action,requestId)=>{
+    const planned=await api.prepareHistoryAction(state,{workspaceId:id,expectedRevision:state.revision,requestId,action});
+    state=(await api.commitHistoryAction(state,planned)).session;
+  };
+  for(let i=0;i<2;i++){
+    const value=structuredClone(state.workspace.records[0]);
+    value.fields.name='名称'+i;
+    await edit({kind:'edit',operations:[{type:'record.upsert',expectedRevision:value.revision??0,value}]},'edit'+i);
+  }
+  await edit({kind:'undo'},'undo-1');
+  const text=api.serializeWorkspaceSession(state),image=JSON.parse(text);
+  assert.equal(image.version,3);
+  const {pin}=await inspectHistoryForStore(text);
+  assert.equal(pin(0),undefined);
+  const key=pin(32*1024*1024);assert.ok(key);
+  assert.equal(restore({},image.checksum),undefined);
+  assert.equal(restore(structuredClone(key),image.checksum),undefined);
+  assert.equal(restore(key,'0'.repeat(64)),undefined);
+  assert.equal(restore(key,'malformed'),undefined);
+  const restored=restore(key,image.checksum);
+  assert.equal(JSON.stringify(restored),text);
+  assert.throws(()=>restored.state.past.pop(),TypeError);
+  assert.throws(()=>{restored.state.workspace.records[0].fields.name='外部改动';},TypeError);
+  // A different representation can have a valid canonical checksum. It
+  // still must not be used as the source of byte offsets.
+  const pretty=JSON.stringify(image,null,2);
+  const other=(await inspectHistoryForStore(pretty)).pin(32*1024*1024);
+  assert.ok(other);assert.equal(restore(other,image.checksum),undefined);
+  await edit({kind:'redo'},'redo-1');
+  assert.equal(state.workspace.records[0].fields.name,'名称1');
+  const next=api.serializeWorkspaceSession(state);
+  assert.equal(JSON.parse(next).checksum,hash(canonical(JSON.parse(next).state)));
+  await inspectWorkspaceHistorySession(next);
+});
+
+test('resetting fragment ownership frees the old budget and never substitutes an old object',async()=>{
+  const {historyTextCache}=await import('../../dist/workspace-commands/src/history-text-cache.js');
+  const pass=historyTextCache(70),a={},b={};
+  let count=0;
+  const run=target=>pass(encode=>encode(target,()=>String(++count)));
+  assert.equal(run(a),'1');
+  assert.equal(run(a),'1');
+  pass.clear();
+  assert.equal(run(b),'2');
+  assert.equal(run(b),'2');
+  pass.clear();
+  assert.equal(run(a),'3');
+});
