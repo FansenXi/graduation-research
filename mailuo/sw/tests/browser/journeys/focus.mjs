@@ -1,3 +1,4 @@
+import {focusAndFit} from './linked.mjs';
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}){
@@ -37,9 +38,9 @@ export async function run({page,step,button,openProject}){
     }
     return placed;
   }
-  async function clickTitle(name){
+  async function focusTitle(name,total){
     const box=(await titles([name])).get(name);
-    await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    await focusAndFit(page,button,[box.x+box.width/2,box.y+box.height/2],total);
     await heading(name).waitFor();
   }
   async function inspect(count,names,mode){
@@ -90,16 +91,16 @@ export async function run({page,step,button,openProject}){
     await button('聚焦').click();
     await inspect(3,discoveries,'聚焦');
   });
-  await step('点击引力，查看同层同伴和七个直接去向',async()=>{
-    await clickTitle(gravity);
+  await step('双击引力，查看同层同伴和七个直接去向',async()=>{
+    await focusTitle(gravity,10);
     await inspect(10,[gravity,event],'聚焦');
   });
-  await step('点击画布上的呈交与印刷决定',async()=>{
-    await clickTitle(event);
+  await step('双击画布上的呈交与印刷决定',async()=>{
+    await focusTitle(event,6);
     await inspect(6,[event,halley],'聚焦');
   });
-  await step('从事件直接点击画布上的哈雷',async()=>{
-    await clickTitle(halley);
+  await step('从事件直接双击画布上的哈雷',async()=>{
+    await focusTitle(halley,10);
     await inspect(10,[halley,book],'聚焦');
   });
   await step('点击右栏的《原理》初版，核对牛顿和哈雷',async()=>{

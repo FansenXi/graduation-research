@@ -25,6 +25,17 @@ export async function viewportCount(page,total){
   return inside;
 }
 
+// Double-click preserves zoom. Request an overview explicitly before
+// walking to any of the newly revealed neighbours, including offscreen ones.
+export async function focusAndFit(page,button,point,total){
+  await page.mouse.dblclick(...point);
+  await page.mouse.move(7,105);
+  await page.waitForTimeout(900);
+  await viewportCount(page,total);
+  await button('适配视图').click();
+  await page.mouse.move(7,105);
+}
+
 export function readingMap({page,button}){
   const main=page.getByRole('main');
   const panel=page.getByRole('region',{name:'选中节点操作'});
@@ -69,12 +80,18 @@ export function readingMap({page,button}){
     await page.mouse.move(7,105);
     await selected(name,n);
   }
-  return {main,panel,routes,heading,destination,count,center,fullTitle,selected,click};
+  // A single click selects a peer without moving the fan. Only a
+  // double click requests a new centre and its neighbouring records.
+  async function focus(name,n){
+    await focusAndFit(page,button,await center(name),n);
+    await selected(name,n);
+  }
+  return {main,panel,routes,heading,destination,count,center,fullTitle,selected,click,focus};
 }
 
 export async function run(context){
-  const {page,button,step,openProject,width}=context;
-  const {routes,heading,destination,count,center,fullTitle,selected,click}=readingMap(context);
+  const {page,button,step,openProject}=context;
+  const {routes,heading,destination,count,center,fullTitle,selected,focus}=readingMap(context);
   const connection=page.getByRole('region',{name:'阅读路线'});
   const person='前往 人物 · '+halley;
   const book='《原理》1687 初版';
@@ -83,8 +100,18 @@ export async function run(context){
     const {color,backgroundColor,boxShadow,fontWeight,outline}=getComputedStyle(el);
     return {color,backgroundColor,boxShadow,fontWeight,outline};
   });
-  // Midpoints measured on the rendered dashed line in the two Newton previews.
-  const midpoint=width===1024?[424,423]:[609,505];
+  // Project the two visible markers once. This straight route must be
+  // selectable at the same midpoint through hover, open and close, without
+  // asking the hit tester where to click.
+  let midpoint;
+  async function marker(name){
+    return page.locator('main .spatial-label:visible').filter({has:page.getByText(name,{exact:true})}).evaluate(el=>{
+      const canvas=document.querySelector('main .spatial-canvas-host canvas').getBoundingClientRect();
+      const node=window.__spatialDebug.diagnose().nodes.find(n=>n.frame?.visible&&n.renderId===el.dataset.renderId);
+      if(!node?.screen.inFront)throw Error('所选端点不在画面中');
+      return [canvas.left+node.screen.x,canvas.top+node.screen.y];
+    });
+  }
   async function inspect(){
     await page.mouse.click(...midpoint);
     await page.mouse.move(7,105);
@@ -111,9 +138,12 @@ export async function run(context){
     await button('聚焦').click();await count(3);
     await page.waitForTimeout(1100);
   });
-  await step('从画布点引力',()=>click(gravity,10));
-  await step('点呈交与印刷决定',()=>click(printing,6));
+  await step('从画布双击引力',()=>focus(gravity,10));
+  await step('双击呈交与印刷决定',()=>focus(printing,6));
   await step('悬停通往哈雷的虚线中段，核对右栏对应人物',async()=>{
+    const a=await marker(printing),b=await marker(halley);
+    midpoint=a.map((v,i)=>(v+b[i])/2);
+    console.log('虚线端点与中点',a,b,midpoint);
     await page.mouse.move(...midpoint);
     await highlighted(button(person,routes)).waitFor();
     await heading(printing).waitFor();
@@ -135,7 +165,7 @@ export async function run(context){
     await button('返回上一视点').click();
     await selected(printing,6);
   });
-  await step('从画布点哈雷',()=>click(halley,10));
+  await step('从画布双击哈雷',()=>focus(halley,10));
   await step('展开全图，核对哈雷的九个去向',async()=>{
     await button('全图').click();await selected(halley,52);
     assert.equal(await routes.getByRole('button',{name:/^前往 /}).count(),9);

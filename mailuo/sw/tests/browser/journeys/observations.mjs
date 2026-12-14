@@ -3,7 +3,7 @@ import {gravity,printing,halley,letter,readingMap} from './linked.mjs';
 
 export async function run(context){
   const {page,button,step,openProject}=context;
-  const {count,selected,fullTitle,click}=readingMap(context);
+  const {count,selected,fullTitle,focus}=readingMap(context);
   const newton='艾萨克·牛顿',edition='《原理》1687 初版',errata='牛顿致哈雷：传递《原理》勘误';
   const comparison=page.getByRole('region',{name:'关联比较'});
   const time=page.getByRole('region',{name:'时间顺序'});
@@ -21,9 +21,9 @@ export async function run(context){
     await count(3);
     await page.waitForTimeout(1100);
   });
-  await step('从图上点引力',()=>click(gravity,10));
-  await step('点呈交与印刷决定',()=>click(printing,6));
-  await step('点哈雷',()=>click(halley,10));
+  await step('从图上双击引力',()=>focus(gravity,10));
+  await step('双击呈交与印刷决定',()=>focus(printing,6));
+  await step('双击哈雷',()=>focus(halley,10));
   await step('展开全图，保留哈雷',async()=>{
     await button('全图').click();
     await selected(halley,52);
