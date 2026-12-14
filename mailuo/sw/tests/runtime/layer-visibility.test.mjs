@@ -198,3 +198,29 @@ for(const noOp of [false,true])test('a concurrent checkpoint reserves its ID eve
   assert.equal(committed.revision,1);
   assert.deepEqual(committed.workspace,original.changed);
 });
+
+test('queued preview and generic requests use the same captured input for planning, persistence and replay',async t=>{
+  const {service,sessionId,clientId,request,changed}=await project(t);
+  const preview=await service.previewLayerAction(sessionId,clientId,request);
+  const planned={...request,previewId:preview.previewId,intent:preview.intent};
+  const mutable=structuredClone(planned),first=service.commitLayerAction(sessionId,clientId,mutable);
+  mutable.requestId=randomUUID();
+  mutable.intent.action.visible=!mutable.intent.action.visible;
+  const saved=await first;
+  assert.deepEqual(saved.workspace,changed);
+  assert.equal(saved.receipt.requestId,request.requestId);
+  assert.equal((await service.commitLayerAction(sessionId,clientId,planned)).receipt.replayed,true);
+
+  const row=structuredClone(changed.records[0]);
+  row.fields.name='输入时的名称';
+  const edit={expectedRevision:1,requestId:randomUUID(),action:{kind:'edit',operations:[
+    {type:'record.upsert',expectedRevision:row.revision??0,value:row}]}};
+  const pending=structuredClone(edit),second=service.commit(sessionId,clientId,pending);
+  pending.requestId=randomUUID();
+  pending.action.operations[0].value.fields.name='调用方稍后改写的内容';
+  const updated=await second;
+  assert.equal(updated.receipt.requestId,edit.requestId);
+  assert.equal(updated.workspace.records[0].fields.name,'输入时的名称');
+  assert.equal((await service.commit(sessionId,clientId,edit)).receipt.replayed,true);
+  assert.equal((await service.snapshot(sessionId,clientId)).revision,2);
+});

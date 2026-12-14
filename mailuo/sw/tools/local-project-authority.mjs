@@ -41,6 +41,8 @@ import {prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig
 import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings} from './project-directory.mjs';
 
 export {projectSessionIds};
+const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
+const directCanvasModes=new Set(['direct-canvas-node','direct-canvas-link','direct-position-offset','direct-record-creation']);
 const encoder = new TextEncoder();
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
@@ -802,14 +804,17 @@ export class LocalProjectAuthority {
   }
 
   async commit(sessionId, clientId, input,replyFormat) {
+    // Capture before the client lookup or the per-project queue can yield.
+    const command=clone({expectedRevision:input.expectedRevision,requestId:input.requestId,action:input.action});
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
-      requireAction(input.action);
+      requireAction(command.action);
       if (session.readOnly) throw Error('项目包含尚未验证的资源，当前为只读');
-      const request = {workspaceId:session.manifest.projectId, expectedRevision:input.expectedRevision,
-        requestId:input.requestId, action:clone(input.action)};
-      const digest = await digestHistoryRequest(request);
-      const unchanged=unchangedReceipt(session,request.requestId,digest);
+      const request={workspaceId:session.manifest.projectId,...command};
+      // prepareHistoryAction validates and digests every ordinary request.
+      // Only no-ops and a lost reply require an independent digest here.
+      const unchanged=session.unchanged.has(request.requestId)?
+        unchangedReceipt(session,request.requestId,await digestHistoryRequest(request)):undefined;
       const {current,prepared}=await prepareCommit(session,request,async hint=>{
         const current=await api.loadWorkspaceSession(request.workspaceId,hint);
         if(unchanged)return {current};
@@ -830,7 +835,8 @@ export class LocalProjectAuthority {
         }
         return {current,prepared};
       });
-      if(!prepared)return this.#unchangedReply(session,api,current,request.requestId,digest,unchanged?.revision);
+      if(!prepared)return this.#unchangedReply(session,api,current,request.requestId,
+        unchanged?.digest??await digestHistoryRequest(request),unchanged?.revision);
       let result;
       try { result = await api.commitHistoryAction(current, prepared); }
       catch (error) {
@@ -840,7 +846,7 @@ export class LocalProjectAuthority {
         const receipt = proof.inspection.receipts.find(item=>item.requestId===request.requestId);
         if (!receipt) throw error;
         if (proof.inspection.untrustedRequestIds.includes(request.requestId)) throw new ProjectOutcomeUnknown();
-        if (receipt.requestDigest !== digest) throw Error('history request ID was reused with different content');
+        if (receipt.requestDigest !== await digestHistoryRequest(request)) throw Error('history request ID was reused with different content');
         try {
           clearCancelledPinFocus(session,clientId,request.action);if(receipt.committedRevision===proof.inspection.revision)session.fieldGroups?.clear();
           session.previews.clear();return {status:'committed',receipt:{requestId:request.requestId,committedRevision:receipt.committedRevision,replayed:true},
@@ -1382,7 +1388,7 @@ export class LocalProjectAuthority {
     return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',replyFormat,'visibility');
   }
 
-  async #stagePlanned(session,api,clientId,input,kind,mode,stored,confirmationKinds){
+  async #stagePlanned(session,api,clientId,input,kind,mode,stored){
     assertUnrecorded(stored);
     unchangedReceipt(session,input.requestId);
     let preview,captured;
@@ -1449,14 +1455,18 @@ export class LocalProjectAuthority {
   }
 
   async #commitPlanned(sessionId,clientId,input,kind,replyFormat,mode='preview'){
+    // Direct entry points already own a validated, detached input. Capture
+    // a preview once so the plan, receipt and any retry see the same values.
+    if(mode==='preview')input={requestId:input.requestId,expectedRevision:input.expectedRevision,
+      previewId:input.previewId,confirmManualLayout:input.confirmManualLayout===true,
+      ...(kind==='copy'?{request:clone(input.request)}:{intent:clone(input.intent)})};
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
-      const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
-      const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:
-        {kind:receiptKind,intent:clone(input.intent),...(['direct-canvas-node','direct-canvas-link','direct-position-offset','direct-record-creation'].includes(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
-          ...(mode==='direct-record-creation'?{expected:clone(input.expected)}:{}),
+      const externalAction=kind==='copy'?{kind:receiptKind,request:input.request}:
+        {kind:receiptKind,intent:input.intent,...(directCanvasModes.has(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
+          ...(mode==='direct-record-creation'?{expected:input.expected}:{}),
           ...(confirmationKinds.has(kind)?{confirmManualLayout:input.confirmManualLayout===true}:{})};
       const externalRequest={workspaceId:session.manifest.projectId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
@@ -1466,7 +1476,7 @@ export class LocalProjectAuthority {
         const stored=hint??await session.store.inspectReceipt(input.requestId);
         if(stored.workspaceId!==session.manifest.projectId||stored.documentId!==session.documentId)throw Error('项目身份不一致');
         if(stored.external)return {stored};
-        const plan=await this.#stagePlanned(session,api,clientId,input,kind,mode,stored,confirmationKinds);
+        const plan=await this.#stagePlanned(session,api,clientId,input,kind,mode,stored);
         return {...plan,stored};
       });
       const prior=stored.external;
