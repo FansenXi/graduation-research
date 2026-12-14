@@ -1,25 +1,35 @@
+// Sessions share frozen rows between revisions. Only an entire immutable
+// subtree can retain its strict descriptor proof. Never retain its payload,
+// cache an extensible container or trust a shallow freeze.
+const immutableData=new WeakSet<object>();
+
 // Inspect each descriptor once. In strict mode, never evaluate an accessor
 // to establish whether it would have produced valid data. The legacy API
 // permits enumerable accessors and null-prototype dictionaries.
-export function checkJsonData(value:unknown,path:string,seen:Set<object>,plain:boolean):void{
-  if(value===null||typeof value==='string'||typeof value==='boolean')return;
+export function checkJsonData(value:unknown,path:string,seen:Set<object>,plain:boolean):boolean{
+  if(value===null||typeof value==='string'||typeof value==='boolean')return true;
   if(typeof value==='number'){
     if(!Number.isFinite(value)||Object.is(value,-0))throw Error(`${path} is not a preservable JSON number`);
-    return;
+    return true;
   }
   if(typeof value!=='object')throw Error(`${path} is not a JSON value`);
+  if(plain&&immutableData.has(value))return true;
   if(seen.has(value))throw Error(`${path} contains a cycle`);
   const array=Array.isArray(value);
   if(!array){
     const proto=Object.getPrototypeOf(value);
     if(proto!==Object.prototype&&(plain||proto!==null))throw Error(`${path} is not a ${plain?'plain ':''}JSON object`);
   }
+  let immutable=plain&&!Object.isExtensible(value);
   seen.add(value);
   let index=0;
   for(const key of Reflect.ownKeys(value)){
     if(typeof key!=='string')throw Error(`${path} contains symbol keys`);
-    if(array&&key==='length')continue;
     const descriptor=Object.getOwnPropertyDescriptor(value,key);
+    // Length is non-enumerable, but an extensible length on a sealed
+    // array can introduce holes after validation.
+    if(immutable&&(descriptor?.configurable||descriptor?.writable))immutable=false;
+    if(array&&key==='length')continue;
     if(plain&&(!descriptor?.enumerable||!Object.hasOwn(descriptor,'value')))throw Error(`${path}.${key} is not a JSON data property`);
     if(!descriptor?.enumerable)throw Error(`${path} contains non-enumerable properties`);
     if(array){
@@ -30,8 +40,10 @@ export function checkJsonData(value:unknown,path:string,seen:Set<object>,plain:b
       index++;
     }
     const item=Object.hasOwn(descriptor,'value')?descriptor.value:Reflect.get(value,key);
-    checkJsonData(item,array?`${path}[${key}]`:`${path}.${key}`,seen,plain);
+    if(!checkJsonData(item,array?`${path}[${key}]`:`${path}.${key}`,seen,plain))immutable=false;
   }
   if(array&&index!==value.length)throw Error(`${path}[${index}] is missing`);
   seen.delete(value);
+  if(immutable)immutableData.add(value);
+  return immutable;
 }

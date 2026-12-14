@@ -1,4 +1,4 @@
-import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
+import {type PortablePackV3,decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {prepareWorkspaceBatch,type PreparedWorkspace,previewRelationReconnect,stageRelationReconnect,publicRelationReconnectPreview,
   undoRelationReconnect,redoRelationReconnect,assertPreservableJson} from './index.js';
 import {citationOperationRegistry,prepareCitationBatchV2} from '../../citation-engine/src/index.js';
@@ -41,14 +41,19 @@ export function assertGenericWritePreservesSnapshot(workspace:unknown):void{
     throw Error('named snapshot cannot be written by the generic CLI; import and restore it in the browser');
 }
 
-// The round-trip check already produced an independent copy. Preserve it
-// for the transaction instead of cloning the same input again before await.
-export function captureJson<T>(value:T,label:string):{text:string;captured:T}{
+function strictJsonText(value:unknown,label:string):string{
   checkJsonData(value,label,new Set(),true);
   let text;
   try{text=JSON.stringify(value);}catch(error){throw Error(`${label} is not a JSON value: ${error instanceof Error?error.message:String(error)}`);}
-  const captured=typeof text==='string'?JSON.parse(text):undefined;
-  if(typeof text!=='string'||!sameValue(captured,value))throw Error(`${label} contains values that cannot be preserved as JSON`);
+  if(typeof text!=='string')throw Error(`${label} contains values that cannot be preserved as JSON`);
+  return text;
+}
+// The round-trip check already produced an independent copy. Preserve it
+// for the transaction instead of cloning the same input again before await.
+export function captureJson<T>(value:T,label:string):{text:string;captured:T}{
+  const text=strictJsonText(value,label);
+  const captured=JSON.parse(text);
+  if(!sameValue(captured,value))throw Error(`${label} contains values that cannot be preserved as JSON`);
   return {text,captured};
 }
 
@@ -108,6 +113,7 @@ function retainType(original:any,next:any):any{
     });
   }
   if(object(original.roles)&&object(result.roles)){
+    result.roles={...result.roles};
     for(const [role,value] of Object.entries(result.roles))
       result.roles[role]=retainUnknownFields(original.roles[role],value,new Set(['min','max','allowedTypes','label']));
   }
@@ -149,7 +155,9 @@ function retainContext(original:any,next:any):any{
 }
 function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
   if(!Array.isArray(operations))return operations;
-  const operationsCopy=structuredClone(operations);
+  // Own the operation wrappers, but do not recopy potentially large authored
+  // display settings. The input here is the detached JSON transaction.
+  const operationsCopy=operations.map(op=>object(op)?{...op}:op);
   const maps=Object.fromEntries(['records','relations','sources'].map(key=>[key,new Map(workspace[key].map((item:any)=>[item.id,item]))]));
   const types={records:new Map(workspace.schema.recordTypes.map((item:any)=>[item.id,item])),relations:new Map(workspace.schema.relationTypes.map((item:any)=>[item.id,item]))};
   const contexts=new Map((workspace.contexts??[]).map((item:any)=>[item.context?.id,item]));
@@ -162,6 +170,7 @@ function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
     const key=op.type==='record.upsert'?'records':op.type==='relation.upsert'?'relations':op.type==='source.upsert'?'sources':undefined;
     if(key&&object(op.value)){
       const old:any=maps[key].get(op.value.id);
+      op.value={...op.value};
       if(old){
         if(key==='records'&&!own(op.value,'mailuoFieldSources')&&own(old,'mailuoFieldSources'))op.value.mailuoFieldSources=structuredClone(old.mailuoFieldSources);
         op.value=key==='sources'?retainMissing(old,op.value):retainUnknownFields(old,op.value,key==='records'?recordKeysWithFieldSources:recordKeys);
@@ -171,7 +180,7 @@ function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
       const map=op.type==='schema.publish'?types.records:types.relations;
       op.value=retainType(map.get(op.value.id),op.value);map.set(op.value.id,op.value);
     }else if(op.type==='schema.migrate'&&object(op.value)&&object(op.value.next)){
-      op.value.next=retainType(types.records.get(op.value.next.id),op.value.next);
+      op.value={...op.value,next:retainType(types.records.get(op.value.next.id),op.value.next)};
       types.records.set(op.value.next.id,op.value.next);
     }else if(op.type==='context.upsert'&&object(op.document)){
       const id=op.document.context?.id;
@@ -189,7 +198,7 @@ function retainPositionMetadata(before:JsonObject,prepared:any,operations:unknow
   }
   for(const view of prepared.workspace.views??[]){
     const old=originals.get(view.id);
-    if(!old||!object(old.positions)||!object(view.positions))continue;
+    if(!old||old===view||!object(old.positions)||!object(view.positions))continue;
     for(const [id,position] of Object.entries(view.positions)){
       if(!removed.has(JSON.stringify([view.id,id]))&&object(position)&&object(old.positions[id]))
         view.positions[id]=retainUnknownFields(old.positions[id],position,new Set(['x','y']));
@@ -225,17 +234,21 @@ function guardCitationReferences(before:JsonObject,after:JsonObject,deletionPrev
 }
 
 export {prepareVersionedWorkspaceBatch} from './index.js';
-type PrepareV3=(decoded:Awaited<ReturnType<typeof decodeWorkspaceV3>>,operations:unknown,
+type PrepareV3=(raw:PortablePackV3,operations:unknown,
   options:{preview?:boolean})=>Promise<PreparedWorkspace>;
 
 /** Capture inputs before asynchronous validation and never return a stale transaction. */
 export async function prepareVersionedBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
   const {text:workspaceText,captured:capturedWorkspace}=captureJson(workspace,'workspace');
-  const {captured:capturedOperations}=captureJson(operations,'operations');
-  const {captured:capturedOptions}=captureJson(options,'options');
+  const {text:operationsText,captured:capturedOperations}=captureJson(operations,'operations');
+  const {text:optionsText,captured:capturedOptions}=captureJson(options,'options');
   const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions,workspaceText,prepareV3);
-  requireJsonValue(workspace);requireJsonValue(operations,'operations');requireJsonValue(options,'options');
-  if(!sameValue(workspace,capturedWorkspace)||!sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))
+  // Compare the exact source again, including unknown metadata key order.
+  // The original captures already resolved JSON round-trip fidelity.
+  if(strictJsonText(workspace,'workspace')!==workspaceText||
+    strictJsonText(operations,'operations')!==operationsText||
+    strictJsonText(options,'options')!==optionsText||
+    !sameValue(workspace,capturedWorkspace)||!sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))
     throw Error('workspace transaction input changed during preparation');
   return result;
 }
@@ -353,7 +366,11 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     return prepared;
   }
   if(workspace.formatVersion==='0.5.3'){
-    const decoded=await decodeWorkspaceV3(workspaceText),{raw}=decoded;
+    // This private capture was parsed from these exact bytes. A successful
+    // decode for the same bytes already establishes the complete V3 domain
+    // checks, including all nested extensions and resources.
+    await validateWorkspaceJson(workspaceText,'0.5.3');
+    const raw=workspace as PortablePackV3;
     if(!options.preview)assertGenericWritePreservesSnapshot(raw);
     const preferenceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&op.type==='project.preference.schema-drop-reminder'):[];
     if(preferenceOps.length>1||preferenceOps.some(op=>Object.keys(op).some(key=>!['type','disabled'].includes(key))||typeof op.disabled!=='boolean'))
@@ -369,7 +386,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     }else{
       const retained=retainOperationData(raw,otherOps);
       assertPreservableJson(retained,'operations');
-      prepared=await prepareV3(decoded,retained,options);
+      prepared=await prepareV3(raw,retained,options);
     }
     if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
     if(preferenceOps.length){
