@@ -143,3 +143,18 @@ test('UTF-8 fragment accounting charges the complete backing store and frees old
   assert.equal(run(small),small);
   assert.equal(count,3);
 });
+
+test('compact ranges copy separators only inside identical contiguous rows as moving offsets change',async()=>{
+  const {createCompactWriter}=await import('../../dist/workspace-commands/src/history-wire.js');
+  const write=createCompactWriter();
+  const rows=Array.from({length:12},(_,i)=>Object.freeze({label:'记录😀'+i}));
+  let base={state:{},serialized:''};
+  for(const positions of [[],[0,4,7,8,11],[1,10],[1,6,10],[2,3,4,7,8,9],[],[0,11]]){
+    const past=Object.freeze(rows.map((r,i)=>positions.includes(i)?Object.freeze({name:'\n\\😀'.repeat(i+1)}):r));
+    const state=Object.freeze({id:'变化'.repeat(positions.length),past,receipts:Object.freeze(rows.slice(0,10-positions.length))});
+    const envelope={version:3,state,checksum:'f'.repeat(64)};
+    const serialized=write(envelope,state,base);
+    assert.equal(serialized,JSON.stringify(envelope));
+    base={serialized,state};
+  }
+});

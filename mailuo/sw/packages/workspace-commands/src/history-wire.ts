@@ -32,13 +32,21 @@ export function createCompactWriter(){
       arrays.set(key,{rows:new WeakRef(values),ends});
       append('[');
       ends[0]=length;
-      for(let i=0;i<values.length;i++){
+      for(let i=0;i<values.length;){
         if(i)append(',');
-        const row=values[i];
-        if(previous&&old&&i+1<previous.ends.length&&row===old[i]&&Object.isFrozen(row)){
-          append(base.serialized.slice(previous.ends[i],previous.ends[i+1]-1));
-        }else append(JSON.stringify(row));
-        ends[i+1]=length+1;
+        // A shared run already includes its interior commas. Translate
+        // its offsets and copy one span from the exact prior envelope.
+        if(previous&&old&&i<old.length&&values[i]===old[i]&&Object.isFrozen(values[i])){
+          const start=previous.ends[i],shift=length-start;
+          do{
+            i++;
+            ends[i]=previous.ends[i]+shift;
+          }while(i<values.length&&i<old.length&&values[i]===old[i]&&Object.isFrozen(values[i]));
+          append(base.serialized.slice(start,previous.ends[i]-1));
+        }else{
+          append(JSON.stringify(values[i]));
+          ends[++i]=length+1;
+        }
       }
       append(']');
     }
