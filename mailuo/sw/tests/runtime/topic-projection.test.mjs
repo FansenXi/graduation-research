@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
@@ -136,4 +137,37 @@ test('preview follows one visible parent hop, all view preserves both arms',asyn
   assert.ok(slots.get(label('rest')).x<slots.get(label('ride')).x);
   assert.ok(slots.get(label('prepare')).x>slots.get(label('ride')).x);
   assert.ok(slots.get(label('mile')).y>slots.get(label('water')).y);
+});
+
+test('growing a tree reuses its independent automatic component before applying the new vertical offset',async()=>{
+  const input=plan();
+  const {config}=input;
+  const original=layeredLayout.layout;let calls=0;
+  layeredLayout.layout=async problem=>{calls++;return original(problem);};
+  try{
+    const first=structuredClone(input.view);
+    first.authoredDisplay.nodeDisplays.length=1;
+    const root=await prepareAuthoredSpatial({...input,view:first});
+    const reference=await original({nodes:['ride'],edges:[],constraints:[],allowOverlappingFixed:true});
+    assert.deepEqual(root.layout.nodePositions.get('ride'),reference.positions.ride);
+    const tree=await prepareAuthoredSpatial(input);
+    assert.equal(calls,0);
+    config.nodeDisplays.push(item('note',undefined,'ride'),item('note2',undefined,'rest'));
+    const base=await prepareAuthoredSpatial({...input,reuseLayoutFrom:tree});
+    assert.equal(calls,1);
+    const originalY=base.layout.nodePositions.get('note').y;
+    // Corrupt the exposed map to detect accidentally reusing refined geometry.
+    base.layout.nodePositions.get('note').x=123456;
+    config.nodeDisplays.push(item('late','prepare','tires'));
+    const grown=await prepareAuthoredSpatial({...input,reuseLayoutFrom:base});
+    assert.equal(calls,1);
+    assert.ok(grown.layout.nodePositions.get('note').y>originalY);
+    assert.deepEqual(grown.layout,(await prepareAuthoredSpatial(input)).layout);
+    assert.equal(calls,2);
+    // Switching to another view or losing the private in-memory result must
+    // still give an independently computed layout, not a global ID lookup.
+    const changed=await prepareAuthoredSpatial({...input,view:{...input.view,id:'map2'},reuseLayoutFrom:grown});
+    assert.equal(calls,3);
+    assert.deepEqual(changed.layout.nodePositions,grown.layout.nodePositions);
+  }finally{layeredLayout.layout=original;}
 });

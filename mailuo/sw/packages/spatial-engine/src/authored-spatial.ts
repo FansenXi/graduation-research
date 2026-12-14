@@ -99,7 +99,10 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
     [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
   const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
   const layout=async(previous?:ReusableAuthoredLayout)=>previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
-    refineAuthoredLayout(full.config,full.projection,await layoutAuthoredDisplays(view.id,full.config,full.projection),spatial.unitScale,labelMetrics);
+    await layoutAuthoredDisplays(view.id,full.config,full.projection,{
+      previous:previous?.status==='authored'?previous.layout:undefined,
+      refine:raw=>refineAuthoredLayout(full.config,full.projection,raw,spatial.unitScale,labelMetrics),
+    });
   return {status:'authored',base,registry:{projection:full.projection,styles},layout};
 }
 
