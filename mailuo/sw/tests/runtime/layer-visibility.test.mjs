@@ -20,6 +20,62 @@ async function project(t){
   return {root,service,sessionId,clientId,workspace,request,changed};
 }
 const history=(kind,expectedRevision)=>({requestId:randomUUID(),expectedRevision,action:{kind}});
+function noChange(workspace,requestId,expectedRevision=0,source='record'){
+  const record=workspace.records[0],view=workspace.views[0];
+  const operation=source==='record'?{type:'record.upsert',value:record,expectedRevision:record.revision??0}:
+    {type:'view.edit',viewId:view.id,operations:[{type:'position.remove',id:'absent-position'}]};
+  return {requestId,expectedRevision,action:{kind:'edit',operations:[operation]}};
+}
+const reused=/history request ID was reused with different content/;
+
+test('a no-change receipt reserves its ID across clients, direct and previewed edits and checkpoints',async t=>{
+  const {service,sessionId,clientId,request,workspace,changed}=await project(t);
+  const peer=(await service.connect(sessionId)).clientId;
+  const plan=await service.previewLayerAction(sessionId,peer,request);
+  const noop=noChange(workspace,request.requestId);
+  assert.equal((await service.commit(sessionId,clientId,noop)).status,'unchanged');
+  await assert.rejects(service.commitLayerVisibility(sessionId,peer,request),reused);
+  await assert.rejects(service.commitLayerAction(sessionId,peer,{...request,previewId:plan.previewId}),reused);
+  await assert.rejects(service.createCheckpoint(sessionId,peer,{expectedRevision:0,requestId:request.requestId,name:'冲突快照'}),reused);
+  assert.deepEqual(await service.listCheckpoints(sessionId,clientId),[]);
+  const replay=await service.commit(sessionId,peer,noop);
+  assert.equal(replay.status,'unchanged');
+  assert.equal(replay.revision,0);
+  assert.equal(replay.canUndo,false);
+  assert.deepEqual(replay.workspace,workspace);
+  await service.commitLayerVisibility(sessionId,peer,{...request,requestId:randomUUID()});
+  const later=await service.commit(sessionId,clientId,noop);
+  assert.equal(later.status,'unchanged');
+  assert.equal(later.evaluatedRevision,0);
+  assert.equal(later.revision,1);
+  assert.deepEqual(later.workspace,changed);
+});
+
+test('a committed visibility request rejects an unchanged edit and still replays exactly once',async t=>{
+  const {service,sessionId,clientId,request,workspace,changed}=await project(t);
+  await service.commitLayerVisibility(sessionId,clientId,request);
+  for(const revision of [0,1])
+    await assert.rejects(service.commit(sessionId,clientId,noChange(workspace,request.requestId,revision)),reused);
+  const replay=await service.commitLayerVisibility(sessionId,clientId,request);
+  assert.deepEqual(replay.receipt,{requestId:request.requestId,committedRevision:1,replayed:true});
+  assert.equal(replay.revision,1);
+  assert.deepEqual(replay.workspace,changed);
+});
+
+test('checkpoint IDs cannot become no-change receipts even after the authority restarts',async t=>{
+  const {root,service,sessionId,clientId,request,workspace}=await project(t);
+  const checkpoint={expectedRevision:0,requestId:request.requestId,name:'起点'};
+  const original=await service.createCheckpoint(sessionId,clientId,checkpoint);
+  const reopened=new LocalProjectAuthority(root),peer=(await reopened.connect(sessionId)).clientId;
+  for(const type of ['record','view'])
+    await assert.rejects(reopened.commit(sessionId,peer,noChange(workspace,request.requestId,0,type)),reused);
+  await assert.rejects(reopened.commitLayerVisibility(sessionId,peer,request),reused);
+  assert.deepEqual(await reopened.createCheckpoint(sessionId,peer,checkpoint),original);
+  assert.deepEqual(await reopened.listCheckpoints(sessionId,peer),[original]);
+  const state=await reopened.snapshot(sessionId,peer);
+  assert.equal(state.revision,0);
+  assert.deepEqual(state.workspace,workspace);
+});
 
 test('a visibility intent and its explicit preview publish equivalent content and one reversible edit',async t=>{
   const {service,sessionId,clientId,request,workspace,changed}=await project(t);

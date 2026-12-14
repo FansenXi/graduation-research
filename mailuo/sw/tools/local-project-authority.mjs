@@ -114,6 +114,17 @@ function bindProject(directory,project,metadata,sha256,store){
 function editingSession(binding){
   return {...binding,currentRevision:0,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()};
 }
+// An unchanged edit reserves a request ID in this session without writing
+// a history generation. Only the original generic action can replay it.
+function unchangedReceipt(session,requestId,digest){
+  const prior=session.unchanged.get(requestId);
+  if(prior&&prior.digest!==digest)throw Error('history request ID was reused with different content');
+  return prior;
+}
+function assertUnrecorded(stored){
+  if(stored.recorded)
+    throw Error(stored.untrusted?'历史请求结果未知，未重复执行':'history request ID was reused with different content');
+}
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
@@ -390,6 +401,10 @@ export class LocalProjectAuthority {
   async snapshot(sessionId, clientId) {
     const {session, api} = await this.#client(sessionId, clientId);
     const current = await api.loadWorkspaceSession(session.manifest.projectId);
+    return this.#snapshotOf(session,current);
+  }
+
+  #snapshotOf(session,current){
     if(current.workspace.id!==session.documentId)throw Error('项目身份不一致');
     session.currentRevision=Math.max(session.currentRevision,current.revision);
     const opening=session.manifest.defaultViewId&&projectOpeningView(session,current.workspace);
@@ -443,7 +458,10 @@ export class LocalProjectAuthority {
   }
   async createCheckpoint(sessionId,clientId,input){
     const {session}=await this.#client(sessionId,clientId);
-    return this.#enqueue(session,()=>createProjectCheckpoints(session).create(input));
+    return this.#enqueue(session,()=>{
+      unchangedReceipt(session,input.requestId);
+      return createProjectCheckpoints(session).create(input);
+    });
   }
   async previewCheckpoint(sessionId,clientId,input){
     const {session}=await this.#client(sessionId,clientId);
@@ -481,6 +499,18 @@ export class LocalProjectAuthority {
     });
   }
 
+  async #unchangedReply(session,api,current,requestId,digest,evaluatedRevision=current.revision){
+    // No compareAndSwap follows a no-op. Check the same durable request
+    // namespace (including checkpoints) before accepting or replaying it.
+    const stored=await session.store.inspectReceipt(requestId);
+    assertUnrecorded(stored);
+    if(stored.digest!==hash(api.serializeWorkspaceSession(current)))
+      throw Error('history preview is stale: revision or baseline changed');
+    const snapshot=this.#snapshotOf(session,current);
+    session.unchanged.set(requestId,{digest,revision:evaluatedRevision});
+    return {status:'unchanged',evaluatedRevision,...snapshot};
+  }
+
   async commit(sessionId, clientId, input,replyFormat) {
     const {session, api} = await this.#client(sessionId, clientId);
     return this.#enqueue(session, async () => {
@@ -490,17 +520,13 @@ export class LocalProjectAuthority {
       const request = {workspaceId:current.workspaceId, expectedRevision:input.expectedRevision,
         requestId:input.requestId, action:clone(input.action)};
       const digest = await digestHistoryRequest(request);
-      const unchanged = session.unchanged.get(request.requestId);
-      if (unchanged) {
-        if (unchanged.digest !== digest) throw Error('history request ID was reused with different content');
-        return {status:'unchanged', evaluatedRevision:unchanged.revision, ...await this.snapshot(sessionId, clientId)};
-      }
+      const unchanged=unchangedReceipt(session,request.requestId,digest);
+      if(unchanged)return this.#unchangedReply(session,api,current,request.requestId,digest,unchanged.revision);
       let prepared;
       try { prepared = await api.prepareHistoryAction(current, request); }
       catch (error) {
         if (error instanceof Error && error.message === 'history action made no change' && current.revision === input.expectedRevision) {
-          session.unchanged.set(request.requestId, {digest, revision:current.revision});
-          return {status:'unchanged', evaluatedRevision:current.revision, ...await this.snapshot(sessionId, clientId)};
+          return this.#unchangedReply(session,api,current,request.requestId,digest);
         }
         throw error;
       }
@@ -509,15 +535,10 @@ export class LocalProjectAuthority {
       // publication only when the current store still matches that baseline.
       const action = request.action;
       const operation = action?.kind === 'edit' && !action.cancelGroup && action.operations?.length === 1 ? action.operations[0] : undefined;
-      if (operation?.type === 'record.upsert' && operation.value && typeof operation.value.id === 'string') {
+      if (request.expectedRevision===current.revision && operation?.type === 'record.upsert' && operation.value && typeof operation.value.id === 'string') {
         const existing = current.workspace.records?.find(record => record.id === operation.value.id);
-        const authority = await session.store.inspect();
-        const recorded = authority.inspection.receipts.some(receipt => receipt.requestId === request.requestId);
-        if (!recorded && authority.inspection.revision === current.revision && sameValue(authority.inspection.workspace, current.workspace) &&
-            existing && sameValue(existing, operation.value)) {
-          session.unchanged.set(request.requestId, {digest, revision:current.revision});
-          return {status:'unchanged', evaluatedRevision:current.revision, ...await this.snapshot(sessionId, clientId)};
-        }
+        if(existing&&sameValue(existing,operation.value))
+          return this.#unchangedReply(session,api,current,request.requestId,digest);
       }
       let result;
       try { result = await api.commitHistoryAction(current, prepared); }
@@ -1206,8 +1227,8 @@ export class LocalProjectAuthority {
           session.pinBaselines.set(priorPlan.pinKey,inspectLiveContextPin(current.workspace,priorPlan.intent.context.pin));
         return {status:'committed',receipt:{requestId:input.requestId,committedRevision:prior.committedRevision,replayed:true},...current};
       }
-      if(stored.recorded)
-        throw Error(stored.untrusted?'历史请求结果未知，未重复执行':'history request ID was reused with different content');
+      assertUnrecorded(stored);
+      unchangedReceipt(session,input.requestId);
       let preview,captured;
       if(!visibilityOnly){
         preview=session.previews.get(input.previewId);

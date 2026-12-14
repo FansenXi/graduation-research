@@ -270,7 +270,8 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
       const state=await readLatest(root,compactHistory),{record,inspection}=state;
       const external=record.externalReceipts?.find(item=>item.requestId===requestId);
       const result={workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
-        external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId),
+        external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId)||
+          record.metadataReceipts.some(item=>item.requestId===requestId),
         untrusted:inspection.untrustedRequestIds.includes(requestId)};
       return !nonempty(requestId)||external||result.recorded?result:observed(state,result,requestId);
     },
