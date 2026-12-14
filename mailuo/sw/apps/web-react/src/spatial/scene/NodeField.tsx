@@ -191,8 +191,10 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
 export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function NodeField({adapter, quality}, ref) {
   const recordBase = useMemo(() => new THREE.IcosahedronGeometry(1, 0), []);
   const structuralBase = useMemo(() => new THREE.BoxGeometry(1.6, 1.6, 1.6), []);
-  const records = useRef<FieldBuffers>(makeField(recordBase, 64));
-  const structural = useRef<FieldBuffers>(makeField(structuralBase, 12));
+  const initialRecords=useMemo(()=>makeField(recordBase,64),[recordBase]);
+  const initialStructural=useMemo(()=>makeField(structuralBase,12),[structuralBase]);
+  const records=useRef(initialRecords);
+  const structural=useRef(initialStructural);
   const counts = useRef({records: 0, structural: 0});
   const recordMesh = useRef<THREE.Mesh | null>(null);
   const structuralMesh = useRef<THREE.Mesh | null>(null);

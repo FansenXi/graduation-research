@@ -1,6 +1,7 @@
-import {useEffect,useMemo,useRef} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
 import {useFrame,useThree} from '@react-three/fiber';
-import {TransitionCoordinator, type SpatialEdge, type SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
+import {ProjectionTransitions} from './projection-transitions.js';
+import type {SpatialEdge, SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
@@ -42,8 +43,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const localAuthoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
   const readyRef = useRef(false);
-  const nodeTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 260, reducedMotion }), []);
-  const layerTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 240, reducedMotion }), []);
+  const transitions=useMemo(()=>new ProjectionTransitions(),[]);
+  const directEdit=!!adapter.authoredLayers&&!props.readingContext;
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
   const continuing=useRef(false);
@@ -52,7 +53,6 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   propsRef.current = props;
   const nodeCache = useRef(new Map<string, SpatialNode>());
   const edgeCache = useRef(new Map<string, SpatialEdge>());
-  const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
   const focusSubject=props.readingContext?.scope==='focus'?props.readingContext.subjectRenderId:undefined;
   const roleGroups=useMemo(()=>focusSubject&&adapter.authoredEdgeStyles
@@ -97,27 +97,15 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   },[projection.edges]);
   const { gl, size, invalidate } = useThree();
 
-  useEffect(() => {
-    nodeTransitions.setOptions({ tauMs: motion.detailEnterMs * .45, reducedMotion });
-    layerTransitions.setOptions({ tauMs: motion.layerFadeMs, reducedMotion });
-  }, [nodeTransitions, layerTransitions, motion.detailEnterMs, motion.layerFadeMs, reducedMotion]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     runtime.reducedMotion = reducedMotion;
     runtime.camera = camera;
     runtime.setProjection(projection, adapter);
-    invalidate();
-    for (const renderId of nodeCache.current.keys()) if (!currentIds.has(renderId)) nodeTransitions.setNodeTarget(renderId, 0);
-    for (const node of projection.nodes) { nodeTransitions.setNodeTarget(node.renderId, 1); nodeCache.current.set(node.renderId, node); }
-    for (const layer of projection.layers) layerTransitions.setLayerTarget(layer.id, layer.weightTarget);
+    transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit,reducedMotion);
+    for (const node of projection.nodes) nodeCache.current.set(node.renderId, node);
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
-    if (previousLevel.current !== projection.level) {
-      // Entering expands gently, leaving retracts faster so the macro context returns promptly.
-      const leaving = projection.level === 'overview' && previousLevel.current !== '';
-      nodeTransitions.setOptions({tauMs: (leaving ? motion.detailExitMs * .22 : motion.detailEnterMs * .45)});
-      previousLevel.current = projection.level;
-    }
-  }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions, invalidate, currentIds]);
+    invalidate();
+  }, [runtime, projection, adapter, camera, reducedMotion, motion, transitions, directEdit, invalidate, currentIds]);
 
   useEffect(()=>{
     runtime.pickRelation=(point,accept)=>adapter.authoredLayers
@@ -153,8 +141,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     camera.update(dt);
     if (!readyRef.current) { readyRef.current = true; propsRef.current.onReady?.(); }
 
-    nodeTransitions.step(dt * 1000);
-    layerTransitions.step(dt * 1000);
+    transitions.step(dt * 1000);
     let transitioning=false;
     // Exponential approaches have an infinite tail. Clamp to the exact
     // target within 0.0001, well below an 8-bit opacity increment.
@@ -166,7 +153,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     };
     const frames = new Map<string, RuntimeNodeFrame>();
     const layerWeights = runtime.layerWeights;
-    for (const layer of projection.layers) layerWeights.set(layer.id, settle(layerTransitions.layerWeight(layer.id),layer.weightTarget));
+    for (const layer of projection.layers) layerWeights.set(layer.id, settle(transitions.layerWeight(layer.id),layer.weightTarget));
 
     const researchLayerId = projection.layers.find(layer => layer.semanticLevel === 'research')?.id;
     const detailWeight=researchLayerId?(layerWeights.get(researchLayerId)??0):0;
@@ -196,7 +183,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         optics.set(id,overheadFocus((depth-plane.corners[0][2])/decks.spacing));
     }
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
-      const weight = settle(nodeTransitions.nodeWeight(node.renderId),currentIds.has(node.renderId)?1:0);
+      const weight = settle(transitions.nodeWeight(node.renderId),currentIds.has(node.renderId)?1:0);
       if (weight <= .02) return null;
       const expanded = smooth(clamp01(weight));
       const layerWeight = layerWeights.get(node.layerId) ?? 0;
