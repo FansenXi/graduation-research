@@ -99,3 +99,40 @@ test('zoom history waits for distance and magnification to settle, including at 
   rig.restore(near,0);
   assert.equal(rig.isInputMagnification(),false);
 });
+
+test('duplicate viewport measurements leave the camera asleep, changed bounds and offsets wake it once',()=>{
+  let frames=0;
+  const rig=new CameraRig({dom:{},width:550,height:800,fov:40,near:.1,far:600,motion:MOTION,reducedMotion:false,requestFrame:()=>{frames++;}});
+  const initial=frames;
+  const viewport={width:550,height:800},visible={x:0,y:0,width:420,height:770};
+  const start=rig.viewportRevision;
+  rig.resize(550,800);
+  assert.equal(frames,initial);
+  assert.equal(rig.viewportRevision,start);
+  rig.setViewOffset(visible,viewport);
+  assert.equal(frames,initial+1);
+  const offset=rig.camera.projectionMatrix.clone();
+  rig.resize(550,800);
+  rig.setViewOffset({...visible},{...viewport});
+  assert.equal(frames,initial+1);
+  assert.equal(rig.viewportRevision,start+1);
+  rig.setViewOffset({...visible,x:40},viewport);
+  assert.equal(frames,initial+2);
+  assert.ok(!rig.camera.projectionMatrix.equals(offset));
+  rig.setViewOffset(null,viewport);
+  rig.resize(800,550);
+  assert.equal(frames,initial+4);
+  assert.equal(rig.viewportRevision,start+4);
+  assert.equal(rig.camera.aspect,800/550);
+  assert.deepEqual(rig.getVisibleViewport(),{x:0,y:0,width:800,height:550});
+  // React Three Fiber can update the camera directly while resizing.
+  rig.camera.aspect=1;
+  rig.resize(800,550);
+  assert.equal(rig.camera.aspect,800/550);
+  assert.equal(frames,initial+5);
+  rig.setViewOffset(visible,viewport);
+  rig.camera.clearViewOffset();
+  rig.resize(550,800);
+  assert.ok(rig.camera.projectionMatrix.equals(offset));
+  assert.equal(frames,initial+7);
+});

@@ -89,6 +89,9 @@ export class CameraRig implements CameraRigLike {
   private reducedMotion:boolean;
   private viewport:CameraViewport;
   private viewOffset:CameraViewOffset|null=null;
+  private viewportVersion=0;
+  /** Includes both the canvas extent and the part left visible by panels. */
+  get viewportRevision():number{return this.viewportVersion;}
   private current:OrbitState;
   private goal:OrbitState;
   private fitDistance:number;
@@ -231,11 +234,7 @@ export class CameraRig implements CameraRigLike {
   }
 
   resize(width:number,height:number):void{
-    this.viewport={width:Math.max(1,finite(width,1)),height:Math.max(1,finite(height,1))};
-    this.camera.aspect=this.viewport.width/this.viewport.height;
-    this.applyViewOffsetTo(this.camera);
-    this.camera.updateProjectionMatrix();
-    this.requestFrame?.();
+    if(this.updateViewport(width,height,this.viewOffset))this.requestFrame?.();
   }
 
   fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void{
@@ -386,12 +385,29 @@ export class CameraRig implements CameraRigLike {
   }
 
   setViewOffset(offset:CameraViewOffset|null,viewport:CameraViewport):void{
-    this.viewport={width:Math.max(1,finite(viewport.width,1)),height:Math.max(1,finite(viewport.height,1))};
-    this.viewOffset=offset&&offset.width>0&&offset.height>0?{...offset}:null;
-    this.camera.aspect=this.viewport.width/this.viewport.height;
+    if(this.updateViewport(viewport.width,viewport.height,offset&&offset.width>0&&offset.height>0?offset:null))this.publish();
+  }
+
+  private updateViewport(width:number,height:number,offset:CameraViewOffset|null):boolean{
+    width=Math.max(1,finite(width,1));
+    height=Math.max(1,finite(height,1));
+    const current=this.viewOffset;
+    if(this.viewport.width===width&&this.viewport.height===height&&this.camera.aspect===width/height&&
+      current?.x===offset?.x&&current?.y===offset?.y&&current?.width===offset?.width&&current?.height===offset?.height){
+      // The renderer also has access to this camera. Restore a crop it
+      // cleared or replaced, even if our last DOM measurement still matches.
+      const view=this.camera.view,shift=this.getViewOffsetPixels();
+      if(!shift&&!view?.enabled)return false;
+      if(shift&&view?.enabled&&view.fullWidth===width&&view.fullHeight===height&&
+        view.width===width&&view.height===height&&view.offsetX===-shift.x&&view.offsetY===-shift.y)return false;
+    }
+    this.viewport={width,height};
+    this.viewOffset=offset&&{...offset};
+    this.viewportVersion++;
+    this.camera.aspect=width/height;
+    // Three updates the projection matrix in both setViewOffset and clearViewOffset.
     this.applyViewOffsetTo(this.camera);
-    this.camera.updateProjectionMatrix();
-    this.publish();
+    return true;
   }
 
   restore(snapshot:CameraStateSnapshot,duration?:number):void{

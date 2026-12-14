@@ -481,13 +481,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const container=containerRef.current;
     if(!container)return;
     const observer=new ResizeObserver(entries=>{
-      const entry=entries[0];
-      if(!entry)return;
-      const width=Math.max(1,Math.round(entry.contentRect.width));
-      const height=Math.max(1,Math.round(entry.contentRect.height));
+      if(!entries.length)return;
       const instance=rigRef.current;
       if(!instance)return;
-      instance.resize(width,height);
+      // Publish the measured canvas and its unobscured area together.
       applyViewOffset();
       // The canvas is usually measured before the surrounding layout settles (mobile first paint, browser
       // chrome, side panels). Until the user actually grabs the camera, re-fit on the settled size so a
@@ -919,16 +916,20 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         detailArmedRef.current=false;
       }
       // The camera starts with a 1:1 placeholder aspect; measure the container before fitting so a
-      // wide/narrow viewport does not get an over-conservative fit distance. Re-apply once on the
-      // next frame because the first paint may not have settled (StrictMode/mobile layout).
+      // wide/narrow viewport does not get an over-conservative fit distance.
+      // Recheck the settled size next frame. Fitting an unchanged authored
+      // view a second time would wake the renderer and undo a recent reveal.
+      let fittedViewport:number|undefined;
       const applyFrame=()=>{
         const container=containerRef.current;
         const width=Math.max(1,container?.clientWidth??0);
         const height=Math.max(1,container?.clientHeight??0);
         if(width>2&&height>2)rigInstance.resize(width,height);
+        if(adapter.authoredLayers&&fittedViewport===rigInstance.viewportRevision)return;
         // A reading preview opened on this adapter already owns its framing (the entry framing is a one-shot
         // on the selected subject), so a late fit must not replace the reading frame.
         if(propsRef.current.readingContext)return;
+        fittedViewport=rigInstance.viewportRevision;
         if(adapter.macroBounds)openWorkspace(rigInstance,adapter,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
         const requestedZoom=propsRef.current.semanticZoom;
         if(!adapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
