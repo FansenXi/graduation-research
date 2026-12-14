@@ -1,6 +1,7 @@
 import {createEditActivity} from './edit-activity';
 import {EditButton,GuardedButton} from './EditButton';
 import {readPanelData,displayLabels,type EditorPanelData} from './editor-panel-data';
+import {recoveryFieldValues} from './recovery-field-values';
 import {evidenceStatusLabel} from './evidence-status';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from 'react';
 import type {ChangeEvent,KeyboardEvent as ReactKeyboardEvent,ReactNode} from 'react';
@@ -1992,15 +1993,14 @@ function App(){
       (!tracked||targetMatches())&&(!trackedBatch||batchMatches())&&(!trackedView||viewMatches())&&(!trackedStyle||styleMatches())&&(!trackedPin||pinMatches())&&(!trackedPosition||positionMatches())&&(!trackedSingle||singleMatches())&&(!trackedContext||contextMatches())&&!hasOtherDraft();
     try{
       const sourceField= pending?.kind==='source'&&pending.fieldIds.length===1&&['title','url','uri','archive_id'].includes(pending.fieldIds[0]!)?pending.fieldIds[0]:undefined;
-      const desiredFields=(kind:'record'|'relation'|'source',id:string,fields:readonly string[])=>fields.flatMap(field=>{
+      const desiredFields=(kind:'record'|'relation'|'source',id:string,fields:readonly string[])=>{
         const channel=kind==='record'?invalidRecordValues.current:kind==='relation'?invalidRelationValues.current:invalidSourceValues.current;
-        const raw=channel.get(JSON.stringify([session,id,field]));if(raw===undefined)return [];
-        if(kind==='source'){if(field==='title'&&!raw.trim())return [];return [{field,present:true,value:raw}];}
-        const entity=kind==='record'?editorData(current).snapshot.records.get(id):current.editor.snapshot.relations.get(id);
-        const type=entity&&(kind==='record'?current.editor.schema.getRecordType(entity.typeId):current.editor.schema.getRelationType(entity.typeId));
-        const definition=type?.fields?.find(item=>item.id===field);if(!definition||definition.required&&!raw.trim())return [];
-        try{const value=parseFieldValue(definition,raw);return [{field,present:value!==undefined,value}];}catch{return [];}
-      });
+        return recoveryFieldValues(kind,fields,field=>channel.get(JSON.stringify([session,id,field])),()=>{
+          const entity=kind==='record'?editorData(current).snapshot.records.get(id):current.editor.snapshot.relations.get(id);
+          const type=entity&&(kind==='record'?current.editor.schema.getRecordType(entity.typeId):current.editor.schema.getRelationType(entity.typeId));
+          return type?.fields;
+        },parseFieldValue);
+      };
       const literature=outcomeLiterature.current;
       const positionTarget=trackedPosition&&positionDraft?{kind:'batch-position' as const,viewId:positionDraft.viewId,axis:positionDraft.group.axis,items:positionDraft.group.selection.map(item=>{const inspection=inspectAuthoredDisplay(positionDraft.group.baseView!);const node=inspection.status==='authored'&&inspection.config.nodeDisplays.find(node=>node.id===item.nodeDisplayId&&node.entityId===item.recordId);if(!node)throw Error('位移目标无法核对，请保留输入。');return {id:node.id,entityId:node.entityId,layerId:node.layerId};})}:undefined;
       const contextPendingInputs=trackedContext&&contextDraft?contextInputs.current.entries().map(entry=>entry.receipt as LiveInputReceipt<string>).filter(item=>item.target.session===session&&item.target.path[0]===contextDraft.id):[];
