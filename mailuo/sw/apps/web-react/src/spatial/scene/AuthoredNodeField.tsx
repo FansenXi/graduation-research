@@ -8,6 +8,7 @@ import {resolveNodeToneColor} from '../../presentation.js';
 import {color,markerDistance,shapeCode} from './marker-style.js';
 import {visualTokens} from '../visual-tokens.js';
 import {EmptyField} from './empty-field.js';
+import {clearUploadedRanges,sameFloat32,updateRange} from './attribute-updates.js';
 
 export interface AuthoredNodeFieldHandle {
   update(nodes:readonly SpatialNode[],frames:ReadonlyMap<string,RuntimeNodeFrame>,
@@ -57,7 +58,7 @@ function allocate(base:THREE.BufferGeometry,capacity:number):Buffers{
   geometry.setAttribute('position',base.getAttribute('position').clone());
   geometry.setAttribute('uv',base.getAttribute('uv').clone());
   const attr=(name:string,size:number)=>{
-    const result=new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(THREE.DynamicDrawUsage);
+    const result=clearUploadedRanges(new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute(name,result);return result;
   };
   const offset=attr('aOffset',3),scale=attr('aScale',1),fill=attr('aFill',3),stroke=attr('aStroke',3);
@@ -83,6 +84,11 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         if(mesh.current)mesh.current.geometry=buffers.current.geometry;old.geometry.dispose();
       }
       const data=buffers.current;material.uniforms.uFocusDepth!.value=view.focusDepth;let used=0;
+      const offsets=data.offset.array as Float32Array,scales=data.scale.array as Float32Array;
+      const fills=data.fill.array as Float32Array,strokes=data.stroke.array as Float32Array,opacities=data.opacity.array as Float32Array;
+      const shapes=data.shape.array as Float32Array,strokeFlags=data.strokeOn.array as Float32Array,radii=data.radius.array as Float32Array;
+      let offsetFirst=Infinity,offsetLast=-1,scaleFirst=Infinity,scaleLast=-1,fillFirst=Infinity,fillLast=-1,strokeFirst=Infinity,strokeLast=-1;
+      let opacityFirst=Infinity,opacityLast=-1,shapeFirst=Infinity,shapeLast=-1,strokeOnFirst=Infinity,strokeOnLast=-1,radiusFirst=Infinity,radiusLast=-1;
       for(const node of nodes){
         const style=styles.get(node.renderId),frame=frames.get(node.renderId);
         if(!style||!frame)continue;
@@ -94,15 +100,33 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         const growth=.92+.28*Math.max(0,Math.min(1,(view.zoom-.5)/1.6));
         const radius=selected?visualTokens.size.nodeSelectedPx:visualTokens.size.nodeBasePx*(visual?.size??1)*growth;
         const opacity=selected||match?1:Math.max(0,Math.min(1,frame.opacity*(node.state==='dimmed'&&!frame.relationEndpoint ? .48 : 1)));
-        data.offset.setXYZ(used,...frame.position);
-        data.scale.setX(used,radius/Math.max(.5,view.pxPerWorld)*(.9+.2*(frame.weight??1))*(.55+.45*opacity));
-        data.fill.setXYZ(used,...fill);data.stroke.setXYZ(used,...stroke);data.opacity.setX(used,opacity);
-        data.shape.setX(used,shapeCode(style.shape));
-        data.strokeOn.setX(used,style.stroke||selected?1:0);data.radius.setX(used,radius);used++;
+        const at=used*3,position=frame.position;
+        const scale=radius/Math.max(.5,view.pxPerWorld)*(.9+.2*(frame.weight??1))*(.55+.45*opacity);
+        const shape=shapeCode(style.shape),strokeOn=style.stroke||selected?1:0;
+        if(!sameFloat32(offsets[at]!,position[0])||!sameFloat32(offsets[at+1]!,position[1])||!sameFloat32(offsets[at+2]!,position[2])){
+          data.offset.setXYZ(used,position[0],position[1],position[2]);if(offsetLast<0)offsetFirst=used;offsetLast=used;
+        }
+        if(!sameFloat32(scales[used]!,scale)){data.scale.setX(used,scale);if(scaleLast<0)scaleFirst=used;scaleLast=used;}
+        if(!sameFloat32(fills[at]!,fill[0])||!sameFloat32(fills[at+1]!,fill[1])||!sameFloat32(fills[at+2]!,fill[2])){
+          data.fill.setXYZ(used,fill[0],fill[1],fill[2]);if(fillLast<0)fillFirst=used;fillLast=used;
+        }
+        if(!sameFloat32(strokes[at]!,stroke[0])||!sameFloat32(strokes[at+1]!,stroke[1])||!sameFloat32(strokes[at+2]!,stroke[2])){
+          data.stroke.setXYZ(used,stroke[0],stroke[1],stroke[2]);if(strokeLast<0)strokeFirst=used;strokeLast=used;
+        }
+        if(!sameFloat32(opacities[used]!,opacity)){data.opacity.setX(used,opacity);if(opacityLast<0)opacityFirst=used;opacityLast=used;}
+        if(!sameFloat32(shapes[used]!,shape)){data.shape.setX(used,shape);if(shapeLast<0)shapeFirst=used;shapeLast=used;}
+        if(!sameFloat32(strokeFlags[used]!,strokeOn)){data.strokeOn.setX(used,strokeOn);if(strokeOnLast<0)strokeOnFirst=used;strokeOnLast=used;}
+        if(!sameFloat32(radii[used]!,radius)){data.radius.setX(used,radius);if(radiusLast<0)radiusFirst=used;radiusLast=used;}
+        used++;
       }
       data.geometry.instanceCount=used;count.current=used;
       empty.update(mesh.current,used);
-      if(used)for(const key of ['offset','scale','fill','stroke','opacity','shape','strokeOn','radius'] as const)data[key].needsUpdate=true;
+      if(used){
+        updateRange(data.offset,offsetFirst,offsetLast);updateRange(data.scale,scaleFirst,scaleLast);
+        updateRange(data.fill,fillFirst,fillLast);updateRange(data.stroke,strokeFirst,strokeLast);
+        updateRange(data.opacity,opacityFirst,opacityLast);updateRange(data.shape,shapeFirst,shapeLast);
+        updateRange(data.strokeOn,strokeOnFirst,strokeOnLast);updateRange(data.radius,radiusFirst,radiusLast);
+      }
     },
     counts:()=>count.current,
   }),[adapter,styles,base,material,empty]);

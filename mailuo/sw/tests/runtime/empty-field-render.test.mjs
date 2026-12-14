@@ -140,8 +140,62 @@ test('empty custom-style nodes retain their material and resume after a skipped 
   const element=AuthoredNodeField({adapter,styles},ref),object=meshFrom(element);
   const update=(present,position)=>ref.current.update(present?[node('record',position)]:[],frames(position),view,new Set());
   const measured=verifyCycles({object,update,attribute:()=>object.geometry.getAttribute('aOffset'),
-    expectedWarmCalls:10,expectedWarmBytes:3664,expectedChangedCalls:8,expectedChangedBytes:3584,counts:()=>ref.current.counts()});
+    expectedWarmCalls:10,expectedWarmBytes:3664,expectedChangedCalls:1,expectedChangedBytes:12,counts:()=>ref.current.counts()});
   t.diagnostic(JSON.stringify(measured));
+});
+
+test('custom markers preserve pending positions, sRGB colors, shapes and restored contexts',()=>{
+  const nodes=Array.from({length:3},(_,i)=>({...node('record',[i,0,0]),renderId:`node${i}`,state:'default'}));
+  const current=new Map(nodes.map(item=>[item.renderId,{position:[...item.position],opacity:1,weight:1,emphasis:0,visible:true}]));
+  const styles=new Map(nodes.map(item=>[item.renderId,{shape:'square',fill:'#4488aa',stroke:'#220044'}]));
+  const ref={current:null},object=meshFrom(AuthoredNodeField({adapter,styles},ref)),gl=renderer();
+  const selected=new Set(),matches=new Set();let focusDepth=45;
+  const update=()=>ref.current.update(nodes,current,{...view,focusDepth},selected,matches);
+  const attr=name=>object.geometry.getAttribute(name),offset=()=>attr('aOffset');
+  update();gl.render(object);assertUploaded(gl,object);
+  update();assert.deepEqual(gl.render(object),[]);
+  focusDepth=70;update();assert.equal(object.material.uniforms.uFocusDepth.value,70);assert.deepEqual(gl.render(object),[]);
+
+  current.get('node0').position[0]=4;update();current.get('node2').position[0]=5;update();
+  for(let i=0;i<100;i++){
+    current.get('node0').position[0]=i%2?4:4.5;update();
+    assert.equal(offset().updateRanges.length,1);
+  }
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:36});assertUploaded(gl,object);
+  current.get('node1').position[1]=-0;update();
+  assert.equal(Object.is(offset().array[4],-0),true);
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:12});assertUploaded(gl,object);
+
+  const initial=new Map(Object.entries(object.geometry.attributes).map(([name,value])=>[name,Buffer.from(bytes(value))]));
+  const style=styles.get('node1');style.shape='diamond';style.fill='#d05c29';style.stroke='#223344';
+  current.get('node1').opacity=.4;current.get('node1').weight=.5;update();gl.render(object);assertUploaded(gl,object);
+  assert.equal(attr('aShape').getX(1),2);
+  assert.equal(attr('aFill').getX(1),Math.fround(0xd0/255));
+  assert.equal(attr('aFill').getY(1),Math.fround(0x5c/255));
+  assert.equal(attr('aStroke').getZ(1),Math.fround(0x44/255));
+  assert.equal(attr('aOpacity').getX(1),Math.fround(.4));
+  selected.add('node0');matches.add('node2');update();gl.render(object);assertUploaded(gl,object);
+  assert.equal(attr('aFill').getX(0),1);assert.equal(attr('aFill').getX(2),Math.fround(0x6d/255));
+
+  // Several updates can restore original attributes before the next draw.
+  selected.clear();matches.clear();update();
+  style.shape='square';style.fill='#4488aa';style.stroke='#220044';update();
+  current.get('node1').opacity=1;current.get('node1').weight=1;update();gl.render(object);assertUploaded(gl,object);
+  for(const [name,value] of Object.entries(object.geometry.attributes))assert.ok(bytes(value).equals(initial.get(name)),name);
+
+  const restored=renderer();update();assert.deepEqual(summary(restored.render(object)),{calls:10,bytes:3664});assertUploaded(restored,object);
+  current.get('node2').position[2]=7;update();
+  assert.deepEqual(summary(restored.render(object)),{calls:1,bytes:12});assertUploaded(restored,object);
+});
+
+test('custom markers grow while preserving their material and current attributes',()=>{
+  const nodes=Array.from({length:80},(_,i)=>({...node('record',[i,0,0]),renderId:`node${i}`}));
+  const current=new Map(nodes.map(item=>[item.renderId,{position:item.position,opacity:1,weight:1,emphasis:0,visible:true}]));
+  const styles=new Map(nodes.map(item=>[item.renderId,{shape:'triangle',fill:'#557799'}]));
+  const ref={current:null},object=meshFrom(AuthoredNodeField({adapter,styles},ref)),material=object.material,oldGeometry=object.geometry,gl=renderer();
+  ref.current.update(nodes,current,view);assert.notEqual(object.geometry,oldGeometry);assert.equal(object.material,material);
+  gl.render(object);assertUploaded(gl,object);assert.equal(ref.current.counts(),80);
+  ref.current.update(nodes,current,view);assert.deepEqual(gl.render(object),[]);
 });
 
 test('empty authored edges retain their material and resume with current picking geometry',t=>{
