@@ -231,8 +231,7 @@
 .canvas-mode-tools { display:flex; align-items:center; gap:2px; }
 .canvas-mode-tools.reading-steps { border-left:1px solid var(--ml-line-strong); padding-left:3px; }
 .canvas-mode-tools.reading-steps button:last-child:enabled span { color:#ffce77; }
-.workbench .reading-return > button span,
-.workbench .record-return > span { color:#82decd; }
+.workbench .return-arrow { color:#82decd; }
 .canvas-tool-capsule button {
   height:28px;
   min-height:28px;
@@ -930,7 +929,7 @@
   color:var(--ml-accent);
   font-size:12px;
 }
-.workbench .reading-return > button span { font-size:16px; }
+.workbench .reading-return .return-arrow { font-size:16px; }
 .workbench .reading-return details > div { left:0; right:auto; }
 .workbench .reading-return :is(button,summary):hover { background:var(--ml-panel-hover); }
 .workbench .bar-tools .reader-details {
@@ -954,5 +953,6 @@
 @media (max-width:560px) {
   .workbench .reading-return { padding-left:2px; gap:2px; }
   .workbench .reading-return > button { font-size:0; gap:0; padding:0 6px; }
+  .workbench .reading-return .reading-step-target { display:none; }
   .workbench .reading-return details > div { left:-58px; }
 }

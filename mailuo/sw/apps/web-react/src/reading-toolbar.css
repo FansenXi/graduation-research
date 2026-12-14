@@ -9,13 +9,32 @@
   flex-wrap:nowrap;
 }
 .canvas-tool-capsule .reading-steps { min-width:0; }
-.canvas-tool-capsule .reading-step { min-width:5em; }
+.canvas-tool-capsule .reading-step {
+  display:inline-flex;
+  min-width:7em;
+  gap:5px;
+  align-items:center;
+}
+.canvas-tool-capsule .reading-step:disabled { flex:none; }
+.canvas-tool-capsule .reading-step:first-child:enabled { flex-shrink:1.3; }
 .reading-step-target {
-  max-width:16em;
-  overflow:hidden;
-  text-overflow:ellipsis;
+  display:inline-flex;
+  min-width:0;
+  max-width:24em;
+  align-items:center;
+  gap:4px;
   color:var(--ml-accent);
 }
+.reading-step-target > span {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.reading-step-target > :first-child:not(:last-child) {
+  max-width:11em;
+  color:var(--ml-text-muted);
+}
+.reading-return .reading-step-target { max-width:min(20em,17vw); }
 .reading-step:focus-visible[aria-description]::after {
   content:attr(aria-description);
   position:absolute;
@@ -33,10 +52,7 @@
 @container reading-toolbar (max-width:730px) {
   .canvas-tool-capsule[data-preview="true"] button { padding-inline:5px; }
 }
-@container reading-toolbar (max-width:640px) {
-  .reading-steps:has(> :last-child .reading-step-target) > :first-child .reading-step-target { display:none; }
-}
-@container reading-toolbar (max-width:540px) {
+@container reading-toolbar (max-width:625px) {
   .canvas-tool-capsule[data-preview="true"] { flex-wrap:wrap; justify-content:center; }
   .canvas-tool-capsule .canvas-mode-tools.reading-steps {
     flex-basis:100%;
@@ -72,4 +88,31 @@
 @container reading-toolbar (max-width:640px) {
   .reading-angles svg { width:16px; }
   .reading-angles { padding-right:2px; margin-right:0; }
+}
+.reading-range {
+  display:flex;
+  border-radius:var(--ml-radius);
+  background:var(--ml-bg);
+}
+.canvas-tool-capsule .reading-range button {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding-inline:8px;
+}
+.canvas-tool-capsule .reading-range button[aria-pressed="true"] {
+  color:var(--ml-accent);
+}
+.reading-range svg {
+  width:14px;
+  height:14px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.5;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+@container reading-toolbar (max-width:730px) {
+  .reading-range svg { display:none; }
+  .canvas-tool-capsule .reading-range button { padding-inline:5px; }
 }

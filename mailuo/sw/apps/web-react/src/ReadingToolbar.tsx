@@ -22,7 +22,43 @@ export function ReadingAngles({scope,onChange}:{
   </div>;
 }
 
-type StepDestination={renderId?:string;label:string;prefix:string};
+export function ReadingRange({scope,onChange}:{
+  scope:string;onChange:(mode:'focus'|'all')=>void;
+}){
+  return <div className="reading-range">
+    <button type="button" aria-pressed={scope==='focus'} title="只看当前对象与直接关联" onClick={()=>onChange('focus')}>
+      <svg viewBox="0 0 18 18" aria-hidden="true">
+        <path d="M2 6V2h4m6 0h4v4m0 6v4h-4M6 16H2v-4"/>
+        <circle cx="9" cy="9" r="2.5" fill="currentColor"/>
+      </svg>聚焦
+    </button>
+    <button type="button" aria-pressed={scope==='all'} title={scope==='focus'?'退出聚焦，显示全图':'分层总览'} onClick={()=>onChange('all')}>
+      <svg viewBox="0 0 18 18" aria-hidden="true">
+        <path d="M2 6V2h4m6 0h4v4m0 6v4h-4M6 16H2v-4"/>
+        <circle cx="6" cy="6" r="1"/><circle cx="12" cy="6" r="1"/>
+        <circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/>
+      </svg>全图
+    </button>
+  </div>;
+}
+
+type StepDestination={renderId?:string;label:string;prefix:string;context?:string};
+
+function Target({destination}:{destination:StepDestination}){
+  const {label,prefix,context}=destination;
+  return <span className="reading-step-target">
+    {context&&<><span>{context}</span>›</>}
+    <span>{label.slice(prefix.length)}</span>
+  </span>;
+}
+
+export function ReadingReturn({destination,onTravel}:{destination?:StepDestination;onTravel:()=>void}){
+  return <button type="button" className="record-return" aria-label="返回上一视点"
+    aria-description={destination?.label} title={destination?.label} onClick={onTravel}>
+    <span className="return-arrow" aria-hidden="true">←</span>返回
+    {destination&&<Target destination={destination}/>}
+  </button>;
+}
 
 export function ReadingStep({direction,destination,disabled,onHighlight,onTravel}:{
   direction:'enter'|'exit';
@@ -39,6 +75,6 @@ export function ReadingStep({direction,destination,disabled,onHighlight,onTravel
     aria-label={action} aria-description={destination?.label} title={destination?.label}
     onPointerEnter={preview} onPointerLeave={leave} onFocus={preview} onBlur={leave} onClick={onTravel}>
     <span aria-hidden="true">{inward?'↓':'↑'}</span>{action}
-    {destination&&<span className="reading-step-target">{destination.label.slice(destination.prefix.length)}</span>}
+    {destination&&<Target destination={destination}/>}
   </button>;
 }

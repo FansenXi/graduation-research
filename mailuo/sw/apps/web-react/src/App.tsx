@@ -19,7 +19,7 @@ import {ViewManager} from './ViewManager';
 import {viewTitle,type ViewCollectionOperation} from '../../../packages/workspace-commands/src/view-collection.js';
 import {ReadingHistoryEntry} from './ReadingHistoryEntry';
 import {ReadingLocations} from './ReadingLocations';
-import {ReadingStep,ReadingAngles} from './ReadingToolbar';
+import {ReadingStep,ReadingAngles,ReadingReturn,ReadingRange} from './ReadingToolbar';
 import {WorkspaceStart} from './WorkspaceStart';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
@@ -4440,6 +4440,9 @@ function App(){
   const originPrefix=[originView,previousLayerVisit?.location].filter(Boolean).join(' · ');
   const returnDestination=previousLayerVisit&&canReturn?{
     renderId:readingContext?.upRenderId,
+    // The same record can have different occurrences. Name the view when
+    // leaving this one, or the layer when the record alone is ambiguous.
+    context:originView??(previousLayerVisit.recordId===selected||!originName?previousLayerVisit.location:undefined),
     label:(originPrefix?originPrefix+' · ':'')+(originName||'总览'),
     prefix:originPrefix?originPrefix+' · ':''
   }:undefined;
@@ -4489,7 +4492,7 @@ function App(){
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div>
       {historyInBar&&canReturn&&(!layeredSteps||readingHistory)&&<div className="record-history reading-return">
-        {!layeredSteps&&<button type="button" onClick={returnToPreviousLayerVisit}><span aria-hidden="true">←</span>返回上一视点</button>}
+        {!layeredSteps&&<ReadingReturn destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>}
         {readingHistory}
       </div>}
       <nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
@@ -4782,8 +4785,7 @@ function App(){
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
           {hasReadingStack(authoredConfig)&&<ReadingAngles scope={previewReadingPlan.scope} onChange={chooseReadingScope}/>}
           <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
-          <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} title="只看当前对象与直接关联" onClick={()=>chooseReadingScope('focus')}>聚焦</button>
-          <button type="button" aria-pressed={previewReadingPlan.scope==='all'} title="分层总览" onClick={()=>chooseReadingScope('all')}>全图</button>
+          <ReadingRange scope={previewReadingPlan.scope} onChange={chooseReadingScope}/>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
 {layeredSteps&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
@@ -5081,7 +5083,7 @@ function App(){
             visibility={layerWorkspaceMode==='edit'&&selectedNodeDisplay&&temporaryLayers.has(selectedNodeDisplay.layerId)?temporaryLabel:undefined}
             labelField={ws.presentation.fieldRoles.label} dateField={ws.presentation.fieldRoles.date}
             recordName={id=>referenceRecordNames.get(id)??'找不到记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
-            onBack={!historyInBar&&canReturn?returnToPreviousLayerVisit:undefined}
+            back={!historyInBar&&canReturn&&<ReadingReturn destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>}
             expanded={previewReading&&selectedNodeRenderId?expandedSummary===selectedNodeRenderId:undefined}
             onExpand={previewReading&&selectedNodeRenderId?open=>setExpandedSummary(open?selectedNodeRenderId:undefined):undefined}
             history={previewTools&&readingHistory}

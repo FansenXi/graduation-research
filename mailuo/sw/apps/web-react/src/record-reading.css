@@ -12,10 +12,10 @@
 }
 .record-reading .record-edit { flex:none; }
 .record-reading .record-return {
-  flex:1; text-align:left; align-self:stretch; justify-content:flex-start; border:0;
+  display:flex; align-items:center; flex:1; min-width:0; white-space:nowrap; text-align:left; align-self:stretch; justify-content:flex-start; border:0;
   border-radius:0; padding:5px 0; gap:6px;
 }
-.record-reading .record-return span { font-size:15px; line-height:1; }
+.record-reading .return-arrow { font-size:15px; line-height:1; }
 .record-reading .record-meta {
   display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-top:4px;
   font-size:11px; color:var(--ml-text-muted);

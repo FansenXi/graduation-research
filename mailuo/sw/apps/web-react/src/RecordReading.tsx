@@ -40,13 +40,13 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit,expanded,onExpand}:{
+export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
   expanded?:boolean;onExpand?:(open:boolean)=>void;
-  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
+  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
 }){
   const reader=useRef<HTMLElement>(null);
   const identity=JSON.stringify([record.id,displayId]);
@@ -93,8 +93,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
   return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
-    {onBack&&<div className="record-history"><button type="button" className="record-return" onClick={onBack}>
-      <span aria-hidden="true">←</span>返回上一视点</button>{history}</div>}
+    {back&&<div className="record-history">{back}{history}</div>}
     <div key={identity} className="record-identity">
       <div className="record-heading">
         <Excerpt as="h2" lines={2} label="名称" value={title}/>
