@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {build} from 'esbuild';
+import {chromium} from 'playwright-core';
+
+const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+const bundle=await build({bundle:true,platform:'browser',write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'},
+ plugins:[{name:'observe-composition',setup(api){
+  api.onLoad({filter:/spatial-engine\/src\/authored-spatial\.ts$/},async({path})=>{
+   const source=await readFile(path,'utf8'),needle="  if(prepared.status!=='authored')return prepared;";
+   assert.equal(source.split(needle).length,2);
+   return {loader:'ts',contents:source.replace(needle,"  globalThis.compositions++;\n"+needle)};
+  });
+ }}],
+ stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+  import React from 'react';
+  import {createRoot} from 'react-dom/client';
+  import {flushSync} from 'react-dom';
+  import {useVersionedAuthoredCanvas} from './apps/web-react/src/useAuthoredCanvas.ts';
+  let current,prior;
+  window.samples=[];window.compositions=0;
+  function App(){
+   const {scene,error}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
+     undefined,undefined,current.filter);
+   React.useLayoutEffect(()=>{
+    window.samples.push({ready:!!scene,error,count:scene?.graph.nodes.filter(x=>x.kind==='record').length,
+     selected:scene?.projection.nodes.filter(x=>x.state==='selected').map(x=>x.nodeDisplayId),
+     graphShared:!!scene&&!!prior&&scene.graph===prior.graph,positionsShared:!!scene&&!!prior&&scene.positions===prior.positions,
+     compositions:window.compositions});
+    prior=scene;
+   });
+   return null;
+  }
+  const root=createRoot(document.getElementById('app'));
+  const render=()=>flushSync(()=>root.render(<App/>));
+  window.init=(fixture)=>{
+   const data=structuredClone(fixture),editor={},byId=items=>new Map(items.map(x=>[x.id,x]));
+   current={scope:'one',revision:1,selected:'',
+     workspace:{editor,view:data.views[0],exchangeState:{raw:{formatVersion:'0.5.3'}}},
+     data:{editor,snapshot:{records:byId(data.records),relations:byId(data.relations),sources:byId(data.sources)},definitions:data.schema}};
+   render();
+  };
+  window.choose=(id)=>{current={...current,selected:id};render();};
+  window.filter=(ids)=>{current={...current,filter:ids?new Map([['layer:letters',new Set(ids)]]):undefined};render();};
+  window.changeView=()=>{
+   const view=structuredClone(current.workspace.view);view.authoredDisplay.layers[1].visible=false;
+   current={...current,revision:current.revision+1,workspace:{...current.workspace,view}};render();
+  };
+  window.changeScope=()=>{current={...current,scope:'two'};render();};
+ `},
+});
+
+test('React selection reuses only the current projection and visibility or scope changes recompute it',async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+ try{
+  const page=await browser.newPage();page.setDefaultTimeout(6000);
+  await page.setContent('<div id="app"></div>');await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(data=>window.init(data),fixture);
+  await page.waitForFunction(()=>window.samples.at(-1)?.ready);
+  const last=()=>page.evaluate(()=>window.samples.at(-1));
+  let sample=await last(),count=sample.compositions;
+  assert.equal(sample.count,4);assert.deepEqual(sample.selected,[]);
+  await page.evaluate(()=>window.choose('person:a'));sample=await last();
+  assert.equal(sample.compositions,count);assert.equal(sample.graphShared,true);assert.equal(sample.positionsShared,true);
+  assert.deepEqual(sample.selected.sort(),['node:a:letters','node:a:people']);
+  await page.evaluate(()=>window.choose('person:b'));sample=await last();
+  assert.equal(sample.compositions,count);assert.deepEqual(sample.selected.sort(),['node:b:letters','node:b:people']);
+  await page.evaluate(()=>window.choose(''));sample=await last();
+  assert.equal(sample.compositions,count);assert.deepEqual(sample.selected,[]);
+  await page.evaluate(()=>window.filter(['node:a:letters']));sample=await last();
+  assert.equal(sample.compositions,++count);assert.equal(sample.count,3);assert.equal(sample.graphShared,false);
+  await page.evaluate(()=>window.choose('person:a'));sample=await last();
+  assert.equal(sample.compositions,count);assert.deepEqual(sample.selected.sort(),['node:a:letters','node:a:people']);
+  await page.evaluate(()=>window.filter(null));sample=await last();assert.equal(sample.compositions,++count);assert.equal(sample.count,4);
+  await page.evaluate(()=>window.changeView());sample=await last();
+  assert.equal(sample.ready,true);assert.equal(sample.count,2);assert.equal(sample.graphShared,false);assert.equal(sample.compositions,++count);
+  await page.evaluate(()=>window.changeScope());await page.waitForFunction(()=>window.samples.at(-1)?.ready);
+  sample=await last();assert.equal(sample.count,2);assert.equal(sample.graphShared,false);assert.equal(sample.compositions,++count);
+  assert.ok((await page.evaluate(()=>window.samples)).every(s=>!s.error));
+ }finally{await browser.close();}
+});

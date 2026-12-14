@@ -57,6 +57,28 @@ export type AuthoredSpatialResult=
   |{status:'authored';config:AuthoredDisplayConfig;graph:AuthoredGraphProjection;projection:AuthoredSpatialProjection;
     positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[]};
 
+type AuthoredSelection=Pick<AuthoredSpatialOptions,'selectedId'|'selectedNodeDisplayId'>;
+const isSelected=(selection:AuthoredSelection,nodeDisplayId:string,entityId:string)=>selection.selectedNodeDisplayId!==undefined
+  ?selection.selectedNodeDisplayId===nodeDisplayId:!!selection.selectedId&&selection.selectedId===entityId;
+const recordPriority=(topic:AuthoredSpatialRecord['topic'])=>topic?.childCount?topic.parentRenderId?35:70:10;
+const edgePriority=(line:AuthoredSpatialEdge['line'])=>line==='dashed'?40:25;
+
+/** Update selection on a composed scene. Geometry and the validated graph are shared and must be
+ * treated as read-only; the state-bearing node and edge objects are fresh on every call. */
+export function selectAuthoredSpatial(scene:Extract<AuthoredSpatialResult,{status:'authored'}>,
+  selection:AuthoredSelection):Extract<AuthoredSpatialResult,{status:'authored'}>{
+  const nodes=scene.projection.nodes.map(node=>{
+    if(node.kind!=='record')return {...node};
+    const active=isSelected(selection,node.nodeDisplayId,node.entityId);
+    return {...node,state:active?'selected' as const:'default' as const,priority:active?100:recordPriority(node.topic)};
+  });
+  const edges=scene.projection.edges.map(edge=>{
+    const active=isSelected(selection,edge.nodeDisplayId,edge.participantId);
+    return {...edge,state:active?'active' as const:'default' as const,priority:active?100:edgePriority(edge.line)};
+  });
+  return {...scene,projection:{...scene.projection,nodes,edges}};
+}
+
 /** Full layer projection and style resolver for one snapshot. Neither depends
  * on selection, zoom, visibility overrides or an in-progress style edit. */
 export interface AuthoredRenderRegistry {
@@ -186,8 +208,6 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     if(!point)throw Error(`missing prepared position ${id}`);
     return world(point,layerId);
   };
-  const selected=(nodeDisplayId:string,entityId:string)=>options.selectedNodeDisplayId!==undefined
-    ?options.selectedNodeDisplayId===nodeDisplayId:!!options.selectedId&&options.selectedId===entityId;
   const children=topicChildren(config.nodeDisplays);
   const topics=children.size?new Map(config.nodeDisplays.map(n=>[n.id,n])):undefined;
   const visible=topics?new Set(graph.nodes.flatMap(n=>n.kind==='record'?[n.nodeDisplayId]:[])):undefined;
@@ -204,7 +224,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   const nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[]=graph.nodes.map(node=>{
     const position=positionOf(node.renderId,node.layerId);
     if(node.kind==='record'){
-      const record=prepared.snapshot.records.get(node.entityId),active=selected(node.nodeDisplayId,node.entityId);
+      const record=prepared.snapshot.records.get(node.entityId),active=isSelected(options,node.nodeDisplayId,node.entityId);
       const display=topics?.get(node.nodeDisplayId),parent=display?.mailuoParentDisplayId;
       const group=children.get(node.nodeDisplayId);
       const foldedCount=group&&display?.mailuoCollapsed&&!group.some(id=>visible?.has(id))?countFolded(group):0;
@@ -215,7 +235,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       }:undefined;
       return {...(topic&&{topic}),renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
         position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,visualType:record?.typeId??'unknown',
-        state:active?'selected':'default',priority:active?100:group?(parent?35:70):10,anchorIds:[],emphasis:0,
+        state:active?'selected':'default',priority:active?100:recordPriority(topic),anchorIds:[],emphasis:0,
         reviewWeight:resolveReviewWeight(record,prepared.presentation),
     ...(prepared.layout.labelPlacements?.get(node.renderId)?{labelPlacement:prepared.layout.labelPlacements.get(node.renderId)!.side}:{})};
     }
@@ -231,7 +251,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     const relation=semantic?{id:edge.relationId,typeId:semantic.relationTypeId,schemaVersion:semantic.schemaVersion,
       fields:semantic.fields,roles:semantic.roles}:entity;
     const rule=relation?prepared.visuals.relationTypes?.[relation.typeId]:undefined;
-    const fallback=prepared.visuals.defaultEdge??{},active=selected(edge.nodeDisplayId,edge.participantId);
+    const fallback=prepared.visuals.defaultEdge??{},active=isSelected(options,edge.nodeDisplayId,edge.participantId);
     const line=rule?.line??fallback.line??(isDashedRelationStatus(relation,prepared.presentation)?'dashed':'solid');
     const edgeLabelPlacement=prepared.layout.edgeLabelPlacements?.get(edge.renderId);
     if(edgeLabelPlacement&&(!Number.isFinite(edgeLabelPlacement.t)||edgeLabelPlacement.t<0||edgeLabelPlacement.t>1||
@@ -243,7 +263,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       ...(edge.partial?{partial:structuredClone(edge.partial)}:{}),
       ...(edgeLabelPlacement?{edgeLabelPlacement:structuredClone(edgeLabelPlacement)}:{}),
       state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,
-      dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:line==='dashed'?40:25};
+      dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:edgePriority(line)};
   });
   const layerVisible=(id:string,visible:boolean)=>(visible||(options.sessionRevealedLayerIds?.has(id)??false))&&
     !(options.sessionHiddenLayerIds?.has(id)??false);

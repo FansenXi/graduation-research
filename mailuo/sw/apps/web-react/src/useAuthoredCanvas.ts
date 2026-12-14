@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,planAuthoredSpatial,
+import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,planAuthoredSpatial,selectAuthoredSpatial,
   type AuthoredSpatialResult,type PreparedAuthoredSpatial,type ReusableAuthoredLayout} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
@@ -67,11 +67,13 @@ export function useAuthoredCanvas(
       sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     };
   },[view,revealLayerId,selectedLayerIds,prepared]);
-  const scene=useMemo(()=>{
+  const unselectedScene=useMemo(()=>{
     if(!prepared||!visibility)return;
-    const result=composePreparedAuthoredSpatial(prepared,{selectedId,revealedNodeDisplayIds,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
+    const result=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
     return result.status==='authored'?result:undefined;
-  },[prepared,visibility,selectedId,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  },[prepared,visibility,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
+    [unselectedScene,selectedId]);
   return {scene,error:layout?.scope===scope?layout?.error:undefined};
 }
 
@@ -123,19 +125,21 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     },error=>{if(active)setFailure({token:request.token,message:String(error)});});
     return ()=>{active=false;};
   },[scope,request,hit,previous,immediate]);
-  const scene=useMemo(()=>{
+  const unselectedScene=useMemo(()=>{
     if(!plan||!placed)return;
     const prepared={...plan.base,layout:placed};
     const config=prepared.config;
     const isV3=workspace?.exchangeState.raw.formatVersion==='0.5.3';
-    const result=composePreparedAuthoredSpatial(prepared,{selectedId,revealedNodeDisplayIds,
+    const result=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds,
       ...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
     return result.status==='authored'?result:undefined;
-  },[workspace,plan,placed,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  },[workspace,plan,placed,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
+    [unselectedScene,selectedId]);
   const error=request?.error??immediate?.error??(failure&&failure.token===request?.token?failure.message:undefined);
   return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous};
 }
