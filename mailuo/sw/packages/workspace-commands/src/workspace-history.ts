@@ -348,18 +348,16 @@ export function consumeHistoryBatchSource(workspace:unknown,operations:unknown){
   // current state. Only this private invocation can acquire the finalizer.
   return async (value:Workspace)=>{
     const after=shareJson(pending.current,value) as Workspace;
-    if(!checkedWorkspaces.has(after)){
-      // The batch inspected every result descriptor before sharing. Freeze
-      // this owned value before the first asynchronous validation step.
-      await validateHistoryWorkspaceV3(freeze(after));
-      checkedWorkspaces.add(after);
-    }
+    await checkSnapshot(after);
     return after;
   };
 }
 async function checkSnapshot(workspace:Workspace):Promise<void>{
   if(checkedWorkspaces.has(workspace))return;
-  await validateWorkspace(workspace,JSON.stringify(workspace));
+  // Entries come from exact JSON or a batch which checked its descriptors
+  // before sharing. Freeze the owned snapshot before an async domain check.
+  if(workspace.formatVersion==='0.5.3')await validateHistoryWorkspaceV3(freeze(workspace));
+  else await validateWorkspace(workspace,JSON.stringify(workspace));
   checkedWorkspaces.add(workspace);
 }
 async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<void>{
