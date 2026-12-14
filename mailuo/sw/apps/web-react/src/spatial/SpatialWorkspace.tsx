@@ -1,10 +1,9 @@
 import {semanticGeometry} from '../authored-edge-semantics.js';
-import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {SpatialWorkspaceProps, QualityTier, SpatialHandle} from './contracts.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
-import {webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
 import {buildAuthoredCanvasEdgeStyles,resolveAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
@@ -17,7 +16,6 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   const motion=useMotionConfig();
   const reducedMotion=useReducedMotion();
   const [attempt,setAttempt]=useState(0);
-  const webgl=useMemo(()=>webglSupport(),[attempt]);
   const qualityTier:QualityTier='lite';
   const [fallback,setFallback]=useState<string|null>(null);
   const previousError=useRef<string|null>(null);
@@ -96,10 +94,8 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     if(adapter)previousAdapter.current={scope:props.viewScopeId,value:adapter};
   },[adapter,adapterError,props.projectionPending,props.viewScopeId]);
 
-  useEffect(()=>{
-    if(!webgl.webgl)setFallback('当前浏览器没有可用的 WebGL 上下文');
-  },[webgl]);
-
+  // The real renderer reports initialization failure through CanvasErrorBoundary.
+  // A second context on a throwaway canvas cannot guarantee that this one works.
   const onFallback=useCallback((reason:string)=>{
     setFallback(reason);
     props.onFallback(reason);
@@ -114,7 +110,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     </div>;
   }
 
-  if(fallback||!webgl.webgl){
+  if(fallback){
     return <div className="spatial-fallback" data-spatial-fallback="webgl" role="alert">
       <p>三维画布暂不可用</p>
       <button type="button" className="primary" onClick={retry}>重试</button>

@@ -18,7 +18,6 @@ const mocks={
       return React.createElement('div',{'data-canvas':adapter.version,'data-pending':String(projectionPending)});
     }`,
   './motion-config.js':`export const useMotionConfig=()=>({});export const useReducedMotion=()=>false;`,
-  './quality.js':`export const webglSupport=()=>({webgl:true});`,
   '../authored-edge-styles.js':`export const buildAuthoredCanvasEdgeStyles=()=>({});export const resolveAuthoredCanvasEdgeStyles=()=>({});`,
   '../authored-node-styles.js':`export const authoredNodeLabel=()=>'';export const authoredNodeLabelStage=()=>'';`,
 };
