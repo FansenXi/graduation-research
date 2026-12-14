@@ -2,7 +2,7 @@ import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
-import {mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
+import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
 import {digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
@@ -67,6 +67,7 @@ const groupIndexes=historyWireLimit()?new Map(['past','future','receipts'].map(n
 const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget:1024*1024;
 const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
 const writeEnvelope=createCompactWriter();
+const packHistory=createPrivateHistoryPacker();
 function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:number}{
   return encodeCompact(reuse=>{
     const encoder=new TextEncoder(),encode=(value:unknown)=>encoder.encode(canonical(value));
@@ -130,7 +131,7 @@ async function sessionEnvelope(state:State,compact=false,fragments=compact):Prom
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved);
-  const payload=compact?freeze(transformHistoryStacks(saved,true)):saved;
+  const payload=compact?freeze(packHistory(saved)):saved;
   const compactParts=fragments?canonicalCompact(payload):undefined;
   const checksum=compactParts?await digestHistoryParts(compactParts.parts,compactParts.length):await digest(canonical(payload));
   return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
@@ -291,7 +292,7 @@ export function restoreCompactImageForStore(pin:object,checksum:unknown):Readonl
     Object.hasOwn(Array.prototype,'toJSON')||Object.hasOwn(Object.prototype,'toJSON'))return;
   const {state,serialized}=capture;
   if(!state.past.length&&!state.future.length)return;
-  const payload=freeze(transformHistoryStacks(state,true));
+  const payload=freeze(packHistory(state));
   const envelope:Envelope={format:'mailuo-workspace-history-session',version:3,state:payload,checksum};
   if(writeEnvelope(envelope,state,capture,serialized)!==serialized)return;
   encodeCompact.clear();

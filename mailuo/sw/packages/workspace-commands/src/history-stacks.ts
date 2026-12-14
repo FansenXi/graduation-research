@@ -7,7 +7,7 @@ import {applyJsonDelta,diffJson} from './history-json-delta.js';
 type JsonRecord=Record<string,unknown>;
 const record=(value:unknown):value is JsonRecord=>!!value&&typeof value==='object'&&!Array.isArray(value);
 function check(ok:unknown):asserts ok{if(!ok)throw Error('invalid compact history stack');}
-const encodedEntries=new WeakMap<object,{past:boolean;compactActions:boolean;anchor:WeakRef<object>;value:JsonRecord}>();
+type EncodedEntries=WeakMap<object,{past:boolean;anchor:WeakRef<object>|undefined;value:JsonRecord}>;
 
 // Share only private data from exact JSON or validated batches. Key order matters for
 // the exact bytes used by CAS, including for extensions and nested arrays.
@@ -78,7 +78,7 @@ export function mapActionValues(action:unknown,workspace:JsonRecord,transform:(b
   })};
 }
 
-function transformStack(stack:unknown,anchor:JsonRecord,past:boolean,pack:boolean,compactActions:boolean,depth=0):JsonRecord[]{
+function transformStack(stack:unknown,anchor:JsonRecord,past:boolean,pack:boolean,compactActions:boolean,entries?:EncodedEntries,depth=0):JsonRecord[]{
   check(depth<=100&&Array.isArray(stack));
   const result=new Array<JsonRecord>(stack.length);
   const near=past?'after':'before',far=past?'before':'after';
@@ -86,8 +86,10 @@ function transformStack(stack:unknown,anchor:JsonRecord,past:boolean,pack:boolea
   for(let i=stack.length-1;i>=0;i--){
     const entry:unknown=stack[i];
     check(record(entry));
-    const cached=pack&&encodedEntries.get(entry);
-    if(cached&&cached.past===past&&cached.compactActions===compactActions&&cached.anchor.deref()===anchor){
+    // The adjacent workspace usually is the entry's own endpoint. The
+    // private entry already holds it, so no WeakRef is needed in that case.
+    const cached=entries?.get(entry);
+    if(cached&&cached.past===past&&(cached.anchor?cached.anchor.deref():entry[near])===anchor){
       const next=entry[far];check(record(next));
       result[i]=cached.value;anchor=next;continue;
     }
@@ -101,22 +103,33 @@ function transformStack(stack:unknown,anchor:JsonRecord,past:boolean,pack:boolea
     if(compactActions)converted.action=mapActionValues(entry.action,expanded.after,
       (base,value)=>!pack&&record(value)?value:transform(base,value),!pack);
     if(entry.displacedFuture!==undefined)
-      converted.displacedFuture=transformStack(entry.displacedFuture,expanded.before,false,pack,compactActions,depth+1);
+      converted.displacedFuture=transformStack(entry.displacedFuture,expanded.before,false,pack,compactActions,entries,depth+1);
     if(record(entry.action)&&entry.action.kind==='copy-selection'){
       const copy=entry.copyHistory;
       check(record(copy));
       const snapshot=(base:unknown,value:unknown)=>!pack&&record(value)?value:transform(base,value);
       converted.copyHistory={...copy,before:snapshot(expanded.before,copy.before),after:snapshot(expanded.after,copy.after)};
     }
-    if(pack)encodedEntries.set(entry,{past,compactActions,anchor:new WeakRef(anchor),value:converted});
+    entries?.set(entry,{past,anchor:entry[near]===anchor?undefined:new WeakRef(anchor),value:converted});
     result[i]=converted;
     anchor=past?expanded.before:expanded.after;
   }
   return result;
 }
 
-export function transformHistoryStacks(state:unknown,pack:boolean,compactActions=true):JsonRecord{
+function stacks(state:unknown,pack:boolean,compactActions:boolean,entries?:EncodedEntries):JsonRecord{
   check(record(state)&&record(state.workspace));
-  return {...state,past:transformStack(state.past,state.workspace,true,pack,compactActions),
-    future:transformStack(state.future,state.workspace,false,pack,compactActions)};
+  return {...state,past:transformStack(state.past,state.workspace,true,pack,compactActions,entries),
+    future:transformStack(state.future,state.workspace,false,pack,compactActions,entries)};
+}
+
+export function transformHistoryStacks(state:unknown,pack:boolean,compactActions=true):JsonRecord{
+  return stacks(state,pack,compactActions);
+}
+
+// Each owner must keep both the validated entries and the resulting deltas
+// private and immutable. File transforms and caller-owned JSON use no index.
+export function createPrivateHistoryPacker(){
+  const entries:EncodedEntries=new WeakMap();
+  return (state:unknown)=>stacks(state,true,true,entries);
 }

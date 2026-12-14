@@ -62,3 +62,21 @@ test('restored history shares equal update subtrees without normalizing earlier 
     assert.equal(JSON.stringify(transformHistoryStacks(restored,true)),previous);
   }
 });
+
+test('standalone packing never reuses a caller-owned result or stale changes to the same inputs',()=>{
+  const before={title:'第一版'},after={title:'第二版'};
+  const item={before,after,action:{kind:'edit',operations:[]}};
+  const state={workspace:after,past:[item],future:[]};
+  const packed=transformHistoryStacks(state,true);
+  packed.past[0].before=null;
+  const restored=()=>transformHistoryStacks(throughFile(transformHistoryStacks(state,true)),false);
+  assert.deepEqual(restored(),state);
+  before.title='修正的第一版';
+  after.title='修正的第二版';
+  assert.deepEqual(restored(),state);
+  const different={title:'不同视图'};
+  state.workspace=different;
+  assert.deepEqual(restored(),state);
+  different.title='同一个对象，新的内容';
+  assert.deepEqual(restored(),state);
+});
