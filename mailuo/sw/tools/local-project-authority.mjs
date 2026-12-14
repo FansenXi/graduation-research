@@ -43,7 +43,7 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
-const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true});
+const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true,directPositionOffset:true});
 // Only the local HTTP adapter can pass these symbols. Every workspace given to
 // authorityReply comes directly from this authority's history API, which has
 // already validated and deeply frozen it. The adapter immediately serializes
@@ -356,6 +356,19 @@ function captureDirectCanvasLink(input){
   return request;
 }
 
+function captureDirectPositionOffset(input){
+  const request=captureDirectCanvas(input),intent=request.intent,{viewId,items,delta,groupId}=intent;
+  const exact={viewId,items,delta,...(Object.hasOwn(intent,'groupId')?{groupId}:{})};
+  if(typeof viewId!=='string'||!viewId.trim()||!Array.isArray(items)||!items.length||
+    groupId!==undefined&&(typeof groupId!=='string'||!groupId.trim())||
+    !delta||!Number.isFinite(delta.x)||!Number.isFinite(delta.y)||delta.x===0&&delta.y===0||
+    !sameValue(delta,{x:delta.x,y:delta.y})||!sameValue(intent,exact)||
+    items.some(item=>!item||!item.node||typeof item.node.id!=='string'||!item.node.id.trim()||
+      !item.position||!Number.isFinite(item.position.x)||!Number.isFinite(item.position.y)||!sameValue(item,{node:item.node,position:item.position})))
+    throw Error('坐标直接提交请求无效');
+  return request;
+}
+
 // A picked point in an established view only appends one display. Keep the
 // full setting when this edit also initializes layers or their coordinate
 // systems. On legacy mixed layouts a new position can make a layer manual,
@@ -480,7 +493,8 @@ async function planPositionOffset(api,current,intent){
   // The small position operation preserves opaque point metadata and display
   // order. A full setting is still required when layout, spaces, mode or
   // existing depth diagnostics can change the semantics of the edit.
-  let granular=!prepared&&!requiresConfirmation.length&&!inspectAuthoredLayerDepths(config).issues.length;
+  const directSafe=!prepared&&!requiresConfirmation.length&&!inspectAuthoredLayerDepths(config).issues.length;
+  let granular=directSafe;
   const targetPositions=[],viewOperations=[];
   for(const [layerId,ids] of groups){
     const op=planNodeDisplayOffset(view,ids,positions,intent.delta);
@@ -498,7 +512,7 @@ async function planPositionOffset(api,current,intent){
   }
   const action={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:
     granular?viewOperations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
-  return {intent,action,positions:targetPositions,requiresConfirmation};
+  return {intent,action,positions:targetPositions,requiresConfirmation,directSafe};
 }
 
 export class LocalProjectAuthority {
@@ -1334,7 +1348,7 @@ export class LocalProjectAuthority {
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
       const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
       const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:
-        {kind:receiptKind,intent:clone(input.intent),...(['direct-canvas-node','direct-canvas-link'].includes(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
+        {kind:receiptKind,intent:clone(input.intent),...(['direct-canvas-node','direct-canvas-link','direct-position-offset'].includes(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
           ...(confirmationKinds.has(kind)?{confirmManualLayout:input.confirmManualLayout===true}:{})};
       const externalRequest={workspaceId:session.manifest.projectId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
@@ -1398,6 +1412,11 @@ export class LocalProjectAuthority {
           const config=planNewLayerDisplay(decoded.snapshot,view,planned);
           action={kind:'edit',operations:[...planned.graphOperations,{type:'project.preference.canvas-link-type',typeId:relation.value.typeId},
             {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
+        }else if(mode==='direct-position-offset'){
+          if(hash(JSON.stringify(current.workspace))!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+          const plan=await planPositionOffset(api,current,input.intent);
+          if(!plan.directSafe||plan.unchanged||plan.requiresConfirmation.length)throw Error('移动需要预览或确认，请重新操作。');
+          preview={...plan,canCommit:true};action=plan.action;
         }
         history=live?.prepared;
         if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
@@ -1441,7 +1460,10 @@ export class LocalProjectAuthority {
   async commitLayerAction(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'layer-action',replyFormat);}
   async commitRecordCreation(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'record-creation',replyFormat);}
   async commitRelationCreation(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'relation-creation',replyFormat);}
-  async commitPositionOffset(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'position-offset',replyFormat);}
+  async commitPositionOffset(sessionId,clientId,input,replyFormat){
+    if(input?.direct===true)return this.#commitPlanned(sessionId,clientId,captureDirectPositionOffset(input),'position-offset',replyFormat,'direct-position-offset');
+    return this.#commitPlanned(sessionId,clientId,input,'position-offset',replyFormat);
+  }
   async commitDisplayMove(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'display-move',replyFormat);}
   async commitSchemaMigration(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'schema-migration',replyFormat);}
 

@@ -20,7 +20,8 @@ import type {ContextIntent} from '../../../packages/workspace-commands/src/conte
 import type {ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
 import {canvasNodeRequestIds,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {canvasLinkRequestIds,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
-import {checkAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {checkAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces} from '../../../packages/view-engine/src/index.js';
+import {authoredLayerLayoutMode} from '../../../packages/view-engine/src/authored-layer-layout.js';
 import type {previewNodeDisplayMove,NodeDisplayMoveOp} from '../../../packages/view-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {LayerEditorAction} from './AuthoredLayerEditor.js';
@@ -43,7 +44,8 @@ export type ProjectRecordCreationPreview={previewId:string;revision:number;reque
 export type ProjectRelationCreationIntent={viewId:string;draft:RelationEntity;defaultType:boolean;layerId?:string;bindings:Record<string,string>;canvas?:{layerId:string;sourceRecordId:string;targetRecordId:string;sourceDisplayId:string;targetDisplayId:string}};
 export type ProjectRelationCreationPreview={previewId:string;revision:number;requestId:string;intent:ProjectRelationCreationIntent;typeId:string;relation:RelationEntity};
 export type ProjectPositionOffsetIntent={viewId:string;items:{node:AuthoredViewNodeDisplay;position:{x:number;y:number}}[];delta:{x:number;y:number};groupId?:string};
-export type ProjectPositionOffsetPreview={previewId:string;revision:number;requestId:string;intent:ProjectPositionOffsetIntent;positions:{id:string;position:{x:number;y:number}}[];requiresConfirmation:{id:string;name:string}[];unchanged?:boolean};
+export type ProjectPositionOffsetPreview={revision:number;requestId:string;intent:ProjectPositionOffsetIntent;positions:{id:string;position:{x:number;y:number}}[];requiresConfirmation:{id:string;name:string}[];unchanged?:boolean}&
+  ({previewId:string;direct?:false}|{direct:true;expectedWorkspaceSha256:string});
 export type ProjectDisplayMovePreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;operation:NodeDisplayMoveOp};move:ReturnType<typeof previewNodeDisplayMove>;requiresConfirmation:{id:string;name:string}[];unchanged?:boolean};
 export type ProjectLayerRemovalSummary={nodes:number;relations:number;branches:number;transitions:number;affectedLayers:string[];removedStyleRules:number};
 export type SchemaAuthoringIntent={mode:'remove';target:'record'|'relation';id:string;expectedVersion:number}|{next:TypeDefinition;drop:string[];defaults:Record<string,unknown>;disableReminder:boolean}|{mode:'publish';target:'record'|'relation';value:TypeDefinition|RelationTypeDefinition|Omit<TypeDefinition,'id'>};
@@ -90,11 +92,13 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directLinks:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directLinks:boolean;directOffsets:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #directCanvasPlans=new WeakMap<ProjectCanvasNodePreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasNodePlan['intent']};
      publicPlan:ProjectCanvasNodePreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directLinkPlans=new WeakMap<ProjectCanvasLinkPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasLinkIntent};
      publicPlan:ProjectCanvasLinkPreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput:()=>boolean}>();
+   #directOffsetPlans=new WeakMap<ProjectPositionOffsetPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:ProjectPositionOffsetIntent};
+     publicPlan:ProjectPositionOffsetPreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #fileGeneration=0;
    #mutation=0;
    #editing=false;
@@ -170,7 +174,7 @@ export class ProjectService {
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
-    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directLinks:snapshot.capabilities?.directCanvasLink===true};
+    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true};
     const pending=client.pending();
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
@@ -323,11 +327,41 @@ export class ProjectService {
   async previewPositionOffset(intent:ProjectPositionOffsetIntent,ownsInput?:()=>boolean):Promise<ProjectPositionOffsetPreview>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
     const requestId=crypto.randomUUID();
-    const preview=await remote.client.post<Omit<ProjectPositionOffsetPreview,'requestId'>>('preview-position-offset',{expectedRevision:remote.snapshot.revision,requestId,intent});
+    const current=this.#host().workspace,snapshot=remote.snapshot;
+    if(remote.directOffsets&&snapshot.capabilities?.directPositionOffset===true&&globalThis.crypto?.subtle){
+      if(!current||this.#host().readOnly||!this.#previewCurrent(choice,snapshot.revision,ownsInput)||!matchesPositionSnapshot(current,snapshot))
+        throw Error('工作区已变化，请重新移动。');
+      const captured=structuredClone(intent),positions=directPositionTargets(current,captured);
+      if(positions){
+        const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
+        if(this.#remote!==remote||remote.snapshot!==snapshot||this.#host().workspace!==current||this.#host().readOnly||
+          !this.#previewCurrent(choice,snapshot.revision,ownsInput)||!matchesPositionSnapshot(current,snapshot))
+          throw Error('工作区已变化，请重新移动。');
+        const preview:ProjectPositionOffsetPreview={direct:true,revision:snapshot.revision,requestId,intent:captured,positions,requiresConfirmation:[],expectedWorkspaceSha256};
+        this.#directOffsetPlans.set(preview,{request:{direct:true,expectedRevision:snapshot.revision,requestId,expectedWorkspaceSha256,intent:structuredClone(captured)},
+          publicPlan:structuredClone(preview),snapshot,workspace:current,choice,ownsInput});
+        return preview;
+      }
+    }
+    const preview=await remote.client.post<Omit<Extract<ProjectPositionOffsetPreview,{previewId:string}>,'requestId'>>('preview-position-offset',{expectedRevision:remote.snapshot.revision,requestId,intent});
     if(this.#remote!==remote||!this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新移动。');
     return {...preview,requestId};
   }
   async commitPositionOffset(preview:ProjectPositionOffsetPreview,confirmManualLayout=false){
+    if(preview.direct===true){
+      const captured=this.#directOffsetPlans.get(preview),remote=this.#remote;
+      if(!captured||!sameValue(preview,captured.publicPlan)||!remote||remote.snapshot!==captured.snapshot||
+        this.#host().workspace!==captured.workspace||this.#host().readOnly||!this.#previewCurrent(captured.choice,preview.revision,captured.ownsInput)||
+        !matchesPositionSnapshot(captured.workspace,captured.snapshot))throw Error('工作区已变化，请重新移动。');
+      return this.#commitRemotePlan('commit-position-offset',captured.request,preview.revision,workspace=>{
+        verifyDirectPositionOffset(workspace,captured.request.intent);
+        const host=this.#host(),choice=captured.choice;
+        if(this.#remote!==remote||remote.snapshot!==captured.snapshot||host.workspace!==captured.workspace||host.readOnly||
+          host.sessionId!==choice.sessionId||host.cacheKey!==choice.cacheKey||host.revision!==choice.revision||
+          (captured.ownsInput?!captured.ownsInput():host.draftRevision!==choice.draftRevision)||!matchesPositionSnapshot(captured.workspace,captured.snapshot))
+          throw Error('项目或输入已变化，请保留输入并核对结果。');
+      });
+    }
     return this.#commitRemotePlan('commit-position-offset',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent,confirmManualLayout},preview.revision);
   }
   async previewDisplayMove(viewId:string,operation:NodeDisplayMoveOp):Promise<ProjectDisplayMovePreview>{
@@ -668,23 +702,27 @@ export class ProjectService {
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
           return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'&&
-            !(['commit-field-intent','commit-canvas-node','commit-canvas-link'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
+            !(['commit-field-intent','commit-canvas-node','commit-canvas-link','commit-position-offset'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);
         const directNode=plan?.path==='commit-canvas-node'&&(plan.request as {direct?:boolean}).direct===true;
         const directLink=plan?.path==='commit-canvas-link'&&(plan.request as {direct?:boolean}).direct===true;
-        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directLink))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
+        const directOffset=plan?.path==='commit-position-offset'&&(plan.request as {direct?:boolean}).direct===true;
+        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directLink||directOffset))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
         const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
         if(!later&&result.status==='committed'&&directNode)
           verifyDirectCanvasNode(workspace,plan.request as {requestId:string;intent:CanvasNodePlan['intent']});
         if(!later&&result.status==='committed'&&directLink)
           verifyDirectCanvasLink(workspace,plan.request as {requestId:string;intent:CanvasLinkIntent});
+        if(!later&&result.status==='committed'&&directOffset)
+          verifyDirectPositionOffset(workspace,(plan.request as {intent:ProjectPositionOffsetIntent}).intent);
         const fresh=client.resumedPending?await client.freshClient():client;
         if(fresh!==client){const checked=await fresh.snapshot();if(checked.revision!==result.revision||!sameValue(checked.workspace,result.workspace))throw Error('项目再次发生变化，请保留输入并重新核对。');}
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const fieldPlan=plan?.path==='commit-field-intent'?(plan.request as {intent?:FieldIntent}):undefined;
-        const focusContinues=!client.resumedPending&&result.status==='committed'&&!later&&(!!pending&&pending.action.kind==='edit'&&!!pending.action.groupId&&!pending.action.cancelGroup||!!fieldPlan?.intent?.groupId);
+        const offsetPlan=directOffset?plan?.request as {intent?:ProjectPositionOffsetIntent}:undefined;
+        const focusContinues=!client.resumedPending&&result.status==='committed'&&!later&&(!!pending&&pending.action.kind==='edit'&&!!pending.action.groupId&&!pending.action.cancelGroup||!!fieldPlan?.intent?.groupId||!!offsetPlan?.intent?.groupId);
         client.acknowledge(pending?'commit':plan!.path,pending??plan!.request);
         remote.client=fresh;remote.snapshot=result;remote.pending=undefined;remote.pendingPlan=undefined;
         if(plan?.path==='commit-cut'){remote.cut=undefined;this.#cutUncertain=false;this.#cutUncertainOwner=undefined;}
@@ -803,6 +841,56 @@ export class ProjectService {
 function committedDisplay(workspace:Workspace,viewId:string){
   const view=workspace.viewEditors.find(item=>item.view.id===viewId)?.view;
   return view&&Object.hasOwn(view,'authoredDisplay')&&checkAuthoredDisplay(view.authoredDisplay)?view.authoredDisplay:undefined;
+}
+
+// This preflight reads only the existing projection and selected nodes. The
+// authority repeats all planning and decides whether a direct edit is legal.
+function sameOrderedJson(left:unknown,right:unknown):boolean{
+  if(left===right)return true;
+  if(Array.isArray(left)||Array.isArray(right))return Array.isArray(left)&&Array.isArray(right)&&
+    left.length===right.length&&left.every((value,i)=>sameOrderedJson(value,right[i]));
+  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+  const a=Object.keys(left),b=Object.keys(right),x=left as Record<string,unknown>,y=right as Record<string,unknown>;
+  return a.length===b.length&&a.every((key,i)=>key===b[i]&&sameOrderedJson(x[key],y[key]));
+}
+function matchesPositionSnapshot(workspace:Workspace,snapshot:RemoteProjectSnapshot):boolean{
+  return sameOrderedJson(workspace.exchangeState.raw,snapshot.workspace);
+}
+function directPositionTargets(workspace:Workspace,intent:ProjectPositionOffsetIntent):{id:string;position:{x:number;y:number}}[]|undefined{
+  const {viewId,items,delta,groupId}=intent??{};
+  if(typeof viewId!=='string'||!viewId.trim()||!Array.isArray(items)||!items.length||
+    groupId!==undefined&&(typeof groupId!=='string'||!groupId.trim())||!delta||!Number.isFinite(delta.x)||!Number.isFinite(delta.y)||
+    delta.x===0&&delta.y===0||!sameValue(delta,{x:delta.x,y:delta.y})||
+    !sameValue(intent,{viewId,items,delta,...(Object.hasOwn(intent,'groupId')?{groupId}:{})}))return;
+  const view=workspace.exchangeState.raw.views.find(item=>item.id===viewId);
+  if(!view||!checkAuthoredDisplay(view.authoredDisplay))return;
+  const config=view.authoredDisplay,spaces=inspectAuthoredLayerSpaces(config);
+  if(spaces.issues.length||inspectAuthoredLayerDepths(config).issues.length||config.nodeDisplays.some(node=>!spaces.spaces.has(node.layerId)))return;
+  const byId=new Map(config.nodeDisplays.map(node=>[node.id,node])),byLayer=new Map<string,AuthoredViewNodeDisplay[]>();
+  for(const node of config.nodeDisplays){const group=byLayer.get(node.layerId)??[];group.push(node);byLayer.set(node.layerId,group);}
+  const selected=new Set<string>(),groups=new Map<string,{id:string;position:{x:number;y:number}}[]>();
+  for(const item of items){
+    const node=byId.get(item?.node?.id),point=item?.position;
+    if(!node||selected.has(node.id)||!sameValue(node,item.node)||!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)||
+      !sameValue(item,{node:item.node,position:point}))return;
+    const x=point.x+delta.x,y=point.y+delta.y;if(!Number.isFinite(x)||!Number.isFinite(y))return;
+    selected.add(node.id);const group=groups.get(node.layerId)??[];group.push({id:node.id,position:{x,y}});groups.set(node.layerId,group);
+  }
+  for(const id of groups.keys()){
+    const layer=config.layers.find(item=>item.id===id);
+    if(!layer||authoredLayerLayoutMode(layer,byLayer.get(id))!=='manual')return;
+  }
+  return [...groups.values()].flat();
+}
+
+function verifyDirectPositionOffset(workspace:Workspace,intent:ProjectPositionOffsetIntent):void{
+  const config=committedDisplay(workspace,intent.viewId);
+  if(!config)throw Error('已提交坐标无法核对，请保留输入。');
+  for(const item of intent.items){
+    const expected={...item.node,fixed:true,position:{...item.node.position,x:item.position.x+intent.delta.x,y:item.position.y+intent.delta.y}};
+    const actual=config.nodeDisplays.find(node=>node.id===item.node.id);
+    if(!sameValue(actual,expected))throw Error('已提交坐标无法核对，请保留输入。');
+  }
 }
 function verifyDirectCanvasNode(workspace:Workspace,request:{requestId:string;intent:CanvasNodePlan['intent']},expected?:CanvasNodePlan):void{
   const ids=canvasNodeRequestIds(request.requestId),recordId=ids('record'),displayId=ids('node-display');
