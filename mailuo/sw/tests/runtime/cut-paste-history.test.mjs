@@ -101,3 +101,31 @@ test('when publication and receipt lookup both fail the outcome is reported as u
  await assert.rejects(ctl.commit({sessionKey:'uncertain-open',session,preview:plan}),/结果暂时无法确认/);
  assert.ok(ctl.selection);assert.equal((await api.loadWorkspaceSession('uncertain')).revision,1);
 });
+
+test('only a validated immutable V3 history root can supply the cut graph and view',async()=>{
+  const {checkedHistoryDocumentV3}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const before=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api);
+  const s=await api.startWorkspaceSession('history:cut',before);
+  assert.equal(checkedHistoryDocumentV3(s.workspace),s.workspace);
+  const freeze=value=>{
+    if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}
+    return value;
+  };
+  const duplicate=clone(before);
+  duplicate.records.push(duplicate.records[0]);
+  assert.equal(checkedHistoryDocumentV3(freeze(duplicate)),undefined);
+  await assert.rejects(cut(ctl,{...s,workspace:duplicate}),/duplicate record/);
+  assert.equal(ctl.selection,null);
+  assert.equal(checkedHistoryDocumentV3(freeze(clone(before))),undefined);
+  await cut(ctl,s);
+  const key='opened:one';
+  const plan=await ctl.preview({sessionKey:key,session:s,targets:targets('layer:letters'),requestId:'first'});
+  assert.equal(plan.canCommit,true);
+  const other=clone(before);other.sources[0].title='另一封信';
+  await assert.rejects(ctl.commit({sessionKey:key,session:{...s,workspace:other},preview:plan}),/stale/);
+  assert.deepEqual(s.workspace,before);
+  const result=await ctl.commit({sessionKey:key,session:s,preview:plan});
+  assert.deepEqual(result.session.workspace.records,before.records);
+  assert.deepEqual(s.workspace,before);
+  assert.deepEqual((await history(api,result.session,{kind:'undo'},'undo')).workspace,before);
+});

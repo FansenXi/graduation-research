@@ -3,7 +3,7 @@ import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
-import {parseExactJson,createFrozenWorkspaceValidatorV3} from '../../package-io/src/index.js';
+import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
 import {digest,digestHistoryParts,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
@@ -370,6 +370,14 @@ const verifiedSnapshots=new WeakSet<Entry>();
 // Only private JSON snapshots reach this point. Neighbouring history entries
 // share a workspace by identity, including when a compact session is opened.
 const checkedWorkspaces=new WeakSet<Workspace>();
+// A cut only needs to read one view and its graph. Only lend the exact
+// immutable document that history has already checked, never a lookalike
+// supplied by a caller. This is independent of edit or publication authority.
+export function checkedHistoryDocumentV3(workspace:Workspace):PortablePackV3|undefined{
+  if(!checkedWorkspaces.has(workspace)||!deeplyFrozen.has(workspace)||workspace.formatVersion!=='0.5.3')return;
+  assertFrozenJsonData(workspace);
+  return workspace as unknown as PortablePackV3;
+}
 // Only history owns these captured operation arrays. The public batch API
 // must still detach a session.workspace even when callers pass a frozen one.
 const pendingBatchSources=new WeakMap<object,{source:Workspace;current:Workspace}>();

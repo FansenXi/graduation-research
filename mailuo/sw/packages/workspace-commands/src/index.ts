@@ -10,6 +10,7 @@ import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand
 import {topicCommands,viewCollectionCommands} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {checkJsonData} from './json-data.js';
+import {indexWorkspaceGraph} from './workspace-index.js';
 import {validateWorkspaceJson} from './workspace-validation.js';
 import {schemaTypeRemovalCommand} from './registry.js';
 import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand,recordFusionCommand,recordSeparationCommand,contextVersionRestoreCommand} from './registry.js';
@@ -811,9 +812,7 @@ function workspaceViewEditPreview(viewId:string,sources:readonly ViewEditMoveSou
 // Stage on these indexes, without a second editor or an independent undo log.
 type TransactionInput={views:ViewDefinition[]}&({editor:WorkspaceEditor}|{snapshot:GraphSnapshot;schema:SchemaRegistry});
 function transactionInput(document:PortablePackV3):TransactionInput{
-  const index=<T extends {id:string}>(items:T[])=>new Map(items.map(item=>[item.id,item]));
-  const snapshot:GraphSnapshot={records:index(document.records),relations:index(document.relations),
-    sources:index(document.sources),revision:0};
+  const snapshot=indexWorkspaceGraph(document);
   return {views:document.views,snapshot,get schema(){return SchemaRegistry.fromWorkspace(document.schema);}};
 }
 
