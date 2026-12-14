@@ -1,41 +1,16 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-model/src/index.js';
 import type {AuthoredDisplayLayout,EdgeLabelPlacement,LabelPlacement,LabelSide,Position} from '../../layout-engine/src/index.js';
-import {lineIntersectsRect,placeEdgeLabels,type LabelLine,type LabelRect} from '../../layout-engine/src/edge-label-placement.js';
+import {lineIntersectsRect,type LabelRect} from '../../layout-engine/src/edge-label-placement.js';
 import {placeAuthoredHubs} from '../../layout-engine/src/authored-hubs.js';
-import {classifyBranchIntersection} from '../../layout-engine/src/branch-intersections.js';
+import {describeScore,rectsOverlap,sameIds,scoreReference,type ReferenceScore as Score} from './authored-layout-score.js';
 import {authoredLayerLayoutMode,inspectAuthoredLayerDepths} from '../../view-engine/src/index.js';
 import type {LayoutLabels} from './authored-layout-labels.js';
 
-type Point={x:number;y:number};
-type Segment=LabelLine&{fromId?:string;toId?:string};
-type Score={visible:string;visibleBranches:string;visibleCaptions:string;crossings:number;overlaps:number;bodyHits:number;
-  unresolvedNodes:number;unresolvedEdges:number;textBodyHits:number;nodeNodeOverlaps:number;nodeEdgeOverlaps:number;edgeEdgeOverlaps:number;
-  lineNodeTextHits:number;lineEdgeTextHits:number;ambiguous:number};
-const PITCH=.4,VIEWPORTS=[{width:907,height:781},{width:606,height:649}] as const;
-const rectsOverlap=(a:LabelRect,b:LabelRect,padding=2)=>a.x<b.x+b.width+padding&&a.x+a.width+padding>b.x&&a.y<b.y+b.height+padding&&a.y+a.height+padding>b.y;
-function pointDistance(p:Point,a:Point,b:Point){
-  const x=b.x-a.x,y=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1)));
-  return Math.hypot(p.x-a.x-t*x,p.y-a.y-t*y);
-}
-function clip(a:Point,b:Point,width:number,height:number):[Point,Point]|undefined{
-  let lo=0,hi=1;const x=b.x-a.x,y=b.y-a.y;
-  if(x===0){if(a.x<0||a.x>width)return;}
-  else{
-    lo=Math.max(lo,((x>0?0:width)-a.x)/x);
-    hi=Math.min(hi,((x>0?width:0)-a.x)/x);
-    if(lo>hi)return;
-  }
-  if(y===0){if(a.y<0||a.y>height)return;}
-  else{
-    lo=Math.max(lo,((y>0?0:height)-a.y)/y);
-    hi=Math.min(hi,((y>0?height:0)-a.y)/y);
-    if(lo>hi)return;
-  }
-  return [{x:a.x+lo*x,y:a.y+lo*y},{x:a.x+hi*x,y:a.y+hi*y}];
-}
+const VIEWPORTS=[{width:907,height:781},{width:606,height:649}] as const;
+type DiagnosticScore=ReturnType<typeof describeScore>;
 
 /** A diagnostic switch permits a controlled comparison with identical candidate geometry. */
-export interface RefinementDiagnostics {attempts:number;acceptedLayers:string[];decisions?:{layerId:string;changes:[string,Position][];baseline:Score[];candidate:Score[];eligible:boolean}[];}
+export interface RefinementDiagnostics {attempts:number;acceptedLayers:string[];decisions?:{layerId:string;changes:[string,Position][];baseline:DiagnosticScore[];candidate:DiagnosticScore[];eligible:boolean}[];}
 /** Try a small, deterministic set of swaps; the incoming ELK arrangement is always a candidate. */
 export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:AuthoredGraphProjection,
   original:AuthoredDisplayLayout,unitScale:number,labels:LayoutLabels,
@@ -64,6 +39,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       distance:referenceDistance,...viewport,visibleLayers:new Set(visibleLayers)})));
   });
   let attempts=0,changed=false;
+  const scene={graph,depths:inspection.depths,unitScale,labels};
   const currentScores=new Map<typeof references[number],Score>();
   function calculateRenderPositions():Map<string,Position>{
     const next=new Map(render);
@@ -79,78 +55,6 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
     const movable=layerNodes.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
     if(movable.length<2)continue;
     if(layerNodes.some(node=>!nodes.has(node.id)))continue;
-    const score=(points:ReadonlyMap<string,Position>,reference:typeof references[number]):Score=>{
-      const {width,height}=reference,focal=height/(2*Math.tan(20*Math.PI/180));
-      const project=(point:Position,layerId:string):Point|undefined=>{
-        const dx=point.x*unitScale-reference.tx,dy=-point.y*unitScale-reference.ty,dz=depth(layerId)-reference.tz;
-        const forward=reference.distance+dy*Math.sin(PITCH)-dz*Math.cos(PITCH);
-        if(forward<=.1)return;
-        return {x:width/2+focal*dx/forward,y:height/2-focal*(dy*Math.cos(PITCH)+dz*Math.sin(PITCH))/forward-44};
-      };
-      const projected=new Map<string,Point>();
-      for(const node of graph.nodes){if(!reference.visibleLayers.has(node.layerId))continue;const pos=points.get(node.renderId);if(!pos)continue;const p=project(pos,node.layerId);if(p)projected.set(node.renderId,p);}
-      const visible=records.filter(node=>{const p=projected.get(node.renderId);return !!p&&p.x>=0&&p.y>=0&&p.x<=width&&p.y<=height;})
-        .map(node=>node.renderId).sort();
-      const segments:Segment[]=[];
-      for(const edge of graph.edges){const a=projected.get(edge.source),b=projected.get(edge.target);if(!a||!b)continue;const clipped=clip(a,b,width,height);if(clipped)segments.push({renderId:edge.renderId,displayId:edge.displayId,from:clipped[0],to:clipped[1],relationId:edge.relationId,
-        fromId:Math.hypot(a.x-clipped[0].x,a.y-clipped[0].y)<1e-5?edge.source:undefined,
-        toId:Math.hypot(b.x-clipped[1].x,b.y-clipped[1].y)<1e-5?edge.target:undefined});}
-      let crossings=0,overlaps=0,bodyHits=0,unresolvedNodes=0,textBodyHits=0,nodeNodeOverlaps=0,nodeEdgeOverlaps=0,edgeEdgeOverlaps=0,lineNodeTextHits=0,lineEdgeTextHits=0,ambiguous=0;
-      // Every consumer traverses these obstacles in the same order. Keep a
-      // single array rather than materialising map entries per label option.
-      const bodyBoxes=visible.map(id=>{const p=projected.get(id)!;return {id,x:p.x-9.5,y:p.y-9.5,width:19,height:19};});
-      for(let i=0;i<segments.length;i++){
-        const a=segments[i]!;
-        for(let j=i+1;j<segments.length;j++){const intersection=classifyBranchIntersection(a,segments[j]!);if(intersection==='cross')crossings++;else if(intersection==='overlap')overlaps++;}
-        for(const box of bodyBoxes){if(a.fromId===box.id||a.toId===box.id)continue;if(lineIntersectsRect(a,box))bodyHits++;}
-      }
-      const nodeOptions=visible.flatMap(id=>{
-        const p=projected.get(id)!,label=labels.nodes.get(id);if(!label)return [];
-        const boxes:LabelRect[]=[{x:p.x-label.width/2,y:p.y-label.height-7,width:label.width,height:label.height},
-          {x:p.x-label.width/2,y:p.y+7,width:label.width,height:label.height},
-          {x:p.x-label.width-7,y:p.y-label.height/2,width:label.width,height:label.height},
-          {x:p.x+7,y:p.y-label.height/2,width:label.width,height:label.height}];
-        const options=boxes.filter(box=>box.x>=4&&box.y>=4&&box.x+box.width<=width-4&&box.y+box.height<=height-4&&
-          !bodyBoxes.some(body=>body.id!==id&&rectsOverlap(box,body))&&
-          !segments.some(line=>line.fromId!==id&&line.toId!==id&&lineIntersectsRect(line,box)));
-        return [{id,options,fallback:boxes[0]!}];
-      }).sort((a,b)=>a.options.length-b.options.length||(a.id<b.id?-1:a.id>b.id?1:0));
-      const nodeRects:{id:string;rect:LabelRect}[]=[];
-      for(const item of nodeOptions){const rect=item.options.find(box=>!nodeRects.some(other=>rectsOverlap(box,other.rect)));
-        if(!rect)unresolvedNodes++;nodeRects.push({id:item.id,rect:rect??item.fallback});}
-      const requests=segments.flatMap(segment=>{const label=labels.edges.get(segment.renderId);return label?
-        [{renderId:segment.renderId,relationId:segment.relationId,displayId:segment.displayId,scope:label.scope,width:label.width,height:label.height}]:[];});
-      const placed=placeEdgeLabels(requests,segments,[...bodyBoxes,...nodeRects.map(item=>item.rect)],width,height);
-      const edgeRects=requests.flatMap(request=>{const selected=placed.get(request.renderId);if(selected)return [{id:request.renderId,displayId:request.displayId,rect:selected.rect}];
-        const line=segments.find(item=>item.renderId===request.renderId);if(!line)return [];
-        // A failed reference placement keeps a visible fallback; it is counted,
-        // never silently hidden to make the layout look better.
-        const x=line.from.x+(line.to.x-line.from.x)*.7,y=line.from.y+(line.to.y-line.from.y)*.7;
-        return [{id:request.renderId,displayId:request.displayId,rect:{x:x-request.width/2,y:y-request.height-7,width:request.width,height:request.height}}];});
-      const texts=[...nodeRects.map(item=>({...item,displayId:undefined as string|undefined,kind:'node' as const})),...edgeRects.map(item=>({...item,kind:'edge' as const}))];
-      for(let i=0;i<texts.length;i++){
-        const text=texts[i]!;
-        for(const body of bodyBoxes)if(body.id!==text.id&&rectsOverlap(text.rect,body))textBodyHits++;
-        for(let j=i+1;j<texts.length;j++)if(rectsOverlap(text.rect,texts[j]!.rect)){
-          const other=texts[j]!;if(text.kind==='node'&&other.kind==='node')nodeNodeOverlaps++;
-          else if(text.kind==='edge'&&other.kind==='edge')edgeEdgeOverlaps++;else nodeEdgeOverlaps++;
-        }
-        for(const line of segments){const related=text.displayId?line.displayId===text.displayId:
-          line.fromId===text.id||line.toId===text.id;
-          if(!related&&lineIntersectsRect(line,text.rect)){if(text.kind==='node')lineNodeTextHits++;else lineEdgeTextHits++;}}
-      }
-      for(const text of edgeRects){const center={x:text.rect.x+text.rect.width/2,y:text.rect.y+text.rect.height/2};
-        let own=Infinity,other=Infinity;
-        for(const line of segments){
-          const distance=pointDistance(center,line.from,line.to);
-          if(line.displayId===text.displayId)own=Math.min(own,distance);
-          else other=Math.min(other,distance);
-        }
-        if(other+1<own)ambiguous++;}
-      return {visible:JSON.stringify(visible),visibleBranches:JSON.stringify(segments.map(item=>item.renderId).sort()),
-        visibleCaptions:JSON.stringify(requests.map(item=>item.renderId).sort()),crossings,overlaps,bodyHits,unresolvedNodes,unresolvedEdges:requests.length-placed.size,
-        textBodyHits,nodeNodeOverlaps,nodeEdgeOverlaps,edgeEdgeOverlaps,lineNodeTextHits,lineEdgeTextHits,ambiguous};
-    };
     const before=calculateRenderPositions();
     const nearby=references.filter(reference=>Math.abs(layerOrder.get(reference.id)!-layerOrder.get(layer.id)!)<=1);
     // A hub only depends on records and earlier hubs in its own XY frame.
@@ -169,11 +73,16 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
     const baselineAt=(i:number)=>{
       if(baseline[i])return baseline[i]!;
       const ref=nearby[i]!;
-      const prior=currentScores.get(ref)??score(before,ref);
+      const prior=currentScores.get(ref)??scoreReference(scene,before,ref);
       currentScores.set(ref,prior);
       return baseline[i]=prior;
     };
     const decisions=diagnostic?.report?.decisions;
+    let traceBaseline:DiagnosticScore[]|undefined;
+    // Every penalty can only increase during evaluation. The comparison
+    // trace and geometry-only experiments still request complete scores.
+    const evaluate=(i:number)=>scoreReference(scene,next,nearby[i]!,
+      decisions||diagnostic?.geometryOnly?undefined:baselineAt(i));
     const ownIndex=nearby.findIndex(reference=>reference.id===layer.id);if(ownIndex<0)continue;
     let best:{changes:[string,Position][];score:Score;distance:number}|undefined;
     let layerAttempts=0;
@@ -183,11 +92,11 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
     const perfect=!old.crossings&&!old.overlaps&&priorProblems.every(value=>!value);
     function worsens(result:Score,index:number){
       const prior=baselineAt(index);
-      if(result.visible!==prior.visible||result.visibleBranches!==prior.visibleBranches||
-        result.visibleCaptions!==prior.visibleCaptions||result.crossings>prior.crossings||result.overlaps>prior.overlaps)return true;
+      if(!sameIds(result.visible,prior.visible)||!sameIds(result.visibleBranches,prior.visibleBranches)||
+        !sameIds(result.visibleCaptions,prior.visibleCaptions)||result.crossings>prior.crossings||result.overlaps>prior.overlaps)return true;
       const problems=violations(result),previous=violations(prior);
       if(!diagnostic?.geometryOnly&&nearby[index]!.id===layer.id&&nearby[index]!.visibleLayers.size===1&&
-        (JSON.parse(result.visible) as string[]).length<=8&&problems.some(value=>value>0))return true;
+        result.visible.length<=8&&problems.some(value=>value>0))return true;
       return problems.some((value,i)=>value>previous[i]!);
     }
     const bounds=layerNodes.map(node=>nodes.get(node.id)!);
@@ -200,7 +109,8 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       const proposed=new Map(changes);
       for(const record of localRecords)next.set(record.renderId,proposed.get(record.nodeDisplayId)??nodes.get(record.nodeDisplayId)!);
       placeAuthoredHubs(localGraph,next);
-      const candidate=score(next,nearby[ownIndex]!);
+      const candidate=evaluate(ownIndex);
+      if(!candidate)return;
       const candidateProblems=violations(candidate);
       const unchanged=candidate.crossings===old.crossings&&candidate.overlaps===old.overlaps&&
         candidateProblems.every((value,i)=>value===priorProblems[i]);
@@ -208,11 +118,16 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       const scores:Score[]|undefined=decisions?[]:undefined;
       for(let i=0;i<nearby.length&&(!rejected||decisions);i++){
         if(!relevant[i]&&!decisions)continue;
-        const result=i===ownIndex?candidate:score(next,nearby[i]!);
+        const result=i===ownIndex?candidate:evaluate(i);
+        if(!result)return;
         if(scores)scores.push(result);
         if(i!==ownIndex&&worsens(result,i))rejected=true;
       }
-      if(decisions&&scores)decisions.push({layerId:layer.id,changes:structuredClone(changes),baseline,candidate:scores,eligible:!rejected});
+      if(decisions&&scores){
+        traceBaseline??=baseline.map(describeScore);
+        decisions.push({layerId:layer.id,changes:structuredClone(changes),baseline:traceBaseline,
+          candidate:scores.map(describeScore),eligible:!rejected});
+      }
       if(rejected)return;
       const bestProblems=best?violations(best.score):[];
       const firstDifference=candidateProblems.findIndex((value,index)=>value!==bestProblems[index]);
