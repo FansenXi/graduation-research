@@ -58,3 +58,35 @@ test('field, position, layer and context previews keep the project fence and req
     await assert.rejects(preview(()=>true),/工作区已变化/);client.post=post;
   }
 });
+
+test('a canvas target takes candidates and the editable baseline from one remote read',async()=>{
+  const {host,service,client}=await fixture();
+  const original=structuredClone(host.workspace.exchangeState.raw);
+  let reads=0;
+  client.snapshot=async()=>({workspace:original,revision:5,count:++reads});
+  client.post=async()=>{throw Error('a separate candidate lookup would race the verified read');};
+  const answer=await service.verifiedCanvasTarget('person:b','person:a');
+  assert.equal(reads,1);
+  assert.deepEqual(answer.candidates,[original.relations[0]]);
+  assert.deepEqual(answer.baseline,original);
+  // A caller may retain its own modal state. Do not lend out the private
+  // session, editor state or the service response.
+  answer.baseline.relations[0].fields.alias='different';
+  assert.notEqual(original.relations[0].fields.alias,'different');
+  assert.deepEqual((await service.verifiedSnapshot()).relations,original.relations);
+  assert.deepEqual((await service.verifiedCanvasTarget('person:a','person:a')).candidates,[]);
+});
+
+test('canvas target reads reject stale revision, changed contents and superseded choices',async()=>{
+  for(const change of ['revision','same revision','draft','workspace']){
+    const {host,client,service}=await fixture();
+    client.snapshot=async()=>{
+      const workspace=structuredClone(host.workspace.exchangeState.raw);
+      if(change==='same revision')workspace.relations[0].fields.extra='tampered';
+      if(change==='draft')host.draftRevision++;
+      if(change==='workspace')host.revision++;
+      return {workspace,revision:change==='revision'?6:5};
+    };
+    await assert.rejects(service.verifiedCanvasTarget('person:b','person:a'),/工作区已变化/,change);
+  }
+});

@@ -25,6 +25,7 @@ import {planSchemaStyleCleanup,schemaStyleImpact} from '../dist/workspace-comman
 import {inspectLiveContextPin} from '../dist/workspace-commands/src/live-context-pin.js';
 import {previewNodeDisplayDeletion} from '../dist/workspace-commands/src/node-display-deletion.js';
 import {prepareRelationDeletionForHistory} from '../dist/workspace-commands/src/relation-deletion.js';
+import {relationCandidatesFor} from '../dist/workspace-commands/src/relation-candidates.js';
 import {canCompleteCanvasLink,planCanvasLink} from '../dist/workspace-commands/src/canvas-link.js';
 import {planNewLayerDisplay} from '../dist/workspace-commands/src/layer-authoring.js';
 import {planCanvasNodeIntent} from '../dist/workspace-commands/src/canvas-node-create.js';
@@ -924,13 +925,8 @@ export class LocalProjectAuthority {
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新选择。');
       if(!Array.isArray(input.participants)||input.participants.some(id=>typeof id!=='string'))throw Error('参与者无效');
-      const wanted=[...input.participants].sort();
-      if(input.canvas&&(wanted.length!==2||wanted[0]===wanted[1]))return [];
       const decoded=projectSession(current);
-      return [...decoded.snapshot.relations.values()].filter(relation=>{
-        const entries=Object.values(relation.roles).flat();
-        return sameValue((input.canvas?[...new Set(entries)]:entries).sort(),wanted);
-      });
+      return relationCandidatesFor([...decoded.snapshot.relations.values()],input.participants,input.canvas);
     });
   }
 

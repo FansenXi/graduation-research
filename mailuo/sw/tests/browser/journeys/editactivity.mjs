@@ -147,9 +147,12 @@ export async function run(ctx){
     let xy=await center(manual[0]);
     await measure({name:'关系起点',event:'click',feedback:text('起点：'+manual[0]),complete:text('起点：'+manual[0])},()=>page.mouse.click(...xy));
     xy=await center(manual[1]);
-    await measure({name:'关系终点',event:'click',scene:true,
+    const linking=await measure({name:'关系终点',event:'click',scene:true,
       feedback:either(text('正在核对端点','[aria-label="连线工具"]'),text('正在处理连线','[aria-label="连线工具"]'),text('已建立关系','[role="status"]')),
       complete:both(text('已建立关系','[role="status"]'),geom(3,manual))},()=>page.mouse.click(...xy));
+    if(process.env.MAILUO_REQUIRE_SHARED_CANVAS_READ==='1'){
+      assert.deepEqual(linking.requests.map(r=>r.operation),['snapshot','preview-canvas-link','commit-canvas-link']);
+    }
     await ready();await button('退出连线').click();await settle(page);
   });
   await step('拖动天气记录，观察手势与最终落点',async()=>{

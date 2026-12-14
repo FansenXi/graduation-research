@@ -2371,9 +2371,9 @@ function App(){
     addRelationParticipant(activeRelationRole,id);
   }
   selectCanvasRecordRef.current=selectCanvasRecord;
-  async function offerRelationChoice(current:Workspace,layerId:string,candidates:RelationEntity[],detail:Pick<RelationChoiceState,'canvas'|'form'>){
+  async function offerRelationChoice(current:Workspace,layerId:string,candidates:RelationEntity[],detail:Pick<RelationChoiceState,'canvas'|'form'>,verified?:Readonly<Record<string,unknown>>){
     const key=cacheKeyRef.current,draftRevision=draftClock.current,activeLayerId=authoringLayerRef.current,generation=relationChoiceGeneration.current,
-      baseline=await projectService.verifiedSnapshot();
+      baseline=verified??await projectService.verifiedSnapshot();
     if(latestWorkspace.current!==current||key!==cacheKeyRef.current||draftClock.current!==draftRevision||!detail.canvas&&authoringLayerRef.current!==activeLayerId||relationChoiceGeneration.current!==generation||writingWorkspace.current)throw Error('工作区或输入已变化，请重新操作。');
     setRelationChoice({workspace:current,baseline,key,layerId,activeLayerId,draftRevision,generation,candidates:structuredClone(candidates),selected:candidates.length===1?candidates[0]!.id:'',bindings:{},...detail});
   }
@@ -2450,7 +2450,7 @@ function App(){
       if(kind==='new'){
         if(choice.canvas){
           const endpoints=choice.canvas;invalidateRelationChoice();
-          await beginCanvasNew(current,endpoints.sourceDisplayId,endpoints.targetDisplayId,choice.baseline);return;
+          await beginCanvasNew(current,endpoints.sourceDisplayId,endpoints.targetDisplayId,{previous:choice.baseline});return;
         }
         else if(choice.form){await commitNewRelation(current,choice.form.draft,choice.form.defaultType);}
       }else{
@@ -2475,7 +2475,7 @@ function App(){
           ...(error instanceof ProjectEditOutcomeError?{outcome:error.outcome}:{})});}
     finally{relationChoiceBusyRef.current=false;setRelationChoiceBusy(false);}
   }
-  async function checkCanvasPending(pending:CanvasLinkPending){
+  async function checkCanvasPending(pending:CanvasLinkPending,verified?:Readonly<Record<string,unknown>>){
     const current=latestWorkspace.current;
     if(!current||pending.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current.view.id!==pending.viewId||pending.generation!==relationChoiceGeneration.current||projectReadOnly)
       throw Error('项目或视图已变化，请重新选择两端。');
@@ -2483,14 +2483,15 @@ function App(){
     if(inspected.status!=='authored'||!inspected.config.nodeDisplays.some(node=>node.id===pending.sourceDisplayId&&node.entityId===pending.sourceRecordId&&node.layerId===pending.layerId)||
       !inspected.config.nodeDisplays.some(node=>node.id===pending.targetDisplayId&&node.entityId===pending.targetRecordId))
       throw Error('选中的节点显示已变化，请重新选择两端。');
-    const baseline=await projectService.verifiedSnapshot();
+    // Only the uninterrupted default selection can use the verified target
+    // read. Retries, explicit choices and detail forms always read again.
+    const baseline=verified??await projectService.verifiedSnapshot();
     if(pending.generation!==relationChoiceGeneration.current||pending.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||
       latestWorkspace.current!==current||!sameValue(baseline,pending.baseline))
       throw Error('工作区已变化，请保留输入并重新选择两端。');
     return current;
   }
-  async function commitCanvasTyped(pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'}){
-    const current=await checkCanvasPending(pending);
+  async function commitCanvasTyped(current:Workspace,pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'}){
     await liveInputs.current.idle();
     if(liveInputs.current.hasUnprocessed(pending.session))throw Error('请先核对并处理已接受的输入。');
     const preview=await projectService.previewCanvasLink({viewId:pending.viewId,sourceDisplayId:pending.sourceDisplayId,targetDisplayId:pending.targetDisplayId,selection});
@@ -2509,21 +2510,25 @@ function App(){
     finally{writingWorkspace.current=false;setCanvasCommitPending(false);}
     if(pending.generation===relationChoiceGeneration.current){setCanvasTypeChoice(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setNotice(canvasRelationNotice(current,pending.sourceDisplayId,pending.targetDisplayId,false));}
   }
-  async function runCanvasTyped(pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'}){
+  async function runCanvasTyped(pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'},verified?:Readonly<Record<string,unknown>>){
     if(canvasTypeBusyRef.current)return;
     const run=Symbol('canvas-link');canvasTypeRun.current=run;canvasTypeBusyRef.current=true;setCanvasTypeBusy(true);
-    try{await commitCanvasTyped(pending,selection);}
+    try{
+      const current=await checkCanvasPending(pending,verified);
+      await commitCanvasTyped(current,pending,selection);
+    }
     catch(error){if(pending.generation===relationChoiceGeneration.current&&pending.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===pending.viewId)
       setCanvasTypeChoice({pending,selection,error:error instanceof Error?error.message:String(error),...(error instanceof ProjectEditOutcomeError?{outcome:error.outcome}:{})});}
     finally{if(canvasTypeRun.current===run){canvasTypeRun.current=undefined;canvasTypeBusyRef.current=false;setCanvasTypeBusy(false);}}
   }
-  async function beginCanvasNew(current:Workspace,sourceDisplayId:string,targetDisplayId:string,baseline?:unknown){
+  async function beginCanvasNew(current:Workspace,sourceDisplayId:string,targetDisplayId:string,
+    targetRead:{previous:unknown}|{verified:Readonly<Record<string,unknown>>}){
     const config=inspectAuthoredDisplay(current.view);
     if(config.status!=='authored')throw Error('当前图层不可用');
     const source=config.config.nodeDisplays.find(node=>node.id===sourceDisplayId),target=config.config.nodeDisplays.find(node=>node.id===targetDisplayId);
     if(!source||!target)throw Error('节点显示已变化，请重新选择。');
     const session=JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]),viewId=current.view.id,generation=relationChoiceGeneration.current;
-    const captured=baseline??await projectService.verifiedSnapshot();
+    const captured='verified' in targetRead?targetRead.verified:targetRead.previous;
     if(latestWorkspace.current!==current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current.view.id!==viewId||generation!==relationChoiceGeneration.current)throw Error('项目或视图已变化，请重新选择。');
     const pending:CanvasLinkPending={session,viewId,generation,sourceDisplayId,targetDisplayId,sourceRecordId:source.entityId,targetRecordId:target.entityId,layerId:source.layerId,baseline:captured};
     const pref=current.exchangeState?.raw.mailuoEditorPreferences;
@@ -2539,7 +2544,7 @@ function App(){
     }
     const selection=selected?{kind:'type' as const,id:selected}:current.editor.schema.toJSON().relationTypes.length===0?{kind:'new' as const}:null;
     setCanvasTypeChoice({pending,selection});
-    if(selection)await runCanvasTyped(pending,selection);
+    if(selection)await runCanvasTyped(pending,selection,'verified' in targetRead?targetRead.verified:undefined);
   }
   async function finishCanvasLink(current:Workspace,sourceDisplayId:string,targetDisplayId:string){
     if(canvasTargetRun.current)return;
@@ -2552,10 +2557,10 @@ function App(){
       const source=config.config.nodeDisplays.find(node=>node.id===sourceDisplayId),target=config.config.nodeDisplays.find(node=>node.id===targetDisplayId);
       if(!source||!target)throw Error('节点显示已变化，请重新选择。');
       sourceRecordId=source.entityId;targetRecordId=target.entityId;setCanvasLinkRetry(undefined);
-      const candidates=await projectService.relationCandidates([source.entityId,target.entityId],true);
+      const {candidates,baseline}=await projectService.verifiedCanvasTarget(source.entityId,target.entityId);
       if(canvasTargetRun.current!==run||generation!==relationChoiceGeneration.current)return;
-      if(candidates.length){await offerRelationChoice(current,source.layerId,candidates,{canvas:{sourceDisplayId,targetDisplayId}});return;}
-      await beginCanvasNew(current,sourceDisplayId,targetDisplayId);
+      if(candidates.length){await offerRelationChoice(current,source.layerId,candidates,{canvas:{sourceDisplayId,targetDisplayId}},baseline);return;}
+      await beginCanvasNew(current,sourceDisplayId,targetDisplayId,{verified:baseline});
     }catch(error){const message=error instanceof Error?error.message:String(error);
       if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&generation===relationChoiceGeneration.current){
         if(sourceRecordId&&targetRecordId)setCanvasLinkRetry({session,viewId,sourceDisplayId,targetDisplayId,sourceRecordId,targetRecordId,error:message});

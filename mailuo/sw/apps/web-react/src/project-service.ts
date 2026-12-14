@@ -1,6 +1,7 @@
 import {CommitWorkspaceText} from './commit-workspace';
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/index.js';
+import {relationCandidatesFor} from '../../../packages/workspace-commands/src/relation-candidates.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
@@ -265,6 +266,16 @@ export class ProjectService {
     const preview=await remote.client.post<Omit<ProjectRecordCreationPreview,'requestId'>>('preview-record-creation',{expectedRevision:remote.snapshot.revision,requestId,intent});
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新操作。');
     return {...preview,requestId};
+  }
+  // The canvas needs a verified baseline even if no relation matches.
+  // Derive its candidates from that exact read, so a second request cannot
+  // serve a different set of relations from the one the user will confirm.
+  async verifiedCanvasTarget(source:string,target:string){
+    const choice=this.choice();
+    const baseline=await this.verifiedSnapshot();
+    if(!this.choiceCurrent(choice)||!Array.isArray(baseline.relations))throw Error('工作区已变化，请重新选择。');
+    const candidates=relationCandidatesFor(baseline.relations,[source,target],true);
+    return {baseline,candidates};
   }
   async relationCandidates(participants:string[],canvas:boolean):Promise<RelationEntity[]>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
