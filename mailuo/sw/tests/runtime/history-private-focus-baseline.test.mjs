@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createWorkspaceHistoryApi,createInMemoryWorkspaceHistoryStore} from '../../dist/workspace-commands/src/index.js';
-import {activeEditBaselineForSession,activeEditBaseline} from '../../dist/workspace-commands/src/workspace-history.js';
+import {activeEditBaselineForSession,activeEditBaseline,digestWorkspaceSession} from '../../dist/workspace-commands/src/workspace-history.js';
 
 const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const request=(session,id,action)=>({workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:id,action});
@@ -65,4 +66,21 @@ test('a private baseline does not authorize a commit after another client advanc
   const current=await owner.loadWorkspaceSession(initial.workspaceId);
   assert.deepEqual(current.workspace,advanced.workspace);assert.equal(current.revision,2);
   assert.equal(activeEditBaselineForSession(owner,current,groupId,2),undefined);
+});
+
+test('a session digest binds the exact wire bytes and stays private to the issuing history API',async()=>{
+  const store=createInMemoryWorkspaceHistoryStore(),api=createWorkspaceHistoryApi(store),peer=createWorkspaceHistoryApi(store);
+  const initial=await api.startWorkspaceSession('wire-proof',workspace);
+  const first=await commit(api,initial,'write',edit(initial.workspace.records[0],'会话甲','one'));
+  const next=await commit(api,first,'again',edit(initial.workspace.records[0],'会话乙','one'));
+  const current=await peer.loadWorkspaceSession(next.workspaceId);
+  for(const state of [initial,first,next,first]){
+    const wire=api.serializeWorkspaceSession(state);
+    assert.equal(await digestWorkspaceSession(api,state),createHash('sha256').update(wire).digest('hex'));
+  }
+  assert.notEqual(await digestWorkspaceSession(api,first),await digestWorkspaceSession(api,next));
+  assert.equal(await digestWorkspaceSession(api,next),await digestWorkspaceSession(peer,current));
+  assert.throws(()=>digestWorkspaceSession(api,current),/foreign workspace session/);
+  assert.throws(()=>digestWorkspaceSession(peer,structuredClone(current)),/foreign workspace session/);
+  assert.throws(()=>digestWorkspaceSession({},first),/foreign workspace history API/);
 });

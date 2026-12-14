@@ -452,15 +452,34 @@ export async function activeEditBaseline(serialized:string):Promise<Workspace>{
   return clone(entry.before);
 }
 
-// A host planning against an API-issued session can inspect its focus without
-// serializing the session or accepting a baseline from the caller. These
-// readers are private to each history API and do not change its public shape.
-type FocusBaselineReader=(session:WorkspaceSession,groupId:string,revision:number)=>Readonly<Workspace>|undefined;
-const focusBaselineReaders=new WeakMap<WorkspaceHistoryApi,FocusBaselineReader>();
+// A host can inspect its own authenticated sessions without re-encoding
+// history. Look up the private capture, never a caller-supplied digest.
+const sessionReaders=new WeakMap<WorkspaceHistoryApi,{
+  capture:(session:WorkspaceSession)=>CapturedSession;
+  focusOwner:string;
+}>();
+function readerFor(api:WorkspaceHistoryApi){
+  const reader=sessionReaders.get(api);
+  if(!reader)throw Error('invalid or foreign workspace history API');
+  return reader;
+}
+export function digestWorkspaceSession(api:WorkspaceHistoryApi,session:WorkspaceSession):Promise<string>{
+  const {state,serialized}=readerFor(api).capture(session);
+  return sessionDigest(state,serialized);
+}
 export function activeEditBaselineForSession(api:WorkspaceHistoryApi,session:WorkspaceSession,groupId:string,revision:number):Readonly<Workspace>|undefined{
-  const read=focusBaselineReaders.get(api);
-  if(!read)throw Error('invalid or foreign workspace history API');
-  return read(session,groupId,revision);
+  const {capture,focusOwner}=readerFor(api);
+  const {state}=capture(session);
+  if(!nonempty(groupId))throw Error('invalid history request action');
+  if(!safeRevision(revision)||revision!==state.revision||session.revision!==state.revision||session.workspaceId!==state.workspaceId)
+    throw Error('history request workspace or revision is invalid');
+  const entry=state.past.at(-1);
+  if(state.activeGroupId!==groupId||state.activeGroupOwner!==focusOwner||entry?.action.kind!=='edit'||
+    entry.action.groupId!==groupId||state.future.length!==0)return;
+  // A cancel preview checks this before returning; preserve its errors for
+  // unknown reminder data even though planning uses the unmodified baseline.
+  retainSchemaReminder(entry.before,state.workspace);
+  return freeze(entry.before);
 }
 
 // Verification can span thousands of asynchronous digests. Keep its private
@@ -812,18 +831,6 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       return makeSession(state,serialized);
     },
   };
-  focusBaselineReaders.set(api,(session,groupId,revision)=>{
-    const {state}=captured(session);
-    if(!nonempty(groupId))throw Error('invalid history request action');
-    if(!safeRevision(revision)||revision!==state.revision||session.revision!==state.revision||session.workspaceId!==state.workspaceId)
-      throw Error('history request workspace or revision is invalid');
-    const entry=state.past.at(-1);
-    if(state.activeGroupId!==groupId||state.activeGroupOwner!==focusOwner||entry?.action.kind!=='edit'||
-      entry.action.groupId!==groupId||state.future.length!==0)return;
-    // A cancel preview checks this before returning; preserve its errors for
-    // unknown reminder data even though planning uses the unmodified baseline.
-    retainSchemaReminder(entry.before,state.workspace);
-    return freeze(entry.before);
-  });
+  sessionReaders.set(api,{capture:captured,focusOwner});
   return api;
 }

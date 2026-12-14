@@ -3,7 +3,7 @@ import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
-import {activeEditBaselineForSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
+import {activeEditBaselineForSession,digestWorkspaceSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
 import {sameOrderedJson,sameValue} from '../dist/workspace-commands/src/value-equality.js';
 import {retainTopicParents} from '../dist/view-engine/src/topic-integrity.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
@@ -201,7 +201,7 @@ async function preparePreview(api,current,requestId,action){
   const prepared=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId,action});
   // Keep the digest even if GC discards both objects. Replanning against a
   // different baseline with the same revision would silently apply stale edits.
-  preparedActions.set(action,{digest:hash(api.serializeWorkspaceSession(current)),
+  preparedActions.set(action,{digest:await digestWorkspaceSession(api,current),
     live:new WeakRef({current,prepared})});
 }
 
@@ -721,7 +721,7 @@ export class LocalProjectAuthority {
     // namespace (including checkpoints) before accepting or replaying it.
     const stored=await session.store.inspectReceipt(requestId);
     assertUnrecorded(stored);
-    if(stored.digest!==hash(api.serializeWorkspaceSession(current)))
+    if(stored.digest!==await digestWorkspaceSession(api,current))
       throw Error('history preview is stale: revision or baseline changed');
     const snapshot=this.#snapshotOf(session,current);
     session.unchanged.set(requestId,{digest,revision:evaluatedRevision});
@@ -1376,7 +1376,7 @@ export class LocalProjectAuthority {
       if(stored.revision!==input.expectedRevision)throw Error('操作预览已失效，请重新预览');
       const live=captured?.live.deref();
       const current=live?.current??await api.loadWorkspaceSession(session.manifest.projectId,stored);
-      if(!live&&(current.revision!==input.expectedRevision||hash(api.serializeWorkspaceSession(current))!==stored.digest))
+      if(!live&&(current.revision!==input.expectedRevision||await digestWorkspaceSession(api,current)!==stored.digest))
         throw Error('操作预览已失效，请重新预览');
       let history;
       if(kind!=='cut'){
