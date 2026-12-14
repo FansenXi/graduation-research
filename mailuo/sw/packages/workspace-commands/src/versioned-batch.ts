@@ -247,7 +247,7 @@ export async function prepareVersionedBatch(workspace:unknown,operations:unknown
     ?{text:undefined,captured:workspace}:captureJson(workspace,'workspace');
   const {text:operationsText,captured:capturedOperations}=captureJson(operations,'operations');
   const {text:optionsText,captured:capturedOptions}=captureJson(options,'options');
-  const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions,workspaceText,prepareV3);
+  const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions,workspaceText,prepareV3,privateSource);
   // Compare the exact source again, including unknown metadata key order.
   // The original captures already resolved JSON round-trip fidelity.
   if((!privateSource&&(strictJsonText(workspace,'workspace')!==workspaceText||!sameValue(workspace,capturedWorkspace)))||
@@ -259,20 +259,25 @@ export async function prepareVersionedBatch(workspace:unknown,operations:unknown
 }
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},
-  workspaceText:string|undefined,prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
-  // Only a checked, recursively frozen history root can omit its source
-  // text. Its operations were also captured as JSON. Verify generated
-  // descriptors and decode the final bytes without a second round trip.
+  workspaceText:string|undefined,prepareV3:PrepareV3,finishHistory:ReturnType<typeof consumeHistoryBatchSource>):Promise<VersionedWorkspaceBatchResult>{
   const sourceText=()=>workspaceText??JSON.stringify(workspace);
-  const outputText=(value:unknown)=>workspaceText===undefined?strictJsonText(value,'workspace'):requireJsonValue(value);
+  async function checkedOutput(value:JsonObject,version:unknown){
+    if(finishHistory){
+      // Check every new descriptor before structural sharing. Validate domain
+      // rules on the exact snapshot which history is going to publish.
+      checkJsonData(value,'workspace',new Set(),true);
+      return finishHistory(value);
+    }
+    await validateWorkspaceJson(requireJsonValue(value),version);
+    return value;
+  }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(topicCommands,op.type))){
     if(!object(workspace)||operations.length!==1)throw Error('主题和分支操作必须单独提交。');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     if(workspaceText!==undefined)await validateWorkspaceJson(workspaceText,workspace.formatVersion);
     const op=operations[0];
     const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):applyBranchCopy(workspace,op);
-    await validateWorkspaceJson(outputText(next),workspace.formatVersion);
-    const result={workspace:next,changes:[{kind:op.type,viewId:op.viewId}]};
+    const result={workspace:await checkedOutput(next,workspace.formatVersion),changes:[{kind:op.type,viewId:op.viewId}]};
     validatedOutputs.add(result);
     return result;
   }
@@ -408,6 +413,11 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
       const retained=retainOperationData(raw,otherOps);
       assertPreservableJson(retained,'operations');
       prepared=await prepareV3(raw,retained,options);
+      // A second validation is needed only when another step can overwrite
+      // part of the staged document before final publication.
+      if(!prepared.blocked&&(resourceOps.length||preferenceOps.length||linkTypeOps.length||
+         prepared.workspace.views!==raw.views&&prepared.workspace.views?.some((view:any)=>object(view.positions)&&Object.keys(view.positions).length)))
+        await validateWorkspaceJson(JSON.stringify(prepared.workspace),'0.5.3');
     }
     if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
     if(preferenceOps.length){
@@ -436,7 +446,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
     // Preference, citation and position metadata updates can change the
     // previously checked result. Validate the final serialized value.
-    await validateWorkspaceJson(outputText(prepared.workspace),'0.5.3');
+    prepared.workspace=await checkedOutput(prepared.workspace,'0.5.3');
     if(prepared.history)prepared.history.after=structuredClone(prepared.workspace);
     validatedOutputs.add(prepared);
     return prepared;

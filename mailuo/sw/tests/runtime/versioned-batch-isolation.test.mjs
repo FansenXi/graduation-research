@@ -71,3 +71,39 @@ test('a frozen history snapshot stays isolated from concurrent public batches an
   assert.deepEqual(saved.session.workspace,expected);
   assert.equal(JSON.stringify((await api.loadWorkspaceSession(workspaceId)).workspace),JSON.stringify(expected));
 });
+
+test('concurrent private plans validate their own final position metadata and only one may publish',async()=>{
+  const raw=fresh(),api=createWorkspaceHistoryApi(),workspaceId='private-plans';
+  const extra=JSON.parse('{"metadata":{"__proto__":{"note":"原始"},"value":[null,"甲"]}}');
+  const pos=raw.views[0].positions['person:a'];
+  Object.assign(pos,extra);
+  const session=await api.startWorkspaceSession(workspaceId,raw);
+  const request=x=>({workspaceId,expectedRevision:0,requestId:'move-'+x,action:{kind:'edit',operations:[
+    {type:'view.edit',viewId:raw.views[0].id,operations:[{type:'position.set',id:'person:a',x,y:8}]}]}});
+  const [a,b]=await Promise.all([api.prepareHistoryAction(session,request(3)),api.prepareHistoryAction(session,request(4))]);
+  const result=await api.commitHistoryAction(session,b);
+  assert.deepEqual(session.workspace,raw);
+  await assert.rejects(api.commitHistoryAction(session,a));
+  const expected=structuredClone(raw);
+  expected.views[0].positions['person:a'].x=4;
+  expected.views[0].positions['person:a'].y=8;
+  assert.deepEqual(result.session.workspace,expected);
+  assert.deepEqual((await api.loadWorkspaceSession(workspaceId)).workspace,expected);
+  assert.ok(Object.isFrozen(result.session.workspace.views[0].positions['person:a'].metadata.value));
+});
+
+test('a rejected private edit never publishes invalid references or leaves a reusable result',async()=>{
+  const raw=fresh(),api=createWorkspaceHistoryApi(),workspaceId='private-references';
+  const session=await api.startWorkspaceSession(workspaceId,raw),relation=structuredClone(raw.relations[0]);
+  const request={workspaceId,expectedRevision:0,requestId:'edit-again',action:{kind:'edit',
+    operations:[{type:'relation.upsert',value:relation}]}};
+  relation.roles.sender=['missing'];
+  await assert.rejects(api.prepareHistoryAction(session,request),/dangling ref/);
+  assert.deepEqual((await api.loadWorkspaceSession(workspaceId)).workspace,raw);
+  relation.roles.sender=[...raw.relations[0].roles.sender];
+  relation.fields.alias='往来书信';
+  const prepared=await api.prepareHistoryAction(session,request);
+  const result=await api.commitHistoryAction(session,prepared);
+  assert.equal(result.session.workspace.relations[0].fields.alias,'往来书信');
+  assert.deepEqual(session.workspace,raw);
+});

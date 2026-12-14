@@ -664,7 +664,7 @@ export async function updatePendingRelationV3(base:unknown,operation:PendingRela
 }
 /** Both entry points give the same transaction code a detached, validated document. */
 export function prepareVersionedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}={}):Promise<VersionedWorkspaceBatchResult>{
-  return prepareVersionedBatch(workspace,operations,options,prepareDecodedWorkspaceBatchV3);
+  return prepareVersionedBatch(workspace,operations,options,stageDecodedWorkspaceBatchV3);
 }
 
 /** Validate and dispatch one V3 workspace transaction without downgrading its graph. */
@@ -672,9 +672,13 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
   assertPreservableJson(base);assertPreservableJson(raw,'operations');
   const decoded=await decodeWorkspaceV3(JSON.stringify(base));
   if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
-  return prepareDecodedWorkspaceBatchV3(decoded.raw,raw,options);
+  const prepared=await stageDecodedWorkspaceBatchV3(decoded.raw,raw,options);
+  if(!prepared.blocked)await validateWorkspaceJson(JSON.stringify(prepared.workspace),'0.5.3');
+  return prepared;
 }
-async function prepareDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknown,
+// Both publication boundaries validate the final V3 data, including any
+// metadata retained after this graph/view stage. This result is still private.
+async function stageDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknown,
   options:{preview?:boolean}):Promise<PreparedWorkspace>{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
@@ -724,7 +728,6 @@ async function prepareDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknow
     const relationIds=new Set(raw.flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.type==='relation.upsert'&&
       item.value&&typeof item.value==='object'&&typeof item.value.id==='string'?[item.value.id as string]:[]));
     if(relationIds.size)assertNoNewInvalidRelationBranches(document,prepared.workspace,relationIds);
-    await validateWorkspaceJson(JSON.stringify(prepared.workspace),'0.5.3');
   }
   return prepared;
 }
