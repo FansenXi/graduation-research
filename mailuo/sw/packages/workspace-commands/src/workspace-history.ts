@@ -2,7 +2,7 @@ import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
-import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
+import {mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
 import {digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
@@ -124,31 +124,6 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
   requireJsonValue(workspace,'checkpoint workspace');
   return digest(canonical({workspaceId,checkpointId,workspace}));
 }
-// Only private JSON from validated batches is shared. Key order matters for
-// the exact bytes used by CAS, including for extensions and nested arrays.
-function shareJson(base:unknown,next:unknown):unknown{
-  if(base===next)return base;
-  if(Array.isArray(base)&&Array.isArray(next)){
-    let identical=base.length===next.length;
-    const result=next.map((item,index)=>{
-      const shared=shareJson(base[index],item);
-      if(shared!==base[index])identical=false;
-      return shared;
-    });
-    return identical?base:result;
-  }
-  if(!object(base)||!object(next))return next;
-  const keys=Object.keys(base),after=Object.keys(next);
-  let identical=keys.length===after.length;
-  const result={...next};
-  for(let i=0;i<after.length;i++){
-    const key=after[i];
-    if(Object.hasOwn(base,key))result[key]=shareJson(base[key],next[key]);
-    if(keys[i]!==key||result[key]!==base[key])identical=false;
-  }
-  return identical?base:result;
-}
-
 async function sessionEnvelope(state:State,compact=false,fragments=compact):Promise<Envelope>{
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
@@ -620,7 +595,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     await validateWorkspace(after);
     checkedWorkspaces.add(after);
   }
-  const storedAction=mapDisplayValues(action,after,shareJson) as Entry['action'];
+  const storedAction=mapActionValues(action,after,shareJson,true) as Entry['action'];
   if(action.kind==='edit'&&sameGroup&&previous){
     next.past[next.past.length-1]={...previous,action:storedAction,after};
   }else{
@@ -814,7 +789,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       // staging. Keep incoming key order, including intermediate settings.
       // The original request stays mutable and is checked again after await.
       const saved=base.state.workspace.formatVersion==='0.5.3'&&input.action.kind==='edit'?
-        {...input,action:mapDisplayValues(input.action,base.state.workspace,(prior,value)=>{
+        {...input,action:mapActionValues(input.action,base.state.workspace,(prior,value)=>{
           const shared=freeze(shareJson(prior,value));
           assertFrozenJsonData(shared);
           return shared;
