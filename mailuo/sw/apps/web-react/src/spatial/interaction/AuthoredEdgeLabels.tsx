@@ -57,17 +57,27 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
     };
 
     const frame=()=>{
-      const width=root.clientWidth,height=root.clientHeight,keep=new Set<string>();
+      // Titles were just written. A size read here can force layout of the
+      // entire canvas even when no relationship has a caption this frame.
+      const labels=fieldRef.current?.labels();
+      if(!labels?.length&&!elements.size)return;
+      let width=0,height=0,measured=false;
+      const keep=new Set<string>();
       const detail=detailRef.current;
       const selected=selectedRef.current;
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean}[]=[];
-      for(const label of fieldRef.current?.labels()??[]){
+      for(const label of labels??[]){
         if(restrictToRelation.current&&!label.relationSelected)continue;
         const priority=label.relationSelected||!!label.focusRole;
         if(!detail&&!priority&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
+        if(label.opacity<=0)continue;
         projected.fromArray(label.position).project(camera);
+        if(projected.z< -1||projected.z>1)continue;
+        if(!measured){
+          width=root.clientWidth;height=root.clientHeight;measured=true;
+        }
         const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
-        if(projected.z< -1||projected.z>1||x<0||x>width||y<0||y>height||label.opacity<=0)continue;
+        if(x<0||x>width||y<0||y>height)continue;
         keep.add(label.renderId);
         let element=elements.get(label.renderId);
         const interactive=priority&&!!selectRole.current;

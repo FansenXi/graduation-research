@@ -29,6 +29,8 @@ export function SemanticBadges({geometry,fieldRef,runtime,camera,screenPositions
     if(!host)return;
     const point=new Vector3();
     const tick=()=>{
+      // Selection and focus can remove all badges without removing this host.
+      if(!host.firstElementChild)return;
       const width=host.clientWidth,height=host.clientHeight;
       const lines=fieldRef.current?.pickGeometry()??[];
       const visible=new Set(lines.map(line=>line.renderId));
