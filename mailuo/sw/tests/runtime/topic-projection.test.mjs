@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+import {collapsedTopicDisplays} from '../../dist/view-engine/src/index.js';
+import {projectAuthoredView} from '../../dist/projection-engine/src/authored-view.js';
+import {layoutTopicForest} from '../../dist/layout-engine/src/topic-layout.js';
+
+const item=(id,parent,entityId=id)=>({id,entityId,layerId:'ride',...(parent?{mailuoParentDisplayId:parent}:{})});
+const label=id=>JSON.stringify(['node-display','map',id]);
+function plan(){
+  const nodeDisplays=[item('ride'),item('prepare','ride'),item('rest','ride'),item('tires','prepare'),item('meet','prepare'),
+    item('mile','rest'),item('water','rest')];
+  const config={format:'mailuo-authored-display',version:1,layers:[{id:'ride',name:'骑行',visible:true}],nodeDisplays,relationDisplays:[]};
+  const records=new Map(nodeDisplays.map(({entityId:id})=>[id,{id,typeId:'item',schemaVersion:1,fields:{name:id}}]));
+  const snapshot={records,relations:new Map()};
+  const view={id:'map',positions:{},authoredDisplay:config};
+  return {config,view,snapshot};
+}
+function relation({snapshot,config},id,ids){
+  snapshot.relations.set(id,{id,typeId:'event',schemaVersion:1,roles:{member:ids},fields:{}});
+  config.relationDisplays.push({id,relationId:id,layerId:'ride',
+    branches:ids.map(nodeDisplayId=>({id:nodeDisplayId,nodeDisplayId,role:'member',participantId:nodeDisplayId}))});
+}
+
+test('a seven-node tree has two arms, separated leaves, no invented graph relationships and a stable root',async()=>{
+  const input=plan(),before=structuredClone(input);
+  const result=composePreparedAuthoredSpatial(await prepareAuthoredSpatial(input));
+  const at=id=>result.nodePositions.get(id);
+  assert.equal(result.projection.nodes.length,7);
+  assert.equal(result.projection.edges.length,0);
+  assert.equal(result.graph.edges.length,0);
+  assert.deepEqual(at('ride'),{x:0,y:0});
+  assert.ok(at('prepare').x>0&&at('rest').x<0);
+  assert.ok(at('meet').x>at('prepare').x&&at('water').x<at('rest').x);
+  assert.ok(at('meet').y>at('tires').y&&at('water').y>at('mile').y);
+  const topics=result.projection.nodes.filter(n=>n.topic?.parentRenderId);
+  assert.equal(topics.length,6);
+  assert.equal(topics.find(n=>n.nodeDisplayId==='mile').topic.parentRenderId,label('rest'));
+  assert.deepEqual(input,before);
+
+  // A real relation between siblings must not become a parent edge.
+  relation(input,'neighbors',['rest','prepare']);
+  const mixed=composePreparedAuthoredSpatial(await prepareAuthoredSpatial(input));
+  assert.deepEqual(mixed.nodePositions,result.nodePositions);
+  assert.deepEqual(mixed.projection.edges.map(e=>e.relationId),['neighbors','neighbors']);
+});
+
+test('folds leave full geometry intact, hide lone spokes, keep two visible parties and temporarily reveal a search path',async()=>{
+  const input=plan();
+  relation(input,'pair',['ride','tires']);
+  relation(input,'three',['ride','tires','rest']);
+  const base=await prepareAuthoredSpatial(input);
+  const {config,view,snapshot}=input;
+  config.nodeDisplays[1].mailuoCollapsed=true;
+  const prepared=await prepareAuthoredSpatial({...input,reuseLayoutFrom:base});
+  assert.equal(prepared.layout,base.layout);
+  const folded=composePreparedAuthoredSpatial(prepared);
+  const names=result=>result.projection.nodes.filter(n=>n.kind==='record').map(n=>n.nodeDisplayId);
+  assert.deepEqual(names(folded),['ride','prepare','rest','mile','water']);
+  assert.equal(folded.projection.nodes.find(n=>n.nodeDisplayId==='prepare').topic.collapsed,true);
+  assert.deepEqual(folded.projection.edges.map(e=>e.relationId),['three','three']);
+  assert.deepEqual(folded.graph.invalidatedTargets,[]);
+  assert.deepEqual(folded.nodePositions,base.layout.nodePositions);
+  const revealed=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds:new Set(['meet'])});
+  assert.equal(names(revealed).length,7);
+  assert.equal(revealed.projection.edges.length,5);
+  assert.equal(revealed.projection.nodes.find(n=>n.nodeDisplayId==='prepare').topic.collapsed,false);
+  assert.equal(config.nodeDisplays[1].mailuoCollapsed,true);
+  assert.equal(projectAuthoredView(view,snapshot,{revealedNodeDisplayIds:new Set(['meet']),
+    sessionHiddenLayerIds:new Set(['ride'])}).projection.nodes.length,0);
+  config.nodeDisplays[0].mailuoCollapsed=true;
+  assert.deepEqual(collapsedTopicDisplays(config.nodeDisplays,new Set(['prepare'])),new Set(['tires','meet']));
+});
+
+test('different displays of the same record are independent and manual placements stay exact',async()=>{
+  const input=plan();
+  const nodes=input.config.nodeDisplays;
+  nodes.push(item('second','rest','tires'));
+  nodes[1].mailuoCollapsed=true;
+  const base=await prepareAuthoredSpatial(input);
+  const projected=composePreparedAuthoredSpatial(base);
+  assert.deepEqual(projected.projection.nodes.filter(n=>n.entityId==='tires').map(n=>n.nodeDisplayId),['second']);
+  nodes.at(-1).mailuoParentDisplayId='prepare';
+  const moved=await prepareAuthoredSpatial({...input,reuseLayoutFrom:base});
+  assert.notEqual(moved.layoutKey,base.layoutKey);
+  assert.notDeepEqual(moved.layout.nodePositions.get('second'),base.layout.nodePositions.get('second'));
+  input.config.layers[0].mailuoLayoutMode='manual';
+  for(const [i,node] of nodes.entries())Object.assign(node,{position:{x:i*121,y:42+i},fixed:true});
+  const placed=await prepareAuthoredSpatial(input);
+  for(const node of nodes)assert.deepEqual(placed.layout.nodePositions.get(node.id),node.position);
+});
+
+test('deep hierarchy tolerates nested folds and preserves the order of ungrouped display identities',()=>{
+  const nodes=Array.from({length:12000},(_,i)=>item(String(i),i?String(i-1):undefined));
+  nodes[0].mailuoCollapsed=nodes[5500].mailuoCollapsed=true;
+  assert.equal(collapsedTopicDisplays(nodes).size,11999);
+  assert.equal(collapsedTopicDisplays(nodes,new Set(['11000'])).size,0);
+  const positions=layoutTopicForest(nodes);
+  assert.equal(positions.size,nodes.length);
+  assert.ok(positions.get('11999').x>positions.get('11998').x);
+  assert.equal(layoutTopicForest([item('topic'),item('plain')]).size,0);
+});
+
+test('preview follows one visible parent hop, all view preserves both arms',async()=>{
+  async function bundle(module){
+    const compiled=await build({entryPoints:['apps/web-react/src/'+module+'.ts'],bundle:true,platform:'node',format:'esm',write:false});
+    return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].contents).toString('base64'));
+  }
+  const {planPreviewReading}=await bundle('preview-reading');
+  const {overviewSlots}=await bundle('spatial/reading-layout');
+  const input=plan();
+  const reading=planPreviewReading({viewId:'map',config:input.config,selectedDisplayId:'prepare',scope:'focus'});
+  assert.deepEqual(reading.displaysByLayer.get('ride'),new Set(['ride','prepare','tires','meet']));
+  assert.equal(reading.targetRenderIds.size,0);
+  assert.equal(reading.relationDisplayIds.size,0);
+  const {projection}=composePreparedAuthoredSpatial(await prepareAuthoredSpatial(input));
+  const slots=overviewSlots(projection.nodes,projection.layers,1.2);
+  assert.ok(slots.get(label('rest')).x<slots.get(label('ride')).x);
+  assert.ok(slots.get(label('prepare')).x>slots.get(label('ride')).x);
+  assert.ok(slots.get(label('mile')).y>slots.get(label('water')).y);
+});
