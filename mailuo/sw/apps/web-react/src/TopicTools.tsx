@@ -5,6 +5,8 @@ import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.
 import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import type {TopicEdit} from '../../../packages/workspace-commands/src/topic-edit.js';
 import {analyzeBranchCopy,copiedDisplayId,type BranchCopy} from '../../../packages/workspace-commands/src/branch-copy.js';
+import {GuardedButton,useEditPending} from './EditButton';
+import {createEditActivity,type EditActivity} from './edit-activity';
 import './topic-tools.css';
 
 type Mode=BranchCopy['mode'];
@@ -44,10 +46,11 @@ function topicSelection(config:AuthoredDisplayConfig,selection:Props['selection'
   return {ids,target,nodes};
 }
 
-function TopicDialog({dialog,nodes,ids,busy,error,props,cancel,submit}:{
-  dialog:Dialog;nodes:Map<string,AuthoredViewNodeDisplay>;ids:Set<string>;busy:boolean;error:string;
+function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit}:{
+  dialog:Dialog;nodes:Map<string,AuthoredViewNodeDisplay>;ids:Set<string>;activity:EditActivity;error:string;
   props:Props;cancel:()=>void;submit:(name:string,choices:CopyData['decisions'])=>void;
 }){
+  const busy=useEditPending(activity);
   const ref=useRef<HTMLDialogElement>(null);
   const target=dialog.action==='copy'?undefined:dialog.target;
   const [name,setName]=useState(target?.mailuoParentDisplayId&&dialog.action==='parent'?target.mailuoParentDisplayId:'');
@@ -107,7 +110,9 @@ export function useTopicTools(props:Props){
   const {scope,revision,viewId,config,workspace,selection,enabled}=props;
   const [clipboard,setClipboard]=useState<CopyData&{scope:string;revision:number}>();
   const [prompt,setPrompt]=useState<Dialog>();
-  const [busy,setBusy]=useState(false),pending=useRef(false);
+  // A command locks only its own controls. Do not render the entire
+  // workbench and enqueue the old scene while a save is in flight.
+  const [activity]=useState(createEditActivity);
   const [error,setError]=useState('');
   const group=useMemo(()=>config&&selection.length?topicSelection(config,selection):undefined,[config,selection]);
   const target=group?.target;
@@ -115,7 +120,7 @@ export function useTopicTools(props:Props){
   const dialog=prompt&&prompt.scope===scope?prompt:undefined;
   function close(){setPrompt(undefined);setError('');}
   function open(action:'child'|'sibling'|'parent'){
-    if(target&&scope&&enabled&&!pending.current){setError('');setPrompt({action,target,revision,scope});}
+    if(target&&scope&&enabled&&!activity.pending()){setError('');setPrompt({action,target,revision,scope});}
   }
   function remember(data:CopyData){
     if(!scope)return;
@@ -123,7 +128,7 @@ export function useTopicTools(props:Props){
     props.onNotice((data.mode==='reference'?'已复制引用':'已复制副本')+' · '+data.displayIds.length+' 个节点');
   }
   function copy(mode:Mode){
-    if(!scope||!workspace||!viewId||!group||!enabled||pending.current)return;
+    if(!scope||!workspace||!viewId||!group||!enabled||activity.pending())return;
     const data={displayIds:[...group.ids],mode,decisions:{}};
     try{
       const {partial}=analyzeBranchCopy(workspace,viewId,data.displayIds);
@@ -132,8 +137,10 @@ export function useTopicTools(props:Props){
     }catch(e){props.onNotice(e instanceof Error?e.message:String(e));}
   }
   async function commit(op:TopicCommand,selectId:string){
-    if(!enabled||pending.current)return;
-    pending.current=true;setBusy(true);setError('');
+    if(!enabled)return;
+    const release=activity.acquire();
+    if(!release)return;
+    if(error)setError('');
     try{
       const nextRevision=await props.onCommit(op,selectId);
       // A paste or a newly created destination only adds occurrences and may
@@ -146,7 +153,7 @@ export function useTopicTools(props:Props){
     }catch(e){
       const text=e instanceof Error?e.message:String(e);
       if(dialog)setError(text);else props.onNotice(text);
-    }finally{pending.current=false;setBusy(false);}
+    }finally{release();}
   }
   function submit(name:string,decisions:CopyData['decisions']){
     if(!dialog||!viewId)return;
@@ -169,14 +176,14 @@ export function useTopicTools(props:Props){
     }
   }
   function paste(){
-    if(!clip||!viewId||!enabled||pending.current)return;
+    if(!clip||!viewId||!enabled||activity.pending())return;
     const {mode,displayIds,decisions}=clip,seed=crypto.randomUUID();
     const parentId=target&&!displayIds.includes(target.id)?target.id:undefined;
     void commit({type:'branch.copy',viewId,mode,displayIds,decisions,seed,...(parentId?{parentId}:{})},
       copiedDisplayId(seed,displayIds[0]));
   }
   function shortcut(event:KeyboardEvent,transition?:(run:()=>void)=>void){
-    if(!enabled||busy||dialog||event.shiftKey||event.altKey)return false;
+    if(!enabled||activity.pending()||dialog||event.shiftKey||event.altKey)return false;
     let run:()=>void;
     if(event.metaKey||event.ctrlKey){
       if(event.key.toLowerCase()==='c'&&group)run=()=>copy('duplicate');
@@ -191,32 +198,32 @@ export function useTopicTools(props:Props){
   }
   const pasteLabel=clip?.mode==='reference'?'粘贴引用':'粘贴副本';
   const destination=target&&!clip?.displayIds.includes(target.id)?'到「'+props.recordName(target.entityId)+'」下':'';
-  const pasteAction=clip&&<button type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled||busy} onClick={paste}>
-    {pasteLabel}{destination} · {clip.displayIds.length}</button>;
+  const pasteAction=clip&&<GuardedButton blockedBy={activity} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
+    {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
   const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
   const tools=group&&viewId&&<div className="topic-actions">
     {target&&<>
       <div className="topic-row">
-        <button type="button" aria-label="添加子主题" disabled={busy||!enabled} onClick={()=>open('child')}>子主题 <kbd>Tab</kbd></button>
-        <button type="button" aria-label="添加同级主题" disabled={busy||!enabled} onClick={()=>open('sibling')}>同级主题 <kbd>↵</kbd></button>
+        <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>open('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
+        <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>open('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
       </div>
       <div className="topic-row">
-        {(parent||group.nodes.size>group.ids.size)&&<button type="button" disabled={!enabled||busy} onClick={()=>open('parent')}
-          title="更改上级主题">{parent?'上级 · '+props.recordName(parent.entityId):'设置上级'}</button>}
-        {group.ids.size>1&&<button type="button" disabled={busy||!enabled}
+        {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
+          title="更改上级主题">{parent?'上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
+        {group.ids.size>1&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled}
           aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
           onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>
-          {target.mailuoCollapsed?'展开分支':'折叠分支'} · {group.ids.size-1}</button>}
+          {target.mailuoCollapsed?'展开分支':'折叠分支'} · {group.ids.size-1}</GuardedButton>}
       </div>
     </>}
     <div className="topic-row">
-      <button type="button" aria-label="复制副本" disabled={!enabled||busy} onClick={()=>copy('duplicate')}
-        title="独立编辑副本（Ctrl / ⌘ + C）">复制副本{group.ids.size>1?' · '+group.ids.size:''}</button>
-      <button type="button" aria-label="复制引用" disabled={!enabled||busy} onClick={()=>copy('reference')}
-        title="与原记录共享内容">复制引用{group.ids.size>1?' · '+group.ids.size:''}</button>
+      <GuardedButton blockedBy={activity} type="button" aria-label="复制副本" disabled={!enabled} onClick={()=>copy('duplicate')}
+        title="独立编辑副本（Ctrl / ⌘ + C）">复制副本{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
+      <GuardedButton blockedBy={activity} type="button" aria-label="复制引用" disabled={!enabled} onClick={()=>copy('reference')}
+        title="与原记录共享内容">复制引用{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
     </div>
     {pasteAction}
   </div>;
   return {tools,pasteAction,shortcut,clear:()=>setClipboard(undefined),
-    prompt:dialog&&group&&<TopicDialog {...{dialog,props,submit,busy,error}} nodes={group.nodes} ids={group.ids} cancel={close}/>};
+    prompt:dialog&&group&&<TopicDialog {...{dialog,props,submit,activity,error}} nodes={group.nodes} ids={group.ids} cancel={close}/>};
 }
