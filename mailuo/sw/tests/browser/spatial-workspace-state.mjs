@@ -11,11 +11,11 @@ const mocks={
   './spatial-adapter.js':`export function buildSpatialAdapter(input){
     window.__builds++;
     if(window.__adapterFails)throw Error('adapter failed');
-    return {authoredLayers:false,projection:{nodes:[],edges:[]},warnings:[],version:input.view.version};
+    return {authoredLayers:!!input.authoredProjection,projection:{nodes:[],edges:[]},warnings:[],version:input.view.version};
   }`,
   './interaction/SpatialCanvas.js':`import React from 'react';
-    export function SpatialCanvas({adapter,projectionPending}){
-      return React.createElement('div',{'data-canvas':adapter.version,'data-pending':String(projectionPending)});
+    export function SpatialCanvas({adapter,projectionPending,semanticZoom}){
+      return React.createElement('div',{'data-canvas':adapter.version,'data-pending':String(projectionPending),'data-zoom':semanticZoom});
     }`,
   './motion-config.js':`export const useMotionConfig=()=>({});export const useReducedMotion=()=>false;`,
   '../authored-edge-styles.js':`export const buildAuthoredCanvasEdgeStyles=()=>({});export const resolveAuthoredCanvasEdgeStyles=()=>({});`,
@@ -29,9 +29,10 @@ const harness=`
   window.__renders=0;window.__builds=0;window.__adapterFails=false;
   const root=createRoot(document.getElementById('root'));
   const records=new Map(),relations=[],graph={nodes:[]};
-  window.update=({scope='a',version=1,pending=false}={})=>flushSync(()=>root.render(React.createElement(SpatialWorkspace,{
-    view:{id:scope,version},viewScopeId:scope,projectionPending:pending,records,relations,graph,
-    selectedId:null,level:'overview',semanticZoom:1,inspectorOpen:false,
+  const scene={nodes:[],edges:[]},fixedView={id:'fixed',version:6};
+  window.update=({scope='a',version=1,pending=false,authored=false,zoom=1}={})=>flushSync(()=>root.render(React.createElement(SpatialWorkspace,{
+    view:scope==='fixed'?fixedView:{id:scope,version},viewScopeId:scope,projectionPending:pending,records,relations,graph,
+    selectedId:null,level:'overview',semanticZoom:zoom,authoredProjection:authored?scene:undefined,inspectorOpen:false,
     onFallback:()=>{},onReady:()=>{},onSelect:()=>{},onSemanticZoom:()=>{},onLevelChange:()=>{},
   })));
 `;
@@ -77,5 +78,12 @@ try{
   await page.locator('[data-canvas="4"][data-pending="true"]').waitFor({state:'attached'});
   await page.evaluate(()=>window.update({scope:'b',version:5}));
   assert.equal(await page.locator('[data-canvas="5"]').count(),1);
-  console.log('workspace rebuild, pending scope, failure and retry passed');
+  const count=await page.evaluate(()=>window.__builds);
+  for(const [authored,zoom,builds] of [[true,.62,1],[true,.12,1],[true,.79,1],[true,.8,2],
+    [true,1.4,2],[true,.5,3],[false,.5,4],[false,.55,5]]){
+    await page.evaluate(({authored,zoom})=>window.update({scope:'fixed',authored,zoom}),{authored,zoom});
+    assert.equal(await page.evaluate(()=>window.__builds),count+builds,'scale should only rebuild an authored adapter across label stages');
+    assert.equal(await page.locator('[data-canvas="6"]').getAttribute('data-zoom'),String(zoom),'camera receives the continuous scale');
+  }
+  console.log('workspace rebuild, pending scope, failure, retry and zoom stages passed');
 }finally{await browser.close();}

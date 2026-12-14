@@ -1627,9 +1627,13 @@ function App(){
   const activeContextView=contextView&&contextView.contextId===contextId&&context?.views.some(view=>view.id===contextView.viewId)
     ?contextView.viewId:undefined;
   const contextState=context&&contextPolicy?projectContextAtScale(context,contextPolicy,zoom,selected,activeContextView):undefined;
+  // This graph is already projected for the authored layers. Camera zoom
+  // does not change its members; keep its identity until the scene changes.
+  const sceneGraph=authoredConfig?authoredCanvas.scene?.graph:undefined;
+  const authoredGraph=useMemo(()=>sceneGraph&&{...sceneGraph,level:'overview'},[sceneGraph]);
   const projection=useMemo(()=>{
     if(!snapshot)return null;
-    if(authoredConfig&&authoredCanvas.scene)return {...authoredCanvas.scene.graph,level:'overview'};
+    if(authoredGraph)return authoredGraph;
     const options={zoom,focusIds:[selected],expandedIds:new Set<string>(),viewport:{width:1200,height:750},filters:{}};
     const activeProjector=reveal?previewProjector:projector;
     let graph:GraphProjection;
@@ -1655,7 +1659,7 @@ function App(){
     const expanded=adjacencyProjection.project(snapshot.records,relationsList,{...options,focusIds:[],expandedIds:ids});
     const nodes=new Map([...graph.nodes,...expanded.nodes].map(node=>[node.renderId,node]));
     return {...graph,nodes:[...nodes.values()],edges:expanded.edges,hiddenCount:Math.max(0,snapshot.records.size-ids.size)};
-  },[snapshot,relationsList,zoom,selected,projector,previewProjector,reveal,context,contextPolicy,scopedSection,activeContextView,ws?.view.semanticProjection,authoredConfig,authoredCanvas.scene]);
+  },[snapshot,relationsList,zoom,selected,projector,previewProjector,reveal,context,contextPolicy,scopedSection,activeContextView,ws?.view.semanticProjection,authoredGraph]);
   const needsInitialLayer=layerEditorOpen&&authoredView?.status==='absent'&&!!projection;
   useEffect(()=>{
     if(!needsInitialLayer||!ws||!projection||!viewScopeId){setInitialLayerPreview(undefined);return;}

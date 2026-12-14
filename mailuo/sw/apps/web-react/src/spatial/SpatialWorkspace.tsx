@@ -46,6 +46,11 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
     catch(error){return {error:String(error)};}
   },[props.view,props.records,props.relations,props.roleName,props.authoredRegistry,!!props.authoredProjection]);
 
+  // Authored geometry bypasses scale-based graph projection. Its adapter
+  // only consumes zoom at the label threshold. The rig and overlays still
+  // receive the exact value on every change.
+  const detailAt=.8;
+  const adapterZoom=props.authoredProjection?props.semanticZoom>=detailAt:props.semanticZoom;
   const outcome=useMemo<{adapter:SpatialAdapterResult|null;error:string|null}>(()=>{
     // Keep the same WebGL canvas mounted while a new projection is prepared. The parent
     // hides and disables it during this interval, and never reuses it for another scope.
@@ -86,7 +91,7 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
               typeof title==='string'&&title.trim()?title.trim():'未命名记录';
             const layerName=(counts.get(node.entityId)??0)>1?result.layers.find(layer=>layer.id===node.layerId)?.label:undefined;
             // The 3D rig's overview is 0.52; its distance limit can keep a small scene below 1.35.
-            const stage=authoredNodeLabelStage(props.semanticZoom,node.renderId,props.selectedNodeRenderId,.8);
+            const stage=authoredNodeLabelStage(props.semanticZoom,node.renderId,props.selectedNodeRenderId,detailAt);
             result.labels.set(node.renderId,{...label,label:authoredNodeLabel(style,stage,name,layerName)});
           }
         }
@@ -97,7 +102,7 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
     }catch(error){
       return {adapter:null,error:String(error)};
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,adapterZoom,props.relationTypeName,authoredStyles,attempt]);
 
   const {adapter,error:adapterError}=outcome;
   // Only committed results may serve as the placeholder for a later pending
