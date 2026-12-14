@@ -246,3 +246,36 @@ test('an unchanged relation is rechecked after a same-size replacement of a part
     await validate(renamed);
   }
 });
+
+test('a history pass checks changed reference fields, target replacement and updated research resources',async()=>{
+  const {createFrozenWorkspaceValidatorV3}=await import('../../dist/package-io/src/index.js');
+  const validate=createFrozenWorkspaceValidatorV3(),first=fresh();
+  first.schema.recordTypes[0].fields.push({id:'peer',dataType:'record-reference'});
+  first.records.push({...structuredClone(first.records[0]),id:'extra'});
+  first.records[0].fields.peer='extra';
+  const base=freezeData(first),[author,recipient,extra]=base.records;
+  await validate(base);
+  const missing=freezeData({...base,records:[author,recipient,{...extra,id:'new-id'}]});
+  const badRecord=freezeData({...base,records:[{...author,fields:{...author.fields,peer:'unknown'}},recipient,extra]});
+  const badRelation=freezeData({...base,relations:[{...base.relations[0],fields:{source_id:'missing'}}]});
+  for(const invalid of [missing,badRecord,badRelation]){
+    await assert.rejects(validateWorkspaceV3Json(JSON.stringify(invalid)),/reference|source|来源/);
+    await assert.rejects(validate(invalid),/reference|source|来源/);
+    await validate(base);
+  }
+  const project=freezeData(JSON.parse(await readFile(new URL('../fixtures/context-restore-refresh-v3.json',import.meta.url),'utf8')));
+  await validate(project);
+  const {relations,contexts,contextVersions}=project;
+  const badTopic=structuredClone(contexts);badTopic[0].context.focusRecordIds.push('gone');
+  for(const change of [
+    {relations:[{...relations[0],id:'new-id'}]},
+    {contexts:badTopic},
+    {contextVersions:[...contextVersions,contextVersions[0]]},
+  ]){
+    const invalid=freezeData({...project,...change});
+    const reference=await validateWorkspaceV3Json(JSON.stringify(invalid)).then(()=>null,error=>error.message);
+    assert.ok(reference,'independent decoder must reject the altered references');
+    await assert.rejects(validate(invalid),e=>e.message===reference);
+    await validate(project);
+  }
+});

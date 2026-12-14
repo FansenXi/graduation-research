@@ -61,12 +61,18 @@ function validationTypes(schema:FieldSchema){
 export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:FieldSchema,options:{skipSources?:boolean}={}):void {
   checkGraphReferences(snapshot,validationTypes(schema),!!options.skipSources);
 }
-function checkGraphReferences(snapshot:GraphSnapshot,schema:ReturnType<typeof validationTypes>,skipSources:boolean):void{
-  for(const record of snapshot.records.values()){
+interface ReferenceRows {records:Iterable<RecordEntity>;relations:Iterable<RelationEntity>;}
+/** Check these rows against the complete target namespace. A caller
+ * validating a whole document must account for all other rows as well. */
+export function validateRowFieldReferences(snapshot:GraphSnapshot,schema:FieldSchema,rows:ReferenceRows):void{
+  checkGraphReferences(snapshot,validationTypes(schema),false,rows);
+}
+function checkGraphReferences(snapshot:GraphSnapshot,schema:ReturnType<typeof validationTypes>,skipSources:boolean,rows?:ReferenceRows):void{
+  for(const record of rows?.records??snapshot.records.values()){
     const type=schema.getRecordType(record.typeId)!;
     checkFieldReferences(snapshot,'record',record,type.fields,!skipSources);
   }
-  for(const relation of snapshot.relations.values()){
+  for(const relation of rows?.relations??snapshot.relations.values()){
     const type=schema.getRelationType(relation.typeId)!;
     checkFieldReferences(snapshot,'relation',relation,type.fields??[],!skipSources);
     for(const semantic of relation.mailuoSemantics?.items??[]){

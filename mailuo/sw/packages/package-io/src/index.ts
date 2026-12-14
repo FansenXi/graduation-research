@@ -2,7 +2,7 @@ import {assertFrozenJsonData} from './json-data.js';
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
-import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
+import {WorkspaceEditor,validateGraphFieldReferences,validateRowFieldReferences} from '../../command-engine/src/index.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateDetachedView,isAuthoredDisplayMarker} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
@@ -23,7 +23,8 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
 // Only a traversal of fully frozen snapshots may reuse them across revisions.
 // Each graph is still checked against its own records, relations and sources.
 interface ValidationPass {
-  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof registeredFields>;checked?:GraphSnapshot};
+  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof registeredFields>;
+    checked?:{snapshot:GraphSnapshot;contexts?:unknown[];contextVersions?:unknown[]}};
   views:WeakSet<ViewDefinition>;
 }
 // Called only after registration has checked every definition and enforced
@@ -56,11 +57,13 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  // Only a pass over frozen V3 history installs this proof. Record field
  // validation is local to a row and its schema. A relation additionally
  // reads participant IDs and types, and semantic links can read sources.
- const checked=checks?.registry?.checked;
+ const checked=checks?.registry?.checked?.snapshot;
+ const changed=checked?{records:[] as RecordEntity[],relations:[] as RelationEntity[]}:undefined;
  let sameParticipants=checked?.records.size===snapshot.records.size;
  for(const record of snapshot.records.values()){
    const old=checked?.records.get(record.id);
    if(old===record)continue;
+   changed?.records.push(record);
    if(!old||old.typeId!==record.typeId)sameParticipants=false;
    const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);
  }
@@ -68,8 +71,12 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  if(checked&&sameSources)for(const [id,source] of snapshot.sources){
    if(checked.sources.get(id)!==source){sameSources=false;break;}
  }
+ let sameTargets=sameParticipants&&sameSources&&checked?.relations.size===snapshot.relations.size;
  for(const relation of snapshot.relations.values()){
-   if(sameParticipants&&sameSources&&checked?.relations.get(relation.id)===relation)continue;
+   const old=checked?.relations.get(relation.id);
+   if(!old)sameTargets=false;
+   if(sameParticipants&&sameSources&&old===relation)continue;
+   changed?.relations.push(relation);
    const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});
    if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);
    const semantics=relation.mailuoSemantics;
@@ -104,7 +111,9 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
    }
    return view;
  });
- return {snapshot,schema,views};
+ // All maps were built with unique IDs. Equal sizes and presence of every
+ // ID prove that unchanged fields and contexts still resolve to valid IDs.
+ return {snapshot,schema,views,referenceRows:sameTargets?changed:undefined};
 }
 
 // Only callers that need to edit receive a detached editor and view copies.
@@ -541,7 +550,10 @@ export function createFrozenWorkspaceValidatorV3(){
     const {schema,snapshot}=await validateParsedWorkspace(value as PortablePackV3,true,false,undefined,checks);
     // Replace the previous proof only after the whole document passed.
     // A concurrent call may already have installed a different registry.
-    if(checks.registry?.value===schema)checks.registry.checked=snapshot;
+    if(checks.registry?.value===schema){
+      const {contexts,contextVersions}=value as PortablePackV3;
+      checks.registry.checked={snapshot,contexts,contextVersions};
+    }
   };
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
@@ -580,14 +592,22 @@ async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIn
       if(issues.length)throw Error(`view ${view.id}: invalid authored layer depth: ${JSON.stringify(issues)}`);
     }
   }
-  const {snapshot,schema}=graph;
-  validateGraphFieldReferences(snapshot,checks.registry?.fields??schema);
-  const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
+  const {snapshot,schema,referenceRows}=graph;
+  const fields=checks.registry?.fields??schema,prior=checks.registry?.checked;
+  if(referenceRows){
+    if(referenceRows.records.length||referenceRows.relations.length)validateRowFieldReferences(snapshot,fields,referenceRows);
+  }else validateGraphFieldReferences(snapshot,fields);
   const contexts=contextCopy?contextCopy.contexts:raw.contexts;
   const contextVersions=contextCopy?contextCopy.contextVersions:raw.contextVersions;
-  const validatedContexts=contexts===undefined?undefined:parseResearchContextDocuments(contexts,refs);
+  // A display decoder always needs its own parsed copies. A history pass
+  // only verifies the private document and may carry forward a valid check.
+  let validatedContexts:ReturnType<typeof parseResearchContextDocuments>|undefined;
+  if(contexts!==undefined&&(contextCopy||!referenceRows||prior?.contexts!==contexts)){
+    const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
+    validatedContexts=parseResearchContextDocuments(contexts,refs);
+  }
   let validatedContextVersions:ReturnType<typeof parseResearchContextVersion>[]|undefined;
-  if(raw.contextVersions!==undefined){
+  if(raw.contextVersions!==undefined&&(contextCopy||prior?.contextVersions!==raw.contextVersions)){
     const seen=new Set<string>();
     if(contextCopy)validatedContextVersions=[];
     for(const doc of contextVersions!){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);validatedContextVersions?.push(item);}
