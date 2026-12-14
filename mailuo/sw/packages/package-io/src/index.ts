@@ -3,7 +3,7 @@ import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
-import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateViewDefinition,isAuthoredDisplayMarker} from '../../view-engine/src/index.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateDetachedView,isAuthoredDisplayMarker} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {sourceReferenceIssues,declaredSourceIds} from '../../core-model/src/source-references.js';
@@ -19,17 +19,17 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
  const graph=validatePackData(pack,allowIncomplete,true);
  return editablePack(pack,graph,allowIncomplete);
 }
-// Only a read of fully frozen JSON can reuse these two shape checks. The
-// registry belongs exclusively to this pass. All graph-dependent rules are
-// still evaluated against each snapshot's own records, relations and sources.
-interface FrozenChecks {
-  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof frozenFields>};
+// The normal decoder owns one registry and field index for its private JSON.
+// Only a traversal of fully frozen snapshots may reuse them across revisions.
+// Each graph is still checked against its own records, relations and sources.
+interface ValidationPass {
+  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof registeredFields>};
   views:WeakSet<ViewDefinition>;
 }
 // Called only after registration has checked every definition and enforced
-// increasing versions. The last definition per ID is active. These lookups
-// never return a mutable value and are confined to this validation pass.
-function frozenFields(schema:DomainSchema){
+// increasing versions. The last definition per ID is active. These references
+// are confined to synchronous checks on the decoder's own JSON or frozen data.
+function registeredFields(schema:DomainSchema){
   if(!Array.isArray(schema?.recordTypes)||!Array.isArray(schema.relationTypes))return;
   const records=new Map(schema.recordTypes.map(t=>[t.id,t]));
   const relations=new Map(schema.relationTypes.map(t=>[t.id,t]));
@@ -38,7 +38,7 @@ function frozenFields(schema:DomainSchema){
     getRelationType:(id:string)=>relations.get(id)
   };
 }
-function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean,checks?:FrozenChecks){
+function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean,checks?:ValidationPass){
  if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
  if(!Array.isArray(pack.views))throw Error('workspace views must be an array');
  const organization=pack.organization;
@@ -49,7 +49,7 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  }
  const prior=checks?.registry;
  const schema=prior&&prior.definition===pack.schema?prior.value:new SchemaRegistry(pack.schema);
- if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema,fields:frozenFields(pack.schema)};
+ if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema,fields:registeredFields(pack.schema)};
  const fields=checks?.registry?.fields??schema;
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
@@ -84,7 +84,7 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  const views=[...unique(pack.views,'view').values()].map(value=>{
    const view=detachViews?structuredClone(value):value;
    if(!checks?.views.has(view)){
-     validateViewDefinition(view);
+     validateDetachedView(view);
      checks?.views.add(view);
    }
    return view;
@@ -520,7 +520,7 @@ export async function validateFrozenWorkspaceV3(value:unknown):Promise<void>{
  * the proof of a view's shape can pass into an editor or another read.
  */
 export function createFrozenWorkspaceValidatorV3(){
-  const checks:FrozenChecks={views:new WeakSet()};
+  const checks:ValidationPass={views:new WeakSet()};
   return async (value:unknown):Promise<void>=>{
     assertFrozenJsonData(value);
     await validateParsedWorkspace(value as PortablePackV3,true,false,undefined,checks);
@@ -540,7 +540,7 @@ export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorks
 // -0 and numbers that cannot round-trip. Keep the recursive JS value check
 // on object/encoder entry points, where the caller supplies the tree.
 async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean,
-  contextCopy?:{contexts?:unknown[];contextVersions?:unknown[]},checks?:FrozenChecks){
+  contextCopy?:{contexts?:unknown[];contextVersions?:unknown[]},checks:ValidationPass={views:new WeakSet()}){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!==(allowIncomplete?'0.5.3':'0.5.2'))
     throw Error(allowIncomplete?'unsupported V3 workspace':'unsupported V2 workspace');
   for(const key of ['records','relations','sources','views'] as const){
@@ -563,7 +563,7 @@ async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIn
     }
   }
   const {snapshot,schema}=graph;
-  validateGraphFieldReferences(snapshot,checks?.registry?.fields??schema);
+  validateGraphFieldReferences(snapshot,checks.registry?.fields??schema);
   const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
   const contexts=contextCopy?contextCopy.contexts:raw.contexts;
   const contextVersions=contextCopy?contextCopy.contextVersions:raw.contextVersions;

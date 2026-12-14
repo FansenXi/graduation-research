@@ -62,9 +62,9 @@ export function validateViewDefinition(view:ViewDefinition):void{
   validateViewShape(view);
   inspectAuthoredStyles(view);
 }
-// The editor has already cloned this view, so the style inspection's defensive
-// copy would be thrown away. Validate the same recognized shape in place.
-function validateDetachedView(view:ViewDefinition):void{
+/** For an already cloned view or checked JSON only. All nested data is
+ * cloneable, so validate the recognized style shape without copying it. */
+export function validateDetachedView(view:ViewDefinition):void{
   validateViewShape(view);
   if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
 }
