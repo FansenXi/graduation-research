@@ -132,7 +132,7 @@ function snapshotParts(image,serialized){
   return {before:skeleton.slice(0,index)+'"serialized":',after:skeleton.slice(index+marker.length)};
 }
 const trailerLength=Buffer.byteLength(',"checksum":""}\n')+64;
-function snapshotFile(common,image,serialized){
+function snapshotFile(common,image,serialized,allocate){
   // Lay out the image once, in its final position. The compression path
   // consumes only the image span; a plain snapshot needs no second copy.
   const header=Buffer.from(JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":');
@@ -142,7 +142,8 @@ function snapshotFile(common,image,serialized){
   const wireBytes=parts&&compactWireBytesForStore(serialized);
   const length=wireBytes??Buffer.byteLength(text),start=header.length+before.length,end=start+length;
   const bodyLength=end+after.length;
-  const frame=Buffer.allocUnsafe(bodyLength+trailerLength);
+  const total=bodyLength+trailerLength;
+  const frame=(bodyLength-header.length>MAX_IMAGE?allocate?.(total):undefined)??Buffer.allocUnsafe(total);
   header.copy(frame);
   before.copy(frame,header.length);
   if(wireBytes===undefined||!copyCompactWireForStore(text,frame.subarray(start,end))){
@@ -182,7 +183,7 @@ function readSnapshot(frame){
 // checkpoint or a migration is already a self-contained anchor.
 // A checkpoint can supply the already verified envelope of the unchanged
 // compact session. Publish it as a self-contained snapshot with no parents.
-export function writeFrame(record,previous,inspection,checkpointEnvelope){
+export function writeFrame(record,previous,inspection,checkpointEnvelope,allocate){
   const {sequence}=record;
   const compact=inspection&&(checkpointEnvelope??compactImageForStore(record.serialized));
   const packed=compact?{image:{...record,serialized:compact}}:inspection?packRecord(record):{};
@@ -192,7 +193,7 @@ export function writeFrame(record,previous,inspection,checkpointEnvelope){
   }else{
     const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
     if(checkpointEnvelope||sequence%SNAPSHOT_INTERVAL===0||!previous?.image){
-      ({bytes,digest}=snapshotFile(common,packed.image,compact?record.serialized:undefined));
+      ({bytes,digest}=snapshotFile(common,packed.image,compact?record.serialized:undefined,allocate));
     }else{
       parents=previous.chain;
       const delta=diffJson(previous.image,packed.image);

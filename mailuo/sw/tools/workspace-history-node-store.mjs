@@ -8,7 +8,8 @@ import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
-import {largeFileDigest,matchesFileBytes} from './file-digest.mjs';
+import {largeFileDigest} from './file-digest.mjs';
+import {allocateSnapshot,anchorCandidate,verifiedAnchor} from './history-anchor.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^\d{16}\.json$/;
@@ -81,8 +82,6 @@ async function sequence(root){
 // on-disk anchor may be kept for an exact byte comparison. The directory
 // and every dependency are still read on each verification.
 const maxCachedBytes=64*1024*1024;
-const maxAnchorBytes=12*1024*1024;
-const anchorCandidate=size=>size>=1024*1024&&size<=maxAnchorBytes;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const receiptBytes=createReceiptByteIndex();
 const measureHistory=createStoreHistoryFootprint(receiptBytes.bytes);
@@ -99,8 +98,7 @@ function remember(root,record,inspection,frame,compactHistory,pin){
     const item=frame.chain[0];
     if(state.capture&&anchorCandidate(item.size)){
       const bytes=frame.anchorBytes??(frame.chain.length===1?frame.bytes:undefined);
-      if(latestAnchor?.item===item)state.anchor=latestAnchor;
-      else if(bytes?.length===item.size&&bytes.buffer.byteLength<=maxAnchorBytes)state.anchor={item,bytes};
+      state.anchor=latestAnchor?.item===item?latestAnchor:verifiedAnchor(item,bytes);
     }
     if(pin&&state.capture&&frame.image?.serialized?.version===3){
       const restored=restoreCompactImageForStore(state.capture,frame.image.serialized.checksum);
@@ -142,7 +140,7 @@ async function readGeneration(root,number,cached,cachedOnly=false){
   const frame=await readFrame(number,read,cached,{
     cachedOnly,verifyLarge:(n,size)=>largeFileDigest(path(n),size),
     matchesAnchor(item){
-      if(item===anchor?.item)return matchesFileBytes(path(item.sequence),anchor.bytes);
+      if(item===anchor?.item)return anchor.matches(path(item.sequence));
     },
   });
   if(candidate&&frame!==cached&&candidate.sequence===frame?.chain[0].sequence)frame.anchorBytes=candidate.bytes;
@@ -231,7 +229,8 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,pin);
 }
 async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
-  const frame=writeFrame(record,previous,inspection,checkpointEnvelope);
+  const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined):undefined;
+  const frame=writeFrame(record,previous,inspection,checkpointEnvelope,allocate);
   const {bytes}=frame;
   const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
   if(warning)console.error(warning);
