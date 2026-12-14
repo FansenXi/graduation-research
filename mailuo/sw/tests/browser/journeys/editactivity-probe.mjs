@@ -97,7 +97,7 @@ function install(spec){
 }
 
 export function activityProbe({page,dir}){
-  const report={budgetMs:50,method:'Trusted pointerdown, keydown, input or threshold-crossing pointermove timestamp to first requestAnimationFrame observing the described feedback or result; callback precedes physical paint.',samples:[],errors:[],fieldRequests:[]};
+  const report={budgetMs:50,method:'Trusted pointerdown, keydown, input or threshold-crossing pointermove timestamp to first requestAnimationFrame observing the described feedback or result; callback precedes physical paint. For drags, completeMs includes the gesture, releaseMs is the time until pointerup, and releaseToCompleteMs is the wait after pointerup.',samples:[],errors:[],fieldRequests:[]};
   let writes=Promise.resolve();
   const save=()=>{
     const body=JSON.stringify(report,null,2);
@@ -128,8 +128,11 @@ export function activityProbe({page,dir}){
     const sample=await page.evaluate(()=>window.__activityProbe);
     sample.feedbackWithin50ms=sample.feedbackMs!==null&&sample.feedbackMs<=50;
     sample.completeWithin50ms=sample.completeMs!==null&&sample.completeMs<=50;
+    if(sample.releaseMs!==undefined){
+      sample.releaseToCompleteWithin50ms=Number.isFinite(sample.releaseToCompleteMs)&&sample.releaseToCompleteMs<=50;
+    }
     report.samples.push(sample);await save();
-    console.log(spec.name,JSON.stringify({feedback:sample.feedbackMs,complete:sample.completeMs,release:sample.releaseMs}));
+    console.log(spec.name,JSON.stringify({feedback:sample.feedbackMs,complete:sample.completeMs,gestureUntilRelease:sample.releaseMs,releaseToComplete:sample.releaseToCompleteMs}));
     if(error)throw error;
     assert.ok(sample.started&&sample.done&&!sample.timeout,'未观察到真实输入或预期结果：'+spec.name);
     assert.ok(sample.feedbackMs!==null&&sample.completeMs!==null&&sample.completeMs>=sample.feedbackMs);
