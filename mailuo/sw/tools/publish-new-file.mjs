@@ -1,6 +1,7 @@
 import {open,link,unlink} from 'node:fs/promises';
 import {basename,dirname,join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {writeFileContents} from './write-file-contents.mjs';
 
 /** Publish a complete file with an exclusive link. The temporary file is on the same filesystem. */
 export async function publishNewFile(path,contents){
@@ -11,7 +12,7 @@ export async function publishNewFile(path,contents){
   try{
     const handle=await open(temporary,'wx',0o600);
     created=true;
-    try{await handle.writeFile(contents,'utf8');await handle.sync();}finally{await handle.close();}
+    try{await writeFileContents(handle,contents);await handle.sync();}finally{await handle.close();}
     await link(temporary,destination);
   }catch(error){failure=error;}
   if(created){

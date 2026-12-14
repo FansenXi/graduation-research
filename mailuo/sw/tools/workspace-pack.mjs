@@ -12,6 +12,7 @@ import {importPack,importPackArchive,exportPackArchive,decodeWorkspaceV2,decodeW
 import {decodeZip} from '../dist/archive-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../dist/context-engine/src/index.js';
 import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
+import {writeFileContents} from './write-file-contents.mjs';
 
 const usage=`Usage:
   node tools/workspace-pack.mjs convert --input PATH --output NEW_PATH --to workspace|archive|pack [--version 1|2|3] [--id ID] [--allow-loss]
@@ -464,7 +465,7 @@ async function destinationPath(output,source,sourceIsDirectory){
 async function writeNewFile(dest,contents){
   const temp=join(dirname(dest),`.${basename(dest)}.${randomUUID()}.tmp`);
   const handle=await open(temp,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);
-  try{await handle.writeFile(contents);await handle.sync();}catch(error){await handle.close();await unlink(temp);throw error;}
+  try{await writeFileContents(handle,contents);await handle.sync();}catch(error){await handle.close();await unlink(temp);throw error;}
   await handle.close();
   try{await link(temp,dest);}finally{await unlink(temp);}
 }
@@ -489,7 +490,7 @@ async function writeNewDirectory(dest,snapshot){
     }
     for(const [path,bytes] of snapshot.files){
       const full=join(dest,...path.split('/')),handle=await open(full,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);
-      createdFiles.push(full);try{await handle.writeFile(bytes);}finally{await handle.close();}
+      createdFiles.push(full);try{await writeFileContents(handle,bytes);}finally{await handle.close();}
     }
   }catch(error){
     const cleanup=[];
