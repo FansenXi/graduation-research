@@ -16,7 +16,7 @@ import {pendingSelector,setup} from '../authoring/queued-nodes.mjs';
 function arm(button,{name,count,pendingSelector,point}){
   button.addEventListener('click',event=>{
     const start=performance.now();
-    const sample={name,dispatchMs:start-event.timeStamp,unlabelledFrames:0,blankFrames:0,blankMs:0};
+    const sample={name,dispatchMs:start-event.timeStamp,unlabelledFrames:0,blankFrames:0,blankMs:0,coveredFrames:0,projectionFrames:0};
     const visible=el=>el?.getClientRects().length&&el.checkVisibility({opacityProperty:true,visibilityProperty:true});
     // Check projected geometry only in the handoff gap. The dot may already
     // be present at the user's click, even if its DOM title is still absent.
@@ -38,6 +38,13 @@ function arm(button,{name,count,pendingSelector,point}){
       if(blankSince!==undefined){
         sample.blankMs+=elapsed-blankSince;
         blankSince=undefined;
+      }
+      // A mounted marker can still be hidden behind the old opaque loading
+      // screen. Sample the actual paint candidate as well as DOM presence.
+      if(document.querySelector('.canvas-frame[data-projection-pending="true"]')){
+        sample.projectionFrames++;
+        const cover=document.querySelector('.canvas-frame > .spatial-loading');
+        if(visible(cover)&&getComputedStyle(cover).backgroundColor.startsWith('rgb('))sample.coveredFrames++;
       }
       const pending=document.querySelector(pendingSelector);
       const markerVisible=visible(pending)&&pending.textContent.includes(name);
@@ -108,6 +115,7 @@ export async function run(ctx){
       await save();
       assert.ok(!sample.timeout,'节点、计数或表单未完成更新');
       assert.equal(sample.name,name);
+      if(process.env.MAILUO_REQUIRE_CONTINUOUS==='1')assert.equal(sample.coveredFrames,0,'已打开的图层不应被加载画面遮挡');
       if(process.env.MAILUO_REQUIRE_PENDING==='1'){
         assert.ok(sample.pendingMs<sample.commitResponseMs,'服务确认前应先显示带名称的待提交节点');
         assert.equal(sample.blankFrames,0,'待写标记与正式节点交接时不得空白');
