@@ -66,6 +66,32 @@ for(const compactHistory of [false,true]){
     assert.equal((await store.read(workspaceId)).serialized,api.serializeWorkspaceSession(saved));
   });
 
+  test(mode+' a matching receipt digest does not authorize rewriting an opaque field-source payload',async()=>{
+    const source=structuredClone(original);
+    source.records[0].mailuoFieldSources={future:1,opaque:'x'};
+    const request=rename('a','校订稿');
+    request.action.operations[0].value.mailuoFieldSources=structuredClone(source.records[0].mailuoFieldSources);
+    const store=createInMemoryWorkspaceHistoryStore();
+    let checked=false;
+    const api=createWorkspaceHistoryApi({...store,compactHistory,async compareAndSwap(input){
+      const baseline=await store.read(workspaceId);
+      const changed=structuredClone(input);
+      // Receipts sort keys, but an unrecognized source attachment is only
+      // preserved when its serialized representation stays unchanged.
+      changed.request.action.operations[0].value.mailuoFieldSources={opaque:'x',future:1};
+      assert.equal(await digestHistoryRequest(changed.request),input.requestDigest);
+      await assert.rejects(store.compareAndSwap(changed),/字段文献关联包含无法识别的数据/);
+      assert.deepEqual(await store.read(workspaceId),baseline);
+      checked=true;
+      return store.compareAndSwap(input);
+    }});
+    const base=await api.startWorkspaceSession(workspaceId,source);
+    const saved=await edit(api,base,request);
+    assert.ok(checked);
+    assert.equal(saved.workspace.records[0].fields.name,'校订稿');
+    assert.equal(JSON.stringify(saved.workspace.records[0].mailuoFieldSources),JSON.stringify(source.records[0].mailuoFieldSources));
+  });
+
   test(mode+' only the active focus owner may replace a grouped edit, and retries preserve newer history',async()=>{
     const store=createInMemoryWorkspaceHistoryStore();
     let checked=false;
