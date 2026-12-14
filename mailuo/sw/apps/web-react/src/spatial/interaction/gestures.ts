@@ -248,7 +248,9 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     primaryPointer=null;
     setMode('idle');
     if(dragCandidate&&wasPrimary){
-      const commit=allowTap&&dragActive;
+      const commit=allowTap&&(dragActive||dragDistance>CLICK_MOVE_THRESHOLD);
+      if(commit&&(event.clientX!==lastX||event.clientY!==lastY))
+        callbacks.moveNodeDrag?.(localPoint(event.clientX,event.clientY));
       callbacks.endNodeDrag?.(commit);dragCandidate=false;dragActive=false;
       if(commit){lastTapAt=0;suppressClicks();return;}
     }

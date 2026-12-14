@@ -22,7 +22,7 @@ import {WorkspaceStart} from './WorkspaceStart';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
-import {createDragPreview} from './spatial/drag-preview.js';
+import {createDragQueue} from './spatial/drag-queue.js';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
@@ -85,7 +85,7 @@ import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/s
 import {sharedDirectHit,type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {nextReadingRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
@@ -110,8 +110,6 @@ function relationFailureMessage(error:unknown,editing:boolean):string{
 }
 function editFailureMessage(error:unknown,fallback:string):string{return error instanceof ProjectEditOutcomeError?error.message:fallback;}
 type Point={x:number;y:number};
-type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
-  viewScope:string;workspaceToken:string;delta:Point};
 function workspaceViewScope(key:string,sessionId:string|undefined,workspace:Workspace){
   return JSON.stringify([key,sessionId,workspace.id,workspace.view.id]);
 }
@@ -305,9 +303,7 @@ function App(){
   const [canvasCreateDraft,setCanvasCreateDraftValue]=useState<CanvasCreateDraft>();
   const [canvasCreateConfirmed,setCanvasCreateConfirmed]=useState(false);
   const [layerWorkspaceMode,setLayerWorkspaceMode]=useState<LayerWorkspaceMode>('edit');
-  const canvasDragSession=useRef<CanvasDragSession|undefined>(undefined);
-  const pendingDragPositions=useRef<{id:string;position:Point}[]|undefined>(undefined);
-  const [dragPreview]=useState(createDragPreview);
+  const [dragQueue]=useState(createDragQueue);
   const [copyDisplayIds,setCopyDisplayIds]=useState<string[]>();
   const copyPlanRef=useRef<{key:string;plan:ProjectCopyPreview;selection:CanvasSelectionItem[]}|undefined>(undefined);
   const copyPanelOpen=!!copyDisplayIds;
@@ -1059,7 +1055,7 @@ function App(){
     if(next!=='explore')setProjectPanelOpen(false);
     setRecordCreationLayer(undefined);
     cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    setCanvasMoveMode(false);canvasDragSession.current=undefined;pendingDragPositions.current=undefined;dragPreview.update(undefined);
+    setCanvasMoveMode(false);dragQueue.cancel();
     setCanvasCreateMode(false);setCanvasCreateDraft(undefined);
     clearRelationSelection();
     setDeletePrompt(undefined);
@@ -1300,7 +1296,7 @@ function App(){
   useEffect(()=>{
     if(!canvasMoveMode)return;
     const cancel=(event:KeyboardEvent)=>{
-      if(event.key==='Escape'&&!canvasDragSession.current){setCanvasMoveMode(false);setNotice('已退出移动工具');}
+      if(event.key==='Escape'&&!dragQueue.active){setCanvasMoveMode(false);setNotice('已退出移动工具');}
     };
     window.addEventListener('keydown',cancel);return ()=>window.removeEventListener('keydown',cancel);
   },[canvasMoveMode]);
@@ -1394,16 +1390,10 @@ function App(){
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
-  useEffect(()=>{
-    const pending=pendingDragPositions.current,scene=authoredCanvas.scene;
-    if(!pending)return;
-    if(authoredCanvas.error){pendingDragPositions.current=undefined;dragPreview.update(undefined);return;}
-    if(!scene)return;
-    if(pending.every(item=>{
-      const position=scene.config.nodeDisplays.find(node=>node.id===item.id)?.position;
-      return position?.x===item.position.x&&position.y===item.position.y;
-    })){pendingDragPositions.current=undefined;dragPreview.update(undefined);}
-  },[authoredCanvas.scene,authoredCanvas.error]);
+  const dragRevision=projectService.historyState()?.revision;
+  useLayoutEffect(()=>{
+    dragQueue.reconcile(viewScopeId,dragRevision,authoredCanvas.scene?.positions,!!authoredCanvas.error);
+  },[dragQueue,viewScopeId,dragRevision,authoredCanvas.scene,authoredCanvas.error]);
   const currentSpatialProjection=authoredCanvas.scene?.projection;
   const renderIdForSelection=(item:CanvasSelectionItem)=>item.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId&&node.layerId===authoringLayer?.id)?.renderId??
@@ -2592,7 +2582,7 @@ function App(){
       });
       if(new Set(ids).size!==ids.length)throw Error('存在重复的节点显示，请重新选择。');
       cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);
-      canvasDragSession.current=undefined;dragPreview.update(undefined);setCopyDisplayIds(ids);
+      dragQueue.cancel();setCopyDisplayIds(ids);
     }catch(error){setNotice(`无法复制：${error instanceof Error?error.message:String(error)}`);}
   }
   async function markSelectionForCut(){
@@ -3091,8 +3081,8 @@ function App(){
       .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid&&batchPositionStillCurrent(captured)&&batchPositionGroup.current?.axis!==axis)setBatchPositionText(axis,'');});
   }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
-    if(!canvasMoveMode||!ws||!viewScopeId||!authoredCanvas.scene||writingWorkspace.current)return false;
-    if(pendingDragPositions.current){setNotice('请等待上一次布局更新完成。');return true;}
+    if(!canvasMoveMode||!ws||!viewScopeId||!authoredCanvas.scene||dragRevision===undefined)return false;
+    if(writingWorkspace.current&&!dragQueue.pending)return false;
     try{
       const selectedItems=canvasSelectionRef.current;
       const selectedDisplay=resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,{recordId,renderId});
@@ -3107,49 +3097,43 @@ function App(){
         if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
         return node;
       });
-      const baseByDisplay=new Map<string,Point>(),baseByRender=new Map<string,Point>();
-      for(const node of chosen){
-        const position=authoredCanvas.scene.positions.get(node.renderId);
+      const targets=chosen.map(node=>{
+        const position=authoredCanvas.scene!.positions.get(node.renderId);
         if(!position)throw Error('选中节点的位置尚未计算完成。');
-        baseByDisplay.set(node.nodeDisplayId,{...position});
-        baseByRender.set(node.renderId,{...position});
-      }
-      const ids=chosen.map(node=>node.nodeDisplayId);
+        return {renderId:node.renderId,nodeDisplayId:node.nodeDisplayId,position};
+      });
+      dragQueue.begin(viewScopeId,dragRevision,point,targets);
       canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
       const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
-      canvasDragSession.current={start:{...point},nodeDisplayIds:ids,renderIds:chosen.map(node=>node.renderId),
-        baseByDisplay,baseByRender,viewScope:viewScopeId,
-        workspaceToken:JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision]),delta:{x:0,y:0}};
       return true;
     }catch(error){setNotice(`不能移动：${error instanceof Error?error.message:String(error)}`);return true;}
   }
   function previewCanvasNodeDrag(point:Point){
-    const session=canvasDragSession.current;
-    if(!session)return;
-    const delta={x:point.x-session.start.x,y:point.y-session.start.y};
-    if(!Number.isFinite(delta.x)||!Number.isFinite(delta.y))return;
-    session.delta=delta;
-    try{dragPreview.update({scope:session.viewScope,positions:previewNodeDisplayOffset(session.baseByRender,session.renderIds,delta)});}
-    catch(error){setNotice(`无法预览移动：${error instanceof Error?error.message:String(error)}`);}
+    try{dragQueue.move(point);}
+    catch(error){dragQueue.cancel();setNotice(`无法预览移动：${error instanceof Error?error.message:String(error)}`);}
   }
   function endCanvasNodeDrag(commit:boolean){
-    const session=canvasDragSession.current;canvasDragSession.current=undefined;
-    if(!session||!commit||session.delta.x===0&&session.delta.y===0){dragPreview.update(undefined);return;}
-    void (async()=>{
-      try{
-        const current=latestWorkspace.current;
-        if(!current||writingWorkspace.current||workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,current)!==session.viewScope||JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==session.workspaceToken)
-          throw Error('工作区已变化，请重新移动。');
-        const inspection=inspectAuthoredDisplay(current.view);if(inspection.status!=='authored')throw Error('当前视图没有可编辑的图层');
-        const items=session.nodeDisplayIds.map(id=>{const node=inspection.config.nodeDisplays.find(item=>item.id===id),position=session.baseByDisplay.get(id);if(!node||!position)throw Error('选中的节点显示已不存在');return {node,position};});
-        const plan=await projectService.previewPositionOffset({viewId:current.view.id,items,delta:session.delta});
-        const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted){dragPreview.update(undefined);return;}
-        pendingDragPositions.current=plan.positions;
-        await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
-        setNotice(`已移动 ${session.nodeDisplayIds.length} 个节点显示`);
-      }catch(error){pendingDragPositions.current=undefined;dragPreview.update(undefined);
-        setNotice(editFailureMessage(error,`节点未移动：${error instanceof Error?error.message:String(error)}`));}
-    })();
+    void dragQueue.end(commit,async({targets,delta},scope,revision,owns)=>{
+      const current=latestWorkspace.current;
+      const valid=()=>owns()&&!!current&&current===latestWorkspace.current&&
+        workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,current)===scope&&
+        projectService.historyState()?.revision===revision;
+      if(!current||writingWorkspace.current||!valid())throw Error('工作区已变化，请重新移动。');
+      const inspection=inspectAuthoredDisplay(current.view);
+      if(inspection.status!=='authored')throw Error('当前视图没有可编辑的图层');
+      const items=targets.map(({nodeDisplayId,position})=>{
+        const node=inspection.config.nodeDisplays.find(item=>item.id===nodeDisplayId);
+        if(!node)throw Error('选中的节点显示已不存在');
+        return {node,position};
+      });
+      const plan=await projectService.previewPositionOffset({viewId:current.view.id,items,delta});
+      if(!valid())throw Error('工作区已变化，请重新移动。');
+      const accepted=await confirmManualLayout(plan.requiresConfirmation);
+      if(!accepted){setNotice('已取消移动');return false;}
+      await commitUnifiedHistory(current,{kind:'edit',operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
+      if(owns())setNotice(`已移动 ${targets.length} 个节点显示`);
+      return true;
+    }).catch(error=>setNotice(editFailureMessage(error,`节点未移动：${error instanceof Error?error.message:String(error)}`)));
   }
   const canvasNodeDrag:CanvasNodeDrag|undefined=canvasMoveMode?{begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
@@ -4840,7 +4824,7 @@ function App(){
         presentation={ws.presentation}
         organization={reveal?undefined:ws.organization}
         graph={projection}
-        authoredProjection={currentSpatialProjection} dragPreview={dragPreview} authoredUnitScale={authoredCanvas.scene?.unitScale}
+        authoredProjection={currentSpatialProjection} dragPreview={dragQueue.preview} authoredUnitScale={authoredCanvas.scene?.unitScale}
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}
