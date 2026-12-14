@@ -6,6 +6,15 @@ import {gravity,printing,halley} from './linked.mjs';
 export async function run({page,step,button,openProject}){
   const isaac='艾萨克·牛顿',comet='预言彗星再次回归';
   const up=button('向上读'),down=button('向下读'),back=button('返回上一视点');
+  const toolbar=page.getByRole('group',{name:'画布工具',exact:true});
+  async function checkToolbarReturn(name){
+    const target=toolbar.getByRole('button',{name,exact:true});
+    assert.equal(await button(name).count(),1);
+    assert.ok(await target.isVisible());
+    const rect=await target.boundingBox(),fit=await toolbar.getByRole('button',{name:'适配视图'}).boundingBox();
+    assert.ok(rect&&fit&&rect.x>=0&&rect.x+rect.width<=page.viewportSize().width);
+    assert.ok(rect.y>fit.y+fit.height/2||rect.x>=fit.x+fit.width,'来路入口应紧跟适配视图，窄屏允许换行');
+  }
   const heading=name=>page.getByRole('region',{name:'选中节点操作'}).getByRole('heading',{name,exact:true});
   const mode=name=>page.getByRole('button',{name,exact:true,pressed:true});
   const view=page.getByRole('combobox',{name:'当前视图',exact:true});
@@ -105,6 +114,7 @@ export async function run({page,step,button,openProject}){
     assert.equal(await view.inputValue(),'view:network');
     assert.equal(await up.count(),0);
     assert.ok(await back.isEnabled());
+    await checkToolbarReturn('返回上一视点');
     const text=await back.innerText();
     assert.ok(text.includes(originView)&&text.includes(halley),'返回按钮应同时展示原视图与记录');
     assert.ok((await back.getAttribute('aria-description'))?.includes(originView));
@@ -124,6 +134,7 @@ export async function run({page,step,button,openProject}){
   await step('返回上一视点，恢复原视图中的哈雷及其来路',async()=>{
     await navigate(back,halley,printing);
     await mode('俯视').waitFor();
+    await checkToolbarReturn('向上读');
     assert.equal(await view.inputValue(),origin);
   });
   await step('向上读回到呈交与印刷决定',()=>navigate(up,printing,gravity));

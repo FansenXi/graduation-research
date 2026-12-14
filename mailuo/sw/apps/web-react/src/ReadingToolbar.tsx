@@ -52,8 +52,8 @@ function Target({destination}:{destination:StepDestination}){
   </span>;
 }
 
-export function ReadingReturn({destination,onTravel}:{destination?:StepDestination;onTravel:()=>void}){
-  return <button type="button" className="record-return" aria-label="返回上一视点"
+export function ReadingReturn({destination,onTravel,onCanvas}:{destination?:StepDestination;onTravel:()=>void;onCanvas?:boolean}){
+  return <button type="button" className={onCanvas?'reading-step':'record-return'} aria-label="返回上一视点"
     aria-description={destination?.label} title={destination?.label} onClick={onTravel}>
     <span className="return-arrow" aria-hidden="true">←</span>返回
     {destination&&<Target destination={destination}/>}

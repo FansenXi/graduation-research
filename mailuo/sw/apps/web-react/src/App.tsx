@@ -4436,7 +4436,7 @@ function App(){
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
-  const historyInBar=previewReading&&(layeredSteps||previewReading.fromFile||!detailsOpen||!singleReader);
+  const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
   const nextDestination=nextRoute&&routeOptions.find(item=>item.node.id===nextRoute.node.id&&item.direction==='enter');
   const originName=previousLayerVisit&&referenceRecordNames.get(previousLayerVisit.recordId);
   const originView=previousLayerVisit&&previousLayerVisit.viewScope!==viewScopeId?
@@ -4495,8 +4495,8 @@ function App(){
     </section>}
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div>
-      {historyInBar&&canReturn&&(!layeredSteps||readingHistory)&&<div className="record-history reading-return">
-        {!layeredSteps&&<ReadingReturn destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>}
+      {historyInBar&&canReturn&&(!previewReadingPlan||readingHistory)&&<div className="record-history reading-return">
+        {!previewReadingPlan&&<ReadingReturn destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>}
         {readingHistory}
       </div>}
       <nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
@@ -4789,6 +4789,9 @@ function App(){
           <ReadingRange scope={previewReadingPlan.scope} onChange={chooseReadingScope}/>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
+{previewReadingPlan&&!layeredSteps&&canReturn&&<div className="canvas-mode-tools reading-steps">
+  <ReadingReturn onCanvas destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>
+</div>}
 {layeredSteps&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
   <ReadingStep direction="exit" destination={returnDestination} disabled={!canReturn}
     onHighlight={inspection.highlight} onTravel={returnToPreviousLayerVisit}/>
