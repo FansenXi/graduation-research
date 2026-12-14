@@ -3,6 +3,7 @@ import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import {EmptyField} from './empty-field.js';
+import {clearUploadedRanges,sameFloat32,updateRange} from './attribute-updates.js';
 import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import type {SpatialEdge,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -145,9 +146,9 @@ function makeGeometry(data:Buffers):LineSegmentsGeometry{
   const geometry=new LineSegmentsGeometry();
   geometry.setPositions(data.positions);geometry.setColors(data.colors);
   for(const [name,array] of Object.entries({instanceWidthPx:data.widths,instanceOpacity:data.opacities,instancePattern:data.patterns,instanceKind:data.kinds}))
-    geometry.setAttribute(name,new THREE.InstancedBufferAttribute(array,1).setUsage(THREE.DynamicDrawUsage));
-  (geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage);
-  (geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name,clearUploadedRanges(new THREE.InstancedBufferAttribute(array,1).setUsage(THREE.DynamicDrawUsage)));
+  clearUploadedRanges((geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage));
+  clearUploadedRanges((geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage));
   geometry.instanceCount=0;
   return geometry;
 }
@@ -231,6 +232,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       state.material.uniforms.uPixelRatio!.value=gl.getPixelRatio();
       (state.material.uniforms.uViewportOrigin!.value as THREE.Vector2).set(viewport.x,viewport.y);
       state.picking=[];state.labels=[];state.missingStyles=[];let count=0,branches=0;
+      let posFirst=Infinity,posLast=-1,colorFirst=Infinity,colorLast=-1,widthFirst=Infinity,widthLast=-1;
+      let opacityFirst=Infinity,opacityLast=-1,patternFirst=Infinity,patternLast=-1,kindFirst=Infinity,kindLast=-1;
       const selectedOrder=[...(selectedRenderIds??[])].sort();
       const coincidentGroups=authoredCoincidentBranchGroups(selectedOrder,edges);
       const coincident=new Map<string,{key:string;index:number;count:number}>();
@@ -245,12 +248,23 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         if(state.colors.size>256)state.colors.clear();
         state.colors.set(style.color,color);
         const offset=count*6;
-        data.positions[offset]=a[0];data.positions[offset+1]=a[1];data.positions[offset+2]=a[2];
-        data.positions[offset+3]=b[0];data.positions[offset+4]=b[1];data.positions[offset+5]=b[2];
-        data.colors[offset]=data.colors[offset+3]=color.r;data.colors[offset+1]=data.colors[offset+4]=color.g;
-        data.colors[offset+2]=data.colors[offset+5]=color.b;
-        data.widths[count]=style.widthPx;data.opacities[count]=opacity;
-        data.patterns[count]=style.pattern==='solid'?0:style.pattern==='dashed'?1:2;data.kinds[count]=kind;
+        if(!sameFloat32(data.positions[offset]!,a[0])||!sameFloat32(data.positions[offset+1]!,a[1])||!sameFloat32(data.positions[offset+2]!,a[2])||
+          !sameFloat32(data.positions[offset+3]!,b[0])||!sameFloat32(data.positions[offset+4]!,b[1])||!sameFloat32(data.positions[offset+5]!,b[2])){
+          data.positions[offset]=a[0];data.positions[offset+1]=a[1];data.positions[offset+2]=a[2];
+          data.positions[offset+3]=b[0];data.positions[offset+4]=b[1];data.positions[offset+5]=b[2];
+          if(posLast<0)posFirst=count;posLast=count;
+        }
+        if(!sameFloat32(data.colors[offset]!,color.r)||!sameFloat32(data.colors[offset+1]!,color.g)||!sameFloat32(data.colors[offset+2]!,color.b)||
+          !sameFloat32(data.colors[offset+3]!,color.r)||!sameFloat32(data.colors[offset+4]!,color.g)||!sameFloat32(data.colors[offset+5]!,color.b)){
+          data.colors[offset]=data.colors[offset+3]=color.r;data.colors[offset+1]=data.colors[offset+4]=color.g;
+          data.colors[offset+2]=data.colors[offset+5]=color.b;
+          if(colorLast<0)colorFirst=count;colorLast=count;
+        }
+        if(!sameFloat32(data.widths[count]!,style.widthPx)){data.widths[count]=style.widthPx;if(widthLast<0)widthFirst=count;widthLast=count;}
+        if(!sameFloat32(data.opacities[count]!,opacity)){data.opacities[count]=opacity;if(opacityLast<0)opacityFirst=count;opacityLast=count;}
+        const pattern=style.pattern==='solid'?0:style.pattern==='dashed'?1:2;
+        if(!sameFloat32(data.patterns[count]!,pattern)){data.patterns[count]=pattern;if(patternLast<0)patternFirst=count;patternLast=count;}
+        if(!sameFloat32(data.kinds[count]!,kind)){data.kinds[count]=kind;if(kindLast<0)kindFirst=count;kindLast=count;}
         count++;
       };
       const visiblePartialIds=new Set(visibleAuthoredBranches(edges.filter(edge=>visible.current.has(edge.renderId))).map(edge=>edge.renderId));
@@ -358,10 +372,12 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       state.branches=branches;state.segments=count;state.geometry.instanceCount=count;
       state.empty.update(state.line,count);
       if(count){
-        for(const name of ['instanceStart','instanceColorStart'])
-          (state.geometry.getAttribute(name) as THREE.InterleavedBufferAttribute).data.needsUpdate=true;
-        for(const name of ['instanceWidthPx','instanceOpacity','instancePattern','instanceKind'])
-          (state.geometry.getAttribute(name) as THREE.InstancedBufferAttribute).needsUpdate=true;
+        updateRange((state.geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data,posFirst,posLast);
+        updateRange((state.geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute).data,colorFirst,colorLast);
+        updateRange(state.geometry.getAttribute('instanceWidthPx') as THREE.InstancedBufferAttribute,widthFirst,widthLast);
+        updateRange(state.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute,opacityFirst,opacityLast);
+        updateRange(state.geometry.getAttribute('instancePattern') as THREE.InstancedBufferAttribute,patternFirst,patternLast);
+        updateRange(state.geometry.getAttribute('instanceKind') as THREE.InstancedBufferAttribute,kindFirst,kindLast);
       }
     },
     pick(point,accept){

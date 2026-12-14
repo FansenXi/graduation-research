@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {clearUploadedRanges} from './attribute-updates.js';
 
 export interface FieldBuffers {
   capacity: number;
@@ -82,10 +83,7 @@ export const makeField = (geometry: THREE.BufferGeometry, capacity: number, exis
   space.setAttribute('normal', geometry.getAttribute('normal')!.clone());
   const attribute = (size: number) => {
     const value = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage);
-    // Three's initial bufferData uploads the whole array but retains pending
-    // update ranges. Clear them after that upload as well as later uploads.
-    value.onUpload(() => value.clearUpdateRanges());
-    return value;
+    return clearUploadedRanges(value);
   };
   const offsets = attribute(3), scales = attribute(1), colors = attribute(3), opacities = attribute(1), emphasis = attribute(1), levels = attribute(1);
   space.setAttribute('aOffset', offsets);

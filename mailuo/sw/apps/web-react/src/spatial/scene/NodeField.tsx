@@ -8,6 +8,7 @@ import {visualTokens} from '../visual-tokens.js';
 import {makeField, grow, type FieldBuffers} from './node-field-buffers.js';
 import {shouldPaintStructuralMarker} from './node-markers.js';
 import {EmptyField} from './empty-field.js';
+import {sameFloat32,updateRange} from './attribute-updates.js';
 
 export interface NodeFieldHandle {
   update: (nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, quality: QualitySettings, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number}, searchMatches?:ReadonlySet<string>) => void;
@@ -23,27 +24,6 @@ const hexToRgb = (hex: string): [number, number, number] => {
   const value = Number.parseInt(hex.replace('#', ''), 16);
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 };
-
-// Buffer attributes contain Float32, so compare their actual representation,
-// including the sign of zero. NaNs always count as changed.
-function sameFloat32(current: number, next: number): boolean {
-  const rounded = Math.fround(next);
-  return current === rounded && (rounded !== 0 || 1 / current === 1 / rounded);
-}
-
-// Keep one bounded range per attribute, including any update not yet sent by
-// Three. A hidden/skipped frame may be followed by several new writes.
-function updateRange(attribute: THREE.BufferAttribute, first: number, last: number): void {
-  if (last < 0) return;
-  let start = first * attribute.itemSize, end = (last + 1) * attribute.itemSize;
-  for (const pending of attribute.updateRanges) {
-    start = Math.min(start, pending.start);
-    end = Math.max(end, pending.start + pending.count);
-  }
-  attribute.clearUpdateRanges();
-  attribute.addUpdateRange(start, end - start);
-  attribute.needsUpdate = true;
-}
 
 function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, adapter: SpatialAdapterResult, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number},searchMatches?:ReadonlySet<string>) {
   const count = Math.min(nodes.length, field.capacity);

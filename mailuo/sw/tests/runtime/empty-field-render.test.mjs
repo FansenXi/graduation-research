@@ -157,8 +157,55 @@ test('empty authored edges retain their material and resume with current picking
     assert.equal(ref.current.pickGeometry().length,present?1:0);
   };
   const measured=verifyCycles({object,update,attribute:()=>object.geometry.getAttribute('instanceStart').data,
-    expectedWarmCalls:8,expectedWarmBytes:4256,expectedChangedCalls:6,expectedChangedBytes:4096,counts:()=>ref.current.counts()});
+    expectedWarmCalls:8,expectedWarmBytes:4256,expectedChangedCalls:1,expectedChangedBytes:24,counts:()=>ref.current.counts()});
   t.diagnostic(JSON.stringify(measured));
+});
+
+test('authored lines preserve interleaved updates, linear colors, style, picking and restored contexts',()=>{
+  const camera=new THREE.PerspectiveCamera(40,1440/900,.1,600);
+  camera.position.set(0,0,20);camera.lookAt(0,0,0);camera.updateMatrixWorld(true);camera.updateProjectionMatrix();
+  globalThis.__emptyFieldContext={camera,size:{width:1440,height:900},gl:{getPixelRatio:()=>1,getViewport:v=>v.set(0,0,1440,900)}};
+  const edges=Array.from({length:3},(_,i)=>({renderId:`edge${i}`,relationId:`relation${i}`,endpointRenderIds:[`a${i}`,`b${i}`]}));
+  const current=new Map(),styles=new Map();
+  for(let i=0;i<3;i++){
+    current.set(`a${i}`,{position:[-3,i,0],opacity:1,visible:true});
+    current.set(`b${i}`,{position:[3,i,0],opacity:1,visible:true});
+    styles.set(`edge${i}`,{color:'#7799bb',widthPx:2,opacity:1,pattern:'solid',arrow:'none'});
+  }
+  const ref={current:null},object=AuthoredEdgeField({styles,visibleRenderIds:new Set(edges.map(edge=>edge.renderId))},ref).props.object;
+  const gl=renderer(),update=()=>ref.current.update(edges,current),pos=()=>object.geometry.getAttribute('instanceStart').data;
+  const colors=()=>object.geometry.getAttribute('instanceColorStart').data;
+  update();gl.render(object);assertUploaded(gl,object);
+  assert.equal(pos().updateRanges.length,0);assert.equal(colors().updateRanges.length,0);
+  update();assert.deepEqual(gl.render(object),[]);
+  const line=ref.current.pickGeometry()[1],middle={x:(line.from.x+line.to.x)/2,y:(line.from.y+line.to.y)/2};
+  assert.equal(ref.current.pick(middle,()=>true).some(hit=>hit.renderId==='edge1'),true);
+
+  // Disjoint changes during skipped draws are merged as segment strides.
+  current.get('a0').position[0]=-4;update();current.get('a2').position[0]=-5;update();
+  for(let i=0;i<100;i++){
+    current.get('a0').position[0]=i%2?-4:-4.5;update();
+    assert.equal(pos().updateRanges.length,1);
+  }
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:72});assertUploaded(gl,object);
+  current.get('b1').position[0]=4;update();current.get('b1').position[0]=3;update();
+  assert.deepEqual(summary(gl.render(object)),{calls:1,bytes:24});assertUploaded(gl,object);
+
+  const style=styles.get('edge1');style.color='#d05c29';style.opacity=.45;style.widthPx=3.25;style.pattern='dotted';update();
+  assert.deepEqual(summary(gl.render(object)),{calls:4,bytes:36});assertUploaded(gl,object);
+  const expected=new THREE.Color(style.color),array=colors().array;
+  assert.equal(array[6],Math.fround(expected.r));assert.equal(array[7],Math.fround(expected.g));assert.equal(array[8],Math.fround(expected.b));
+  assert.equal(array[9],array[6]);assert.equal(array[10],array[7]);assert.equal(array[11],array[8]);
+  assert.equal(object.geometry.getAttribute('instancePattern').getX(1),2);
+  assert.equal(ref.current.pickGeometry().length,3);assert.equal(ref.current.pickGeometry()[1].pattern,'dotted');
+  style.arrow='both';update();gl.render(object);assertUploaded(gl,object);
+  assert.equal(ref.current.stats().segments,7);assert.equal(ref.current.pickGeometry()[1].arrows.length,4);
+
+  // A restored context must allocate complete buffers from the current arrays.
+  const restored=renderer();update();
+  assert.deepEqual(summary(restored.render(object)),{calls:8,bytes:8352});assertUploaded(restored,object);
+  style.color='#203040';update();
+  assert.deepEqual(summary(restored.render(object)),{calls:1,bytes:120});assertUploaded(restored,object);
 });
 
 test('capacity growth after an empty frame retains the live node material',()=>{
