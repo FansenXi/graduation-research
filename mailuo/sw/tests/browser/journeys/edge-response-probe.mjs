@@ -84,6 +84,7 @@ function arm(trigger,spec){
     if(!event.isTrusted||(type==='pointerdown'&&event.button!==0)||(spec.key&&event.key!==spec.key))return;
     trigger.removeEventListener(type,onInput,true);
     sample.started=true;sample.start=event.timeStamp;sample.dispatchMs=+(performance.now()-sample.start).toFixed(2);
+    sample.eventMarker=window.__journeyTiming?.mark(event);
     let last=0;
     function frame(){
       const ms=+(performance.now()-sample.start).toFixed(2);sample.firstFrameMs??=ms;

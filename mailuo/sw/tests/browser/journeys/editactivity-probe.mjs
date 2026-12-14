@@ -73,6 +73,7 @@ function install(spec){
     trigger=event.target instanceof Element?event.target.closest('button'):null;
     sample.started=true;sample.start=event.timeStamp;
     sample.dispatchMs=+(performance.now()-sample.start).toFixed(2);
+    sample.eventMarker=window.__journeyTiming?.mark(event);
     if(spec.event==='click')document.addEventListener('click',e=>{
       if(e.isTrusted)sample.clickMs=+(e.timeStamp-sample.start).toFixed(2);
     },{capture:true,once:true});

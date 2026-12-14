@@ -24,6 +24,7 @@ function observe(trigger,{name,visible,ids,operation}){
     const sample={name,visible,operation,dispatchMs:elapsed(),pendingDomMs:null,pendingFrameMs:null,
       responseMs:null,layerFrameMs:null,initialSerial,legacyCanvasFrameMs:null,publishedMs:null,canvasFrameMs:null};
     window.__editResponse=sample;
+    sample.eventMarker=window.__journeyTiming?.mark(event);
     const pending=()=>trigger.matches(marker)&&trigger.checkVisibility({opacityProperty:true,visibilityProperty:true});
     const dom=()=>{if(sample.pendingDomMs===null&&pending())sample.pendingDomMs=elapsed();};
     const observer=new MutationObserver(dom);

@@ -7,6 +7,13 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 
 const titles={
+  editactivity:'日常编辑与画布操作',topicresponse:'连续添加主题',editresponse:'图层显隐和历史',
+  formfieldsresponse:'字段编辑与提交',edgetopicresponse:'主题分支操作',edgeorderresponse:'图层排序',
+  formparticipantsresponse:'参与者与角色',formlayerresponse:'图层表单与取景',formtypedresponse:'不同类型的字段',
+  formsemanticresponse:'多语义关系与来源',formenumresponse:'枚举字段',edgebatchresponse:'批量编辑与跨层剪切',
+  formrootresponse:'根主题',immediate:'连续在画布上建点',draglatency:'拖动与松手落点',
+  immediatefield:'等待写入时继续输入',immediatemixed:'节点写入失败时保留草稿',
+  layoutresponse:'自动排布的预览与确认',fieldsequence:'连续修改字段',
   wheel1440:'聚焦后连续滚动下探与返回 · 宽窗',wheel1024:'聚焦后连续滚动下探与返回 · 窄窗',
   flat1440:'未指定层深的密集图 · 宽窗',flat1024:'未指定层深的密集图 · 窄窗',
   pickcenter1440:'选中、居中与键盘定位 · 宽窗',pickcenter1024:'选中、居中与键盘定位 · 窄窗',

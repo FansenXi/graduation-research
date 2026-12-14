@@ -48,8 +48,9 @@ export async function run(ctx){
     await step('暂扣首次写入，连续键入完整的英文名称和年份',async()=>{
       await field.evaluate(el=>{
         const events=[];
-        el.addEventListener('input',()=>{
+        el.addEventListener('input',event=>{
           const at=performance.now(),entry={value:el.value};
+          entry.eventMarker=window.__journeyTiming?.mark(event);
           events.push(entry);
           requestAnimationFrame(()=>{
             entry.frameMs=performance.now()-at;

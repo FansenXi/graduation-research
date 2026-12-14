@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {createProjectServer} from '../../../tools/local-project-server.mjs';
+import {installInteractionTiming,interactionReport} from '../authoring/interaction-timing.mjs';
 
 const [name,output,size='1440']=process.argv.slice(2);
 const width=Number(size),height=width===1024?768:900;
@@ -20,6 +21,7 @@ const root=await mkdtemp(join(tmpdir(),'mailuo-user-'));
 const data={name,width,height,started:new Date().toISOString(),siteHash:createHash('sha256').update(await readFile(join(site,'index.html'))).digest('hex'),
   steps:[],errors:[],outcome:'incomplete'};
 const server=await createProjectServer({root,site,token:randomUUID()});
+const timings=process.env.MAILUO_EVENT_TIMING==='1'?[]:null;
 let browser;
 try{
   await new Promise((res,rej)=>{server.on('error',rej);server.listen(0,'127.0.0.1',res);});
@@ -27,6 +29,7 @@ try{
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   data.browser=browser.version();
   const page=await browser.newPage({viewport:{width,height},locale:'zh-CN'});
+  if(timings)await page.addInitScript(installInteractionTiming);
   page.on('pageerror',e=>data.errors.push(e.message));
   page.setDefaultTimeout(Number(process.env.MAILUO_ACTION_TIMEOUT_MS||10000));
   const button=(label,host=page)=>host.getByRole('button',{name:label,exact:true});
@@ -43,6 +46,7 @@ try{
       entry.ms=Date.now()-start;
       await page.waitForTimeout(250);
       await page.screenshot({path:join(dir,entry.image),timeout:12000});
+      if(timings)timings.push(await page.evaluate(()=>globalThis.__journeyTiming.drain()));
       console.log(entry.image,entry.status,action);
       if(entry.status==='failed')console.error((await page.locator('body').innerText()).slice(-2200));
       await save();
@@ -83,4 +87,5 @@ try{
   await browser?.close();
   if(server.listening)await new Promise(res=>server.close(res));
   await rm(root,{recursive:true,force:true});
+  if(timings)await writeFile(join(dir,'event-timing.json'),JSON.stringify(interactionReport(timings),null,2));
 }

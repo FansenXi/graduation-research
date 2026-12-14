@@ -17,6 +17,7 @@ function arm(button,{name,count,pendingSelector,point}){
   button.addEventListener('click',event=>{
     const start=performance.now();
     const sample={name,dispatchMs:start-event.timeStamp,unlabelledFrames:0,blankFrames:0,blankMs:0,coveredFrames:0,projectionFrames:0};
+    sample.eventMarker=window.__journeyTiming?.mark(event);
     // Separate the DOM commit from the first render opportunity. Software
     // rendering can delay a frame even when the name was mounted immediately.
     const mounted=new MutationObserver(()=>{

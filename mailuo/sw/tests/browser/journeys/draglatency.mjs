@@ -24,6 +24,7 @@ function observe(id){
     window.addEventListener('pointermove',move,true);
     window.addEventListener('pointerup',e=>{
       release=sample(e);
+      release.eventMarker=window.__journeyTiming?.mark(e);
       window.removeEventListener('pointermove',move,true);
     },{once:true,capture:true});
     let after=0;

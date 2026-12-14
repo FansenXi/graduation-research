@@ -16,6 +16,7 @@ function observe(input,title){
     const start=event.timeStamp,time=()=>+(performance.now()-start).toFixed(2);
     const sample=window.__topicResponse={title,initialSerial,dispatchMs:time(),pendingFrameMs:null,
       responseMs:null,dialogClosedMs:null,publishedMs:null,geometryMs:null,focusMs:null,visibleMs:null,readyMs:null};
+    sample.eventMarker=window.__journeyTiming?.mark(event);
     function frame(){
       if(sample.pendingFrameMs===null&&form.open&&confirm.disabled&&confirm.textContent.includes('保存'))sample.pendingFrameMs=time();
       if(!form.open){

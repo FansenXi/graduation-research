@@ -1,4 +1,4 @@
-// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data|camera|manage]
+// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data|camera|manage|response]
 import {indexSuite} from './index.mjs';
 // Each step starts at Home on a new loopback server. Inputs crossing a process
 // boundary are always real .mlproj downloads, never generated workspace JSON.
@@ -45,9 +45,25 @@ for(const width of [1440,1024]){
 }
 for(const name of ['manageviews','typeremoval','crossviewlinks','fusionchoices','writefailures'])add('manage',name);
 
+// Assert the editing contract independently of machine speed. The reports
+// record misses and gaps, including the browser's separate presentation clock.
+const responseChecks={
+  MAILUO_EVENT_TIMING:'1',MAILUO_EXPECT_FEEDBACK:'1',MAILUO_REQUIRE_PENDING:'1',MAILUO_REQUIRE_CONTINUOUS:'1',
+  MAILUO_REQUIRE_COALESCED:'1',MAILUO_REQUIRE_CONFIRMED_GROUP:'1',MAILUO_REQUIRE_DIRECT_NODES:'1',
+  MAILUO_REQUIRE_DIRECT_FIELDS:'1',MAILUO_REQUIRE_DIRECT_LINK:'1',MAILUO_REQUIRE_DIRECT_OFFSET:'1',
+  MAILUO_REQUIRE_DIRECT_OFFSET_FREEZE:'1',MAILUO_REQUIRE_DIRECT_SOURCES:'1',
+  MAILUO_REQUIRE_LAZY_OVERLAY:'1',MAILUO_REQUIRE_SHARED_CANVAS_READ:'1',
+};
+for(const name of [
+  'editactivity','topicresponse','editresponse','formfieldsresponse','edgetopicresponse','edgeorderresponse',
+  'formparticipantsresponse','formlayerresponse','formtypedresponse','formsemanticresponse','formenumresponse',
+  'edgebatchresponse','formrootresponse','immediate','draglatency','immediatefield','immediatemixed',
+  'layoutresponse','fieldsequence',
+])add('response',name,name,{env:responseChecks});
+
 const [, ,output,group='all']=process.argv;
 const queue=scenarios.filter(s=>group==='all'||s.group===group);
-if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit, data, camera or manage');
+if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit, data, camera, manage or response');
 const root=resolve(output);
 await mkdir(root);
 const status={group,scenarios:[]};
