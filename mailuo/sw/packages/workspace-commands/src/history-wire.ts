@@ -1,9 +1,14 @@
 // Divide the history text allowance between canonical fragments and the
 // two offset tables that can coexist while preparing a new publication.
 export const offsetBudget=64*1024;
-const offsetsPerPass=offsetBudget/(2*Uint32Array.BYTES_PER_ELEMENT);
+const bytesPerPass=offsetBudget/2;
 type Index={rows:WeakRef<readonly unknown[]>;ends:Uint32Array};
-type Layout={text:string;arrays:Map<string,Index>};
+type WorkspaceIndex={value:WeakRef<object>;positions:Uint32Array};
+type Layout={text:string;arrays:Map<string,Index>;workspace?:WorkspaceIndex};
+// Include the table's map entry, weak reference and key, in addition to its
+// backing buffer. Both the predecessor and successor are live for one pass.
+const indexCost=(key:string,length:number)=>128+2*key.length+length*Uint32Array.BYTES_PER_ELEMENT;
+const hasToJSON=(value:object)=>typeof (value as {toJSON?:unknown}).toJSON==='function';
 type Envelope={version:number;state:object};
 
 /**
@@ -19,16 +24,29 @@ export function createCompactWriter(){
     const hint=last.get(base.state);
     const prior=hint?.text===base.serialized?hint:undefined;
     const arrays=new Map<string,Index>();
-    let available=offsetsPerPass;
+    let available=bytesPerPass;
+    let workspaceIndex:WorkspaceIndex|undefined;
+    // Keep the original stack and receipt tables' priority when allocating
+    // the additional workspace indexes, including when a history is too
+    // large to index every array.
+    let reserved=0;
+    for(const [key,value] of Object.entries(envelope.state)){
+      if((key==='past'||key==='future'||key==='receipts')&&Array.isArray(value)&&Object.isFrozen(value)){
+        const cost=indexCost(key,value.length+1);
+        if(cost<=bytesPerPass-reserved)reserved+=cost;
+      }
+    }
     const chunks:string[]=[];
     let length=0;
     const append=(text:string)=>{chunks.push(text);length+=text.length;};
-    function rows(key:string,values:readonly unknown[]){
-      if(values.length+1>available){append(JSON.stringify(values));return;}
+    function rows(key:string,values:readonly unknown[],workspace=false){
+      const cost=indexCost(key,values.length+1);
+      if(!workspace&&cost<=reserved)reserved-=cost;
+      if(hasToJSON(values)||cost>available-(workspace?reserved:0)){append(JSON.stringify(values));return;}
       const previous=prior?.arrays.get(key);
       const old=previous?.rows.deref();
       const ends=new Uint32Array(values.length+1);
-      available-=ends.length;
+      available-=cost;
       arrays.set(key,{rows:new WeakRef(values),ends});
       append('[');
       ends[0]=length;
@@ -50,6 +68,36 @@ export function createCompactWriter(){
       }
       append(']');
     }
+    function workspaceFields(value:object){
+      // Inherited toJSON hooks can change the encoding of any nested value
+      // without changing its identity. Do not retain or reuse workspace spans
+      // while either JSON container prototype defines one.
+      if(Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON')||hasToJSON(value)){
+        append(JSON.stringify(value));return;
+      }
+      const entries=Object.entries(value).filter(([,item])=>item!==undefined);
+      const cost=indexCost('workspace',entries.length*2);
+      if(cost>available-reserved){append(JSON.stringify(value));return;}
+      available-=cost;
+      const positions=new Uint32Array(entries.length*2);
+      workspaceIndex={value:new WeakRef(value),positions};
+      const old=prior?.workspace?.value.deref();
+      const oldValues=old&&Object.values(old).filter(item=>item!==undefined);
+      const oldPositions=prior?.workspace?.positions;
+      append('{');
+      for(let i=0;i<entries.length;i++){
+        const [key,item]=entries[i];
+        if(i)append(',');
+        append(JSON.stringify(key)+':');
+        positions[2*i]=length;
+        if(Array.isArray(item)&&Object.isFrozen(item))rows('workspace:'+i,item,true);
+        else if(oldValues&&oldPositions&&2*i+1<oldPositions.length&&oldValues[i]===item&&Object.isFrozen(item))
+          append(base.serialized.slice(oldPositions[2*i],oldPositions[2*i+1]));
+        else append(JSON.stringify(item));
+        positions[2*i+1]=length;
+      }
+      append('}');
+    }
     function fields(object:object,top:boolean){
       append('{');
       let first=true;
@@ -59,6 +107,8 @@ export function createCompactWriter(){
         first=false;
         append(JSON.stringify(key)+':');
         if(top&&key==='state')fields(value,false);
+        else if(!top&&key==='workspace'&&value&&typeof value==='object'&&!Array.isArray(value)&&Object.isFrozen(value))
+          workspaceFields(value);
         else if(!top&&(key==='past'||key==='future'||key==='receipts')&&Array.isArray(value)&&Object.isFrozen(value))
           rows(key,value);
         else append(JSON.stringify(value));
@@ -67,7 +117,7 @@ export function createCompactWriter(){
     }
     fields(envelope,true);
     const text=chunks.join('');
-    last=new WeakMap([[owner,{text,arrays}]]);
+    last=new WeakMap([[owner,{text,arrays,workspace:workspaceIndex}]]);
     return text;
   };
 }
