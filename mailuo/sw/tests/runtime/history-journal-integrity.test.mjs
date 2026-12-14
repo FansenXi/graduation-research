@@ -300,3 +300,24 @@ test('directory continuity excludes staging files, gaps and far-future generatio
   await mkdir(path(dir,1));
   await assert.rejects(store.read(id),/invalid history generation/);
 });
+
+test('a warm chain checks all files with bounded concurrency and drains reads before rejecting damage',async()=>{
+  const values=Array.from({length:SNAPSHOT_INTERVAL},(_,i)=>Buffer.from('verified bytes #'+i));
+  const chain=values.map((value,sequence)=>({sequence,digest:createHash('sha256').update(value).digest('hex')}));
+  const tip=chain.length-1;
+  const cached={record:{sequence:tip},chain};
+  let active=0,peak=0;
+  const seen=[];
+  const read=async n=>{
+    seen.push(n);active++;peak=Math.max(active,peak);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;return values[n];
+  };
+  assert.equal(await readFrame(tip,read,cached),cached);
+  assert.equal(active,0);
+  assert.ok(peak>1&&peak<=4);
+  assert.deepEqual(seen.sort((a,b)=>a-b),chain.map(link=>link.sequence));
+  values[0]=Buffer.from('modified');
+  await assert.rejects(readFrame(tip,read,cached),/checksum|chain/);
+  assert.equal(active,0);
+});

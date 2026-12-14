@@ -88,8 +88,14 @@ export async function readFrame(sequence,read,cached){
   const tip=await read(sequence);
   const hash=hashBytes(tip);
   if(cached?.record.sequence===sequence&&hash===cached.chain.at(-1).digest){
-    for(const item of cached.chain.slice(0,-1))
-      check(hashBytes(await read(item.sequence))===item.digest);
+    // Cached dependencies are independent hashes. Read in bounded groups
+    // to limit open handles and release buffers as each digest finishes.
+    const parents=cached.chain.slice(0,-1);
+    for(let i=0;i<parents.length;i+=4){
+      const batch=await Promise.allSettled(parents.slice(i,i+4).map(async item=>
+        check(hashBytes(await read(item.sequence))===item.digest)));
+      for(const item of batch)if(item.status==='rejected')throw item.reason;
+    }
     return cached;
   }
   const frames=[],chain=[];
