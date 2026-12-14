@@ -41,6 +41,10 @@ import {prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig
 
 const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export async function projectSessionIds(root){
+  const entries=await readdir(root,{withFileTypes:true});
+  return entries.filter(entry=>entry.isDirectory()&&uuid.test(entry.name)).map(entry=>entry.name);
+}
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
 const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
@@ -593,21 +597,20 @@ export class LocalProjectAuthority {
   }
 
   async list(){
-    let entries;try{entries=await readdir(this.#root,{withFileTypes:true});}catch(error){if(error?.code==='ENOENT')return [];throw error;}
+    let ids;try{ids=await projectSessionIds(this.#root);}catch(error){if(error?.code==='ENOENT')return [];throw error;}
     const result=[];
-    for(const entry of entries){
-      if(!entry.isDirectory()||!uuid.test(entry.name))continue;
+    for(const id of ids){
       try{
         // Listing a directory must not open an editing session for every project.
-        const session=this.#sessions.get(entry.name)??await this.#loadProject(entry.name);
+        const session=this.#sessions.get(id)??await this.#loadProject(id);
         const current=await session.store.summary();
         if(current.workspaceId!==session.manifest.projectId||current.documentId!==session.documentId)throw Error('项目身份不一致');
-        result.push({sessionId:entry.name,projectId:session.manifest.projectId,name:session.manifest.name,
+        result.push({sessionId:id,projectId:session.manifest.projectId,name:session.manifest.name,
           revision:current.revision,canUndo:current.canUndo,canRedo:current.canRedo,
           createdAt:session.metadata.createdAt??null,source:clone(session.metadata.source??{kind:'unknown'}),
           checkpoints:current.checkpoints});
       }
-      catch{result.push({sessionId:entry.name,error:'项目会话暂时无法读取，原数据仍保留'});}
+      catch{result.push({sessionId:id,error:'项目会话暂时无法读取，原数据仍保留'});}
     }
     return result;
   }

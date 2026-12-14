@@ -113,7 +113,7 @@ function detachedPublication(input){
   }
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
-async function readLatest(root,compactHistory){
+async function readLatest(root,compactHistory,allowMigration=true){
   const number=await sequence(root);
   const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root&&latestVerified.compactHistory===compactHistory?latestVerified:undefined);
   if(frame.inspection)return frame;
@@ -141,6 +141,7 @@ async function readLatest(root,compactHistory){
   // Only noncanonical or old headers need a separate migration decision.
   const envelope=record.serialized.startsWith(currentHeader)||record.serialized.startsWith(compactHeader)?undefined:parseExactJson(record.serialized,'node history session');
   if(envelope?.version===1){
+    if(!allowMigration)throw Error('历史会话尚未迁移，不能在只读导出期间升级。');
     // The old public restore API could seed generation zero with foreign
     // receipts. Preserve them, but never promote them to local commit proof.
     const genesis=parseExactJson(await readFile(join(root,filename(0)),'utf8'),'node history generation zero');
@@ -201,6 +202,14 @@ async function append(root,record,inspection,previous,compactHistory,checkpointE
     remember(root,record,inspection,frame,compactHistory);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
+
+// A rollback copy is a new standalone generation. Keep the session
+// envelope and its exact revision, stacks and request receipts untouched.
+// A source directory must never be upgraded during a read-only export.
+export async function historyForRollback(directory){
+  const {record,inspection}=await readLatest(resolve(directory),true,false);
+  return {record:{...detachedRecord(record),sequence:0},revision:inspection.revision,sourceSequence:record.sequence};
+}
 
 /** One immutable generation is the atomic publication of history and checkpoint metadata. */
 export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}={}){
