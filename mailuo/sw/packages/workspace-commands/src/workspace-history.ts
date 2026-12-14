@@ -286,7 +286,10 @@ let recent:WeakRef<CapturedSession>|undefined;
 // weak handle here. Unrelated sessions must never keep that generation alive.
 let retained:WeakRef<CapturedSession>|undefined;
 // Do not expose writable history state or permit an arbitrary cache seed.
-const withinBudget=createHistoryFootprint();
+// Input JSON has no aliases. applyAction makes fresh past and future arrays
+// (including any displaced redo branch), and a publication appends receipts
+// into a new array. No successor points at the old root containers.
+const withinBudget=createHistoryFootprint({exclusiveRootArrays:true});
 const pins=new WeakMap<object,CapturedSession>();
 export function pinHistoryForStore(serialized:string,budget:number):object|undefined{
   const active=publishing?.deref();

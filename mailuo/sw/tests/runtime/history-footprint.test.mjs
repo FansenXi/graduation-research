@@ -49,3 +49,44 @@ test('history pinning agrees with full accounting after edits, undo, redo, dropp
   check({...base,workspace:structuredClone(base.workspace)});
   assert.equal(fits(base,NaN),false);
 });
+
+test('private publications replace stack storage once and still charge shared, moved and displaced entries',()=>{
+  const fits=createHistoryFootprint({exclusiveRootArrays:true});
+  const workspace={id:'doc',records:[{id:'r'}]};
+  const entry={before:workspace,after:workspace,action:{fields:{name:'旧值'}}};
+  const receipts=Array.from({length:4096},(_,id)=>({id:String(id)}));
+  let current={workspace,past:[],future:Array(4096).fill(entry),receipts};
+  const budget=exact(current)+1024*1024;
+  assert.equal(fits(current,budget),true);
+  function publish(past,future){
+    const base=current;
+    current={workspace,past,future,receipts:[...base.receipts,{id:String(base.receipts.length)}]};
+    const required=exact(current);
+    assert.ok(fits(current,budget,base));
+    const bound=budget-fits.remaining(current,budget);
+    assert.ok(bound>=required,'even the incremental estimate must cover every reachable object');
+    assert.ok(bound-required<=128*1024,'replaced slots must not accumulate with every publication');
+  }
+  // A focused edit can displace a very large redo branch. It retains a new
+  // stack, not the old array, and still owns all of the slots until cancelled.
+  publish([{...entry,displacedFuture:[...current.future]}],[]);
+  publish([],[...current.past[0].displacedFuture]);
+  for(let i=0;i<32;i++){
+    const [moved,...remaining]=current.future;
+    publish([...current.past,{...moved}],remaining);
+  }
+  assert.equal(fits(current,exact(current)-1),false);
+  assert.equal(fits(current,exact(current)),true);
+});
+
+test('general graph accounting keeps reachable aliases of replaced arrays',()=>{
+  const fits=createHistoryFootprint(),workspace={};
+  const future=Array(2048).fill({before:workspace,after:workspace});
+  const first={workspace,past:[],future,receipts:[],other:future};
+  const next={...first,future:[],receipts:[{}]};
+  const budget=1e7;
+  assert.ok(fits(first,budget));
+  assert.ok(fits(next,budget,first));
+  assert.ok(budget-fits.remaining(next,budget)>=exact(next));
+  assert.equal(fits(next,exact(next)-1),false);
+});
