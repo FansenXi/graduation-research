@@ -152,3 +152,28 @@ test('conflicting durable request identity is never treated as a stale uncommitt
   assert.deepEqual(opened.client.pending(),pending);
   assert.equal((await opened.client.snapshot()).workspace.records[0].fields.name,'另一笔修改');
 });
+
+for(const lost of [false,true]){
+  test('a later layer draft cannot alter an in-flight '+(lost?'replay':'acknowledgement'),async t=>{
+    const {service,host,opened,loseNext}=await fixture(t);
+    const created=(await service.commitCanvasNode(await service.previewCanvasNode('default',input,0,()=>true))).workspace;
+    host.workspace=created;
+    const layer=created.view.authoredDisplay.layers[0],visible=!layer.visible;
+    const draft={type:'visibility',id:layer.id,visible};
+    if(lost)loseNext('commit-layer-visibility');
+    const pending=service.commitLayerVisibility(created.view.id,draft);
+    draft.visible=!visible;draft.id='another-draft';
+    let result;
+    if(lost){
+      await assert.rejects(pending,ProjectEditOutcomeError);
+      assert.equal(opened.client.pending().request.intent.action.id,layer.id);
+      result=await service.recoverEditOutcome(()=>true);
+      assert.equal(result.outcome,'committed');
+    }else result=await pending;
+    assert.equal(result.workspace.view.authoredDisplay.layers[0].visible,visible);
+    assert.equal(opened.client.pending(),undefined);
+    assert.equal(await opened.client.revision(),2);
+    host.workspace=result.workspace;
+    assert.deepEqual((await service.edit({kind:'undo'})).workspace.exchangeState.raw,created.exchangeState.raw);
+  });
+}

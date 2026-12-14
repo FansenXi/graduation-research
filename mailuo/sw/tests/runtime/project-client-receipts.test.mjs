@@ -3,7 +3,7 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const code=await build({entryPoints:['apps/web-react/src/project-client.ts'],bundle:true,format:'esm',write:false});
-const {ProjectClient,ProjectPlanResultUnknown,ProjectResultUnknown}=await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].contents).toString('base64'));
+const {ProjectClient,ProjectPlanResultUnknown,ProjectResultUnknown,submittedPlan}=await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].contents).toString('base64'));
 
 function fixture(t){
   const storage=new Map(),sent=[],sessionId='会话 "ß"\\',clientId='client }"quoted"',client=new ProjectClient('token',sessionId,clientId);
@@ -110,4 +110,42 @@ test('new history actions are detached once, then verified or recovered against 
     assert.equal(error.request.expectedRevision,33);
     assert.deepEqual(error.request.action,captured.action);return true;
   });
+});
+
+test('verified history acknowledges the reserved bytes once, without clearing a later writer',async t=>{
+  const {client,storage,key,request,record}=fixture(t);
+  const stringify=JSON.stringify;
+  let encodes=0;
+  t.mock.method(JSON,'stringify',function(obj,...args){
+    if(obj?.action?.kind==='edit')encodes++;
+    return stringify(obj,...args);
+  });
+  const exchange={};
+  const first=await client.commitAction(request.action,{revision:0},exchange);
+  assert.equal(encodes,1);
+  client.acknowledge('commit',first.request,exchange);
+  assert.equal(encodes,1);
+  assert.equal(client.pending(),undefined);
+  const second=await client.commitAction(request.action,{revision:1},exchange);
+  const later=stringify(record('commit',{...second.request,requestId:'newer-writer'}));
+  storage.set(key,later);
+  client.acknowledge('commit',second.request,exchange);
+  assert.equal(storage.get(key),later);
+});
+
+
+test('the exchange exposes a detached plan only after transport and only to the same owner and path',async t=>{
+  const {client,request}=fixture(t);
+  const path='commit-example',exchange={},original=structuredClone(request),unknown={};
+  const pending=client.commitPlan(path,request,undefined,exchange);
+  assert.equal(submittedPlan(exchange,client,path,unknown),unknown);
+  request.action.operations.length=0;
+  await pending;
+  assert.equal(submittedPlan(exchange,client,'commit-other',unknown),unknown);
+  assert.equal(submittedPlan(exchange,{},path,unknown),unknown);
+  const captured=submittedPlan(exchange,client,path,unknown);
+  assert.deepEqual(captured,original);
+  client.acknowledge(path,captured,exchange);
+  assert.equal(submittedPlan(exchange,client,path,unknown),unknown);
+  assert.equal(client.pending(),undefined);
 });

@@ -6,7 +6,7 @@ import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/sr
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,workspaceSource,type Workspace,type RecordCreationIntent} from './workspace.js';
-import {ProjectClient,ProjectResultUnknown,ProjectHistoryNotCommitted,ProjectPlanResultUnknown,ProjectPlanExpired,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest,type RemoteCommitResult} from './project-client.js';
+import {ProjectClient,ProjectResultUnknown,ProjectHistoryNotCommitted,ProjectPlanResultUnknown,ProjectPlanExpired,submittedPlan,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest,type RemoteCommitResult} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
 import type {LiveContextPin} from './live-context-pin.js';
@@ -199,15 +199,28 @@ export class ProjectService {
     const remote=this.#remote,host=this.#host(),current=host.workspace;
     if(!remote||!current||host.readOnly||this.#editing||remote.pending||remote.pendingPlan||remote.snapshot.revision!==revision)throw Error('工作区已变化，请重新预览。');
     this.#editing=true;this.#mutation++;
+    const encoded=new CommitWorkspaceText(),{client}=remote;
     let received=false,published=false;
     try{
-      const encoded=new CommitWorkspaceText();
-      const result=await remote.client.commitPlan(path,input,remote.snapshot,encoded);received=true;published=result.status==='committed';
+      const result=await client.commitPlan(path,input,remote.snapshot,encoded);
+      received=true;published=result.status==='committed';
       const workspace=selectWorkspaceView(await parseProjectWorkspace(encoded.take(result),graphCandidate(current,remote.snapshot,result)),current.view.id);
       if(this.#remote!==remote)throw Error('项目会话已变化');
       verify?.(workspace);
-      remote.client.acknowledge(path,input);remote.snapshot=result;return {state:this.historyState()!,workspace};
-    }catch(error){if(error instanceof ProjectPlanExpired&&!received)remote.client.acknowledge(path,input);if(error instanceof ProjectPlanResultUnknown||received){remote.pendingPlan={path,request:structuredClone(input)};const outcome=published?'committed':'unknown';this.#host().outcome(outcome);throw new ProjectEditOutcomeError(outcome,true);}throw error;}
+      client.acknowledge(path,submittedPlan(encoded,client,path,input),encoded);
+      remote.snapshot=result;
+      return {state:this.historyState()!,workspace};
+    }catch(error){
+      const request=error instanceof ProjectPlanResultUnknown?error.request:submittedPlan(encoded,client,path,input);
+      if(error instanceof ProjectPlanExpired&&!received)client.acknowledge(path,request,encoded);
+      if(error instanceof ProjectPlanResultUnknown||received){
+        remote.pendingPlan={path,request};
+        const outcome=published?'committed':'unknown';
+        this.#host().outcome(outcome);
+        throw new ProjectEditOutcomeError(outcome,true);
+      }
+      throw error;
+    }
     finally{this.#editing=false;}
   }
   async previewCopy(request:CitationPreservingCopyRequest):Promise<ProjectCopyPreview>{
@@ -701,7 +714,7 @@ export class ProjectService {
         received=request;published=result.status==='committed';
         const workspace=selectWorkspaceView(await parseProjectWorkspace(encoded.take(result),graphCandidate(current,remote.snapshot,result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
-        remote.client.acknowledge('commit',request);remote.snapshot=result;
+        remote.client.acknowledge('commit',request,encoded);remote.snapshot=result;
         return {state:this.historyState()!,workspace};
       }catch(error){
         const pending=error instanceof ProjectResultUnknown?error.request:received;

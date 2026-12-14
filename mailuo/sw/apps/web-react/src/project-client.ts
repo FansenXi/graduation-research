@@ -49,6 +49,19 @@ export class ProjectPlanExpired extends Error {
 }
 export interface PendingProjectRequest {version:1;sessionId:string;clientId:string;path:string;request:unknown;}
 
+// One handoff per in-flight commit. The request belongs to the transport,
+// never to a mutable form. Neither the project snapshot nor the client keeps
+// the request body after the caller releases the handoff.
+interface Reservation {client:ProjectClient;path:string;request:unknown;raw:string}
+const reservations=new WeakMap<CommitWorkspaceText,Reservation>();
+function reservationOf(exchange:CommitWorkspaceText|undefined,client:ProjectClient,path:string){
+  const value=exchange&&reservations.get(exchange);
+  return value?.client===client&&value.path===path?value:undefined;
+}
+export function submittedPlan(exchange:CommitWorkspaceText,client:ProjectClient,path:string,fallback:unknown){
+  return reservationOf(exchange,client,path)?.request??fallback;
+}
+
 export class ProjectClient {
   private constructor(private readonly token:string,readonly sessionId:string,readonly clientId:string,readonly resumedPending=false) {}
 
@@ -88,12 +101,17 @@ export class ProjectClient {
     const existing=this.pending(),body=JSON.stringify(request);
     if(!body)throw Error('待保存的请求无效。');
     if(existing&&(existing.path!==path||JSON.stringify(existing.request)!==body))throw Error('请先核对先前请求的结果。');
-    if(!existing)sessionStorage.setItem(this.pendingKey,this.pendingText(path,body));
-    return {body,recovering:!!existing};
+    const raw=this.pendingText(path,body);
+    if(!existing)sessionStorage.setItem(this.pendingKey,raw);
+    return {body,recovering:!!existing,reservation:{client:this,path,request,raw}};
   }
-  private release(path:string,request:unknown):void{
+  private release(path:string,request:unknown,reservation?:Reservation):void{
     const raw=sessionStorage.getItem(this.pendingKey);
     if(!raw)return;
+    if(reservation&&reservation.request===request&&reservation.raw===raw){
+      sessionStorage.removeItem(this.pendingKey);
+      return;
+    }
     const body=JSON.stringify(request);
     // Read storage again, even after success. A later writer may own it.
     // Recovered sessions may have a different client ID or key order.
@@ -103,7 +121,11 @@ export class ProjectClient {
     }
     sessionStorage.removeItem(this.pendingKey);
   }
-  acknowledge(path:string,request:unknown):void{this.release(path,request);}
+  acknowledge(path:string,request:unknown,exchange?:CommitWorkspaceText):void{
+    const reservation=reservationOf(exchange,this,path);
+    this.release(path,request,reservation);
+    if(exchange&&reservation)reservations.delete(exchange);
+  }
   static async list():Promise<RemoteProjectListing[]>{const token=this.token();return this.value(await this.send(token,'/api/sessions'));}
   static async create(name:string):Promise<{client:ProjectClient;snapshot:RemoteProjectConnection}> {
     const token=this.token(),response=await this.send(token,'/api/sessions',{
@@ -176,7 +198,7 @@ export class ProjectClient {
   }
   async commitPlan(path:string,input:unknown,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
     const request=structuredClone(input);let response:Response;
-    const {body,recovering}=this.reserve(path,request);
+    const {body,recovering,reservation}=this.reserve(path,request);
     try{response=await this.request(path,{method:'POST',headers:commitHeaders(base),body});}
     catch{throw new ProjectPlanResultUnknown(path,request);}
     if(response.status>=500||response.status===408||response.status===429)throw new ProjectPlanResultUnknown(path,request);
@@ -184,11 +206,18 @@ export class ProjectClient {
       let failure:unknown;
       try{failure=await response.json();}catch{throw new ProjectPlanResultUnknown(path,request);}
       const message=typeof (failure as {error?:unknown})?.error==='string'?(failure as {error:string}).error:'项目服务操作失败';
-      if(message==='操作预览已失效，请重新预览')throw new ProjectPlanExpired(path,(request as {direct?:boolean})?.direct===true);
-      if(!recovering)this.release(path,request);
+      if(message==='操作预览已失效，请重新预览'){
+        if(encoded)reservations.set(encoded,reservation);
+        throw new ProjectPlanExpired(path,(request as {direct?:boolean})?.direct===true);
+      }
+      if(!recovering)this.release(path,request,reservation);
       throw Error(message);
     }
-    try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectPlanResultUnknown(path,request);}
+    try{
+      const result=await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);
+      if(encoded)reservations.set(encoded,reservation);
+      return result;
+    }catch{throw new ProjectPlanResultUnknown(path,request);}
   }
   /** New edits own their input until verification. Only hand the detached
    * request back alongside its reply or in the recovery error. */
@@ -202,7 +231,7 @@ export class ProjectClient {
     return this.sendHistory(structuredClone(input),base,encoded);
   }
   private async sendHistory(request:RemoteHistoryRequest,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult>{
-    const {body,recovering}=this.reserve('commit',request);
+    const {body,recovering,reservation}=this.reserve('commit',request);
     let response:Response;
     try{response=await this.request('commit',{method:'POST',headers:commitHeaders(base),body});}
     catch{throw new ProjectResultUnknown(request);}
@@ -210,7 +239,7 @@ export class ProjectClient {
     if(!response.ok){
       let failure:unknown;
       try{failure=await response.json();}catch{throw new ProjectResultUnknown(request);}
-      if(!recovering)this.release('commit',request);
+      if(!recovering)this.release('commit',request,reservation);
       if(response.status===409&&failure&&typeof failure==='object'){
         const proof=failure as Record<string,unknown>;
         if(proof.code==='history-not-committed'&&proof.requestId===request.requestId&&
@@ -220,7 +249,11 @@ export class ProjectClient {
       }
       throw Error(typeof (failure as {error?:unknown})?.error==='string'?(failure as {error:string}).error:'项目服务操作失败');
     }
-    try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectResultUnknown(request);}
+    try{
+      const result=await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);
+      if(encoded)reservations.set(encoded,reservation);
+      return result;
+    }catch{throw new ProjectResultUnknown(request);}
   }
   async export(expectedRevision:number):Promise<{revision:number;bytes:Uint8Array}> {
     const response=await this.request('export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision})});
