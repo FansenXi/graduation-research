@@ -1,22 +1,36 @@
-import type {ViewDefinition} from '../../core-model/src/index.js';
-import {inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
+import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 import {sameValue} from './value-equality.js';
 
 type Json=Record<string,any>;
 export interface BindingChange {viewId:string;displayId:string;branchId:string;relationId:string;participantId:string;nodeDisplayId:string;
   participantChanged:boolean;displayChanged:boolean;relationChanged:boolean;}
+/** Borrow the checked display only during synchronous structural analysis.
+ * No config, display or branch object is stored on the returned plan. */
+export function structuralDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
+  if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))return;
+  const value=view[AUTHORED_DISPLAY_KEY];
+  return checkAuthoredDisplay(value)?value:undefined;
+}
 /** Find unknown metadata which may describe a binding whose branch identity survives.
  * Known text, typed fields, archives and other identity domains are classified by
  * the same workspace scanner used for deletions. */
 export function analyzeRetainedBindings(before:Json,candidate:Json,viewId:string):{changes:BindingChange[];blockers:string[]}{
   const oldView=(before.views as ViewDefinition[]).find(v=>v.id===viewId),newView=(candidate.views as ViewDefinition[]).find(v=>v.id===viewId);
   if(!oldView||!newView)return {changes:[],blockers:[]};
-  const old=inspectAuthoredDisplay(oldView),next=inspectAuthoredDisplay(newView);
-  if(old.status!=='authored'||next.status!=='authored')return {changes:[],blockers:[]};
+  const old=structuralDisplay(oldView),next=structuralDisplay(newView);
+  if(!old||!next)return {changes:[],blockers:[]};
+  return compareDisplayBindings(before,candidate,newView,old,next);
+}
+
+/** Both display configurations have already been checked for this view. */
+export function compareDisplayBindings(before:Json,candidate:Json,newView:ViewDefinition,
+  old:AuthoredDisplayConfig,next:AuthoredDisplayConfig):{changes:BindingChange[];blockers:string[]}{
+  const viewId=newView.id;
   const changes:BindingChange[]=[];
-  for(const display of old.config.relationDisplays){
-    const target=next.config.relationDisplays.find(item=>item.id===display.id);if(!target)continue;
+  for(const display of old.relationDisplays){
+    const target=next.relationDisplays.find(item=>item.id===display.id);if(!target)continue;
     for(const branch of display.branches){
       const newBranch=target.branches.find(item=>item.id===branch.id);if(!newBranch)continue;
       if(display.relationId!==target.relationId||branch.role!==newBranch.role||branch.participantId!==newBranch.participantId||branch.nodeDisplayId!==newBranch.nodeDisplayId)
@@ -42,8 +56,8 @@ export function analyzeRetainedBindings(before:Json,candidate:Json,viewId:string
       !/^workspace\/(records|relations)\/\d+\/fields$/.test(s);
   };
   for(const change of changes){
-    const displayIndex=next.config.relationDisplays.findIndex(item=>item.id===change.displayId),branchIndex=next.config.relationDisplays[displayIndex]!.branches.findIndex(item=>item.id===change.branchId);
-    const oldDisplay=old.config.relationDisplays.find(item=>item.id===change.displayId)!,newDisplay=next.config.relationDisplays[displayIndex]!;
+    const displayIndex=next.relationDisplays.findIndex(item=>item.id===change.displayId),branchIndex=next.relationDisplays[displayIndex]!.branches.findIndex(item=>item.id===change.branchId);
+    const oldDisplay=old.relationDisplays.find(item=>item.id===change.displayId)!,newDisplay=next.relationDisplays[displayIndex]!;
     const oldBranch=oldDisplay.branches.find(item=>item.id===change.branchId)!,newBranch=newDisplay.branches[branchIndex]!;
     for(const [prior,after,known,where] of [[oldDisplay,newDisplay,['id','relationId','layerId','branches'],'关系显示'],[oldBranch,newBranch,['id','role','participantId','nodeDisplayId'],'关系分支']] as const){
       for(const [key,value] of Object.entries(prior))if(!(known as readonly string[]).includes(key)&&!sameValue(value,(after as Json)[key]))

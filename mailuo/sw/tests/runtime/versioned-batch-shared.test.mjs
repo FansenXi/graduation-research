@@ -88,3 +88,28 @@ test('V3 batch validation keeps post-edit metadata and isolates repeated prepara
   invalid.records[1].typeId='invalid-type';
   await assert.rejects(cliBatch(invalid,operations));
 });
+
+test('structural analysis and emitted view changes preserve positions and isolate their extension data',async()=>{
+  for(const mode of ['empty','untouched','moved','replaced']){
+    const raw=await migrateWorkspaceV2ToV3(v2()),view=raw.views[0];
+    const layer=view.authoredDisplay.layers[0];
+    layer.extra={notes:['keep']};
+    if(mode==='empty')view.positions={};
+    const before=structuredClone(raw);
+    const ops=[{type:'layer.visibility.set',id:layer.id,visible:!layer.visible}];
+    if(mode==='replaced')ops.push({type:'position.remove',id:'person:a'});
+    if(mode==='moved'||mode==='replaced')ops.push({type:'position.set',id:'person:a',x:8,y:6});
+    const result=await commands.prepareVersionedWorkspaceBatch(raw,[{type:'view.edit',viewId:view.id,operations:ops}]);
+    const change=result.changes.find(x=>x.kind==='view');
+    assert.deepEqual(change.before.value,view);
+    assert.deepEqual(change.after.value,result.workspace.views[0]);
+    const changed=result.workspace.views[0];
+    assert.equal(changed.authoredDisplay.layers[0].visible,!layer.visible);
+    if(mode==='moved')assert.deepEqual(changed.positions['person:a'],{x:8,y:6,vendor:{keep:'位置扩展'}});
+    if(mode==='replaced')assert.deepEqual(changed.positions['person:a'],{x:8,y:6});
+    change.before.value.authoredDisplay.layers[0].extra.notes.push('before');
+    change.after.value.authoredDisplay.layers[0].extra.notes.push('after');
+    assert.deepEqual(changed.authoredDisplay.layers[0].extra,{notes:['keep']});
+    assert.deepEqual(raw,before);
+  }
+});

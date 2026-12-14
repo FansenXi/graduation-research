@@ -202,10 +202,15 @@ function retainPositionMetadata(before:JsonObject,prepared:any,operations:unknow
   for(const view of prepared.workspace.views??[]){
     const old=originals.get(view.id);
     if(!old||old===view||!object(old.positions)||!object(view.positions))continue;
+    let restored=false;
     for(const [id,position] of Object.entries(view.positions)){
-      if(!removed.has(JSON.stringify([view.id,id]))&&object(position)&&object(old.positions[id]))
+      if(!removed.has(JSON.stringify([view.id,id]))&&object(position)&&object(old.positions[id])&&position!==old.positions[id]){
         view.positions[id]=retainUnknownFields(old.positions[id],position,new Set(['x','y']));
+        restored=true;
+      }
     }
+    // Without any restored position the change already owns the edited view.
+    if(!restored)continue;
     const change=prepared.changes.find((item:any)=>item.kind==='view'&&item.id===view.id);
     if(change?.after?.present)change.after.value=structuredClone(view);
   }
