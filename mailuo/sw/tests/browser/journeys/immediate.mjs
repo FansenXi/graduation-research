@@ -135,6 +135,10 @@ export async function run(ctx){
         assert.ok(Math.hypot(point.x-b.x-b.width/2,point.y-b.y-b.height/2)<2);
       }
       assert.equal(sample.requests.filter(req=>req.operation==='commit-canvas-node'&&req.status===200).length,1);
+      if(process.env.MAILUO_REQUIRE_DIRECT_NODES==='1'){
+        assert.deepEqual(sample.requests.filter(req=>req.operation?.endsWith('-canvas-node')).map(req=>req.operation),
+          ['commit-canvas-node'],'创建一个节点只能发送一笔建点请求');
+      }
       console.log(name,sample.firstFrameMs,sample.commitResponseMs,sample.labelMs,sample.countMs,
         {unlabelled:sample.unlabelledFrames,blank:sample.blankFrames,blankMs:sample.blankMs});
     });
