@@ -4997,7 +4997,7 @@ function App(){
         </div>}
       </div>
       {reveal&&<div className="canvas-reveal-banner" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button><button type="button" className="popup-close" aria-label="关闭临时定位提示" onClick={endReveal}>×</button></div>}
-      {ws&&projection&&(!empty||canvasCreateMode)?<SpatialWorkspace key={workspaceCacheKey} projectionPending={spatialProjectionPending}
+      {ws&&projection?<SpatialWorkspace key={workspaceCacheKey} dormant={empty&&!canvasCreateMode} projectionPending={spatialProjectionPending}
         viewScopeId={viewScopeId}
         temporaryNavigation={!!reveal}
         controls={spatialControls}

@@ -45,7 +45,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
   const readyRef = useRef(false);
   const transitions=useMemo(()=>new ProjectionTransitions(),[]);
-  const directEdit=!!adapter.authoredLayers&&!props.readingContext;
+  const directEdit=!!props.dormant||!!adapter.authoredLayers&&!props.readingContext;
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
   const currentIds=useMemo(()=>new Set(projection.nodes.map(node=>node.renderId)),[projection.nodes]);
@@ -358,6 +358,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const rings=useMemo(()=>readingRings(accent),[accent]);
   const hoverRing=adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId
     ?hoveredId:undefined;
+  if(props.dormant)return null;
   return <>
     {/* The primary outline belongs to the scene. Retarget its transform
         instead of discarding the final user of the WebGL program. */}

@@ -138,7 +138,7 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
   render():ReactNode{return this.state.failed?null:this.props.children;}
 }
 
-interface SceneBridgeProps extends Pick<SpatialCanvasProps,'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
+interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
   // DOM overlays read these inputs when the next frame is published.
   roleSelectionEnabled:boolean;
   labelFocusIds?:ReadonlySet<string>;
@@ -191,7 +191,7 @@ function SceneBridge(props:SceneBridgeProps){
     const continuous=state.frameloop==='always'||(!!props.readingContext&&props.runtime.continuing);
     props.runtime.overlays.render(performance.now(),continuous);
   },-800);
-  return <GraphScene
+  return <GraphScene dormant={props.dormant}
     runtime={props.runtime}
     projection={props.adapter.projection}
     adapter={props.adapter}
@@ -1634,14 +1634,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // Only the legacy time-driven edge shader and live diagnostics need
   // continuous frames. A reading camera and authored transitions wake
   // their own frames until they settle, just like editing gestures.
-  const demand=adapter.authoredLayers&&!debugOpen;
+  // The empty editor is the same working canvas as the first node and
+  // its undo. It has no time-driven edges and can sleep between commands.
+  const demand=props.dormant||adapter.authoredLayers&&!debugOpen;
   // Reading preview: the HUD names the single layer the reading focus lives in (its label, never the bare id).
   const readingLayerId=props.readingContext?.layerId??null;
   const roleSelection=readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined;
   const readingLayerLabel=readingLayerId?adapter.spatialConfig.layers.find(layer=>layer.id===readingLayerId)?.label:undefined;
 
   return <div
-    className="spatial-canvas-host"
+    className="spatial-canvas-host" inert={props.dormant||undefined}
     ref={containerRef}
     data-spatial-host="1"
     data-quality={props.qualityTier}
@@ -1656,7 +1658,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<CommittedScene
+        {rig&&<CommittedScene dormant={props.dormant}
           selectedRelationId={props.selectedRelationId}
           selectedRelationRenderId={props.selectedRelationRenderId}
           roleSelectionEnabled={!!roleSelection}
@@ -1685,6 +1687,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       </Canvas>
     </CanvasErrorBoundary>}
 
+    {!props.dormant&&<>
     <LabelLayer
       projection={adapter.projection}
       adapter={adapter}
@@ -1758,6 +1761,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       onSimulateContextLoss={handleSimulateContextLoss}
     />}
 
+    </>}
     {fallback&&<div className="spatial-fallback" role="alert" data-spatial-fallback="1">
       <p>三维画布暂不可用</p>
     </div>}

@@ -184,6 +184,8 @@ export interface ReadingContext {
 }
 
 export interface SpatialSceneProps {
+  /** Empty author workspace. Keep the renderer without scene content or controls. */
+  dormant?:boolean;
   projection:SpatialProjection;
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
@@ -311,6 +313,8 @@ interface ReadingInteraction {
 }
 
 export interface SpatialCanvasProps extends ReadingInteraction {
+  /** Empty author workspace. Keep the renderer without scene content or controls. */
+  dormant?:boolean;
   dragPreview?:import('./drag-preview.js').DragPreview;
   authoredUnitScale?:number;
   projectionPending?:boolean;
@@ -361,6 +365,8 @@ export interface SpatialCanvasProps extends ReadingInteraction {
 }
 
 export interface SpatialWorkspaceProps extends ReadingInteraction {
+  /** Empty author workspace. Keep the renderer without scene content or controls. */
+  dormant?:boolean;
   editAttention?:ReadingContext;
   viewScopeId?:string;
   projectionPending?:boolean;

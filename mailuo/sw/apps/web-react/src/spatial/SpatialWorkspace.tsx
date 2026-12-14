@@ -1,5 +1,5 @@
 import {semanticGeometry} from '../authored-edge-semantics.js';
-import {useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {SpatialWorkspaceProps, QualityTier, SpatialHandle} from './contracts.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
@@ -13,6 +13,21 @@ import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.
  * Camera / gesture / WebGL details live in `interaction/` and `scene/`.
  */
 export function SpatialWorkspace(props:SpatialWorkspaceProps){
+  // The first useful scene never waits for a scheduled task. When the
+  // editor opens empty, let the project controls commit and paint first.
+  const [mounted,setMounted]=useState(()=>!props.dormant);
+  useEffect(()=>{
+    if(mounted)return;
+    if(!props.dormant){setMounted(true);return;}
+    if(!window.requestIdleCallback)return;
+    const id=window.requestIdleCallback(()=>setMounted(true));
+    return ()=>window.cancelIdleCallback(id);
+  },[mounted,props.dormant]);
+  if(!mounted&&props.dormant)return null;
+  return <WorkspaceScene {...props}/>;
+}
+
+function WorkspaceScene(props:SpatialWorkspaceProps){
   const motion=useMotionConfig();
   const reducedMotion=useReducedMotion();
   const [attempt,setAttempt]=useState(0);
@@ -103,6 +118,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
 
   const retry=()=>{setFallback(null);previousError.current=null;setAttempt(value=>value+1);};
 
+  if(props.dormant&&(adapterError||fallback||!adapter))return null;
   if(adapterError){
     return <div className="spatial-fallback" data-spatial-fallback="adapter" role="alert">
       <p>三维画布暂不可用</p>
@@ -122,7 +138,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   }
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
-    <SpatialCanvas key={attempt}
+    <SpatialCanvas key={attempt} dormant={props.dormant}
       projectionPending={props.projectionPending}
       viewId={props.view.id}
       viewScopeId={props.viewScopeId}
