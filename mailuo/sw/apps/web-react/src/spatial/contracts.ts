@@ -89,6 +89,7 @@ export interface CameraRigLike {
   readonly camera:PerspectiveCamera;
   getState():CameraStateSnapshot;
   update(dtSeconds:number):void;
+  isMoving?():boolean;
   resize(width:number,height:number):void;
   fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void;
   animateTo(target:{position?:Vec3;target?:Vec3;distance?:number;yaw?:number;pitch?:number;duration?:number}):void;

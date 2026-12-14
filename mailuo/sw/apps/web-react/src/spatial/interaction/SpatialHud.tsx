@@ -59,7 +59,7 @@ function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined
 
 /**
  * Keep navigation available without covering the graph with live technical readouts.
- * It polls shared mutable state on `motion.hudThrottleMs` instead of re-rendering per frame.
+ * Publish at most once per throttle period, including the last frame before sleep.
  */
 export function SpatialHud(props:SpatialHudProps){
   const propsRef=useRef(props);
@@ -121,15 +121,22 @@ export function SpatialHud(props:SpatialHudProps){
 
   useEffect(()=>{
     const interval=Math.max(60,props.throttleMs);
-    const timer=window.setInterval(()=>{
+    let timer:number|undefined,last=0;
+    const publish=()=>{
+      timer=undefined;
+      last=performance.now();
       const next=read();
       setReadout(next);
       if(!distanceEditing.current)setDistanceDraft(next.distance.toFixed(2));
-    },interval);
-    return ()=>window.clearInterval(timer);
-    // `read` closes over propsRef only, so a single timer per throttle setting is enough.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[props.throttleMs]);
+    };
+    // The scene may stop immediately after a change. Coalesce moving frames
+    // into a trailing read of the latest counts, without polling while idle.
+    const detach=props.runtime.overlays.register('hud',now=>{
+      if(timer===undefined)timer=window.setTimeout(publish,Math.max(0,last+interval-now));
+    });
+    props.runtime.requestFrame();
+    return ()=>{detach();window.clearTimeout(timer);};
+  },[props.runtime,props.throttleMs]);
 
   function commitDistance(){
     if(!distanceEditing.current)return;

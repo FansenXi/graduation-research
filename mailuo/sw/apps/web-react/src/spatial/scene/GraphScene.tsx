@@ -46,6 +46,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const layerTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 240, reducedMotion }), []);
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
+  const continuing=useRef(false);
+  const currentIds=useMemo(()=>new Set(projection.nodes.map(node=>node.renderId)),[projection.nodes]);
   const propsRef = useRef(props);
   propsRef.current = props;
   const nodeCache = useRef(new Map<string, SpatialNode>());
@@ -93,7 +95,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     }
     return participants;
   },[projection.edges]);
-  const { gl, size } = useThree();
+  const { gl, size, invalidate } = useThree();
 
   useEffect(() => {
     nodeTransitions.setOptions({ tauMs: motion.detailEnterMs * .45, reducedMotion });
@@ -104,8 +106,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     runtime.reducedMotion = reducedMotion;
     runtime.camera = camera;
     runtime.setProjection(projection, adapter);
-    const current = new Set(projection.nodes.map(node => node.renderId));
-    for (const renderId of nodeCache.current.keys()) if (!current.has(renderId)) nodeTransitions.setNodeTarget(renderId, 0);
+    invalidate();
+    for (const renderId of nodeCache.current.keys()) if (!currentIds.has(renderId)) nodeTransitions.setNodeTarget(renderId, 0);
     for (const node of projection.nodes) { nodeTransitions.setNodeTarget(node.renderId, 1); nodeCache.current.set(node.renderId, node); }
     for (const layer of projection.layers) layerTransitions.setLayerTarget(layer.id, layer.weightTarget);
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
@@ -115,7 +117,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       nodeTransitions.setOptions({tauMs: (leaving ? motion.detailExitMs * .22 : motion.detailEnterMs * .45)});
       previousLevel.current = projection.level;
     }
-  }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions]);
+  }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions, invalidate, currentIds]);
 
   useEffect(()=>{
     runtime.pickRelation=(point,accept)=>adapter.authoredLayers
@@ -140,19 +142,30 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     return () => observer?.disconnect();
   }, []);
 
-  useFrame((_state, delta) => {
-    const rawDelta = Math.min(1, Math.max(.0005, delta));
-    const dt = Math.min(.08, rawDelta);
+  useFrame((state, delta) => {
+    const demand=state.frameloop==='demand';
+    // On first paint after sleep R3F reports the idle interval as delta.
+    const waking=demand&&!continuing.current;
+    const rawDelta=Math.min(1,Math.max(.0005,delta));
+    const dt=Math.min(waking?1/60:.08,rawDelta);
     elapsedRef.current += dt;
     camera.update(dt);
     if (!readyRef.current) { readyRef.current = true; propsRef.current.onReady?.(); }
 
     nodeTransitions.step(dt * 1000);
     layerTransitions.step(dt * 1000);
-    const currentIds = new Set(projection.nodes.map(node => node.renderId));
+    let transitioning=false;
+    // Exponential approaches have an infinite tail. Clamp to the exact
+    // target within 0.0001, well below an 8-bit opacity increment.
+    const settle=(value:number,target:number)=>{
+      if(!demand)return value;
+      if(Math.abs(value-target)<.0001)return target;
+      transitioning=true;
+      return value;
+    };
     const frames = new Map<string, RuntimeNodeFrame>();
     const layerWeights = runtime.layerWeights;
-    for (const layer of projection.layers) layerWeights.set(layer.id, layerTransitions.layerWeight(layer.id));
+    for (const layer of projection.layers) layerWeights.set(layer.id, settle(layerTransitions.layerWeight(layer.id),layer.weightTarget));
 
     const researchLayerId = projection.layers.find(layer => layer.semanticLevel === 'research')?.id;
     const detailWeight=researchLayerId?(layerWeights.get(researchLayerId)??0):0;
@@ -182,7 +195,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         optics.set(id,overheadFocus((depth-plane.corners[0][2])/decks.spacing));
     }
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
-      const weight = nodeTransitions.nodeWeight(node.renderId);
+      const weight = settle(nodeTransitions.nodeWeight(node.renderId),currentIds.has(node.renderId)?1:0);
       if (weight <= .02) return null;
       const expanded = smooth(clamp01(weight));
       const layerWeight = layerWeights.get(node.layerId) ?? 0;
@@ -278,6 +291,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       if(edge.endpointRenderIds.some(endpoint=>!currentIds.has(endpoint))&&edge.endpointRenderIds.every(endpoint=>frames.has(endpoint)))fadingEdges.push(edge);
       else edgeCache.current.delete(renderId);
     }
+    if(demand&&transitioning)state.invalidate();
+    continuing.current=transitioning||!!camera.isMoving?.();
     runtime.frames = frames;
     runtime.frameSerial++;
 
@@ -306,9 +321,12 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
 
     const stats = statsRef.current;
     const now = performance.now();
-    stats.samples.push({ t: now, ms: rawDelta * 1000 });
+    // A sleep gap is not a slow frame. Keep diagnostics based on measured
+    // render intervals instead of the capped simulation step above.
+    if(waking)stats.samples.length=0;
+    else stats.samples.push({ t: now, ms: rawDelta * 1000 });
     if (stats.samples.length > 180) stats.samples.shift();
-    if (now - stats.lastPublish > 500) {
+    if (stats.samples.length>1 && now - stats.lastPublish > 500) {
       stats.lastPublish = now;
       const sorted = stats.samples.map(sample => sample.ms).sort((a, b) => a - b);
       const pickRatio = (ratio: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * ratio))]! : 0;

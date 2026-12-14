@@ -31,7 +31,7 @@ export interface ReadingLinkDiagnostic {
 
 /**
  * Shared mutable frame state. Written by WebGL scene components inside `useFrame`,
- * read by the DOM label layer and pointer picking via their own rAF loops.
+ * read by the DOM overlays after geometry is published and by pointer picking.
  * Nothing in this object is React state, so camera motion does not re-render the component tree.
  */
 export class SpatialRuntime {
@@ -56,6 +56,11 @@ export class SpatialRuntime {
   showGuides=true;
   errors:string[]=[];
   frameSerial=0;
+  /** R3F coalesces requests before the next display frame. */
+  requestFrame:()=>void=()=>{};
+  /** Titles reserve space before badges, then relation labels. Publish the
+   * three passes against the same camera, markers and picking geometry. */
+  readonly overlays=new OverlayPasses();
   /**
    * Reading links uploaded to the GPU this frame. Rewritten in place by ReadingLinkField and
    * copied by diagnostics, so screenshots can be checked against the actual drawn endpoints.
@@ -92,4 +97,21 @@ export function sharedSpatialRuntime():SpatialRuntime{
 export function resetSharedSpatialRuntime(reducedMotion:boolean):SpatialRuntime{
   singleton=new SpatialRuntime(reducedMotion);
   return singleton;
+}
+
+type Overlay='titles'|'badges'|'roles'|'hud';
+type RenderOverlay=(now:number,continuous:boolean)=>void;
+
+export class OverlayPasses {
+  private readonly jobs=new Map<Overlay,RenderOverlay>();
+  register(layer:Overlay,render:RenderOverlay):()=>void{
+    this.jobs.set(layer,render);
+    return ()=>{if(this.jobs.get(layer)===render)this.jobs.delete(layer);};
+  }
+  render(now:number,continuous:boolean):void{
+    this.jobs.get('titles')?.(now,continuous);
+    this.jobs.get('badges')?.(now,continuous);
+    this.jobs.get('roles')?.(now,continuous);
+    this.jobs.get('hud')?.(now,continuous);
+  }
 }

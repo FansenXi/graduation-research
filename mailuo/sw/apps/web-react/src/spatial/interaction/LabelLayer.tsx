@@ -114,8 +114,8 @@ const READING_MAX_WIDTH_PX=300;
  * DOM label overlay for the spatial canvas.
  *
  * Labels are plain DOM elements (constant screen size) positioned imperatively from the camera projection.
- * The layout pass is throttled to roughly 30 Hz and never touches React state, so the WebGL scene and the
- * camera can run at 60 fps without re-rendering the React tree. Priority ordering, greedy overlap
+ * Continuous reading uses the configured title throttle. Editing runs on demand
+ * against the current geometry, including the final camera or drag position. Priority ordering, greedy overlap
  * suppression, edge avoidance and layer-weight dimming keep the picture readable. Reading titles can wrap
  * to fit, while context-only labels outside reading mode use an ellipsis.
  *
@@ -210,12 +210,12 @@ export function LabelLayer(props:LabelLayerProps){
     }
   },[props.projection,props.labels]);
 
-  // Placement loop: rAF + wall-clock throttle, all DOM writes imperative.
+  // Run after the GL camera and routes. Reading mode throttles title placement;
+  // editing sees each requested frame, including the final one after a drag.
   useEffect(()=>{
     const container=containerRef.current;
     if(!container)return;
-    let frameHandle=0;
-    let disposed=false;
+
     let lastUpdate=0;
 
     const update=()=>{
@@ -607,19 +607,16 @@ export function LabelLayer(props:LabelLayerProps){
       current.onVisibleCount?.(visibleCount);
     };
 
-    const loop=(now:number)=>{
-      if(disposed)return;
+    const detach=props.runtime.overlays.register('titles',(now,continuous)=>{
       const interval=clamp(finite(propsRef.current.motion.labelThrottleMs,33),MIN_INTERVAL_MS,MAX_INTERVAL_MS);
-      if(now-lastUpdate>=interval){
+      if(!continuous||now-lastUpdate>=interval){
         lastUpdate=now;
         try{update();}catch{/* labels must never break the canvas */}
       }
-      frameHandle=requestAnimationFrame(loop);
-    };
-    frameHandle=requestAnimationFrame(loop);
+    });
+    props.runtime.requestFrame();
     return ()=>{
-      disposed=true;
-      cancelAnimationFrame(frameHandle);
+      detach();
       container.textContent='';
       elementsRef.current.clear();
       signatureRef.current=null;

@@ -28,7 +28,6 @@ export function SemanticBadges({geometry,fieldRef,runtime,camera,screenPositions
     const host=root.current;
     if(!host)return;
     const point=new Vector3();
-    let raf=0;
     const tick=()=>{
       const width=host.clientWidth,height=host.clientHeight;
       const lines=fieldRef.current?.pickGeometry()??[];
@@ -61,10 +60,9 @@ export function SemanticBadges({geometry,fieldRef,runtime,camera,screenPositions
         item.style.setProperty('--tooltip-offset',Math.max(0,112-x)-Math.max(0,x+112-width)+'px');
         item.style.transform=`translate3d(${slot.x}px,${slot.y}px,0)`;
       }
-      raf=requestAnimationFrame(tick);
     };
-    tick();
-    return ()=>cancelAnimationFrame(raf);
+    runtime.requestFrame();
+    return runtime.overlays.register('badges',tick);
   },[geometry,fieldRef,runtime,camera,screenPositions,focusLayerId]);
   return <div className="semantic-badges" ref={root}>
     {[...geometry.displays.values()].filter(d=>isHitFocusEligible(d.layerId,focusLayerId)).map(display=>{

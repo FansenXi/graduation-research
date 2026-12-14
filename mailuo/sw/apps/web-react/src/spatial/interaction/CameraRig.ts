@@ -65,7 +65,7 @@ export interface CameraBasis {right:Vector3;up:Vector3;}
  * Local extension of the shared {@link CameraRigOptions}: the R3F canvas has to receive the very same
  * camera instance that the rig drives, so the shell creates it up-front and hands it over.
  */
-export interface CameraRigInit extends CameraRigOptions {camera?:PerspectiveCamera;}
+export interface CameraRigInit extends CameraRigOptions {camera?:PerspectiveCamera;requestFrame?:()=>void;}
 
 /**
  * Damped spherical orbit camera for the spatial workspace.
@@ -113,9 +113,11 @@ export class CameraRig implements CameraRigLike {
   private readonly scratchUp=new Vector3();
   private readonly scratchNdc=new Vector2();
   private lastUpdateAt=0;
+  private readonly requestFrame?:()=>void;
   private disposed=false;
 
   constructor(options:CameraRigInit){
+    this.requestFrame=options.requestFrame;
     this.dom=options.dom;
     this.motion={...options.motion};
     this.reducedMotion=options.reducedMotion;
@@ -214,7 +216,18 @@ export class CameraRig implements CameraRigLike {
     this.currentExtraZoom=clamp(this.currentExtraZoom,1,1.8);
     this.clampState(this.current);
     this.applyCamera();
-    this.publish();
+    this.publish(false);
+    if(this.isMoving())this.requestFrame?.();
+    else this.lastUpdateAt=0; // idle time is not part of the next animation
+  }
+
+  /** Damped gestures can be in motion without a cinematic animation. */
+  isMoving():boolean{
+    const current=this.current,goal=this.goal;
+    return this.animation!==null||this.currentExtraZoom!==this.goalExtraZoom||
+      current.tx!==goal.tx||current.ty!==goal.ty||current.tz!==goal.tz||
+      current.yaw!==goal.yaw||current.pitch!==goal.pitch||
+      current.distance!==goal.distance||current.readingDepth!==goal.readingDepth;
   }
 
   resize(width:number,height:number):void{
@@ -222,6 +235,7 @@ export class CameraRig implements CameraRigLike {
     this.camera.aspect=this.viewport.width/this.viewport.height;
     this.applyViewOffsetTo(this.camera);
     this.camera.updateProjectionMatrix();
+    this.requestFrame?.();
   }
 
   fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void{
@@ -309,6 +323,7 @@ export class CameraRig implements CameraRigLike {
     if(depth<=this.camera.near||depth>=this.camera.far){
       this.interrupt();
       this.goal.tx=position[0];this.goal.ty=position[1];this.goal.tz=position[2];
+      this.requestFrame?.();
       return;
     }
     const viewport=this.getVisibleViewport(),{width,height}=viewport;
@@ -323,6 +338,7 @@ export class CameraRig implements CameraRigLike {
     this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
     this.goal.ty+=basis.right.y*dx+basis.up.y*dy;
     this.goal.tz+=basis.right.z*dx+basis.up.z*dy;
+    this.requestFrame?.();
   }
 
   focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
@@ -530,6 +546,7 @@ export class CameraRig implements CameraRigLike {
     const t=Math.min(1,portion);
     this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch,readingDepth:stop.readingDepth},t);
     this.goalExtraZoom+=(1-this.goalExtraZoom)*t;
+    this.requestFrame?.();
     this.clampState(this.goal);
   }
 
@@ -573,6 +590,7 @@ export class CameraRig implements CameraRigLike {
       }
     }
     this.goal.distance=newDistance;
+    this.requestFrame?.();
   }
 
   /** Snap the orbit target (no animation). Used when the wheel crosses a semantic layer: the target must
@@ -597,6 +615,7 @@ export class CameraRig implements CameraRigLike {
     this.goal.tx+=(-basis.right.x*dx+basis.up.x*dy)*scale;
     this.goal.ty+=(-basis.right.y*dx+basis.up.y*dy)*scale;
     this.goal.tz+=(-basis.right.z*dx+basis.up.z*dy)*scale;
+    this.requestFrame?.();
   }
 
   /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to the current
@@ -613,6 +632,7 @@ export class CameraRig implements CameraRigLike {
       clamp(angle-delta*.0042,Math.min(angle,min),Math.max(angle,max));
     this.goal.yaw=move(this.goal.yaw,dx,-yaw,yaw);
     this.goal.pitch=move(this.goal.pitch,dy,floor,ceiling);
+    this.requestFrame?.();
   }
 
   /** Project a world position into canvas CSS pixels. */
@@ -789,6 +809,7 @@ export class CameraRig implements CameraRigLike {
       return;
     }
     this.animation={from:cloneOrbit(this.current),to:cloneOrbit(to),duration:milliseconds,elapsed:0};
+    this.requestFrame?.();
     this.goal=cloneOrbit(to);
   }
 
@@ -893,7 +914,8 @@ export class CameraRig implements CameraRigLike {
     this.camera.updateMatrixWorld(true);
   }
 
-  private publish():void{
+  private publish(request=true):void{
+    if(request)this.requestFrame?.();
     if(this.listeners.size===0&&!this.onStateChange)return;
     const state=this.snapshot();
     if(this.onStateChange)this.onStateChange(state);

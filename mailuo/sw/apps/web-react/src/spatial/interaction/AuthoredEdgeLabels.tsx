@@ -22,7 +22,7 @@ export interface AuthoredEdgeLabelsProps {
   focusedSelection?:boolean;
   onSelectRole?:SelectRelationLine;
   screenPositions:{current:ScreenPositionTable};
-  runtime:SpatialRuntime;
+  runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'>>;
 }
 
 /** Only focused roles take input. Other labels stay transparent to canvas gestures. */
@@ -55,9 +55,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       };
       return button;
     };
-    let raf=0,disposed=false;
+
     const frame=()=>{
-      if(disposed)return;
       const width=root.clientWidth,height=root.clientHeight,keep=new Set<string>();
       const detail=detailRef.current;
       const selected=selectedRef.current;
@@ -86,12 +85,22 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         }
         if(element.textContent!==label.text)element.textContent=label.text;
         element.style.opacity=String(label.opacity);
-        let size=measurements.get(label.renderId);
-        if(!size||size.text!==label.text||size.width<=0||size.height<=0){size={text:label.text,width:element.offsetWidth,height:element.offsetHeight};measurements.set(label.renderId,size);}
-        pending.push({label,element,x,y,width:size.width,height:size.height,priority});
+        pending.push({label,element,x,y,width:0,height:0,priority});
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
-      if(!pending.length){raf=requestAnimationFrame(frame);return;}
+      if(!pending.length)return;
+      // Insert and update all captions first. Alternating DOM writes and
+      // offsetWidth reads forced a full layout for every new role.
+      for(const item of pending){
+        const {element,label}=item;
+        let size=measurements.get(label.renderId);
+        if(!size||size.text!==label.text||size.width<=0||size.height<=0){
+          size={text:label.text,width:element.offsetWidth,height:element.offsetHeight};
+          measurements.set(label.renderId,size);
+        }
+        item.width=size.width;
+        item.height=size.height;
+      }
       const obstacles=[...screenPositions.current.values()].filter(position=>position.visible)
         .map(position=>({x:position.x,y:position.y,width:position.width,height:position.height}));
       for(const node of runtime.projection?.nodes??[]){
@@ -150,10 +159,16 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }
       }
-      raf=requestAnimationFrame(frame);
     };
-    raf=requestAnimationFrame(frame);
-    return ()=>{disposed=true;cancelAnimationFrame(raf);for(const element of elements.values())element.remove();};
+    const detach=runtime.overlays?.register('roles',frame);
+    // A standalone field may be driven by a separate WebGL clock.
+    let raf=0;
+    if(detach)runtime.requestFrame?.();
+    else{
+      const tick=()=>{frame();raf=requestAnimationFrame(tick);};
+      raf=requestAnimationFrame(tick);
+    }
+    return ()=>{detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();};
   },[fieldRef,camera,screenPositions,runtime]);
   return <div ref={container} data-authored-edge-labels="1"
     style={{position:'absolute',inset:0,overflow:'hidden',pointerEvents:'none'}}/>;

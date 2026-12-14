@@ -1,6 +1,6 @@
 import {semanticHits} from '../../authored-edge-semantics.js';
 import {SemanticBadges} from './SemanticBadges.js';
-import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
@@ -168,11 +168,15 @@ interface SceneBridgeProps {
 function SceneBridge(props:SceneBridgeProps){
   const {rig,onFrame}=props;
   const seenSerial=useRef(rig.updateSerial);
-  useFrame((_state,delta)=>{
+  // A React commit can change imperative scene inputs without changing
+  // any Three object props (e.g. hover, role selection, search results).
+  useLayoutEffect(()=>{props.runtime.requestFrame();});
+  useFrame((state,delta)=>{
     const dt=Math.min(Math.max(delta||0,0),.1);
     if(rig.updateSerial===seenSerial.current)rig.update(dt);
     seenSerial.current=rig.updateSerial;
     onFrame(dt);
+    props.runtime.overlays.render(performance.now(),state.frameloop==='always');
   },-800);
   return <GraphScene
     runtime={props.runtime}
@@ -374,6 +378,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const rect=container.getBoundingClientRect();
     const instance=new CameraRig({
       dom:container,
+      requestFrame:()=>runtimeRef.current.requestFrame(),
       camera:cameraInstance,
       width:Math.max(1,rect.width),
       height:Math.max(1,rect.height),
@@ -1058,7 +1063,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const zoom=rigInstance.getState().zoom;
     const now=performance.now();
     const last=lastSemanticPublishRef.current;
-    if(!force&&now-last.at<SEMANTIC_PUBLISH_MS)return;
+    if(!force&&now-last.at<SEMANTIC_PUBLISH_MS&&rigInstance.isMoving())return;
     if(!force&&Number.isFinite(last.zoom)&&Math.abs(zoom-last.zoom)/Math.max(.2,Math.abs(last.zoom))<SEMANTIC_PUBLISH_RATIO)return;
     lastSemanticPublishRef.current={zoom,at:now};
     propsRef.current.onSemanticZoom(zoom,rigInstance.isInputMagnification());
@@ -1085,16 +1090,20 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return points;
   },[]);
 
+  useLayoutEffect(()=>{
+    const selected=props.selectedId;
+    runtime.selectedRenderId=selected?.startsWith('group:')?selected:selected?`record:${selected}`:null;
+    runtime.selectedRelationId=props.selectedRelationId??null;
+    runtime.selectedRelationRenderId=props.selectedRelationRenderId??null;
+    runtime.requestFrame();
+  },[runtime,props.selectedId,props.selectedRelationId,props.selectedRelationRenderId]);
+
   const onFrame=useCallback((dtSeconds:number)=>{
     frameCountRef.current++;
     meterRef.current?.mark(dtSeconds*1000);
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     const instance=runtimeRef.current;
-    const selected=propsRef.current.selectedId;
-    instance.selectedRenderId=selected?.startsWith('group:')?selected:selected?`record:${selected}`:null;
-    instance.selectedRelationId=propsRef.current.selectedRelationId??null;
-    instance.selectedRelationRenderId=propsRef.current.selectedRelationRenderId??null;
     if(!rigInstance||!currentAdapter){
       markReady();
       return;
@@ -1132,10 +1141,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   useEffect(()=>()=>detachContextEvents.current?.(),[]);
-  const handleOnCreated=useCallback((state:{gl:WebGLRenderer})=>{
+  const handleOnCreated=useCallback((state:{gl:WebGLRenderer;invalidate:()=>void})=>{
     detachContextEvents.current?.();
     const gl=state.gl;
     glRef.current=gl;
+    runtimeRef.current.requestFrame=state.invalidate;
     const canvas=gl.domElement;
     canvas.dataset.spatialCanvas='1';
     const onLost=(event:Event)=>{
@@ -1151,7 +1161,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     detachContextEvents.current=()=>{
       canvas.removeEventListener('webglcontextlost',onLost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      if(glRef.current===gl)glRef.current=null;
+      if(glRef.current===gl){glRef.current=null;runtimeRef.current.requestFrame=()=>{};}
       detachContextEvents.current=undefined;
     };
   },[reportFallback]);
@@ -1525,7 +1535,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         setMotion:partial=>{motionStore.update(partial);},
         setViewOffset:handleSetViewOffset,
         simulateContextLoss:handleSimulateContextLoss,
-        setGuides:(visible:boolean)=>{runtimeRef.current.showGuides=visible;},
+        setGuides:(visible:boolean)=>{runtimeRef.current.showGuides=visible;runtimeRef.current.requestFrame();},
       },
       diagnose:()=>{
         const adapterNow=adapterRef.current;
@@ -1594,7 +1604,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         camera={cameraInstance}
         dpr={quality.pixelRatio}
         gl={{antialias:quality.antialias,alpha:false,stencil:false,depth:true,powerPreference:'high-performance'}}
-        frameloop="always"
+        frameloop={adapter.authoredLayers&&!props.readingContext&&!debugOpen?'demand':'always'}
         onCreated={handleOnCreated}
         style={{position:'absolute',inset:0}}
       >
