@@ -189,12 +189,17 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
   await down('errata',errata);
   await press('back-newton','向上读','回到牛顿，找另一份光学材料');
   await point('hover-optics',optics,true);
-  await marker('optics',optics);
+  async function follow(key,layer,target){
+    await press(key+'-routes','详情','查看当前节点的层间去向');
+    await press(key+'-follow','前往 '+layer+' · '+target,'沿关联路线阅读'+target);
+    await press(key,'详情','收起详情，核对画布来路');
+  }
+  await follow('optics','著作、书信与手稿',optics);
   const book=frames.optics.points.find(p=>p.selected&&p.title&&p.inside);
   assert.equal(book?.name,optics);
   await zoom('zoom-2','对着光学书信放大两格',book.x,book.y);
   await zoom('zoom-4','再放大两格',book.x,book.y);
-  await point('optics-details',optics);
+  await press('optics-details','详情','查看光学书信的摘要和来源');
   const record=panel.getByRole('region',{name:'记录内容'});
   await record.getByRole('heading',{name:optics,exact:true}).waitFor();
   assert.match(await record.locator('.record-lead').innerText(),/奥尔登堡/);
@@ -206,14 +211,14 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
 
   await marker('comet',comet);
   await down('sighting',sighting);
-  await marker('observer',observer);
+  await follow('observer','人物',observer);
   await press('details','详情','查看实际观测者的记录');
   await panel.getByRole('heading',{name:observer,exact:true}).waitFor();
   await press('close-details','详情','收起观测者记录');
   await panel.waitFor({state:'hidden'});
 
   await marker('gravity-again',gravity);
-  await marker('newton-gravity',newton);
+  await follow('newton-gravity','人物',newton);
   const x=Math.round(view.left+view.width*.8),y=Math.round(view.top+view.height*.62);
   await step('orbit',['drag','在空隙向右下方转动视角',x,y,x+130,y+53,'right'],async()=>{
     await page.mouse.move(x,y);
