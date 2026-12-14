@@ -199,9 +199,19 @@ async function runPhase({directory,phase,previous,compactHistory}){
     const exported=await inspectWorkspaceHistorySession(api.serializeWorkspaceSession(session),store.readCheckpoint);
     assert.deepEqual(exported.workspace,session.workspace);
     assert.deepEqual(exported.untrustedRequestIds,exported.receipts.map(receipt=>receipt.requestId));
-  }else if(phase==='archive'){
-    const n=checkpointRequest.expectedRevision;
-    for(let i=1;i<=70;i++)await apply('after-checkpoint:'+i,rename(n+i));
+  }else if(phase==='archive'||phase==='nested'){
+    const nested=phase==='nested';
+    if(nested){
+      // Move the restore into redo, then keep that branch inside a new
+      // group. It still requires authority after the group leaves the tail.
+      await apply('displace-restore',{kind:'undo'});
+      await apply('editing-instead',{...rename(edits+1),groupId});
+      const saved=JSON.parse(api.serializeWorkspaceSession(session)).state.past.at(-1);
+      assert.equal(saved.displacedFuture.length,71);
+      assert.equal(saved.displacedFuture.at(-1).action.kind,'restore-checkpoint');
+    }
+    const n=nested?edits+1:checkpointRequest.expectedRevision;
+    for(let i=1;i<=70;i++)await apply(phase+':after:'+i,rename(n+i));
     const publish=store.compareAndSwap;
     let checks=0;
     store.compareAndSwap=async input=>{
@@ -211,14 +221,14 @@ async function runPhase({directory,phase,previous,compactHistory}){
       await validate((...args)=>{checks++;return store.readCheckpoint(...args);});
       return publish(input);
     };
-    await apply('archived-check',{kind:'undo'});
+    await apply(phase+':check',{kind:'undo'});
     assert.equal(checks,2,'both the current and successor history must check their archived restore');
     store.compareAndSwap=publish;
-    for(let i=69;i>0;i--)await apply('back-to-checkpoint:'+i,{kind:'undo'});
+    for(let i=69;i>0;i--)await apply(phase+':back:'+i,{kind:'undo'});
     assert.deepEqual(session.workspace,expected(n));
-    await apply('undo-archived-checkpoint',{kind:'undo'});
+    await apply(phase+':undo',{kind:'undo'});
     assert.deepEqual(session.workspace,expected(edits));
-    await apply('redo-archived-checkpoint',{kind:'redo'});
+    await apply(phase+':redo',{kind:'redo'});
     assert.deepEqual(session.workspace,expected(n));
   }else assert.fail('unknown phase '+phase);
   return {checkpoint,snapshot:await inspect()};
@@ -238,7 +248,10 @@ if(workerData?.historyDepth){
     const restored=await restart(directory,'archive',previous,compactHistory);
     assert.equal(restored.snapshot.past,editCount(compactHistory)+1);
     assert.equal(restored.snapshot.future,70);
-    await restart(directory,'read',restored,compactHistory);
+    const nested=await restart(directory,'nested',restored,compactHistory);
+    assert.equal(nested.snapshot.past,editCount(compactHistory)+1);
+    assert.equal(nested.snapshot.future,70);
+    await restart(directory,'read',nested,compactHistory);
   }
 });
 
