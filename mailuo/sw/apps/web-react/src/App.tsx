@@ -4449,27 +4449,13 @@ function App(){
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   const topicCanvas=useRef<HTMLElement>(null);
   const topicFocus=useRef<{renderId:string;scope:string}|undefined>(undefined);
-  useEffect(()=>{
-    const request=topicFocus.current;
-    if(!request)return;
-    if(request.scope!==viewScopeId||request.renderId!==selectedNodeRenderId||mode!=='explore'||layerWorkspaceMode!=='edit'||authoredCanvas.error){
-      topicFocus.current=undefined;return;
-    }
-    // Wait for the new occurrence in this view. Never fit the whole map just
-    // because one newly created child is beyond the current viewport.
-    if(spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
-    const frame=requestAnimationFrame(()=>{
-      if(topicFocus.current!==request||!spatialControls.current?.revealDisplayInView(request.renderId))return;
-      topicFocus.current=undefined;
-      const canvas=topicCanvas.current?.querySelector('canvas');
-      if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
-    });
-    return ()=>cancelAnimationFrame(frame);
-  },[viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
+  // Canvas focus is explicit. A clean record form can release its mode for a
+  // topic shortcut, while live inputs and uncommitted drafts keep ownership.
+  const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const topicTools=useTopicTools({
     scope:viewScopeId,viewId:ws?.view.id,workspace:ws?.exchangeState.raw as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
-    enabled:!!ws&&!!authoredConfig&&!layerToolsDisabled&&mode==='explore'&&!canvasCreateMode&&!canvasMoveMode&&
+    enabled:!!ws&&!!authoredConfig&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
@@ -4498,6 +4484,24 @@ function App(){
       return revisionClock.current;
     },
   });
+  const topicDialogOpen=!!topicTools.prompt;
+  useEffect(()=>{
+    const request=topicFocus.current;
+    if(!request)return;
+    if(request.scope!==viewScopeId||request.renderId!==selectedNodeRenderId||mode!=='explore'||layerWorkspaceMode!=='edit'||authoredCanvas.error){
+      topicFocus.current=undefined;return;
+    }
+    // Wait for the new occurrence in this view. Never fit the whole map just
+    // because one newly created child is beyond the current viewport.
+    if(topicDialogOpen||historyPending||projectPreparing||spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
+    const frame=requestAnimationFrame(()=>{
+      if(topicFocus.current!==request||!spatialControls.current?.revealDisplayInView(request.renderId))return;
+      topicFocus.current=undefined;
+      const canvas=topicCanvas.current?.querySelector('canvas');
+      if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
   const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
@@ -4547,9 +4551,10 @@ function App(){
       if(event.defaultPrevented||event.nativeEvent.isComposing||event.keyCode===229||composingInput.current||event.repeat||event.altKey||event.shiftKey||
         target.isContentEditable||target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')||!target.closest('.spatial-canvas-host')||
         [...document.querySelectorAll('[role="dialog"]')].some(dialog=>dialog.getClientRects().length>0)||
-        projectReadOnly||projectPreparing||mode!=='explore'||layerWorkspaceMode==='preview'||cutPanelOpen||
+        projectReadOnly||projectPreparing||!topicMode||layerWorkspaceMode==='preview'||cutPanelOpen||
         layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal)return;
-      if(topicTools.shortcut(event)||!(event.ctrlKey||event.metaKey))return;
+      if(topicTools.shortcut(event,mode==='record'?run=>changeMode('explore',false,run):undefined))return;
+      if(mode!=='explore'||!(event.ctrlKey||event.metaKey))return;
       if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>

@@ -136,7 +136,12 @@ export function useTopicTools(props:Props){
     pending.current=true;setBusy(true);setError('');
     try{
       const nextRevision=await props.onCommit(op,selectId);
-      if(op.type==='branch.copy'&&clip)setClipboard({...clip,revision:nextRevision});
+      // A paste or a newly created destination only adds occurrences and may
+      // unfold ancestors. Keep exactly the IDs selected at copy time. Other
+      // edits, undo and external revisions still invalidate the clipboard.
+      if(clip&&(op.type==='branch.copy'||op.action==='child'||op.action==='sibling')){
+        setClipboard({...clip,revision:nextRevision});
+      }
       close();
     }catch(e){
       const text=e instanceof Error?e.message:String(e);
@@ -170,16 +175,18 @@ export function useTopicTools(props:Props){
     void commit({type:'branch.copy',viewId,mode,displayIds,decisions,seed,...(parentId?{parentId}:{})},
       copiedDisplayId(seed,displayIds[0]));
   }
-  function shortcut(event:KeyboardEvent){
+  function shortcut(event:KeyboardEvent,transition?:(run:()=>void)=>void){
     if(!enabled||busy||dialog||event.shiftKey||event.altKey)return false;
+    let run:()=>void;
     if(event.metaKey||event.ctrlKey){
-      if(event.key.toLowerCase()==='c'&&group)copy('duplicate');
-      else if(event.key.toLowerCase()==='v'&&clip)paste();
+      if(event.key.toLowerCase()==='c'&&group)run=()=>copy('duplicate');
+      else if(event.key.toLowerCase()==='v'&&clip)run=paste;
       else return false;
-    }else if(event.key==='Tab'&&target)open('child');
-    else if(event.key==='Enter'&&target)open('sibling');
+    }else if(event.key==='Tab'&&target)run=()=>open('child');
+    else if(event.key==='Enter'&&target)run=()=>open('sibling');
     else return false;
     event.preventDefault();
+    if(transition)transition(run);else run();
     return true;
   }
   const pasteLabel=clip?.mode==='reference'?'粘贴引用':'粘贴副本';
