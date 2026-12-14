@@ -6,7 +6,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Worker,parentPort,workerData} from 'node:worker_threads';
-import {createWorkspaceHistoryApi,inspectWorkspaceHistorySession} from '../../dist/workspace-commands/src/index.js';
+import {createWorkspaceHistoryApi,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from '../../dist/workspace-commands/src/index.js';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 
 const workspaceId='depth:session';
@@ -154,7 +154,29 @@ async function runPhase({directory,phase,previous,compactHistory}){
     assert.deepEqual(session.workspace,saved.workspace);
   }else if(phase==='retry'){
     const revision=session.revision;
+    // Let a second document publish while the first transition is waiting
+    // on its authoritative checkpoint. Both halves of the first transition
+    // must continue to use compatible representations of the same history.
+    const publish=store.compareAndSwap;
+    let interleaved=false;
+    store.compareAndSwap=async input=>{
+      const original=api.serializeWorkspaceSession(session);
+      const checked=await verifyWorkspaceHistoryTransition(original,input.nextSerialized,input.request,async (...args)=>{
+        if(!interleaved){
+          interleaved=true;
+          const peer=createWorkspaceHistoryApi(),workspaceId='other';
+          const base=await peer.startWorkspaceSession(workspaceId,initial);
+          const plan=await peer.prepareHistoryAction(base,{workspaceId,requestId:'peer',expectedRevision:0,action:rename(1)});
+          assert.deepEqual((await peer.commitHistoryAction(base,plan)).session.workspace,expected(1));
+        }
+        return store.readCheckpoint(...args);
+      },input.focusOwner);
+      assert.deepEqual(checked.next.workspace,expected(edits));
+      return publish(input);
+    };
     await apply('undo-restore',{kind:'undo'});
+    assert.equal(interleaved,true);
+    store.compareAndSwap=publish;
     assert.deepEqual(session.workspace,expected(edits));
     await apply('restore',restore(checkpoint),revision-1);
     assert.deepEqual(session.workspace,expected(edits));

@@ -458,19 +458,20 @@ async function parseState(serialized:string,local=false):Promise<State>{
   if(envelope.version!==1)remember(state,serialized);
   return state;
 }
-async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader,local=false):Promise<State>{
-  const state=await parseState(serialized,local);
-  if(verifyEntries){
-    // A compact history can have many distinct versions of a single row.
-    // Their exact text already crossed the session checksum boundary.
-    const validateV3=authority?createFrozenWorkspaceValidatorV3():undefined;
-    // Both stacks are session-owned. Inspect them in order without
-    // constructing another array of the entire undo and redo history.
-    for(const stack of [state.past,state.future])for(let i=0;i<stack.length;i++){
-      const entry=stack[i]!;
-      if(authority&&verifiedSnapshots.has(entry))continue;
-      await verifyEntry(entry,state.workspaceId,authority,readCheckpoint,validateV3);
-    }
+async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
+  const state=await parseState(serialized);
+  return verifyEntries?checkedEntries(state,authority,readCheckpoint):state;
+}
+async function checkedEntries(state:State,authority:boolean,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
+  // A compact history can have many distinct versions of a single row.
+  // Their exact text already crossed the session checksum boundary.
+  const validateV3=authority?createFrozenWorkspaceValidatorV3():undefined;
+  // Both stacks are session-owned. Inspect them in order without
+  // constructing another array of the entire undo and redo history.
+  for(const stack of [state.past,state.future])for(let i=0;i<stack.length;i++){
+    const entry=stack[i]!;
+    if(authority&&verifiedSnapshots.has(entry))continue;
+    await verifyEntry(entry,state.workspaceId,authority,readCheckpoint,validateV3);
   }
   return state;
 }
@@ -792,7 +793,10 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
     ?{text:undefined,captured:known.request}:captureJson(request,'history request');
   const active=publishing?.deref();
   const local=!!active&&active.base.serialized===currentSerialized&&active.next.serialized===nextSerialized;
-  const current=await parse(currentSerialized,true,true,readCheckpoint,local),next=await parse(nextSerialized,true,true,readCheckpoint,local);
+  // An authoritative checkpoint can await another document's publication.
+  // Capture the exact pair once, before any await, and verify both stacks.
+  const current=local?await checkedEntries(active.base.state,true,readCheckpoint):await parse(currentSerialized,true,true,readCheckpoint);
+  const next=local?await checkedEntries(active.next.state,true,readCheckpoint):await parse(nextSerialized,true,true,readCheckpoint);
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
@@ -880,7 +884,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
     const reused=hint&&store.reuseRead?.(workspaceId,hint,requestId);
     const stored=reused??await store.read(workspaceId);
     if(!stored)throw Error('history workspace is unavailable');
-    const state=baseline?.serialized===stored.serialized?baseline.state:await parse(stored.serialized,false,false,undefined,!!store.compactHistory);
+    const state=baseline?.serialized===stored.serialized?baseline.state:await parseState(stored.serialized,!!store.compactHistory);
     if(state.workspaceId!==workspaceId||state.revision!==stored.revision)throw Error('history store returned an invalid session');
     return {state,serialized:stored.serialized,read:reused?hint:stored};
   }
@@ -970,7 +974,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         if(replay.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(replay.status!=='replayed')throw Error('history request replay is stale');
         const state=replay.currentSerialized===authority.serialized?authority.state:
-          await parse(replay.currentSerialized,false,false,undefined,!!store.compactHistory);
+          await parseState(replay.currentSerialized,!!store.compactHistory);
         return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:capturedPreview.requestId,committedRevision:replay.committedRevision,replayed:true}};
       }
       if(supplied.state.revision!==capturedPreview.baseRevision||authority.state.revision!==capturedPreview.baseRevision||
