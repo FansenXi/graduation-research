@@ -6,6 +6,8 @@ import fs from 'node:fs/promises';
 import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {expandStoredHistory} from '../../dist/workspace-commands/src/workspace-history.js';
+import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 import {createProjectServer} from '../../tools/local-project-server.mjs';
 import {canvasNodeRequestIds} from '../../dist/workspace-commands/src/canvas-node-create.js';
@@ -131,6 +133,56 @@ test('concurrent identical direct requests publish once and return the same node
   assert.equal((await left.snapshot(opened.sessionId,opened.clientId)).revision,1);
 });
 
+async function lastViewOperation(directory,opened){
+  const store=createNodeWorkspaceHistoryStore(join(directory,opened.sessionId,'history'),{compactHistory:true});
+  const {record}=await store.inspect();
+  const history=JSON.parse(await expandStoredHistory(record.serialized));
+  return history.state.past.at(-1).action.operations.find(op=>op.type==='view.edit').operations[0];
+}
+test('a positioned display alone is journaled for established layers, including hidden nodes and opaque extensions',async t=>{
+  const directory=await root(t),authority=new LocalProjectAuthority(directory);
+  for(const mode of ['manual','auto','implicit','mixed']){
+    const sample=await fixture(workspace=>{
+      const config=workspace.views[0].authoredDisplay,layer=config.layers[0];
+      layer.mailuoLayerSpace={format:'mailuo-authored-layer-space',version:1,scale:2,originX:-10,originY:8};
+      layer.opaque={untouched:['甲','乙']};config.layers[1].visible=false;
+      config.nodeDisplays[0].vendor=JSON.parse('{"__proto__":{"retained":true},"k":[1,3]}');
+      if(mode==='auto'||mode==='implicit'){
+        for(const n of config.nodeDisplays)if(n.layerId===layer.id){delete n.position;delete n.fixed;}
+        if(mode==='auto')layer.mailuoLayoutMode='auto';
+        else delete layer.mailuoLayoutMode;
+      }else if(mode==='mixed')delete config.nodeDisplays.at(-1).position;
+    });
+    const opened=await authority.open(sample.bytes),view=opened.workspace.views[0],layerId=view.authoredDisplay.layers[0].id;
+    const position={x:-154,y:9},request=direct(opened.workspace,0,{target:{kind:'existing',layerId,visible:true},position,name:'新节点'});
+    request.intent.viewId=view.id;
+    const made=await authority.commitCanvasNode(opened.sessionId,opened.clientId,request);
+    const ids=canvasNodeRequestIds(request.requestId),recordId=ids('record'),id=ids('node-display');
+    const expected=structuredClone(view);
+    expected.authoredDisplay.nodeDisplays.push({id,entityId:recordId,layerId,position,fixed:true});
+    assert.equal(JSON.stringify(made.workspace.views[0]),JSON.stringify(expected),mode);
+    const op=await lastViewOperation(directory,opened);
+    if(mode==='auto'||mode==='manual')assert.deepEqual(op,{type:'node-display.add',id,recordId,layerId,position});
+    else assert.deepEqual(op,{type:'view.setting',key:'authoredDisplay',value:expected.authoredDisplay});
+    const undo=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+    assert.deepEqual(undo.workspace,opened.workspace);
+    const redo=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});
+    assert.deepEqual(redo.workspace,made.workspace);
+    const replay=await authority.commitCanvasNode(opened.sessionId,opened.clientId,request);
+    assert.equal(replay.receipt.replayed,true);
+  }
+});
+test('a preexisting unrecognized layer space still blocks a picked point without changing the project',async t=>{
+  const directory=await root(t),sample=await fixture(workspace=>{
+    workspace.views[0].authoredDisplay.layers[0].mailuoLayerSpace={format:'external'};
+  });
+  const authority=new LocalProjectAuthority(directory),opened=await authority.open(sample.bytes);
+  const request=direct(opened.workspace,0,{target:{kind:'existing',layerId:'layer:letters',visible:true},position:{x:9,y:18},name:'不应写入'});
+  request.intent.viewId='view:layers';
+  await assert.rejects(authority.commitCanvasNode(opened.sessionId,opened.clientId,request),/invalid authored layer space/);
+  assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).workspace,opened.workspace);
+});
+
 test('direct creation preserves existing manual layer space, opaque data and multi-role relations',async t=>{
   const directory=await root(t),sample=await fixture(),authority=new LocalProjectAuthority(directory),opened=await authority.open(sample.bytes),before=await draw(opened.workspace);
   const request=direct(opened.workspace,0,{target:{kind:'existing',layerId:'layer:letters',visible:true},position:{x:2100,y:40},name:'落点'});
@@ -142,6 +194,7 @@ test('direct creation preserves existing manual layer space, opaque data and mul
   const node=made.workspace.views[0].authoredDisplay.nodeDisplays.find(x=>x.id===display);
   assert.equal(node.entityId,record);assert.deepEqual(node.position,{x:2100,y:40});assert.equal(node.fixed,true);
   assert.ok(made.workspace.views[0].authoredDisplay.layers[0].mailuoLayerSpace);
+  assert.equal((await lastViewOperation(directory,opened)).type,'view.setting');
   const archive=await authority.export(opened.sessionId,opened.clientId,1),reopened=await authority.open(archive.bytes);
   assert.deepEqual(await draw(reopened.workspace),after);
 });

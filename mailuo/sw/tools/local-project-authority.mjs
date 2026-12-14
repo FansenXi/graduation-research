@@ -12,7 +12,7 @@ import {CutPasteHistoryController} from '../dist/workspace-commands/src/cut-past
 import {SchemaRegistry} from '../dist/schema-engine/src/index.js';
 import {WorkspaceEditor} from '../dist/command-engine/src/index.js';
 import {decodeWorkspaceV3} from '../dist/package-io/src/index.js';
-import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace} from '../dist/view-engine/src/index.js';
+import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace} from '../dist/view-engine/src/index.js';
 import {synchronizeSemanticDisplay} from '../dist/view-engine/src/semantic-display.js';
 import {relationEndpointUniquenessKey} from '../dist/core-model/src/relation-semantics.js';
 import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
@@ -356,6 +356,22 @@ function captureDirectCanvasLink(input){
   return request;
 }
 
+// A picked point in an established view only appends one display. Keep the
+// full setting when this edit also initializes layers or their coordinate
+// systems. On legacy mixed layouts a new position can make a layer manual,
+// where the add command would require positions for all its older nodes.
+function canvasNodeViewOperation(before,created,config,display){
+  if(before.status==='authored'&&config===created&&display.kind==='node'&&display.position&&display.fixed===true){
+    const unplaced=new Set(config.nodeDisplays.filter(node=>!node.position).map(node=>node.layerId));
+    if(!config.layers.some(layer=>unplaced.has(layer.id)&&authoredLayerModeOf(config,layer.id)==='manual')&&
+       !inspectAuthoredLayerDepths(config).issues.length&&!inspectAuthoredLayerSpaces(config).issues.length){
+      const {id,recordId,layerId,position}=display;
+      return {type:'node-display.add',id,recordId,layerId,position};
+    }
+  }
+  return {type:'view.setting',key:'authoredDisplay',value:config};
+}
+
 // Preview and direct publication share all graph, layer-space and position
 // planning. The supplied factory is private to the trusted request path.
 async function planCanvasNodeAction(current,intent,createId){
@@ -376,8 +392,9 @@ async function planCanvasNodeAction(current,intent,createId){
       config={...config,layers:lockMissingLayerSpaces(before.config,prepared,layerId).layers};
     }
   }
+  const operation=canvasNodeViewOperation(before,created,config,plan.input.display);
   const action={kind:'edit',operations:[...plan.input.graphOperations,
-    {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
+    {type:'view.edit',viewId:view.id,operations:[operation]}]};
   const record=plan.input.graphOperations.find(op=>op.type==='record.upsert').value;
   return {action,record,recordId:plan.recordId,displayId:plan.displayId,layerId:plan.layerId,typeId:plan.typeId};
 }
