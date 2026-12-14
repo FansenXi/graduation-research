@@ -1421,6 +1421,11 @@ button.primary:only-child,
   color:var(--ml-text-muted);
   background:var(--ml-bg);
 }
+/* An edit keeps the current canvas visible and noninteractive through the
+   handoff. Only a longer layout needs a visible progress indicator. */
+.spatial-loading.spatial-refresh { background:transparent;align-items:flex-start; }
+.spatial-refresh progress { width:100%;height:3px;opacity:0;animation:reveal-progress .12s .18s forwards; }
+@keyframes reveal-progress { to { opacity:1; } }
 .canvas-frame[data-projection-pending="true"] .spatial-workspace { pointer-events:none; }
 .canvas-frame[data-projection-pending="true"] > .spatial-loading { z-index:10; }
 .canvas-frame > .loading { position:absolute; inset:0; z-index:9; background:var(--ml-bg); }

@@ -4886,7 +4886,9 @@ function App(){
         onReadingLink={(readingContext||editAttention)&&canTravelLayer('reading-selection')?inspectRoute:undefined}
       />
       :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}
-      {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
+      {spatialProjectionPending&&(versionedCanvas.refreshing
+        ?<div className="spatial-loading spatial-refresh"><progress aria-label="更新图层"/></div>
+        :<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>)}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
       {selectionDelete&&<section className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览">

@@ -106,5 +106,8 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     });
     return result.status==='authored'?result:undefined;
   },[current,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds]);
-  return {scene,error:current?.error};
+  // Only the previous scene of this exact session and view may remain
+  // visible. The canvas stays inert until its replacement is ready.
+  const refreshing=!current&&!!scope&&layout?.scope===scope&&layout.prepared?.status==='authored';
+  return {scene,error:current?.error,refreshing};
 }
