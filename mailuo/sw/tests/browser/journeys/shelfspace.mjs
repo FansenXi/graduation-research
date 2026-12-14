@@ -3,6 +3,7 @@
 // and verify that looking up existing resources does not edit the project.
 import assert from 'node:assert/strict';
 import {download,settle} from '../authoring/files.mjs';
+import {watchCanvas} from '../authoring/stable-canvas.mjs';
 
 export async function run(ctx){
   const {page,step,openProject,button}=ctx;
@@ -10,28 +11,16 @@ export async function run(ctx){
   const shelf=page.getByRole('region',{name:'项目资源',exact:true});
   const category=label=>shelf.getByRole('button',{name:new RegExp('^'+label+'\\s*\\d+$')});
   const entries=label=>shelf.getByRole('region',{name:label,exact:true});
-  const canvas=page.locator('.spatial-canvas-host canvas');
+  let viewport;
   const verify=async()=>{
     await settle(page);
-    const result=await canvas.evaluate(element=>{
-      const {target,w,h,width,height,changes}=window.__shelfCanvas;
-      return {same:element===target,css:[element.clientWidth-w,element.clientHeight-h],
-        buffer:[element.width-width,element.height-height],changes};
-    });
-    assert.deepEqual(result,{same:true,css:[0,0],buffer:[0,0],changes:[]});
+    await viewport.verify();
   };
   let initial;
   await step('核对资料、关系和专题的数量，记下画布范围',async()=>{
     initial=await download(ctx,'查看前');await button('关闭项目文件').click();
     await settle(page);
-    await canvas.evaluate(target=>{
-      const {clientWidth:w,clientHeight:h,width,height}=target,changes=[];
-      window.__shelfCanvas={target,w,h,width,height,changes};
-      const observer=new MutationObserver(list=>{
-        for(const m of list)if(m.oldValue!==target.getAttribute(m.attributeName))changes.push([m.attributeName,m.oldValue]);
-      });
-      observer.observe(target,{attributeFilter:['width','height'],attributeOldValue:true});
-    });
+    viewport=await watchCanvas(page);
     for(const [name,rows] of [['关系',initial.relations],['资料',initial.sources],['专题',initial.contexts]]){
       const option=category(name);
       assert.equal((await option.innerText()).replace(/\s/g,''),name+rows.length);
@@ -88,5 +77,6 @@ export async function run(ctx){
     await button('返回编辑').click();await category('资料').waitFor();
     await verify();
     assert.deepEqual(await download(ctx,'查看后'),initial);
+    await viewport.finish();
   });
 }

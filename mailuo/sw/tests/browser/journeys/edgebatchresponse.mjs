@@ -5,6 +5,7 @@ import {constants,copyFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {config,download,settle} from '../authoring/files.mjs';
 import {inspectLayer} from '../authoring/geometry.mjs';
+import {watchCanvas} from '../authoring/stable-canvas.mjs';
 import {edgeResponse} from './edge-response-probe.mjs';
 
 export async function run(ctx){
@@ -72,11 +73,13 @@ export async function run(ctx){
     }
     await button('关闭编辑面板').click();
   });
+  const viewport=await watchCanvas(page);
   for(const name of people)await step('将'+name+'的单处显示复制到临时备忘层',async()=>{
     await button('选择「通信」').click();const list=page.getByRole('region',{name:'「通信」的节点和关系'});
     if(!await list.isVisible())await button('展开「通信」的内容').click();
     await list.getByRole('button',{name:new RegExp('^'+name)}).click();await button('复制到图层',selected).click();
-    await choose(copyPanel.getByLabel('复制到'),sourceLayer);await button('预览复制',copyPanel).click();
+    await choose(copyPanel.getByLabel('复制到'),sourceLayer);await viewport.verify(copyPanel);
+    await button('预览复制',copyPanel).click();
     await copyPanel.getByRole('region',{name:'复制预览'}).waitFor();await button('确认复制',copyPanel).click();await copyPanel.waitFor({state:'hidden'});
   });
   let beforeCut,sourceId,targetId,movedIds;
@@ -117,6 +120,7 @@ export async function run(ctx){
     const open=button('粘贴已剪切节点');
     await measure(open,{name:'打开剪切粘贴面板',event:'click',complete:{kind:'visible',selector:'[aria-label="剪切并粘贴节点"]'}},()=>open.click());
     await choose(paste.getByLabel('目标图层'),targetLayer);
+    await viewport.verify(paste);
     for(const [name,value] of [['水平位移','20'],['垂直位移','15']]){
       const input=paste.getByLabel(name);await input.click();await page.keyboard.press('Control+a');await page.keyboard.type(value);
     }
@@ -135,6 +139,7 @@ export async function run(ctx){
       complete:{all:[{kind:'hidden',selector:'[aria-label="剪切并粘贴节点"]'},
       {kind:'text',selector:'[role="status"]',text:'已粘贴'}, {kind:'scene',count:2,expected:expectedScene,inViewport:true,newFrame:true,newProjection:true}]}},()=>confirm.click());
     await ready();afterCut=await save('跨层粘贴后');
+    await viewport.finish();
     const before=config(beforeCut),after=config(afterCut),sourceNodes=before.nodeDisplays.filter(n=>n.layerId===sourceId);
     assert.equal(after.nodeDisplays.filter(n=>n.layerId===sourceId).length,0);
     assert.equal(after.nodeDisplays.filter(n=>n.layerId===targetId).length,2);

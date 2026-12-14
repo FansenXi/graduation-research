@@ -1,15 +1,11 @@
 /* Show both identities in one row, and keep the decision buttons visible even for long records. */
 .workbench > .inspector.fusion-panel {
-  width:min(406px,calc(100vw - var(--properties) - 24px));
   overflow:hidden;
   gap:0;
   padding:0;
   font-size:var(--ml-font);
   line-height:1.55;
   overflow-wrap:anywhere;
-}
-.workbench:has(> .properties-dock[hidden]) > .inspector.fusion-panel {
-  width:min(406px,calc(100vw - 24px));
 }
 .fusion-panel .inspector-title {
   flex:none;

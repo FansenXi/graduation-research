@@ -5,6 +5,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../../dist/project-files/src/index.js';
 import {download} from '../authoring/files.mjs';
+import {watchCanvas} from '../authoring/stable-canvas.mjs';
 
 export async function run(ctx){
   const {page,button,dir,openProject,step}=ctx;
@@ -25,12 +26,14 @@ export async function run(ctx){
     return result;
   };
   await openProject(input);
+  const viewport=await watchCanvas(page);
   await step('在第一层选中两名组员，比较原值、位置和文献',async()=>{
     await button('展开「第一层」的内容').click();
     await button('甲',layer).click();
     await button('乙',layer).click({modifiers:['Control']});
     await button('比较并融合').click();
     await group('名称').waitFor();
+    await viewport.verify(panel);
     assert.match(await group('名称').innerText(),/红来源/);
     assert.match(await group('名称').innerText(),/蓝来源/);
     assert.equal(await panel.getByLabel('保留的对象').inputValue(),'a');
@@ -65,6 +68,7 @@ export async function run(ctx){
   await step('确认后下载，核对显示、分支样式、文献和字段引用',async()=>{
     await button('确认融合',preview).click();
     await panel.waitFor({state:'hidden'});
+    await viewport.finish();
     fused=await saved('同组融合');
     const person=fused.records.find(r=>r.id==='a');
     assert.deepEqual(person.fields,{name:'甲',note:'合并后校订'});

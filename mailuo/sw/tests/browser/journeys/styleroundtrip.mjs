@@ -4,6 +4,7 @@ import {readFile,copyFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {decodeProject} from '../../../dist/project-files/src/project-codec.js';
 import {inspectLayer} from '../authoring/geometry.mjs';
+import {watchCanvas} from '../authoring/stable-canvas.mjs';
 
 const original=new URL('../../../../docs/acceptance/evidence/relation-reference-20261123/reference/valid-citation-input.mlproj',import.meta.url);
 // Use MAILUO_RAPID_STYLE=1 to continue editing as soon as the panel
@@ -76,6 +77,7 @@ export async function run({page,step,button,openProject,dir}){
   await copyFile(original,input);
   const bytes=await readFile(input),{workspace}=await decodeProject(bytes);
   await openProject(input);
+  const viewport=await watchCanvas(page);
   const inspect=async()=>{
     await page.mouse.move(5,5);
     await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
@@ -97,6 +99,7 @@ export async function run({page,step,button,openProject,dir}){
     await page.mouse.click(sender.x,sender.y);
     await button('编辑节点样式').click();
     await node.waitFor();
+    await viewport.verify(node);
   });
   await step('将视图默认标记设为方形',async()=>{
     await field(node,'节点样式作用范围').selectOption('view');
@@ -156,6 +159,7 @@ export async function run({page,step,button,openProject,dir}){
     await button('编辑线条样式').click();
     const scope=field(edge,'作用范围');
     assert.equal(await scope.inputValue(),'display');
+    await viewport.verify(edge);
     assert.equal(await scope.locator('option[value=branch]').isDisabled(),true);
     await field(edge,'线宽值').fill('6');
     await row(edge,'线宽').getByText('本范围：6 像素').waitFor();
@@ -223,6 +227,7 @@ export async function run({page,step,button,openProject,dir}){
     await page.mouse.move(5,5);
   });
   await step('回到画布查看两端不同颜色',async()=>{
+    await viewport.finish();
     await checkPixels(page,dir,'styled',await inspect(),branchId);
   });
   const copy=join(dir,'通信样式.mlproj');

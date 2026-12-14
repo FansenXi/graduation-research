@@ -20,20 +20,19 @@
   font-size:var(--ml-font);
 }
 
+/* 侧栏是否占位由读者的开关决定。作者在属性、复制、剪切、样式和融合之间
+   切换时只更换这一栏的内容，保留视口、绘图缓冲区和资源架的位置。 */
 .workbench[data-hierarchy="false"] {
   grid-template-columns:0 minmax(0,1fr) var(--properties);
 }
-.workbench:has(> .structure-dock[hidden]) {
-  grid-template-columns:0 minmax(0,1fr) var(--properties);
-}
-.workbench:has(> .properties-dock[hidden]) {
+.workbench[data-details="false"] {
   grid-template-columns:var(--rail) minmax(0,1fr);
   grid-template-areas:
     "bar bar"
     "structure scene"
     "shelf shelf";
 }
-.workbench:has(> .structure-dock[hidden]):has(> .properties-dock[hidden]) {
+.workbench[data-hierarchy="false"][data-details="false"] {
   grid-template-columns:minmax(0,1fr);
   grid-template-areas:
     "bar"
@@ -551,8 +550,20 @@
 .properties-dock .authored-layer-editor { position:static; padding:0 10px 12px; }
 .properties-dock .authored-layer-editor > .inspector-title { display:none; }
 
-/* ── 浮层面板（旧 .inspector 系列与新面板类） ── */
-.workbench > :is(.inspector,.fusion-panel,.style-panel,.node-style-panel,.layer-copy-panel,.cut-paste-panel,.layer-editor,.inspect-panel) {
+/* ── 属性栏替换面板与独立的画布诊断 ── */
+.workbench > .inspector,
+.workbench > .inspect-panel {
+  min-height:0;
+  overflow:auto;
+  font-size:11px;
+  color:var(--ml-text-muted);
+  background:var(--ml-panel);
+}
+.workbench > .inspector {
+  grid-area:properties;
+  border-left:1px solid var(--ml-line);
+}
+.workbench > .inspect-panel {
   position:absolute;
   top:52px;
   right:calc(var(--properties) + 8px);
@@ -563,18 +574,12 @@
   width:min(360px,calc(100vw - 24px));
   max-height:calc(100vh - 64px);
   padding:10px;
-  overflow:auto;
-  font-size:11px;
-  color:var(--ml-text-muted);
-  background:var(--ml-panel);
   border:1px solid var(--ml-line-strong);
   border-radius:var(--ml-radius);
 }
-.workbench:has(> .properties-dock[hidden]) > :is(.inspector,.fusion-panel,.style-panel,.node-style-panel,.layer-copy-panel,.cut-paste-panel,.layer-editor,.inspect-panel) {
+.workbench[data-details="false"] > .inspect-panel {
   right:8px;
 }
-.workbench > .inspector { gap:8px; }
-.workbench > .inspect-panel { min-height:0; }
 
 /* ── 项目文件浮层 ──────────────────────── */
 .workbench .project-file-panel {
@@ -853,7 +858,7 @@
 
 /* ── 响应式 ────────────────────────────── */
 @media (max-width:820px) {
-  .workbench {
+  .workbench[data-hierarchy][data-details] {
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:44px minmax(0,1fr) auto;
     grid-template-areas:
@@ -870,8 +875,10 @@
     width:min(280px,82vw);
     border-right:1px solid var(--ml-line);
   }
-  .workbench .properties-dock {
+  .workbench .properties-dock,
+  .workbench > .inspector {
     position:absolute;
+    grid-area:auto;
     right:0;
     top:44px;
     bottom:0;
@@ -883,7 +890,7 @@
   .workbench .properties-dock[hidden] { display:none !important; }
   .workbench .project-file-panel,
   .workbench .checkpoint-popup { width:calc(100vw - 16px); }
-  .workbench > :is(.inspector,.fusion-panel,.style-panel,.node-style-panel,.layer-copy-panel,.cut-paste-panel,.layer-editor,.inspect-panel) {
+  .workbench > .inspect-panel {
     right:8px;
     top:50px;
     width:min(340px,calc(100vw - 16px));
@@ -918,7 +925,7 @@
   .canvas-reveal-banner { max-width:calc(100% - 12px); top:6px; right:6px; }
   .workbench .project-file-panel,
   .workbench .checkpoint-popup { width:calc(100vw - 12px); right:6px; }
-  .workbench > :is(.inspector,.fusion-panel,.style-panel,.node-style-panel,.layer-copy-panel,.cut-paste-panel,.layer-editor,.inspect-panel) {
+  .workbench > .inspect-panel {
     top:48px;
     right:6px;
     width:calc(100vw - 12px);
