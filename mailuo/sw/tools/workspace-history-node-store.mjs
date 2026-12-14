@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
 import {expandStoredHistory,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
-import {packRecord,readFrame,writeFrame} from './history-journal.mjs';
+import {compactHeader,historyFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^(\d{16})\.json$/;
@@ -73,13 +73,10 @@ async function sequence(root){
 // the raw UTF-8 buffer alongside the serialized history would double its cost.
 const maxCachedBytes=32*1024*1024;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
-const compactHeader='{"format":"mailuo-workspace-history-session","version":3,';
 let latestVerified;
 function remember(root,record,inspection,frame,compactHistory,pin){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory};
-  const footprint=Buffer.byteLength(record.serialized)+Buffer.byteLength(JSON.stringify({...record,serialized:null}))+
-    (frame.image?Buffer.byteLength(JSON.stringify(frame.image)):0);
-  const budget=maxCachedBytes-footprint;
+  const budget=maxCachedBytes-historyFootprint(record,frame.image);
   latestVerified=record.version===VERSION&&budget>=0?state:undefined;
   if(latestVerified&&compactHistory)state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
   return state;

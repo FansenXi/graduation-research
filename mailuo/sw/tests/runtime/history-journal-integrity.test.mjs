@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
-import {SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
+import {historyFootprint,packRecord,readFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
 
 const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const id='journal:independent-session';
@@ -173,4 +173,40 @@ test('ordinary full v2 generations remain byte-identical when an editor continue
   assert.equal(recordName(inspection),'继续编辑');
   assert.deepEqual(inspection.receipts.map(item=>item.requestId),['legacy','append']);
   for(const [n,text] of originals.entries()) assert.equal(await readFile(path(dir,n),'utf8'),text);
+});
+
+test('journal frames preserve exact JSON bytes and account for both compact and expanded cache views',async t=>{
+  const {dir,store,api,session:initial}=await seed(t,1);
+  await store.checkpoint({expectedRevision:1,requestId:'mark',name:'引用 "字节" 🟡'});
+  const read=n=>readFile(path(dir,n));
+  const measure=(record,image)=>{
+    const metadata=JSON.stringify({...record,serialized:null});
+    const expected=Buffer.byteLength(record.serialized)+Buffer.byteLength(metadata)+
+      (image?Buffer.byteLength(JSON.stringify(image)):0);
+    assert.equal(historyFootprint(record,image),expected);
+  };
+  const {record:anchor}=await store.inspect();
+  measure(anchor);
+  measure(anchor,packRecord(anchor).image);
+  let session=initial;
+  for(let n=3;n<=SNAPSHOT_INTERVAL+1;n++){
+    const commit=await plan(api,session,'edit-'+n,'换行\n"引文" 🟡 '+n);
+    session=(await commit()).session;
+  }
+  for(const n of [SNAPSHOT_INTERVAL,SNAPSHOT_INTERVAL+1]){
+    const bytes=await read(n),{checksum,...body}=JSON.parse(bytes);
+    assert.equal(body.kind,n===SNAPSHOT_INTERVAL?'snapshot':'delta');
+    assert.equal(checksum,createHash('sha256').update(JSON.stringify(body)).digest('hex'));
+    assert.deepEqual(bytes,Buffer.from(JSON.stringify({...body,checksum})+'\n'));
+    const {record,image}=await readFrame(n,read);
+    assert.equal(image.serialized.version,3);
+    measure(record,image);
+    if(n===SNAPSHOT_INTERVAL+1){
+      const expanded=(await open(dir,false).inspect()).record;
+      assert.equal(JSON.parse(expanded.serialized).version,2);
+      assert.notEqual(expanded.serialized.length,record.serialized.length);
+      measure(expanded,image);
+      measure(expanded,packRecord(expanded).image);
+    }
+  }
 });

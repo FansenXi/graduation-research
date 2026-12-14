@@ -7,6 +7,7 @@ import {transformHistoryStacks} from '../dist/workspace-commands/src/history-sta
 import {diffJson,applyJsonDelta} from './history-json-delta.mjs';
 
 export const SNAPSHOT_INTERVAL=16;
+export const compactHeader='{"format":"mailuo-workspace-history-session","version":3,';
 const FORMAT='mailuo-history-journal', VERSION=1;
 export const hashBytes=bytes=>createHash('sha256').update(bytes).digest('hex');
 const encode=value=>Buffer.from(JSON.stringify(value)+'\n');
@@ -31,8 +32,24 @@ function unpack(image){
   return {...image,serialized:JSON.stringify(transformEnvelope(image.serialized,false))};
 }
 
+// A packed v3 image embeds exactly the already-serialized session as JSON.
+// Both packing and unpacking copy the record's other fields unchanged.
+// A public v2 reader can expand that same image, so account those separately.
+export function historyFootprint(record,image){
+  const metadataBytes=Buffer.byteLength(JSON.stringify({...record,serialized:null}));
+  const sessionBytes=Buffer.byteLength(record.serialized);
+  if(!image)return metadataBytes+sessionBytes;
+  const identical=image.serialized.version===3&&record.serialized.startsWith(compactHeader);
+  const imageBytes=identical?metadataBytes-'null'.length+sessionBytes:Buffer.byteLength(JSON.stringify(image));
+  return metadataBytes+sessionBytes+imageBytes;
+}
+
 function file(body){
-  return encode({...body,checksum:hashBytes(JSON.stringify(body))});
+  // The nonempty journal header always owns the first keys. Append the
+  // lowercase hex checksum to those exact bytes without encoding the image twice.
+  const bytes=Buffer.from(JSON.stringify(body));
+  const trailer=Buffer.from(',"checksum":"'+hashBytes(bytes)+'"}\n');
+  return Buffer.concat([bytes.subarray(0,-1),trailer]);
 }
 function parse(bytes){
   let text;
