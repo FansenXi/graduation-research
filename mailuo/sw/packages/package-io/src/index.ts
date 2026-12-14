@@ -2,7 +2,7 @@ import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
-import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateViewDefinition,checkAuthoredDisplay} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {sourceReferenceIssues,declaredSourceIds} from '../../core-model/src/source-references.js';
@@ -15,6 +15,10 @@ export function importPack(pack:PortablePack):{id:string;editor:WorkspaceEditor;
  return importPackData(pack,false);
 }
 function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean):ReturnType<typeof importPack>{
+ const graph=validatePackData(pack,allowIncomplete,true);
+ return editablePack(pack,graph,allowIncomplete);
+}
+function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean){
  if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
  if(!Array.isArray(pack.views))throw Error('workspace views must be an array');
  const organization=pack.organization;
@@ -54,8 +58,18 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
      }
    }
  }
- const views=[...unique(pack.views,'view').values()].map(view=>new ViewEditor(view).view);
- return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
+ const views=[...unique(pack.views,'view').values()].map(value=>{
+   const view=detachViews?structuredClone(value):value;
+   validateViewDefinition(view);
+   return view;
+ });
+ return {snapshot,schema,views};
+}
+
+// Only callers that need to edit receive a detached editor and view copies.
+// Complete graph checks above and below work against the same parsed data.
+function editablePack(pack:Omit<PortablePack,'formatVersion'>,{snapshot,schema,views}:ReturnType<typeof validatePackData>,allowIncomplete:boolean):ReturnType<typeof importPack>{
+ return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(pack.organization)};
 }
 
 /** Accept a domain schema or a workspace JSON file. Authored views are optional on text input. */
@@ -329,6 +343,11 @@ export interface DecodedWorkspaceV3 extends Omit<DecodedWorkspaceV2,'raw'> {raw:
 /** Parse JSON without silently discarding duplicate keys or changing its numeric values. */
 export function parseExactJson(text:string,label='JSON'):unknown {
   let parsed:unknown;try{parsed=JSON.parse(text);}catch(error){throw Error(`invalid JSON in ${label}: ${error instanceof Error?error.message:String(error)}`);}
+  // Native serialization cannot reproduce duplicate keys or a lossy
+  // numeric token. Internally generated JSON and newline-terminated files
+  // usually match exactly. All other text follows the full token check.
+  const normalized=JSON.stringify(parsed);
+  if(text===normalized||text.length===normalized.length+1&&text.endsWith('\n')&&text.startsWith(normalized))return parsed;
   let at=0;
   const whitespace=()=>{while(at<text.length&&/\s/.test(text[at]!))at++;};
   const string=()=>{const start=at++;while(at<text.length){if(text[at]==='\\'){at+=2;continue;}if(text[at++]==='"')break;}return JSON.parse(text.slice(start,at)) as string;};
@@ -426,27 +445,33 @@ async function validateOrigin(origin:ExchangeOrigin):Promise<void>{
   }else throw Error('unsupported exchange.origin kind');
 }
 
+async function decodeParsedWorkspace<T extends PortablePackV2|PortablePackV3>(raw:T,allowIncomplete:boolean){
+  const graph=await validateExtendedWorkspace(raw,allowIncomplete,true);
+  return {...editablePack(raw,graph,allowIncomplete),raw};
+}
 /** Validate V2 while preserving the raw JSON alongside the editor projection. */
 export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>{
-  const raw=parseExactJson(text,'workspace') as PortablePackV2;
-  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.2')throw Error('unsupported V2 workspace');
-  return {...await validateExtendedWorkspace(raw,false),raw};
+  return decodeParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV2,false);
 }
 export async function decodeWorkspaceV3(text:string):Promise<DecodedWorkspaceV3>{
-  const raw=parseExactJson(text,'workspace') as PortablePackV3;
-  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.3')throw Error('unsupported V3 workspace');
-  return {...await validateExtendedWorkspace(raw,true),raw};
+  return decodeParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true);
+}
+/** Same V3 domain checks as decodeWorkspaceV3, without creating a new editor. */
+export async function validateWorkspaceV3Json(text:string):Promise<void>{
+  await validateExtendedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true,false);
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
 export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorkspaceV2|DecodedWorkspaceV3>{
   const value=parseExactJson(text,'workspace');
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('unsupported workspace');
   const version=(value as Record<string,unknown>).formatVersion;
-  if(version==='0.5.2')return decodeWorkspaceV2(text);
-  if(version==='0.5.3')return decodeWorkspaceV3(text);
+  if(version==='0.5.2')return decodeParsedWorkspace(value as PortablePackV2,false);
+  if(version==='0.5.3')return decodeParsedWorkspace(value as PortablePackV3,true);
   throw Error('unsupported workspace version');
 }
-async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean):Promise<ReturnType<typeof importPack>>{
+async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!==(allowIncomplete?'0.5.3':'0.5.2'))
+    throw Error(allowIncomplete?'unsupported V3 workspace':'unsupported V2 workspace');
   checkJsonValue(raw,'workspace',new Set());
   for(const key of ['records','relations','sources','views'] as const){
     if(!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
@@ -457,23 +482,23 @@ async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allow
   for(const key of ['contexts','contextVersions','sourceVersions','citations'] as const)if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
   await validateExchange(raw.exchange);
   // Existing graph validation is used without changing the old importer's version contract.
-  const imported=allowIncomplete?importPackData(raw,true):importPack({...raw,formatVersion:'0.5.1'});
-  if(allowIncomplete)for(const view of imported.views){
-    const display=inspectAuthoredDisplay(view);
-    if(display.status==='authored'){
-      const issues=inspectAuthoredLayerDepths(display.config).issues;
+  const graph=validatePackData(raw,allowIncomplete,detachViews);
+  if(allowIncomplete)for(const view of graph.views){
+    const display=view.authoredDisplay;
+    if(Object.hasOwn(view,'authoredDisplay')&&checkAuthoredDisplay(display)){
+      const issues=inspectAuthoredLayerDepths(display).issues;
       if(issues.length)throw Error(`view ${view.id}: invalid authored layer depth: ${JSON.stringify(issues)}`);
     }
   }
-  validateGraphFieldReferences(imported.editor.snapshot,imported.editor.schema);
-  const snapshot=imported.editor.snapshot;
+  const {snapshot,schema}=graph;
+  validateGraphFieldReferences(snapshot,schema);
   const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
   if(raw.contexts!==undefined)parseResearchContextDocuments(raw.contexts,refs);
   if(raw.contextVersions!==undefined){
     const seen=new Set<string>();
     for(const doc of raw.contextVersions){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);}
   }
-  return imported;
+  return graph;
 }
 
 export async function encodePackArchiveV2(raw:PortablePackV2):Promise<Uint8Array>{

@@ -1,5 +1,5 @@
 ﻿import type {ViewDefinition,ID} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
+import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
 import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
 import {applyNodeDisplayMoves} from './node-display-move.js';
@@ -51,17 +51,25 @@ export function assertViewEditOperationOrder(operations:readonly ViewOp[]):void{
 }
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
+/** Validate a borrowed view in place. No reference escapes the check. */
+export function validateViewDefinition(view:ViewDefinition):void{
+  if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
+  for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
+  if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY))checkAuthoredDisplay(view[AUTHORED_DISPLAY_KEY]);
+  inspectAuthoredStyles(view);
+}
+
+// Only read or replace whole properties on the editor's detached view. Public
+// inspection and the view getter still return independent, mutable values.
+function checkedDisplay(view:ViewDefinition){
+  const value=view[AUTHORED_DISPLAY_KEY];
+  return Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(value)?value:undefined;
+}
 /** View edits are not historical record edits; own undo stack and revision clock. */
 export class ViewEditor {
   private current:ViewDefinition;private past:ViewDefinition[]=[];private future:ViewDefinition[]=[];
   readonly history:ViewRevision[]=[];private revision=0;
-  constructor(view:ViewDefinition){this.current=copy(view);this.validate(this.current);}
-  private validate(view:ViewDefinition){
-    if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
-    for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
-    inspectAuthoredDisplay(view);
-    inspectAuthoredStyles(view);
-  }
+  constructor(view:ViewDefinition){this.current=copy(view);validateViewDefinition(this.current);}
   get view(){return copy(this.current);}
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
@@ -90,32 +98,32 @@ export class ViewEditor {
         ids.push(...(op.type==='node-display.move'?[op.id]:op.items.map(item=>item.id)));
       }
       else if(op.type==='node-displays.position'){
-        const current=inspectAuthoredDisplay(next);
-        if(current.status!=='authored')throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current.config,op);ids.push(...op.items.map(item=>item.id));
+        const current=checkedDisplay(next);
+        if(!current)throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current,op);ids.push(...op.items.map(item=>item.id));
       }
       else if(isAuthoredDisplayAddition(op)){
-        const current=inspectAuthoredDisplay(next);
-        if(current.status!=='authored')throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current.config,op,graph);ids.push(op.id);
+        const current=checkedDisplay(next);
+        if(!current)throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current,op,graph);ids.push(op.id);
       }
       else if(op.type==='layer.depth.set'){
         if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
-        const current=inspectAuthoredDisplay(next);
-        if(current.status!=='authored')throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current.config,op);ids.push(op.id);
+        const current=checkedDisplay(next);
+        if(!current)throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current,op);ids.push(op.id);
       }
       else if(op.type==='layer.space.set'){
         if(options.authoredLayerDepth!=='v3')throw Error('layer space edits require a validated V3 workspace');
-        const current=inspectAuthoredDisplay(next);
-        if(current.status!=='authored')throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerSpace(current.config,op);ids.push(op.id);
+        const current=checkedDisplay(next);
+        if(!current)throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerSpace(current,op);ids.push(op.id);
       }
       else if(op.type==='layer.move'||op.type==='layer.remove'){
-        const current=inspectAuthoredDisplay(next);
-        if(current.status!=='authored')throw Error('the view has no editable authored layers');
+        const current=checkedDisplay(next);
+        if(!current)throw Error('the view has no editable authored layers');
         next[AUTHORED_DISPLAY_KEY]=op.type==='layer.move'
-          ?moveAuthoredLayer(current.config,op.id,op.index):planAuthoredLayerRemoval(current.config,op.id).config;
+          ?moveAuthoredLayer(current,op.id,op.index):planAuthoredLayerRemoval(current,op.id).config;
         ids.push(op.id);
       }
       else {
@@ -127,21 +135,23 @@ export class ViewEditor {
         next[op.key]=copy(op.value);ids.push(op.key);
       }
     }
-    this.validate(next);
-    if(diagnose&&ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
-      const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
-      if(after.status==='authored'){
+    validateViewDefinition(next);
+    const checkDepth=diagnose&&ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
+    const checkReferences=diagnose&&ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
+    if(checkDepth||checkReferences){
+      const before=checkedDisplay(this.current),after=checkedDisplay(next);
+      if(after&&checkDepth){
         if(options.authoredLayerDepth==='v3'){
-          const issues=inspectAuthoredLayerDepths(after.config).issues;
+          const issues=inspectAuthoredLayerDepths(after).issues;
           if(issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(issues)}`);
-          const spaceIssues=inspectAuthoredLayerSpaces(after.config).issues;
+          const spaceIssues=inspectAuthoredLayerSpaces(after).issues;
           if(spaceIssues.length)throw Error(`invalid authored layer space: ${JSON.stringify(spaceIssues)}`);
-          const existing=new Set((before.status==='authored'?before.config.layers:[]).map(layer=>layer.id));
-          const missing=after.config.layers.find(layer=>!existing.has(layer.id)&&!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY));
+          const existing=new Set((before?.layers??[]).map(layer=>layer.id));
+          const missing=after.layers.find(layer=>!existing.has(layer.id)&&!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY));
           if(missing)throw Error(`new layer ${missing.id} requires an explicit depth in a validated V3 workspace`);
         }else{
-          const previous=new Map((before.status==='authored'?before.config.layers:[]).map(layer=>[layer.id,layer]));
-          for(const layer of after.config.layers){
+          const previous=new Map((before?.layers??[]).map(layer=>[layer.id,layer]));
+          for(const layer of after.layers){
             const old=previous.get(layer.id),a=old as unknown as Record<string,unknown>|undefined,b=layer as unknown as Record<string,unknown>;
             const had=!!a&&Object.hasOwn(a,AUTHORED_LAYER_DEPTH_KEY),has=Object.hasOwn(b,AUTHORED_LAYER_DEPTH_KEY);
             if(had!==has||has&&JSON.stringify(a![AUTHORED_LAYER_DEPTH_KEY])!==JSON.stringify(b[AUTHORED_LAYER_DEPTH_KEY]))
@@ -152,12 +162,9 @@ export class ViewEditor {
           }
         }
       }
-    }
-    if(diagnose&&ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
-      const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
-      if(after.status==='authored'){
+      if(after&&checkReferences){
         if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
-        const introduced=introducedAuthoredDisplayIssues(before.status==='authored'?before.config:undefined,after.config,graph);
+        const introduced=introducedAuthoredDisplayIssues(before,after,graph);
         if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
       }
     }
@@ -178,7 +185,7 @@ export class ViewEditor {
   static restoreSession(session:ViewSession){
     if(session.format!=='mailuo-view-session'||session.version!==1)throw Error('unsupported view session');
     const editor=new ViewEditor(session.current);
-    for(const view of [...session.past,...session.future])editor.validate(view);
+    for(const view of [...session.past,...session.future])validateViewDefinition(view);
     editor.past=copy(session.past);editor.future=copy(session.future);editor.revision=session.revision;editor.history.push(...copy(session.history));return editor;
   }
 }

@@ -41,8 +41,8 @@ function unique(set:Set<string>,value:string,label:string):void{
 }
 
 /** Only this exact marker is interpreted. Unknown or future values stay opaque. */
-export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefined {
-  if(!isAuthoredDisplayMarker(value))return;
+export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConfig {
+  if(!isAuthoredDisplayMarker(value))return false;
   const layers=array(value.layers,'authoredDisplay.layers');
   const nodeDisplays=array(value.nodeDisplays,'authoredDisplay.nodeDisplays');
   const relationDisplays=array(value.relationDisplays,'authoredDisplay.relationDisplays');
@@ -90,8 +90,14 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       unique(transitionIds,transition.id,'transition');
     });
   }
+  return true;
+}
+
+/** Public inspection owns a copy. A validation pass only checks the shape. */
+export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefined {
+  if(!checkAuthoredDisplay(value))return;
   // Never rebuild the author's object: additional fields, nulls and array order survive untouched.
-  return structuredClone(value) as unknown as AuthoredDisplayConfig;
+  return structuredClone(value);
 }
 
 /** Report an occupied unknown extension explicitly so callers cannot mistake it for an empty slot. */

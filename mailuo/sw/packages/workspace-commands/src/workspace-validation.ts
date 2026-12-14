@@ -1,4 +1,4 @@
-import {decodeWorkspaceVersioned,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
+import {decodeWorkspaceVersioned,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
 
 export async function digest(value:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
@@ -18,7 +18,7 @@ export async function validateWorkspaceJson(text:string,version:unknown):Promise
   const key=globalThis.crypto?.subtle?decoder+':'+await digest(text):undefined;
   if(key&&validatedWorkspaces.has(key))return;
   if(decoder==='legacy')importWorkspaceJson(text,'local.workspace');
-  else if(decoder==='v3')await decodeWorkspaceV3(text);
+  else if(decoder==='v3')await validateWorkspaceV3Json(text);
   else await decodeWorkspaceVersioned(text);
   if(!key)return;
   validatedWorkspaces.add(key);
