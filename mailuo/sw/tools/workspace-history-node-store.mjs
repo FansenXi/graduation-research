@@ -290,6 +290,17 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
       return {workspaceId,documentId,revision,canUndo,canRedo,
         checkpoints:record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:record.version===1?null:createdAt??null}))};
     },
+    // Read the comparison baseline and one named workspace from the same
+    // verified generation. A separate summary + read could straddle an edit.
+    async inspectCheckpoint(id){
+      const {record,inspection}=await readLatest(root,compactHistory);
+      const {workspaceId,documentId}=record;
+      const index=record.checkpoints.findIndex(item=>item.id===id);
+      if(index<0)return {workspaceId,documentId,inspection};
+      const {name,revision,createdAt}=record.checkpoints[index];
+      return {workspaceId,documentId,inspection,checkpoint:{id,name,revision,
+        createdAt:record.version===1?null:createdAt??null,workspace:clone(checkpointWorkspace(record,index))}};
+    },
     async inspectReceipt(requestId){
       // Request matching must not materialize a copy of every checkpoint.
       const state=await readLatest(root,compactHistory),{record,inspection}=state;
