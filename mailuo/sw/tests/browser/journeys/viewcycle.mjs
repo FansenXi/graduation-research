@@ -22,10 +22,14 @@ export async function run({page,step,button,openProject,dir}){
     await button('关闭项目文件').click();
     return (await decodeProject(await readFile(file))).workspace;
   }
-  async function home(){
+  async function home(edited){
     await step('返回首页，保留下载副本',async()=>{
       await button('返回工作区首页').click();
-      await button('继续',page.getByRole('dialog',{name:'未保存的修改'})).click();
+      const warning=page.getByRole('dialog',{name:'未保存的修改'});
+      const next=button('新建项目');
+      await warning.or(next).first().waitFor();
+      assert.equal(await warning.isVisible(),edited,'仅内容与打开时不同才应提示未保存的修改');
+      if(edited)await button('继续',warning).click();
       await button('新建项目').waitFor();
     });
   }
@@ -68,7 +72,7 @@ export async function run({page,step,button,openProject,dir}){
     await switchTo('三项发现 · 分类阅读','科学发现');
     await button('隐藏「小事件」').waitFor();
   });
-  await home();
+  await home(true);
 
   const editor=page.getByRole('complementary',{name:'图层编辑器'});
   const people=page.getByRole('region',{name:'「人物」的节点和关系'});
@@ -180,7 +184,9 @@ export async function run({page,step,button,openProject,dir}){
       assert.deepEqual(await download(action+'整处显示移除'),expected);
     });
   }
-  await home();
+  // Redo just restored the exact imported contents, as checked above.
+  // The file tracker compares contents, independently of history depth.
+  await home(false);
   const original=await openCopy('evidence/semantic-editor/semantic-demo.mlproj','三语义通信');
   await step('移除人物层的三语义显示，保留原关系',async()=>{
     await button('展开「人物」的内容').click();
