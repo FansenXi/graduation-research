@@ -64,6 +64,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       distance:referenceDistance,...viewport,visibleLayers:new Set(visibleLayers)})));
   });
   let attempts=0,changed=false;
+  const currentScores=new Map<typeof references[number],Score>();
   function calculateRenderPositions():Map<string,Position>{
     const next=new Map(render);
     for(const record of records){const point=nodes.get(record.nodeDisplayId);if(point)next.set(record.renderId,point);}
@@ -152,11 +153,26 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
     };
     const before=calculateRenderPositions();
     const nearby=references.filter(reference=>Math.abs(layerOrder.get(reference.id)!-layerOrder.get(layer.id)!)<=1);
+    // A hub only depends on records and earlier hubs in its own XY frame.
+    // Reset the affected records for each trial and overwrite all local hubs
+    // in order. No trial ever mutates the published or baseline coordinates.
+    const ids=new Set(layerNodes.map(node=>node.id));
+    const localRecords=records.filter(record=>ids.has(record.nodeDisplayId));
+    const affected=new Set(localRecords.map(record=>record.layerId));
+    const localGraph={nodes:graph.nodes.filter(node=>affected.has(node.layerId))};
+    const next=new Map(before);
+    const relevant=nearby.map(ref=>ref.id===layer.id||[...affected].some(id=>ref.visibleLayers.has(id)));
     // Most proposed moves either fail to improve their own layer or make it
     // worse. Score it first. Comparing adjacent layers is still mandatory for
     // any surviving move. A diagnostic trace requests every individual score.
     const baseline:Score[]=[];
-    const baselineAt=(i:number)=>baseline[i]??=score(before,nearby[i]!);
+    const baselineAt=(i:number)=>{
+      if(baseline[i])return baseline[i]!;
+      const ref=nearby[i]!;
+      const prior=currentScores.get(ref)??score(before,ref);
+      currentScores.set(ref,prior);
+      return baseline[i]=prior;
+    };
     const decisions=diagnostic?.report?.decisions;
     const ownIndex=nearby.findIndex(reference=>reference.id===layer.id);if(ownIndex<0)continue;
     let best:{changes:[string,Position][];score:Score;distance:number}|undefined;
@@ -181,10 +197,9 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       attempts++;layerAttempts++;
       // Preserve both attempt budgets even when no move can improve the score.
       if(perfect&&!decisions)return;
-      const saved=changes.map(([id])=>[id,nodes.get(id)!] as [string,Position]);
-      for(const [id,point] of changes)nodes.set(id,point);
-      const next=calculateRenderPositions();
-      for(const [id,point] of saved)nodes.set(id,point);
+      const proposed=new Map(changes);
+      for(const record of localRecords)next.set(record.renderId,proposed.get(record.nodeDisplayId)??nodes.get(record.nodeDisplayId)!);
+      placeAuthoredHubs(localGraph,next);
       const candidate=score(next,nearby[ownIndex]!);
       const candidateProblems=violations(candidate);
       const unchanged=candidate.crossings===old.crossings&&candidate.overlaps===old.overlaps&&
@@ -192,6 +207,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       let rejected=unchanged||worsens(candidate,ownIndex);
       const scores:Score[]|undefined=decisions?[]:undefined;
       for(let i=0;i<nearby.length&&(!rejected||decisions);i++){
+        if(!relevant[i]&&!decisions)continue;
         const result=i===ownIndex?candidate:score(next,nearby[i]!);
         if(scores)scores.push(result);
         if(i!==ownIndex&&worsens(result,i))rejected=true;
@@ -238,7 +254,13 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       }
       if(attempts>=72||layerAttempts>=24)break;
     }
-    if(best){for(const [id,point] of best.changes)nodes.set(id,point);changed=true;diagnostic?.report?.acceptedLayers.push(layer.id);const next=calculateRenderPositions();for(const [id,point] of next)render.set(id,point);}
+    if(best){
+      for(const [id,point] of best.changes)nodes.set(id,point);
+      changed=true;
+      diagnostic?.report?.acceptedLayers.push(layer.id);
+      currentScores.clear();
+      for(const [id,point] of calculateRenderPositions())render.set(id,point);
+    }
     if(attempts>=72)break;
   }
   if(diagnostic?.report)diagnostic.report.attempts=attempts;

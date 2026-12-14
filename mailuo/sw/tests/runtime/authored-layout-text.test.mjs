@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {decodeProject} from '../../dist/project-files/src/project-codec.js';
 import {decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {layoutAuthoredDisplays} from '../../dist/layout-engine/src/index.js';
+import {placeAuthoredHubs} from '../../dist/layout-engine/src/authored-hubs.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/authored-view.js';
 import {resolvePresentation} from '../../dist/presentation-engine/src/index.js';
 import {parseSpatialConfig} from '../../dist/spatial-engine/src/config.js';
@@ -12,6 +13,45 @@ import {refineAuthoredLayout} from '../../dist/spatial-engine/src/authored-layou
 
 const file=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
 const sorted=(map)=>[...map].sort(([a],[b])=>a<b?-1:a>b?1:0);
+
+test('scoring one layer keeps hidden neighbours, remote participants and other trials independent',()=>{
+  const layers=['A','B','C'].map(id=>({id,visible:id!=='B',mailuoLayoutMode:'auto'}));
+  const config={layers,nodeDisplays:[]},graph={nodes:[],edges:[]};
+  const labels={nodes:new Map(),edges:new Map()};
+  const raw={nodePositions:new Map(),positionsByRenderId:new Map(),hubMembers:new Map()};
+  for(const [i,{id:layerId}] of layers.entries()){
+    for(let j=0;j<5;j++){
+      const id=layerId+j,renderId='record:'+id,point={x:j%3*98,y:Math.floor(j/3)*104+i*11};
+      config.nodeDisplays.push({id,layerId});
+      graph.nodes.push({kind:'record',renderId,nodeDisplayId:id,layerId});
+      raw.nodePositions.set(id,point);raw.positionsByRenderId.set(renderId,point);
+      labels.nodes.set(renderId,{width:33+j*21,height:21});
+    }
+    const hub='hub:'+layerId,displayId='display:'+layerId;
+    const members=[layerId+'0',layerId+'2',layers[(i+1)%layers.length].id+'4'].map(id=>'record:'+id);
+    graph.nodes.push({kind:'aggregate',renderId:hub,displayId,layerId,memberRenderIds:members});
+    raw.hubMembers.set(hub,members);
+    for(const source of members){
+      const renderId=hub+'/'+source;
+      graph.edges.push({renderId,displayId,relationId:'shared',source,target:hub});
+      labels.edges.set(renderId,{width:50,height:14,scope:'branch'});
+    }
+  }
+  placeAuthoredHubs(graph,raw.positionsByRenderId);
+  const saved=structuredClone({graph,config,raw,labels});
+  for(const unit of [.012,.025])for(const geometryOnly of [false,true]){
+    const args=[config,graph,raw,unit,labels],report={attempts:0,acceptedLayers:[],decisions:[]};
+    const full=refineAuthoredLayout(...args,{geometryOnly,report});
+    assert.equal(new Set(report.decisions.map(d=>d.layerId)).size,layers.length);
+    for(const d of report.decisions){
+      assert.equal(d.baseline.length,d.candidate.length);
+      const neighbour=d.layerId==='A'?4:0;
+      assert.deepEqual(d.baseline[neighbour],d.candidate[neighbour],'moving another layer cannot shift a local hub');
+    }
+    assert.deepEqual(refineAuthoredLayout(...args,{geometryOnly}),full);
+    assert.deepEqual({graph,config,raw,labels},saved);
+  }
+});
 
 test('the same bounded candidate set rejects a geometric improvement that obscures text',async()=>{
   const project=await decodeProject(await readFile(file));
