@@ -4,6 +4,7 @@ export async function run({page,step,button,openProject}){
   await openProject('newton');
   const undo=button('撤销'),view=page.getByRole('combobox',{name:'当前视图'});
   const first=await view.inputValue();
+  const firstName=await view.locator('option:checked').innerText();
   const main=page.getByRole('main');
   const count=n=>main.getByText(n+' 个可见节点',{exact:true}).waitFor({timeout:25000});
   const gravity='用引力解释天体运动';
@@ -43,6 +44,13 @@ export async function run({page,step,button,openProject}){
     await page.getByRole('button',{name:'逐层展开',pressed:true,exact:true}).waitFor();
     assert.ok(await button('向上读').isEnabled());
     assert.ok((await button('向上读').getAttribute('title')).includes(gravity));
+    const from=await button('向上读').innerText();
+    assert.ok(from.includes(firstName)&&from.includes(gravity),'跨视图的返回目标不应只显示在悬浮提示中');
+    for(const name of [firstName,gravity]){
+      const target=button('向上读').getByText(name,{exact:true});
+      const visible=await target.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1);
+      assert.ok(visible,'本次跨视图目的地应显示完整名称 '+name);
+    }
     assert.equal(await button('返回上一视点').count(),0);
   }
   await step('换到没有引力记录的视图，仍在预览且不误选其他记录',switchWithoutRecord);

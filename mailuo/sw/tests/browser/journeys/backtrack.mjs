@@ -30,6 +30,7 @@ export async function run({page,step,button,openProject}){
     await up.waitFor();
     assert.equal(await up.isEnabled(),!!previous,name+' 的返回状态');
     assert.equal(await back.count(),0,'分层阅读只保留一个返回入口');
+    if(previous)assert.ok((await up.innerText()).includes(previous),'向上读没有直接显示原记录');
     if(previous)for(const attr of ['title','aria-description']){
       const label=await up.getAttribute(attr);
       assert.ok(label?.includes(previous),attr+' 未指向「'+previous+'」：'+label);
@@ -91,6 +92,7 @@ export async function run({page,step,button,openProject}){
   await step('向下读到呈交与印刷决定',()=>navigate(down,printing,gravity));
   await step('再向下读到哈雷',()=>navigate(down,halley,printing));
   const origin=await view.inputValue();
+  const originView=await view.locator('option:checked').innerText();
   await step('从哈雷详情进入「从观测到出版」，聚焦视图只提供返回上一视点',async()=>{
     const locations=page.getByRole('group',{name:'其他视图中的同一记录'});
     await locations.waitFor();
@@ -103,6 +105,21 @@ export async function run({page,step,button,openProject}){
     assert.equal(await view.inputValue(),'view:network');
     assert.equal(await up.count(),0);
     assert.ok(await back.isEnabled());
+    const text=await back.innerText();
+    assert.ok(text.includes(originView)&&text.includes(halley),'返回按钮应同时展示原视图与记录');
+    assert.ok((await back.getAttribute('aria-description'))?.includes(originView));
+  });
+  await step('切换全图与聚焦，保留当前记录和跨视图来路',async()=>{
+    await button('全图').click();
+    await mode('全图').waitFor();
+    await heading(halley).waitFor();
+    await settle(page);
+    await button('聚焦').click();
+    await mode('聚焦').waitFor();
+    await heading(halley).waitFor();
+    await settle(page);
+    assert.equal(await view.inputValue(),'view:network');
+    assert.ok((await back.innerText()).includes(originView));
   });
   await step('返回上一视点，恢复原视图中的哈雷及其来路',async()=>{
     await navigate(back,halley,printing);

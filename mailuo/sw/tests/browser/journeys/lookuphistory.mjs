@@ -3,7 +3,7 @@ import {readingMap,gravity,printing,halley} from './linked.mjs';
 
 export async function run(context){
   const {page,step,button,openProject}=context;
-  const {main,heading,count,center,fullTitle,selected,click}=readingMap(context);
+  const {main,panel,heading,count,center,fullTitle,selected,click}=readingMap(context);
   const hooke='罗伯特·胡克',newton='艾萨克·牛顿';
   const input=page.getByLabel('搜索知识对象');
   const back=button('返回上一视点');
@@ -16,7 +16,15 @@ export async function run(context){
     await heading(name).waitFor();await page.waitForTimeout(1150);
     await fullTitle(name,'selected');await assertNoLine();
   }
+  // A single canvas pick keeps the current focus layout. Following the
+  // explicit route changes the subject and records the authored trail.
+  async function followPrintingRoute(){
+    await button('前往 小事件 · '+printing,panel).click();
+    await page.mouse.move(7,105);
+    await selected(printing,6);
+  }
   async function previous(name,query){
+    assert.ok((await back.innerText()).includes(name),'返回前应能直接读到目标记录 '+name);
     await back.click();await heading(name).waitFor();await page.waitForTimeout(1150);
     await fullTitle(name,'selected');assert.equal(await input.inputValue(),query);
   }
@@ -27,7 +35,7 @@ export async function run(context){
   });
   let position,zoom;
   await step('沿作者路线点印刷决定，记录视角和来路',async()=>{
-    await click(printing,6);await back.waitFor();await previousLabels.filter({hasText:gravity}).waitFor();
+    await followPrintingRoute();await back.waitFor();await previousLabels.filter({hasText:gravity}).waitFor();
     position=await center(printing);zoom=await distance();
   });
   await step('通过搜索查看路线上的哈雷，核对未标注来路',()=>search(halley));
@@ -54,7 +62,7 @@ export async function run(context){
   await step('返回作者路线起点，核对没有额外的历史记录',async()=>{
     await previous(gravity,'');await count(10);assert.ok(!await back.isVisible());
   });
-  await step('再沿作者路线进入印刷决定',()=>click(printing,6));
+  await step('再沿作者路线进入印刷决定',()=>followPrintingRoute());
   await step('点画布空白取消选择',async()=>{
     const box=await main.locator('canvas:visible').first().boundingBox();
     await page.mouse.click(box.x+22,box.y+box.height-95);
