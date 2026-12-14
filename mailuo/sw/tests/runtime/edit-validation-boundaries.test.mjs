@@ -223,3 +223,26 @@ test('a history pass resolves the latest validated type version and never reuses
     else await Promise.all([control,check]);
   }
 });
+
+test('an unchanged relation is rechecked after a same-size replacement of a participant, its type or a source',async()=>{
+  const {createFrozenWorkspaceValidatorV3}=await import('../../dist/package-io/src/index.js');
+  const validate=createFrozenWorkspaceValidatorV3(),first=fresh();
+  first.schema.recordTypes.push({...structuredClone(first.schema.recordTypes[0]),id:'fixture.venue'});
+  first.schema.relationTypes[0].roles.sender.allowedTypes=['fixture.person'];
+  const base=freezeData(first),[sender,recipient]=base.records;
+  const renamed=freezeData({...base,records:[{...sender,fields:{name:'原作者'}},recipient]});
+  await validate(base);await validate(renamed);
+  for(const [change,reason] of [
+    [{records:[{...sender,typeId:'fixture.venue'},recipient]},/wrong endpoint type/],
+    [{records:[{...sender,id:'other'},recipient]},/dangling ref/],
+    [{sources:[{...base.sources[0],id:'other-source'}]},/source:letter/],
+    [{records:[sender,{...recipient,fields:{unsupported:true}}]},/record/],
+    [{relations:[{...base.relations[0],fields:{unsupported:true}}]},/undeclared relation field/],
+  ]){
+    const invalid=freezeData({...base,...change});
+    await assert.rejects(validateWorkspaceV3Json(JSON.stringify(invalid)),reason);
+    await assert.rejects(validate(invalid),reason);
+    await assert.rejects(validate(invalid),reason);
+    await validate(renamed);
+  }
+});

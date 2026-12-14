@@ -23,7 +23,7 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
 // Only a traversal of fully frozen snapshots may reuse them across revisions.
 // Each graph is still checked against its own records, relations and sources.
 interface ValidationPass {
-  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof registeredFields>};
+  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof registeredFields>;checked?:GraphSnapshot};
   views:WeakSet<ViewDefinition>;
 }
 // Called only after registration has checked every definition and enforced
@@ -53,8 +53,23 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  const fields=checks?.registry?.fields??schema;
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
- for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
+ // Only a pass over frozen V3 history installs this proof. Record field
+ // validation is local to a row and its schema. A relation additionally
+ // reads participant IDs and types, and semantic links can read sources.
+ const checked=checks?.registry?.checked;
+ let sameParticipants=checked?.records.size===snapshot.records.size;
+ for(const record of snapshot.records.values()){
+   const old=checked?.records.get(record.id);
+   if(old===record)continue;
+   if(!old||old.typeId!==record.typeId)sameParticipants=false;
+   const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);
+ }
+ let sameSources=checked?.sources.size===snapshot.sources.size;
+ if(checked&&sameSources)for(const [id,source] of snapshot.sources){
+   if(checked.sources.get(id)!==source){sameSources=false;break;}
+ }
  for(const relation of snapshot.relations.values()){
+   if(sameParticipants&&sameSources&&checked?.relations.get(relation.id)===relation)continue;
    const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});
    if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);
    const semantics=relation.mailuoSemantics;
@@ -523,7 +538,10 @@ export function createFrozenWorkspaceValidatorV3(){
   const checks:ValidationPass={views:new WeakSet()};
   return async (value:unknown):Promise<void>=>{
     assertFrozenJsonData(value);
-    await validateParsedWorkspace(value as PortablePackV3,true,false,undefined,checks);
+    const {schema,snapshot}=await validateParsedWorkspace(value as PortablePackV3,true,false,undefined,checks);
+    // Replace the previous proof only after the whole document passed.
+    // A concurrent call may already have installed a different registry.
+    if(checks.registry?.value===schema)checks.registry.checked=snapshot;
   };
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
