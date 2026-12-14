@@ -3704,6 +3704,9 @@ function App(){
     const input=id?(kind==='record'?invalidRecordValues.current:invalidRelationValues.current).receipt(JSON.stringify([draftSession,id,field.id])):undefined;
     if(!input)return;
     event.preventDefault();event.stopPropagation();
+    // onChange already scheduled this value. Re-accepting Enter during preview
+    // advances draftRevision and makes this very preview appear stale.
+    if(!liveInputs.current.canRetryScheduled(input))return;
     if(kind==='record')queueRecordField(field,target.value,false,input);else queueRelationField(field,target.value,false,input);
   }
   function loadRelationDraft(relation:RelationEntity|undefined){
@@ -3951,7 +3954,9 @@ function App(){
     if(projectReadOnly||!isSubmitEnter(event,composingInput.current))return;
     if(editingSource){
       const input=invalidSourceValues.current.receipt(JSON.stringify([draftSession,editingSource.id,field]));if(!input)return;
-      event.preventDefault();event.stopPropagation();queueSourceField(field,event.currentTarget.value,input);return;
+      event.preventDefault();event.stopPropagation();
+      if(liveInputs.current.canRetryScheduled(input))queueSourceField(field,event.currentTarget.value,input);
+      return;
     }
     event.preventDefault();event.stopPropagation();createSourceButton.current?.click();
   }
