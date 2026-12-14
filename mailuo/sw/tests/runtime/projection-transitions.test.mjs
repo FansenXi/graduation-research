@@ -68,3 +68,23 @@ test('an interrupted reading transition reverses from current opacity and honors
   assert.equal(state.nodeWeight('a'),1);
   assert.equal(state.layerWeight('top'),1);
 });
+
+test('returning to editing drops interrupted weights and the next reading starts at the latest membership',()=>{
+  const {state,show}=fixture();
+  show(['gone','kept'],{upper:1},false);
+  state.step(40);
+  assert.ok(state.nodeWeight('kept')<1);
+  show(['kept','new'],{upper:1});
+  show(['new','last'],{lower:1});
+  assert.deepEqual(['gone','kept','new','last'].map(id=>state.nodeWeight(id)),[0,0,1,1]);
+  show(['old','last'],{upper:1},false);
+  assert.deepEqual(['gone','kept','new','last','old'].map(id=>state.nodeWeight(id)),[0,0,1,1,0]);
+  state.step(20);
+  assert.ok(state.nodeWeight('new')>0&&state.nodeWeight('new')<1);
+  assert.equal(state.nodeWeight('last'),1);
+  assert.ok(state.nodeWeight('old')>0&&state.nodeWeight('old')<1);
+  show([],{});
+  show(['gone'],{upper:1},false);
+  assert.equal(state.nodeWeight('gone'),0);
+  assert.equal(state.nodeWeight('new'),0);
+});
