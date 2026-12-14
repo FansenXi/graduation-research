@@ -3385,13 +3385,16 @@ function App(){
     pendingAuthoringLayerFocus.current=undefined;
   },[viewScopeId,authoringLayer?.id,authoredCanvas.scene,spatialReady,versionedDepth]);
   async function reorderAuthoringLayer(id:string,index:number){
-    const current=latestWorkspace.current;
-    if(!current||writingWorkspace.current)return;
+    const current=latestWorkspace.current,layer=authoredConfig?.layers.find(item=>item.id===id);
+    if(!current||!layer||writingWorkspace.current)return;
+    const release=layerActivity.acquire(layer);
+    if(!release)return;
     try{
       const operation={type:'layer.move' as const,id,index};
       await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'view.edit',viewId:current.view.id,operations:[operation]}]});
       setNotice(`已调整「${layerName(id)}」的顺序，可撤销。`);
     }catch(error){setNotice(editFailureMessage(error,`未能调整图层顺序：${String(error)}`));}
+    finally{release();}
   }
   function isGrouped(id:string){return (snapshot?.relations.get(id)?.mailuoSemantics?.items.length??0)>1;}
   function relationName(id:string){

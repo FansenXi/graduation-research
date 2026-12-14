@@ -46,6 +46,13 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
   const menuRef=useDismissiblePopup<HTMLDivElement>(!!openMenu,()=>setOpenMenu(undefined),menuAnchor);
   useEffect(()=>setListState(previous=>observeLayerCount(previous,layers.length)),[layers.length]);
   useEffect(()=>{if(preview||!layers.some(layer=>layer.id===openMenu))setOpenMenu(undefined);},[preview,layers,openMenu]);
+  function reorder(id:string,index:number){
+    // The menu item will unmount. Its anchor stays visible and belongs to
+    // this same layer after reordering or rejecting the operation.
+    menuAnchor.current?.focus({preventScroll:true});
+    setOpenMenu(undefined);
+    onReorderLayer(id,index);
+  }
   const names=describeLayerNames(layers);
   const parts=describeLayerNameParts(layers);
 
@@ -120,9 +127,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                 <EditButton blockedBy={blockedBy} type="button" className="authoring-layer-list__visibility"
                   aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
                   onAction={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</EditButton>}
-                <button type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
+                <GuardedButton blockedBy={blockedBy} control={layer} type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
                   aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}
-                  onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</button>
+                  onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</GuardedButton>
               </>}
             </div>
             {!preview&&temporary&&<div className="authoring-layer-list__temporary">
@@ -134,8 +141,8 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
             </div>}
             {menuOpen&&<div className="authoring-layer-list__menu" role="menu" aria-label={`「${name}」的操作`} ref={menuRef}>
               <button type="button" role="menuitem" onClick={()=>{setOpenMenu(undefined);onEditLayer(layer.id);}}>编辑名称和定义</button>
-              <button type="button" role="menuitem" disabled={disabled||index===0} onClick={()=>{setOpenMenu(undefined);onReorderLayer(layer.id,index-1);}}>上移</button>
-              <button type="button" role="menuitem" disabled={disabled||index===layers.length-1} onClick={()=>{setOpenMenu(undefined);onReorderLayer(layer.id,index+1);}}>下移</button>
+              <button type="button" role="menuitem" disabled={disabled||index===0} onClick={()=>reorder(layer.id,index-1)}>上移</button>
+              <button type="button" role="menuitem" disabled={disabled||index===layers.length-1} onClick={()=>reorder(layer.id,index+1)}>下移</button>
               {onCreateRecord&&<button type="button" role="menuitem" disabled={disabled||createRecordDisabled||!creationVisible}
                 title={creationVisible?undefined:'请先显示此图层'}
                 onClick={()=>{setOpenMenu(undefined);onCreateRecord(layer.id);}}>在此层新建对象</button>}
