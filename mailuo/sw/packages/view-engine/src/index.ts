@@ -81,6 +81,138 @@ function validatedDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
   const value=view[AUTHORED_DISPLAY_KEY];
   return Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&isAuthoredDisplayMarker(value)?value as unknown as AuthoredDisplayConfig:undefined;
 }
+type ViewOptions={authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean};
+
+/** Stage edits on a validated workspace's private JSON view. The document
+ * transaction owns rollback. Only this temporary editor borrows untouched
+ * rows, and its view must stay inside that transaction until publication. */
+export function stageWorkspaceView(view:ViewDefinition):Pick<ViewEditor,'view'|'transact'>{
+  validateDetachedView(view);
+  let draft=view;
+  return {
+    get view(){return draft;},
+    transact(ops,graph,options={}){
+      draft=applyViewTransaction(draft,ops,graph,options,'staged').next;
+    },
+  };
+}
+
+function applyViewTransaction(base:ViewDefinition,ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
+  options:ViewOptions,mode:'staged'|'editor'|'prefix'){
+  const borrow=mode==='staged',diagnose=mode!=='prefix';
+  if(!ops.length)throw Error('empty view transaction');
+  assertViewEditOperationOrder(ops);
+  const next=borrow?{...base,positions:{...base.positions}}:copy(base);
+  const ids:ID[]=[];
+  const moveOptions={...(options.deferRelationLayerMismatch?{deferRelationLayerMismatch:true}:{})};
+  // Every move in this transaction is planned against the complete final arrangement once.
+  // Applying them one at a time would let a temporary duplicate or relation-layer state veto a
+  // legal final state, and would make preview and commit disagree.
+  const moveOps:NodeDisplayMoveOp[]=ops.flatMap(op=>op.type==='node-display.move'?[op]:
+    op.type==='node-displays.move'?op.items:[]);
+  let movesApplied=false;
+  for(const op of ops){
+    if(op.type==='position.set'){next.positions[op.id]={x:op.x,y:op.y};ids.push(op.id);}
+    else if(op.type==='position.remove'){delete next.positions[op.id];ids.push(op.id);}
+    else if(op.type==='node-display.move'||op.type==='node-displays.move'){
+      if(!graph)throw Error('node display moves require the current graph snapshot');
+      if(!movesApplied){next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMoves(next,graph,moveOps,undefined,moveOptions);movesApplied=true;}
+      ids.push(...(op.type==='node-display.move'?[op.id]:op.items.map(item=>item.id)));
+    }
+    else if(op.type==='node-displays.position'){
+      const current=checkedDisplay(next);
+      if(!current)throw Error('the view has no editable authored layers');
+      next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current,op);ids.push(...op.items.map(item=>item.id));
+    }
+    else if(isAuthoredDisplayAddition(op)){
+      const current=checkedDisplay(next);
+      if(!current)throw Error('the view has no editable authored layers');
+      next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current,op,graph);ids.push(op.id);
+    }
+    else if(op.type==='layer.visibility.set'){
+      const config=checkedDisplay(next);
+      const layer=config?.layers.find(layer=>layer.id===op.id);
+      if(!config||!layer||typeof op.visible!=='boolean')throw Error('invalid layer visibility');
+      if(borrow){
+        // Shared branches belong to the prior revision. Replace only the
+        // selected layer, including its unknown metadata in original order.
+        next[AUTHORED_DISPLAY_KEY]={...config,layers:config.layers.map(item=>
+          item===layer?{...item,visible:op.visible}:item)};
+      }else layer.visible=op.visible;
+      ids.push(op.id);
+    }
+    else if(op.type==='layer.depth.set'){
+      if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
+      const current=checkedDisplay(next);
+      if(!current)throw Error('the view has no editable authored layers');
+      next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current,op);ids.push(op.id);
+    }
+    else if(op.type==='layer.space.set'){
+      if(options.authoredLayerDepth!=='v3')throw Error('layer space edits require a validated V3 workspace');
+      const current=checkedDisplay(next);
+      if(!current)throw Error('the view has no editable authored layers');
+      next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerSpace(current,op);ids.push(op.id);
+    }
+    else if(op.type==='layer.move'||op.type==='layer.remove'){
+      const current=checkedDisplay(next);
+      if(!current)throw Error('the view has no editable authored layers');
+      next[AUTHORED_DISPLAY_KEY]=op.type==='layer.move'
+        ?moveAuthoredLayer(current,op.id,op.index):planAuthoredLayerRemoval(current,op.id).config;
+      ids.push(op.id);
+    }
+    else {
+      if(['id','positions'].includes(op.key))throw Error('reserved view setting');
+      if(op.key===AUTHORED_DISPLAY_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredDisplayMarker(next[op.key])&&isAuthoredDisplayMarker(op.value))
+        throw Error('authoredDisplay field is occupied by an unrecognized value');
+      if(op.key===AUTHORED_STYLES_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredStylesMarker(next[op.key])&&isAuthoredStylesMarker(op.value))
+        throw Error('authoredStyles field is occupied by an unrecognized value');
+      next[op.key]=copy(op.value);ids.push(op.key);
+    }
+  }
+  validateDetachedView(next);
+  const checkDepth=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
+  const checkReferences=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
+  if(checkDepth||checkReferences){
+    const before=validatedDisplay(base),after=validatedDisplay(next);
+    if(after&&checkDepth){
+      if(options.authoredLayerDepth==='v3'){
+        const issues=inspectAuthoredLayerDepths(after).issues;
+        if(issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(issues)}`);
+        const spaceIssues=inspectAuthoredLayerSpaces(after).issues;
+        if(spaceIssues.length)throw Error(`invalid authored layer space: ${JSON.stringify(spaceIssues)}`);
+        const existing=new Set((before?.layers??[]).map(layer=>layer.id));
+        const missing=after.layers.find(layer=>!existing.has(layer.id)&&!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY));
+        if(missing)throw Error(`new layer ${missing.id} requires an explicit depth in a validated V3 workspace`);
+      }else{
+        const previous=new Map((before?.layers??[]).map(layer=>[layer.id,layer]));
+        for(const layer of after.layers){
+          const old=previous.get(layer.id),a=old as unknown as Record<string,unknown>|undefined,b=layer as unknown as Record<string,unknown>;
+          const had=!!a&&Object.hasOwn(a,AUTHORED_LAYER_DEPTH_KEY),has=Object.hasOwn(b,AUTHORED_LAYER_DEPTH_KEY);
+          if(had!==has||has&&JSON.stringify(a![AUTHORED_LAYER_DEPTH_KEY])!==JSON.stringify(b[AUTHORED_LAYER_DEPTH_KEY]))
+            throw Error('layer depth edits require a validated V3 workspace');
+          const hadSpace=!!a&&Object.hasOwn(a,AUTHORED_LAYER_SPACE_KEY),hasSpace=Object.hasOwn(b,AUTHORED_LAYER_SPACE_KEY);
+          if(hadSpace!==hasSpace||hasSpace&&JSON.stringify(a![AUTHORED_LAYER_SPACE_KEY])!==JSON.stringify(b[AUTHORED_LAYER_SPACE_KEY]))
+            throw Error('layer space edits require a validated V3 workspace');
+        }
+      }
+    }
+    if(after&&checkReferences){
+      if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
+      const introduced=introducedAuthoredDisplayIssues(before,after,graph);
+      if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
+    }
+  }
+  if(diagnose&&ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
+    const before=inspectAuthoredStyles(base),after=inspectAuthoredStyles(next);
+    if(after.status==='authored'){
+      if(!graph)throw Error('authoredStyles edits require the current graph snapshot');
+      const introduced=introducedAuthoredStyleIssues(next,before.status==='authored'?before.config:undefined,after.config,graph);
+      if(introduced.length)throw Error(`authoredStyles introduces invalid references: ${JSON.stringify(introduced)}`);
+    }
+  }
+  return {next,ids};
+}
+
 /** View edits are not historical record edits; own undo stack and revision clock. */
 export class ViewEditor {
   private current:ViewDefinition;private past:ViewDefinition[]=[];private future:ViewDefinition[]=[];
@@ -90,117 +222,12 @@ export class ViewEditor {
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
   /** The caller may enable V3 depth only after validating the owning V3 workspace. */
-  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
+  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:ViewOptions={}){
     this.apply(ops,graph,options,true);
   }
   protected apply(ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
-    options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean},diagnose:boolean){
-    if(!ops.length)throw Error('empty view transaction');
-    assertViewEditOperationOrder(ops);
-    const next=copy(this.current),ids:ID[]=[];
-    const moveOptions={...(options.deferRelationLayerMismatch?{deferRelationLayerMismatch:true}:{})};
-    // Every move in this transaction is planned against the complete final arrangement once.
-    // Applying them one at a time would let a temporary duplicate or relation-layer state veto a
-    // legal final state, and would make preview and commit disagree.
-    const moveOps:NodeDisplayMoveOp[]=ops.flatMap(op=>op.type==='node-display.move'?[op]:
-      op.type==='node-displays.move'?op.items:[]);
-    let movesApplied=false;
-    for(const op of ops){
-      if(op.type==='position.set'){next.positions[op.id]={x:op.x,y:op.y};ids.push(op.id);}
-      else if(op.type==='position.remove'){delete next.positions[op.id];ids.push(op.id);}
-      else if(op.type==='node-display.move'||op.type==='node-displays.move'){
-        if(!graph)throw Error('node display moves require the current graph snapshot');
-        if(!movesApplied){next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMoves(next,graph,moveOps,undefined,moveOptions);movesApplied=true;}
-        ids.push(...(op.type==='node-display.move'?[op.id]:op.items.map(item=>item.id)));
-      }
-      else if(op.type==='node-displays.position'){
-        const current=checkedDisplay(next);
-        if(!current)throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current,op);ids.push(...op.items.map(item=>item.id));
-      }
-      else if(isAuthoredDisplayAddition(op)){
-        const current=checkedDisplay(next);
-        if(!current)throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current,op,graph);ids.push(op.id);
-      }
-      else if(op.type==='layer.visibility.set'){
-        const config=checkedDisplay(next);
-        const layer=config?.layers.find(layer=>layer.id===op.id);
-        if(!layer||typeof op.visible!=='boolean')throw Error('invalid layer visibility');
-        // next is a detached editor draft. No display identity or
-        // membership changes. Keep extension fields and property order.
-        layer.visible=op.visible;
-        ids.push(op.id);
-      }
-      else if(op.type==='layer.depth.set'){
-        if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
-        const current=checkedDisplay(next);
-        if(!current)throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current,op);ids.push(op.id);
-      }
-      else if(op.type==='layer.space.set'){
-        if(options.authoredLayerDepth!=='v3')throw Error('layer space edits require a validated V3 workspace');
-        const current=checkedDisplay(next);
-        if(!current)throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerSpace(current,op);ids.push(op.id);
-      }
-      else if(op.type==='layer.move'||op.type==='layer.remove'){
-        const current=checkedDisplay(next);
-        if(!current)throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=op.type==='layer.move'
-          ?moveAuthoredLayer(current,op.id,op.index):planAuthoredLayerRemoval(current,op.id).config;
-        ids.push(op.id);
-      }
-      else {
-        if(['id','positions'].includes(op.key))throw Error('reserved view setting');
-        if(op.key===AUTHORED_DISPLAY_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredDisplayMarker(next[op.key])&&isAuthoredDisplayMarker(op.value))
-          throw Error('authoredDisplay field is occupied by an unrecognized value');
-        if(op.key===AUTHORED_STYLES_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredStylesMarker(next[op.key])&&isAuthoredStylesMarker(op.value))
-          throw Error('authoredStyles field is occupied by an unrecognized value');
-        next[op.key]=copy(op.value);ids.push(op.key);
-      }
-    }
-    validateDetachedView(next);
-    const checkDepth=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
-    const checkReferences=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
-    if(checkDepth||checkReferences){
-      const before=validatedDisplay(this.current),after=validatedDisplay(next);
-      if(after&&checkDepth){
-        if(options.authoredLayerDepth==='v3'){
-          const issues=inspectAuthoredLayerDepths(after).issues;
-          if(issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(issues)}`);
-          const spaceIssues=inspectAuthoredLayerSpaces(after).issues;
-          if(spaceIssues.length)throw Error(`invalid authored layer space: ${JSON.stringify(spaceIssues)}`);
-          const existing=new Set((before?.layers??[]).map(layer=>layer.id));
-          const missing=after.layers.find(layer=>!existing.has(layer.id)&&!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY));
-          if(missing)throw Error(`new layer ${missing.id} requires an explicit depth in a validated V3 workspace`);
-        }else{
-          const previous=new Map((before?.layers??[]).map(layer=>[layer.id,layer]));
-          for(const layer of after.layers){
-            const old=previous.get(layer.id),a=old as unknown as Record<string,unknown>|undefined,b=layer as unknown as Record<string,unknown>;
-            const had=!!a&&Object.hasOwn(a,AUTHORED_LAYER_DEPTH_KEY),has=Object.hasOwn(b,AUTHORED_LAYER_DEPTH_KEY);
-            if(had!==has||has&&JSON.stringify(a![AUTHORED_LAYER_DEPTH_KEY])!==JSON.stringify(b[AUTHORED_LAYER_DEPTH_KEY]))
-              throw Error('layer depth edits require a validated V3 workspace');
-            const hadSpace=!!a&&Object.hasOwn(a,AUTHORED_LAYER_SPACE_KEY),hasSpace=Object.hasOwn(b,AUTHORED_LAYER_SPACE_KEY);
-            if(hadSpace!==hasSpace||hasSpace&&JSON.stringify(a![AUTHORED_LAYER_SPACE_KEY])!==JSON.stringify(b[AUTHORED_LAYER_SPACE_KEY]))
-              throw Error('layer space edits require a validated V3 workspace');
-          }
-        }
-      }
-      if(after&&checkReferences){
-        if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
-        const introduced=introducedAuthoredDisplayIssues(before,after,graph);
-        if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
-      }
-    }
-    if(diagnose&&ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
-      const before=inspectAuthoredStyles(this.current),after=inspectAuthoredStyles(next);
-      if(after.status==='authored'){
-        if(!graph)throw Error('authoredStyles edits require the current graph snapshot');
-        const introduced=introducedAuthoredStyleIssues(next,before.status==='authored'?before.config:undefined,after.config,graph);
-        if(introduced.length)throw Error(`authoredStyles introduces invalid references: ${JSON.stringify(introduced)}`);
-      }
-    }
+    options:ViewOptions,diagnose:boolean){
+    const {next,ids}=applyViewTransaction(this.current,ops,graph,options,diagnose?'editor':'prefix');
     this.past.push(this.current);this.current=next;this.future=[];this.revision++;
     this.history.push({revision:this.revision,op:ops.map(o=>o.type).join(','),ids});
   }

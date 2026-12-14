@@ -2,7 +2,7 @@ import {WorkspaceEditor,stageGraphTransaction, type EditOperation, type Transact
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {type PortablePackV3,decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,stageWorkspaceView,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
 import {synchronizeSemanticViews} from './semantic-display-edits.js';
 import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
@@ -317,8 +317,10 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
   });
 }
 
+type ViewTransaction=Pick<ViewEditor,'view'|'transact'>;
+
 /** Authored display edits additionally need the current graph for reference validation. */
-export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph,
+export function executeViewBatch(editor:ViewTransaction,rawOps:unknown,graph?:AuthoredDisplayGraph,
   options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):void{
   editor.transact(parseViewOperations(rawOps,'operations'),graph,options);
 }
@@ -346,7 +348,7 @@ function parseStyleOperation(op:Record<string,unknown>,where:string,clear:boolea
     :{type:'view.style.set',viewId:op.viewId,kind:op.kind,target,property:op.property,value:op.value}) as ViewStyleSetOperation|ViewStyleClearOperation;
 }
 /** Shared by the workspace batch and the CLI: one property set/clear keeps every other style value intact. */
-export function applyViewStyleOperation(editor:ViewEditor,op:ViewStyleSetOperation|ViewStyleClearOperation,graph?:AuthoredDisplayGraph):void{
+export function applyViewStyleOperation(editor:ViewTransaction,op:ViewStyleSetOperation|ViewStyleClearOperation,graph?:AuthoredDisplayGraph):void{
   const view=editor.view,before=inspectAuthoredStyles(view),clear=op.type==='view.style.clear';
   const next=applyAuthoredStyleEdit(view,{...(op.kind?{kind:op.kind}:{}),clear,target:op.target,property:op.property,
     ...(clear?{}:{value:op.value})});
@@ -354,7 +356,7 @@ export function applyViewStyleOperation(editor:ViewEditor,op:ViewStyleSetOperati
   editor.transact([{type:'view.setting',key:AUTHORED_STYLES_KEY,value:next}],graph);
 }
 /** Selector changes retain the rule's style and use the same view transaction checks. */
-export function applyViewNodeRuleOperation(editor:ViewEditor,op:ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation,graph?:AuthoredDisplayGraph):void{
+export function applyViewNodeRuleOperation(editor:ViewTransaction,op:ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation,graph?:AuthoredDisplayGraph):void{
   const view=editor.view,before=inspectAuthoredStyles(view);
   const next=applyAuthoredNodeRuleEdit(view,op.type==='view.style.rule.set'
     ?{action:'set',ruleId:op.ruleId,priority:op.priority,match:op.match}
@@ -777,7 +779,7 @@ function viewEditMoveSources(operations:readonly ViewOp[]):ViewEditMoveSource[]{
  * The prefix is replayed through an isolated ViewEditor with the same graph and options, so every
  * allowed authoredDisplay edit (not only view.setting) is reflected in the planning base.
  */
-function authoredViewBeforeFirstMove(target:ViewEditor,operations:readonly ViewOp[],graph?:AuthoredDisplayGraph,
+function authoredViewBeforeFirstMove(target:ViewTransaction,operations:readonly ViewOp[],graph?:AuthoredDisplayGraph,
   options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):ViewDefinition{
   const firstMove=operations.findIndex(isViewMoveOperation);
   if(firstMove<=0)return target.view;
@@ -884,11 +886,11 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
     const implicit=views.length===0;
     const startingViews=workspaceStartingViews(views);
     const startingById=new Map(startingViews.map(view=>[view.id,view]));
-    const viewEditors=new Map<string,ViewEditor>();
+    const viewEditors=new Map<string,ViewTransaction>();
     for(const op of viewOperations){
       const origin=startingById.get(op.viewId);
       if(!origin)throw Error(`view ${op.viewId} not found`);
-      const target=viewEditors.get(op.viewId)??new ViewEditor(origin);
+      const target=viewEditors.get(op.viewId)??('snapshot' in source?stageWorkspaceView(origin):new ViewEditor(origin));
       viewEditors.set(op.viewId,target);
       if(op.type==='view.edit'){
         try{assertViewEditOperationOrder(op.operations);}
