@@ -21,6 +21,7 @@ import {WorkspaceStart} from './WorkspaceStart';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
+import {createDragPreview} from './spatial/drag-preview.js';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
@@ -109,7 +110,7 @@ function relationFailureMessage(error:unknown,editing:boolean):string{
 function editFailureMessage(error:unknown,fallback:string):string{return error instanceof ProjectEditOutcomeError?error.message:fallback;}
 type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
-  workspaceToken:string;delta:Point};
+  viewScope:string;workspaceToken:string;delta:Point};
 function workspaceViewScope(key:string,sessionId:string|undefined,workspace:Workspace){
   return JSON.stringify([key,sessionId,workspace.id,workspace.view.id]);
 }
@@ -305,7 +306,7 @@ function App(){
   const [layerWorkspaceMode,setLayerWorkspaceMode]=useState<LayerWorkspaceMode>('edit');
   const canvasDragSession=useRef<CanvasDragSession|undefined>(undefined);
   const pendingDragPositions=useRef<{id:string;position:Point}[]|undefined>(undefined);
-  const [canvasDragPreview,setCanvasDragPreview]=useState<{positions:Map<string,Point>}|undefined>();
+  const [dragPreview]=useState(createDragPreview);
   const [copyDisplayIds,setCopyDisplayIds]=useState<string[]>();
   const copyPlanRef=useRef<{key:string;plan:ProjectCopyPreview;selection:CanvasSelectionItem[]}|undefined>(undefined);
   const copyPanelOpen=!!copyDisplayIds;
@@ -1043,7 +1044,7 @@ function App(){
     if(next!=='explore')setProjectPanelOpen(false);
     setRecordCreationLayer(undefined);
     cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    setCanvasMoveMode(false);canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
+    setCanvasMoveMode(false);canvasDragSession.current=undefined;pendingDragPositions.current=undefined;dragPreview.update(undefined);
     setCanvasCreateMode(false);setCanvasCreateDraft(undefined);
     clearRelationSelection();
     setDeletePrompt(undefined);
@@ -1373,26 +1374,14 @@ function App(){
   useEffect(()=>{
     const pending=pendingDragPositions.current,scene=authoredCanvas.scene;
     if(!pending)return;
-    if(authoredCanvas.error){pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);return;}
+    if(authoredCanvas.error){pendingDragPositions.current=undefined;dragPreview.update(undefined);return;}
     if(!scene)return;
     if(pending.every(item=>{
       const position=scene.config.nodeDisplays.find(node=>node.id===item.id)?.position;
       return position?.x===item.position.x&&position.y===item.position.y;
-    })){pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);}
+    })){pendingDragPositions.current=undefined;dragPreview.update(undefined);}
   },[authoredCanvas.scene,authoredCanvas.error]);
-  const currentSpatialProjection=useMemo(()=>{
-    const scene=authoredCanvas.scene;
-    if(!scene||!canvasDragPreview)return scene?.projection;
-    const layerTransform=new Map(scene.projection.layers.map(layer=>[layer.id,{
-      scale:layer.localScale??scene.unitScale,originX:layer.origin?.x??0,originY:layer.origin?.y??0}]));
-    return {...scene.projection,nodes:scene.projection.nodes.map(node=>{
-      const point=canvasDragPreview.positions.get(node.renderId);
-      if(!point)return node;
-      const t=layerTransform.get(node.layerId)??{scale:scene.unitScale,originX:0,originY:0};
-      const position:[number,number,number]=[t.originX+point.x*t.scale,t.originY-point.y*t.scale,node.position[2]];
-      return {...node,position,anchorPosition:[...position] as [number,number,number]};
-    })};
-  },[authoredCanvas.scene,canvasDragPreview]);
+  const currentSpatialProjection=authoredCanvas.scene?.projection;
   const renderIdForSelection=(item:CanvasSelectionItem)=>item.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId&&node.layerId===authoringLayer?.id)?.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId)?.renderId??`record:${item.recordId}`;
@@ -2581,7 +2570,7 @@ function App(){
       });
       if(new Set(ids).size!==ids.length)throw Error('存在重复的节点显示，请重新选择。');
       cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);
-      canvasDragSession.current=undefined;setCanvasDragPreview(undefined);setCopyDisplayIds(ids);
+      canvasDragSession.current=undefined;dragPreview.update(undefined);setCopyDisplayIds(ids);
     }catch(error){setNotice(`无法复制：${error instanceof Error?error.message:String(error)}`);}
   }
   async function markSelectionForCut(){
@@ -3074,7 +3063,7 @@ function App(){
       .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid&&batchPositionStillCurrent(captured)&&batchPositionGroup.current?.axis!==axis)setBatchPositionText(axis,'');});
   }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
-    if(!canvasMoveMode||!ws||!authoredCanvas.scene||writingWorkspace.current)return false;
+    if(!canvasMoveMode||!ws||!viewScopeId||!authoredCanvas.scene||writingWorkspace.current)return false;
     if(pendingDragPositions.current){setNotice('请等待上一次布局更新完成。');return true;}
     try{
       const selectedItems=canvasSelectionRef.current;
@@ -3090,17 +3079,18 @@ function App(){
         if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
         return node;
       });
-      const baseByDisplay=new Map<string,Point>();
+      const baseByDisplay=new Map<string,Point>(),baseByRender=new Map<string,Point>();
       for(const node of chosen){
         const position=authoredCanvas.scene.positions.get(node.renderId);
         if(!position)throw Error('选中节点的位置尚未计算完成。');
         baseByDisplay.set(node.nodeDisplayId,{...position});
+        baseByRender.set(node.renderId,{...position});
       }
       const ids=chosen.map(node=>node.nodeDisplayId);
       canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
       const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
       canvasDragSession.current={start:{...point},nodeDisplayIds:ids,renderIds:chosen.map(node=>node.renderId),
-        baseByDisplay,baseByRender:new Map(authoredCanvas.scene.positions),
+        baseByDisplay,baseByRender,viewScope:viewScopeId,
         workspaceToken:JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision]),delta:{x:0,y:0}};
       return true;
     }catch(error){setNotice(`不能移动：${error instanceof Error?error.message:String(error)}`);return true;}
@@ -3111,25 +3101,25 @@ function App(){
     const delta={x:point.x-session.start.x,y:point.y-session.start.y};
     if(!Number.isFinite(delta.x)||!Number.isFinite(delta.y))return;
     session.delta=delta;
-    try{setCanvasDragPreview({positions:previewNodeDisplayOffset(session.baseByRender,session.renderIds,delta)});}
+    try{dragPreview.update({scope:session.viewScope,positions:previewNodeDisplayOffset(session.baseByRender,session.renderIds,delta)});}
     catch(error){setNotice(`无法预览移动：${error instanceof Error?error.message:String(error)}`);}
   }
   function endCanvasNodeDrag(commit:boolean){
     const session=canvasDragSession.current;canvasDragSession.current=undefined;
-    if(!session||!commit||session.delta.x===0&&session.delta.y===0){setCanvasDragPreview(undefined);return;}
+    if(!session||!commit||session.delta.x===0&&session.delta.y===0){dragPreview.update(undefined);return;}
     void (async()=>{
       try{
         const current=latestWorkspace.current;
-        if(!current||writingWorkspace.current||JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==session.workspaceToken)
+        if(!current||writingWorkspace.current||workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,current)!==session.viewScope||JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==session.workspaceToken)
           throw Error('工作区已变化，请重新移动。');
         const inspection=inspectAuthoredDisplay(current.view);if(inspection.status!=='authored')throw Error('当前视图没有可编辑的图层');
         const items=session.nodeDisplayIds.map(id=>{const node=inspection.config.nodeDisplays.find(item=>item.id===id),position=session.baseByDisplay.get(id);if(!node||!position)throw Error('选中的节点显示已不存在');return {node,position};});
         const plan=await projectService.previewPositionOffset({viewId:current.view.id,items,delta:session.delta});
-        const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted){setCanvasDragPreview(undefined);return;}
+        const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted){dragPreview.update(undefined);return;}
         pendingDragPositions.current=plan.positions;
         await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
         setNotice(`已移动 ${session.nodeDisplayIds.length} 个节点显示`);
-      }catch(error){pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
+      }catch(error){pendingDragPositions.current=undefined;dragPreview.update(undefined);
         setNotice(editFailureMessage(error,`节点未移动：${error instanceof Error?error.message:String(error)}`));}
     })();
   }
@@ -4815,7 +4805,7 @@ function App(){
         presentation={ws.presentation}
         organization={reveal?undefined:ws.organization}
         graph={projection}
-        authoredProjection={currentSpatialProjection}
+        authoredProjection={currentSpatialProjection} dragPreview={dragPreview} authoredUnitScale={authoredCanvas.scene?.unitScale}
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}

@@ -1,6 +1,7 @@
 import {semanticGeometry} from '../authored-edge-semantics.js';
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {SpatialWorkspaceProps, QualityTier, SpatialHandle} from './contracts.js';
+import {createDragPreview,projectDrag} from './drag-preview.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
@@ -8,6 +9,8 @@ import {webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
 import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
+
+const noDrag=createDragPreview();
 
 /**
  * Three-dimensional workspace shell: owns adapter composition and retryable rendering faults.
@@ -32,7 +35,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     catch(error){return {error:String(error)};}
   },[props.view,props.records,props.relations,props.roleName,!!props.authoredProjection]);
 
-  const adapter=useMemo(()=>{
+  const baseAdapter=useMemo(()=>{
     // Keep the same WebGL canvas mounted while a new projection is prepared. The parent
     // hides and disables it during this interval, and never reuses it for another scope.
     const previous=previousAdapter.current;
@@ -85,6 +88,11 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     }
   },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
 
+
+  const store=props.dragPreview??noDrag;
+  const preview=useSyncExternalStore(store.subscribe,store.read);
+  const adapter=useMemo(()=>projectDrag(baseAdapter,preview,props.viewScopeId,props.authoredUnitScale??1),
+    [baseAdapter,preview,props.viewScopeId,props.authoredUnitScale]);
 
   useEffect(()=>{
     if(!webgl.webgl)setFallback('当前浏览器没有可用的 WebGL 上下文');
