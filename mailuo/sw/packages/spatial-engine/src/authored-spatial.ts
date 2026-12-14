@@ -156,16 +156,27 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   const children=topicChildren(config.nodeDisplays);
   const topics=children.size?new Map(config.nodeDisplays.map(n=>[n.id,n])):undefined;
   const visible=topics?new Set(graph.nodes.flatMap(n=>n.kind==='record'?[n.nodeDisplayId]:[])):undefined;
+  // Visible collapsed branches are disjoint. Visit their hidden displays
+  // once, counting through any nested folds just like the branch inspector.
+  const countFolded=(group:readonly string[])=>{
+    const queue=[...group];
+    for(let i=0;i<queue.length;i++){
+      const nested=children.get(queue[i]!);
+      if(nested)for(const id of nested)queue.push(id);
+    }
+    return queue.length;
+  };
   const nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[]=graph.nodes.map(node=>{
     const position=positionOf(node.renderId,node.layerId);
     if(node.kind==='record'){
       const record=prepared.snapshot.records.get(node.entityId),active=selected(node.nodeDisplayId,node.entityId);
       const display=topics?.get(node.nodeDisplayId),parent=display?.mailuoParentDisplayId;
       const group=children.get(node.nodeDisplayId);
+      const foldedCount=group&&display?.mailuoCollapsed&&!group.some(id=>visible?.has(id))?countFolded(group):0;
       const topic=parent||group?{
         ...(parent&&{parentRenderId:JSON.stringify(['node-display',node.viewId,parent])}),
         childCount:group?.length??0,
-        collapsed:!!display?.mailuoCollapsed&&!group?.some(id=>visible?.has(id)),
+        collapsed:foldedCount>0,foldedCount,
       }:undefined;
       return {...(topic&&{topic}),renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
         position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,visualType:record?.typeId??'unknown',

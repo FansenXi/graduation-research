@@ -61,7 +61,7 @@ interface LabelElement {
   sub:HTMLSpanElement;
   record:LabelRecord;
   node:SpatialNode;
-  widths:Map<number,number>;
+  widths:Map<number,{text:string;width:number}>;
 }
 
 const MARGIN=8;
@@ -92,7 +92,7 @@ let measureContext:CanvasRenderingContext2D|null=null;
 function measureLabelWidth(element:LabelElement|undefined,text:string,fontSize:number,maxWidth:number,weight=400):number{
   const key=fontSize*1000+weight;
   const cached=element?.widths.get(key);
-  if(cached!==undefined)return Math.min(cached,maxWidth);
+  if(cached?.text===text)return Math.min(cached.width,maxWidth);
   let width=text.length*fontSize*.62;
   try{
     if(!measureCanvas){measureCanvas=document.createElement('canvas');measureContext=measureCanvas.getContext('2d');}
@@ -103,7 +103,7 @@ function measureLabelWidth(element:LabelElement|undefined,text:string,fontSize:n
     }
   }catch{/* text metrics are best effort */}
   width=Math.max(12,Math.ceil(width)+2*TITLE_PADDING_X+1);
-  element?.widths.set(key,width);
+  element?.widths.set(key,{text,width});
   return Math.min(width,maxWidth);
 }
 
@@ -437,7 +437,7 @@ export function LabelLayer(props:LabelLayerProps){
         const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=allowWrapping&&fullWidth>titleWidth;
         const titleHeight=titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
-        const detail=node.topic?.collapsed?'▸ '+node.topic.childCount+' 个子主题':pyramid?readingDate(record,magnification,isSelected,peer)
+        const detail=node.topic?.collapsed?'已折叠 · '+node.topic.foldedCount:pyramid?readingDate(record,magnification,isSelected,peer)
           :!authored&&isSelected?record.subLabel:undefined;
         const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity):0;
         // Never abbreviate a date or drop its uncertainty to fit a title.

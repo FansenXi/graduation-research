@@ -73,6 +73,23 @@ test('folds leave full geometry intact, hide lone spokes, keep two visible parti
   assert.deepEqual(collapsedTopicDisplays(config.nodeDisplays,new Set(['prepare'])),new Set(['tires','meet']));
 });
 
+test('fold caption counts nested display occurrences like the branch inspector, including already folded descendants',async()=>{
+  const input=plan();
+  const nodes=input.config.nodeDisplays;
+  nodes[0].mailuoCollapsed=nodes[1].mailuoCollapsed=true;
+  // One direct child with three children, including two displays for one record.
+  input.config.nodeDisplays=[nodes[0],nodes[1],nodes[3],nodes[4],item('second','prepare','tires')];
+  const prepared=await prepareAuthoredSpatial(input);
+  const folded=composePreparedAuthoredSpatial(prepared);
+  assert.equal(folded.projection.nodes.length,1);
+  assert.equal(folded.projection.nodes[0].topic.childCount,1);
+  assert.equal(folded.projection.nodes[0].topic.foldedCount,4);
+  const opened=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds:new Set(['prepare'])});
+  assert.deepEqual(opened.projection.nodes.map(n=>[n.nodeDisplayId,n.topic.foldedCount]),[['ride',0],['prepare',3]]);
+  const deep=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds:new Set(['tires'])});
+  assert.ok(deep.projection.nodes.every(n=>n.topic.foldedCount===0));
+});
+
 test('different displays of the same record are independent and manual placements stay exact',async()=>{
   const input=plan();
   const nodes=input.config.nodeDisplays;

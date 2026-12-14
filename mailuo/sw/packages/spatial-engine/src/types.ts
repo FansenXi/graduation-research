@@ -29,7 +29,7 @@ export interface SpatialVisuals {nodeTypes?:Record<string,NodeVisualRule>;relati
 
 export interface SpatialNode {
   /** Non-semantic, display-local hierarchy. Never a relation/pick target. */
-  topic?:{parentRenderId?:string;childCount:number;collapsed:boolean};
+  topic?:{parentRenderId?:string;childCount:number;collapsed:boolean;foldedCount:number};
   renderId:string;
   entityId?:ID;
   kind:SpatialNodeKind;
