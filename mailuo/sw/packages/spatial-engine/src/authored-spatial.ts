@@ -1,5 +1,5 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ID,ViewDefinition} from '../../core-model/src/index.js';
-import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
+import {layoutAuthoredDisplays,layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
 import {topicChildren,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
@@ -68,6 +68,7 @@ export type ReusableAuthoredLayout=Pick<Extract<PreparedAuthoredSpatial,{status:
 export type AuthoredLayoutPlan=
   |Exclude<PreparedAuthoredSpatial,{status:'authored'}>
   |{status:'authored';base:SpatialBase;registry:AuthoredRenderRegistry;
+    layoutNow:()=>AuthoredDisplayLayout|undefined;
     layout:(previous?:ReusableAuthoredLayout)=>Promise<AuthoredDisplayLayout>};
 
 /** Build the immutable inputs before scheduling layout. A render that already
@@ -98,12 +99,22 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
     [...labelMetrics.nodes].map(([id,label])=>[id,label.width,label.height]),
     [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
   const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
+  const refine=(raw:AuthoredDisplayLayout)=>refineAuthoredLayout(full.config,full.projection,raw,spatial.unitScale,labelMetrics);
+  const layoutNow=()=>{
+    // Trees and positioned records on a single layer have no cross-layer
+    // decisions. Leave mixed graphs that require a solver to the async path.
+    const {layers,nodeDisplays}=full.config;
+    if(layers.length!==1||full.projection.edges.length||
+      (nodeDisplays.length>1&&!nodeDisplays.some(n=>n.mailuoParentDisplayId)&&!nodeDisplays.every(n=>n.position)))return;
+    const raw=layoutWithoutSolver(view.id,full.config,full.projection);
+    return raw&&refine(raw);
+  };
   const layout=async(previous?:ReusableAuthoredLayout)=>previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
     await layoutAuthoredDisplays(view.id,full.config,full.projection,{
       previous:previous?.status==='authored'?previous.layout:undefined,
-      refine:raw=>refineAuthoredLayout(full.config,full.projection,raw,spatial.unitScale,labelMetrics),
+      refine,
     });
-  return {status:'authored',base,registry:{projection:full.projection,styles},layout};
+  return {status:'authored',base,registry:{projection:full.projection,styles},layoutNow,layout};
 }
 
 /** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */

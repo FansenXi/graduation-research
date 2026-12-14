@@ -97,12 +97,23 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
   const plan=request?.plan;
   const previous=layout?.scope===scope?layout?.value:undefined;
-  const hit=!!plan&&previous?.layoutKey===plan.base.layoutKey;
+  const cached=plan&&previous?.layoutKey===plan.base.layoutKey?previous:undefined;
+  // A completely local placement can be published with the edited data.
+  // Keep expensive or solver-dependent layout outside the render phase.
+  const immediate=useMemo(()=>{
+    if(!plan||cached)return;
+    try{
+      const placed=plan.layoutNow();
+      if(placed)return {layout:placed};
+    }catch(error){return {error:String(error)};}
+  },[plan,cached]);
+  const placed=cached?.layout??immediate?.layout;
+  const hit=!!placed;
   useEffect(()=>{
     if(!scope){
       setLayout(undefined);setFailure(undefined);return;
     }
-    if(!request?.plan||hit)return;
+    if(!request?.plan||hit||immediate?.error)return;
     const {plan}=request;
     let active=true;
     // The effect owns scheduling. A superseded scope or revision cannot
@@ -111,10 +122,10 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
       if(active)setLayout({scope,value:{status:'authored',layoutKey:plan.base.layoutKey,layout:value}});
     },error=>{if(active)setFailure({token:request.token,message:String(error)});});
     return ()=>{active=false;};
-  },[scope,request,hit,previous]);
+  },[scope,request,hit,previous,immediate]);
   const scene=useMemo(()=>{
-    if(!plan||!hit||!previous)return;
-    const prepared={...plan.base,layout:previous.layout};
+    if(!plan||!placed)return;
+    const prepared={...plan.base,layout:placed};
     const config=prepared.config;
     const isV3=workspace?.exchangeState.raw.formatVersion==='0.5.3';
     const result=composePreparedAuthoredSpatial(prepared,{selectedId,revealedNodeDisplayIds,
@@ -124,7 +135,7 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
     return result.status==='authored'?result:undefined;
-  },[workspace,plan,hit,previous,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
-  const error=request?.error??(failure&&failure.token===request?.token?failure.message:undefined);
+  },[workspace,plan,placed,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  const error=request?.error??immediate?.error??(failure&&failure.token===request?.token?failure.message:undefined);
   return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous};
 }

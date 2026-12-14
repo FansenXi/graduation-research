@@ -1,5 +1,5 @@
 import type {GraphProjection,ViewDefinition,ID} from '../../core-model/src/index.js';
-export {layoutAuthoredDisplays} from './authored-layout.js';
+export {layoutAuthoredDisplays,layoutWithoutSolver} from './authored-layout.js';
 export type {AuthoredDisplayLayout,LabelPlacement,EdgeLabelPlacement,LabelSide} from './authored-layout.js';
 export type Position={x:number;y:number};
 export interface LayoutContext {anchorId?:ID;minDistance?:number;searchRadius?:number;}

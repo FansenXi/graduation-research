@@ -60,8 +60,8 @@ interface LayoutPass {
  * IDs, not entity IDs, are the layout inputs; explicit positions always remain exact. Relation
  * hubs are resolved against same-layer participants after every layer has been prepared.
  */
-export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDisplayConfig,
-  fullGraph:AuthoredGraphProjection,pass?:LayoutPass):Promise<AuthoredDisplayLayout> {
+function* layoutSteps(viewId:string,config:AuthoredDisplayConfig,
+  fullGraph:AuthoredGraphProjection,pass?:LayoutPass):Generator<LayerProblem,AuthoredDisplayLayout,RawLayer> {
   const previous=pass?.previous?rawLayers.get(pass.previous):undefined;
   const current=new Map<string,RawLayer>();
   function finish(raw:AuthoredDisplayLayout){
@@ -133,12 +133,7 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     }
     const problem:LayerProblem={nodes,edges,constraints,allowOverlappingFixed:true};
     let raw=previous?.get(layerId);
-    if(!raw||!sameProblem(raw.problem,problem)){
-      const {layeredLayout}=await import('./local-layout.js');
-      const result=await layeredLayout.layout(problem);
-      if(result.conflicts.length)throw Error(`authored layout failed: ${result.conflicts.join('; ')}`);
-      raw={problem,points:Object.entries(result.positions)};
-    }
+    if(!raw||!sameProblem(raw.problem,problem))raw=yield problem;
     if(pass)current.set(layerId,raw);
     // The tree offset, relation hubs and cross-layer refinement all depend
     // on this revision. Only the unshifted component can be used as-is.
@@ -169,4 +164,25 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
   }
   placeAuthoredHubs(fullGraph,positionsByRenderId);
   return finish({nodePositions,positionsByRenderId,hubMembers});
+}
+
+// A frame may be built synchronously only when no layer asks for a solver.
+// Do not start ELK or retain intermediate state during a React render.
+export function layoutWithoutSolver(viewId:string,config:AuthoredDisplayConfig,graph:AuthoredGraphProjection){
+  const first=layoutSteps(viewId,config,graph).next();
+  return first.done?first.value:undefined;
+}
+
+export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDisplayConfig,
+  fullGraph:AuthoredGraphProjection,pass?:LayoutPass):Promise<AuthoredDisplayLayout>{
+  const steps=layoutSteps(viewId,config,fullGraph,pass);
+  let step=steps.next();
+  while(!step.done){
+    const problem=step.value;
+    const {layeredLayout}=await import('./local-layout.js');
+    const result=await layeredLayout.layout(problem);
+    if(result.conflicts.length)throw Error(`authored layout failed: ${result.conflicts.join('; ')}`);
+    step=steps.next({problem,points:Object.entries(result.positions)});
+  }
+  return step.value;
 }

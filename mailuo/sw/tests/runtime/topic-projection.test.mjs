@@ -2,7 +2,7 @@ import test from 'node:test';
 import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+import {planAuthoredSpatial,prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 import {collapsedTopicDisplays} from '../../dist/view-engine/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/authored-view.js';
 import {layoutTopicForest} from '../../dist/layout-engine/src/topic-layout.js';
@@ -170,4 +170,23 @@ test('growing a tree reuses its independent automatic component before applying 
     assert.equal(calls,3);
     assert.deepEqual(changed.layout.nodePositions,grown.layout.nodePositions);
   }finally{layeredLayout.layout=original;}
+});
+
+test('local tree placement matches the complete layout and never evaluates a solver during render',async()=>{
+  const input=plan(),planned=planAuthoredSpatial(input);
+  const direct=planned.layoutNow();
+  assert.ok(direct);
+  assert.deepEqual(direct,await planned.layout());
+  const initial=plan();
+  initial.config.nodeDisplays.splice(1);
+  const first=planAuthoredSpatial(initial);
+  assert.deepEqual(first.layoutNow(),await first.layout());
+  const mixed=plan();
+  for(const id of ['free1','free2']){
+    mixed.config.nodeDisplays.push(item(id));
+    mixed.snapshot.records.set(id,{id,typeId:'item',schemaVersion:1,fields:{name:id}});
+  }
+  assert.equal(planAuthoredSpatial(mixed).layoutNow(),undefined);
+  relation(input,'wire',['tires','meet']);
+  assert.equal(planAuthoredSpatial(input).layoutNow(),undefined);
 });
