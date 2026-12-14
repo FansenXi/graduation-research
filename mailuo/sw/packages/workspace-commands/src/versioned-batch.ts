@@ -43,7 +43,7 @@ export function assertGenericWritePreservesSnapshot(workspace:unknown):void{
 
 // The round-trip check already produced an independent copy. Preserve it
 // for the transaction instead of cloning the same input again before await.
-function captureJson<T>(value:T,label:string):{text:string;captured:T}{
+export function captureJson<T>(value:T,label:string):{text:string;captured:T}{
   checkJsonData(value,label,new Set(),true);
   let text;
   try{text=JSON.stringify(value);}catch(error){throw Error(`${label} is not a JSON value: ${error instanceof Error?error.message:String(error)}`);}
