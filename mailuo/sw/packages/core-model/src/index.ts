@@ -84,7 +84,13 @@ export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string
 export interface AuthoredLayer {id:string;name:string;visible:boolean;
   /** Explicit author choice; absent means a legacy layer interpreted from saved positions. */
   mailuoLayoutMode?:'auto'|'manual';}
-export interface AuthoredViewNodeDisplay extends AuthoredNodeDisplay {position?:{x:number;y:number};fixed?:boolean;}
+export interface AuthoredViewNodeDisplay extends AuthoredNodeDisplay {
+  position?:{x:number;y:number};fixed?:boolean;
+  /** Local to a single layer of this view. This is a display ID, never a record or relation ID. */
+  mailuoParentDisplayId?:string;
+  /** Suppress descendant displays in this view without deleting them or their relationships. */
+  mailuoCollapsed?:boolean;
+}
 /** A transition between concrete displays in one view. */
 export interface AuthoredLayerTransition {
   id:string;
