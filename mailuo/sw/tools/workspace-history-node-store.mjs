@@ -6,6 +6,7 @@ import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js'
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
 import {expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
+import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^(\d{16})\.json$/;
@@ -52,8 +53,9 @@ function checkpointName(name){
 function checkpointReader(record){
   return async (workspaceId,checkpointId)=>{
     if(workspaceId!==record.workspaceId)return undefined;
-    const item=record.checkpoints.find(value=>value.id===checkpointId);
-    return item?{workspaceId,checkpointId:item.id,workspace:clone(item.workspace),digest:item.digest}:undefined;
+    const index=record.checkpoints.findIndex(value=>value.id===checkpointId);
+    if(index<0)return;
+    return {workspaceId,checkpointId,workspace:clone(checkpointWorkspace(record,index)),digest:record.checkpoints[index].digest};
   };
 }
 async function sequence(root){
@@ -82,7 +84,7 @@ let latestVerified;
 function remember(root,record,inspection,frame,compactHistory,pin){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory};
   const budget=maxCachedBytes-measureHistory(record,frame.image);
-  latestVerified=record.version===VERSION&&budget>=0?state:undefined;
+  latestVerified=record.version!==1&&budget>=0?state:undefined;
   if(latestVerified&&compactHistory){
     state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
     if(pin&&state.capture&&frame.image?.serialized?.version===3){
@@ -95,6 +97,11 @@ function remember(root,record,inspection,frame,compactHistory,pin){
 // Inspection is deeply frozen. Only metadata crosses the mutable boundary,
 // and the potentially large immutable serialized string can be shared.
 function detachedRecord(record){
+  if(record.version===CHECKPOINT_VERSION){
+    // Clone separately so editing one exported copy cannot change another.
+    const checkpoints=Array.from(checkpointEntries(record),item=>clone(item));
+    return {...clone({...record,serialized:null,checkpoints:null}),version:VERSION,serialized:record.serialized,checkpoints};
+  }
   return {...clone({...record,serialized:null}),serialized:record.serialized};
 }
 function detachedPublication(input){
@@ -111,14 +118,14 @@ async function readLatest(root,compactHistory){
   const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root&&latestVerified.compactHistory===compactHistory?latestVerified:undefined);
   if(frame.inspection)return frame;
   let {record}=frame;
-  if(!object(record)||record.format!==FORMAT||![1,VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
+  if(!object(record)||record.format!==FORMAT||![1,VERSION,CHECKPOINT_VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
     typeof record.serialized!=='string'||!Array.isArray(record.checkpoints)||!Array.isArray(record.metadataReceipts))
     throw Error('incompatible history store; existing data was not modified');
   const ids=new Set();
-  for(const item of record.checkpoints){
+  for(const item of checkpointEntries(record)){
     if(!object(item)||!nonempty(item.id)||ids.has(item.id)||checkpointName(item.name)!==item.name||
       !safe(item.revision)||!object(item.workspace)||item.workspace.formatVersion!=='0.5.3'||
-      typeof item.digest!=='string'||!/^[a-f0-9]{64}$/.test(item.digest)||record.version===2&&item.createdAt!==null&&!validUtc(item.createdAt))throw Error('invalid checkpoint record');
+      typeof item.digest!=='string'||!/^[a-f0-9]{64}$/.test(item.digest)||record.version!==1&&item.createdAt!==null&&!validUtc(item.createdAt))throw Error('invalid checkpoint record');
     ids.add(item.id);
     if(await digestHistoryCheckpoint(record.workspaceId,item.id,item.workspace)!==item.digest)throw Error('checkpoint digest mismatch');
     const decoded=await decodeWorkspaceV3(JSON.stringify(item.workspace));
@@ -183,8 +190,8 @@ async function readLatest(root,compactHistory){
   const image=frame.image??packRecord(frame.record).image;
   return remember(root,record,inspection,{chain:frame.chain,image},compactHistory,pin);
 }
-async function append(root,record,inspection,previous,compactHistory){
-  const frame=writeFrame(record,previous,inspection);
+async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
+  const frame=writeFrame(record,previous,inspection,checkpointEnvelope);
   const {bytes}=frame;
   const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
   if(warning)console.error(warning);
@@ -306,16 +313,22 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         if(receipt){if(receipt.digest!==requestDigest)throw Error('history request ID was reused with different content');
           const saved=record.checkpoints.find(item=>item.id===receipt.checkpointId);return {checkpoint:{id:saved.id,name:saved.name,revision:saved.revision,digest:saved.digest,createdAt:record.version===1?null:saved.createdAt},revision:inspection.revision,replayed:true}}
         if(inspection.revision!==expectedRevision)throw Error(`history preview is stale: expected revision ${expectedRevision}, actual ${inspection.revision}`);
-        const id=randomUUID(),workspace=clone(inspection.workspace),checkpoint={id,name,revision:inspection.revision,createdAt:new Date().toISOString(),workspace,
+        // The inspector owns a recursively frozen workspace. Mutable readers
+        // only receive detached copies, and the encoder never mutates a base.
+        const id=randomUUID(),workspace=inspection.workspace,checkpoint={id,name,revision:inspection.revision,createdAt:new Date().toISOString(),workspace,
           digest:await digestHistoryCheckpoint(record.workspaceId,id,workspace)};
-        const migrated=migrateMetadata(record),next={...migrated,sequence:record.sequence+1,checkpoints:[...migrated.checkpoints,checkpoint],
+        const migrated=migrateMetadata(record);
+        const encoded=withCheckpoint(migrated,checkpoint,compactHistory&&record.version!==1);
+        const next={...encoded,sequence:record.sequence+1,
           metadataReceipts:[...record.metadataReceipts,{kind:'checkpoint',requestId,digest:requestDigest,checkpointId:id,revision:inspection.revision}]};
         if(!safe(next.sequence))throw Error('history generation limit reached');
         // Saving metadata in a v2 CLI must not invalidate a v3 editor preview.
         // A checkpoint increments the generation, not the session revision.
         const expanded=!compactHistory&&image?.serialized.version===3;
         if(expanded)next.serialized=JSON.stringify(image.serialized);
-        try{await append(root,next,expanded?undefined:inspection,undefined,compactHistory);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
+        const envelope=next.version===CHECKPOINT_VERSION&&compactHistory&&image?.serialized.version===3&&
+          record.serialized.startsWith(compactHeader)?image.serialized:undefined;
+        try{await append(root,next,expanded?undefined:inspection,undefined,compactHistory,envelope);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },

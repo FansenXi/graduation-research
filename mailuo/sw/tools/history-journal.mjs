@@ -159,16 +159,18 @@ function readSnapshot(frame){
 
 // File number, not document revision, defines the snapshot period. A named
 // checkpoint or a migration is already a self-contained anchor.
-export function writeFrame(record,previous,inspection){
+// A checkpoint can supply the already verified envelope of the unchanged
+// compact session. Publish it as a self-contained snapshot with no parents.
+export function writeFrame(record,previous,inspection,checkpointEnvelope){
   const {sequence}=record;
-  const compact=inspection&&compactImageForStore(record.serialized);
+  const compact=inspection&&(checkpointEnvelope??compactImageForStore(record.serialized));
   const packed=compact?{image:{...record,serialized:compact}}:inspection?packRecord(record):{};
   let bytes,parents=[];
-  if(!previous||!packed.image){
+  if(!packed.image||!previous&&!checkpointEnvelope){
     bytes=encode(record);
   }else{
     const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
-    if(sequence%SNAPSHOT_INTERVAL===0||!previous.image){
+    if(checkpointEnvelope||sequence%SNAPSHOT_INTERVAL===0||!previous?.image){
       bytes=snapshotFile(common,packed.image,compact?record.serialized:undefined);
     }else{
       parents=previous.chain;

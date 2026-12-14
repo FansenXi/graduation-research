@@ -375,3 +375,86 @@ test('private checkpoint byte accounting matches full UTF-8 metadata at every pu
     checkpoints=[...checkpoints,{name:'北方 🧭 "\n'+n,workspace,payload:{serialized:null,n}}];
   }
 });
+
+test('named snapshots share payloads only inside one verified generation and reopen as independent workspaces',async t=>{
+  const {dir,store,api,session:initial}=await seed(t,0);
+  const saved=[];
+  let session=initial;
+  const save=async n=>{
+    const request={expectedRevision:session.revision,requestId:'author-'+n,name:'保存 “'+n+'” 🧭'};
+    const {checkpoint,replayed}=await store.checkpoint(request);
+    assert.equal(replayed,false);
+    saved.push({request,checkpoint,expected:structuredClone(session.workspace)});
+  };
+  for(let n=0;n<19;n++){
+    if(n>0&&n!==2)session=(await (await plan(api,session,'change-'+n,'记录 '+n+' · 🧭'))()).session;
+    await save(n);
+  }
+  const latest=saved.length+session.revision;
+  const body=JSON.parse(await readFile(path(dir,latest)));
+  assert.equal(body.kind,'snapshot');
+  // The last named snapshot is self-contained, even after a long sequence
+  // of ordinary edits mixed with checkpoints. It reads no prior generation.
+  const reads=[];
+  const {record}=await readFrame(latest,n=>{reads.push(n);return readFile(path(dir,n));});
+  assert.deepEqual(reads,[latest]);
+  assert.equal(record.version,3);
+  assert.ok(!Array.isArray(record.checkpoints[0].workspace));
+  assert.ok(Array.isArray(record.checkpoints[1].workspace));
+  assert.deepEqual(record.checkpoints[2].workspace,['same']);
+  assert.ok(!Array.isArray(record.checkpoints[16].workspace));
+  const cold=dir+'-with-checkpoints';
+  await cp(dir,cold,{recursive:true});
+  const reader=open(cold),cli=open(cold,false);
+  await writeFile(path(cold,latest-1),'invalid old data');
+  for(const client of [reader,cli]){
+    const result=await client.inspect();
+    assert.equal(result.record.version,2);
+    assert.deepEqual(result.record.checkpoints.map(c=>c.workspace),saved.map(c=>c.expected));
+    result.record.checkpoints[1].workspace.records[0].fields.name='mutable copy';
+    assert.deepEqual(result.record.checkpoints[2].workspace,saved[2].expected);
+    for(const {request,checkpoint,expected} of saved){
+      const read=await client.readCheckpoint(id,checkpoint.id);
+      assert.equal(read.digest,checkpoint.digest);
+      assert.deepEqual(read.workspace,expected);
+      const replay=await client.checkpoint(request);
+      assert.equal(replay.replayed,true);
+      assert.deepEqual(replay.checkpoint,checkpoint);
+      assert.equal(replay.revision,session.revision);
+    }
+  }
+  const engine=createWorkspaceHistoryApi(reader),loaded=await engine.loadWorkspaceSession(id);
+  const {checkpoint,expected}=saved[10];
+  const restore=await engine.prepareHistoryAction(loaded,{workspaceId:id,expectedRevision:loaded.revision,requestId:'restore-known',
+    action:{kind:'restore-checkpoint',checkpointId:checkpoint.id,checkpointDigest:checkpoint.digest}});
+  await cli.checkpoint({expectedRevision:loaded.revision,requestId:'note-in-cli',name:'编辑器预览后'});
+  const restored=(await engine.commitHistoryAction(loaded,restore)).session;
+  assert.deepEqual(restored.workspace,expected);
+  const undo=await engine.prepareHistoryAction(restored,{workspaceId:id,expectedRevision:restored.revision,requestId:'undo-restoration',action:{kind:'undo'}});
+  const undone=(await engine.commitHistoryAction(restored,undo)).session;
+  assert.deepEqual(undone.workspace,session.workspace);
+  assert.deepEqual((await cli.inspect()).inspection.workspace,session.workspace);
+  assert.equal((await reader.summary()).checkpoints.length,saved.length+1);
+});
+
+test('a resealed snapshot must still verify reconstructed checkpoint identities, deltas and dates',async t=>{
+  const {dir,store,api,session}=await seed(t,0);
+  await store.checkpoint({expectedRevision:0,requestId:'seed',name:'起点'});
+  await (await plan(api,session,'change','变化的字段'))();
+  await store.checkpoint({expectedRevision:1,requestId:'next',name:'下一版'});
+  const frame=JSON.parse(await readFile(path(dir,3)));
+  assert.equal(frame.version,1);assert.equal(frame.image.version,3);
+  assert.ok(Array.isArray(frame.image.checkpoints[1].workspace));
+  for(const [change,reason] of [
+    [image=>{image.checkpoints[1].workspace=['same'];},/checkpoint digest mismatch/],
+    [image=>{image.checkpoints[1].workspace=['malformed'];},/invalid history JSON delta/],
+    [image=>{image.checkpoints[0].workspace=['same'];},/invalid checkpoint base/],
+    [image=>{image.version=2;},/invalid checkpoint base/],
+    [image=>{image.checkpoints[1].createdAt='tomorrow';},/invalid checkpoint record/],
+  ])await expectDamage(dir,store,3,bytes=>{
+    const {checksum,...body}=JSON.parse(bytes);
+    change(body.image);
+    const fresh=createHash('sha256').update(JSON.stringify(body)).digest('hex');
+    return Buffer.from(JSON.stringify({...body,checksum:fresh})+'\n');
+  },reason);
+});
