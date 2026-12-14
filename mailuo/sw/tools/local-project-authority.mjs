@@ -42,6 +42,17 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
+// Only the local HTTP adapter can pass these symbols. Every workspace given to
+// authorityReply comes directly from this authority's history API, which has
+// already validated and deeply frozen it. The adapter immediately serializes
+// the result; ordinary authority callers retain detached, mutable replies.
+export const httpWorkspaceReply=Symbol('http workspace reply');
+export const httpWorkspaceDeltaReply=Symbol('http workspace delta reply');
+function authorityReply(current,result,format){
+  const http=format===httpWorkspaceReply||format===httpWorkspaceDeltaReply;
+  const encoding=format===httpWorkspaceDeltaReply?'delta-v1':format===httpWorkspaceReply?undefined:format;
+  return committedWorkspace(current,result,encoding,http?value=>value:undefined);
+}
 // Layer editor bindings choose concrete displays for some or all participants.
 // A role belongs to one assertion, but its chosen endpoint carries every
 // assertion in the pair. Never infer a binding for an omitted participant.
@@ -557,7 +568,7 @@ export class LocalProjectAuthority {
       }
       clearCancelledPinFocus(session,clientId,request.action);if(!result.receipt.replayed)session.fieldGroups?.clear();
       session.previews.clear();return {status:'committed', receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,
-        revision:result.session.revision, ...committedWorkspace(current,result,replyFormat),
+        revision:result.session.revision, ...authorityReply(current,result,replyFormat),
         canUndo:result.session.canUndo, canRedo:result.session.canRedo, readOnly:false};
     });
   }
@@ -1281,7 +1292,7 @@ export class LocalProjectAuthority {
       if(kind==='field-intent'&&preview.fieldGroup){session.fieldGroups??=new Map();session.fieldGroups.set(preview.fieldGroup.key,preview.fieldGroup.targets);}
       session.previews.clear();if(kind==='cut')session.cuts.delete(clientId);
       return {status:'committed',receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,revision:result.session.revision,
-        ...committedWorkspace(current,result,replyFormat),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false};
+        ...authorityReply(current,result,replyFormat),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false};
     });
   }
 

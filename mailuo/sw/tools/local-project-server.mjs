@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {readFile, realpath} from 'node:fs/promises';
 import {extname, join, relative, resolve, sep} from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
-import {LocalProjectAuthority, ProjectOutcomeUnknown} from './local-project-authority.mjs';
+import {LocalProjectAuthority, ProjectOutcomeUnknown, httpWorkspaceReply, httpWorkspaceDeltaReply} from './local-project-authority.mjs';
 import {projectPostOperations} from './project-operation-routes.mjs';
 
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -78,7 +78,7 @@ export async function createProjectServer({root, site, token}) {
         }
         if(request.method==='POST'&&segments.length===4&&Object.hasOwn(projectPostOperations,segments[3])){
           const input=JSON.parse((await body(request)).toString('utf8'));
-          const replyFormat=request.headers['x-mailuo-workspace'];
+          const replyFormat=request.headers['x-mailuo-workspace']==='delta-v1'?httpWorkspaceDeltaReply:httpWorkspaceReply;
           return json(response,200,await authority[projectPostOperations[segments[3]]](sessionId,clientId,input,replyFormat));
         }
         if(request.method==='POST'&&segments.length===4&&(segments[3]==='cancel-cut'||segments[3]==='cancel-cut-preview'))

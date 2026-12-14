@@ -64,19 +64,32 @@ function parse(bytes){
 // The checksum covers the stored form. The session digest still verifies
 // the exact result of applying every descendant to the unpacked image.
 const PACKED_VERSION=2,MIN_IMAGE=64*1024,MAX_IMAGE=4*1024*1024;
-function snapshotFile(common,image){
-  // Serialize the image once, even if compression cannot save space.
-  const prefix=JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":';
-  const plain=Buffer.from(prefix+JSON.stringify(image)+'}');
-  const bytes=plain.subarray(Buffer.byteLength(prefix),-1);
-  if(bytes.length>=MIN_IMAGE&&bytes.length<=MAX_IMAGE){
+function snapshotImageText(image,serialized){
+  if(serialized===undefined)return JSON.stringify(image);
+  // A locally published compact image is the very envelope that produced
+  // this exact serialized string. Reuse that text while encoding every other
+  // field normally, including unknown metadata and its original key order.
+  const skeleton=JSON.stringify({...image,serialized:null});
+  const marker='"serialized":null',index=skeleton.indexOf(marker);
+  // A nested extension can contain the same member. Fall back rather than
+  // guessing which occurrence belongs to the image itself.
+  if(index<0||index!==skeleton.lastIndexOf(marker))return JSON.stringify(image);
+  return skeleton.slice(0,index)+'"serialized":'+serialized+skeleton.slice(index+marker.length);
+}
+function snapshotFile(common,image,serialized){
+  // Compression only needs the image. Avoid building a second full-sized
+  // plain frame unless it will actually be written.
+  const text=snapshotImageText(image,serialized),length=Buffer.byteLength(text);
+  if(length>=MIN_IMAGE&&length<=MAX_IMAGE){
+    const bytes=Buffer.from(text);
     const packed=deflateRawSync(bytes,{level:1});
     if(4*Math.ceil(packed.length/3)+128<bytes.length){
       return file({...common,version:PACKED_VERSION,kind:'snapshot',codec:'deflate-raw',
         rawLength:bytes.length,data:packed.toString('base64')});
     }
   }
-  return checksummed(plain);
+  const prefix=JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":';
+  return checksummed(Buffer.from(prefix+text+'}'));
 }
 function readSnapshot(frame){
   if(frame.version===VERSION)return frame.image;
@@ -103,7 +116,7 @@ export function writeFrame(record,previous,inspection){
   }else{
     const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
     if(sequence%SNAPSHOT_INTERVAL===0||!previous.image){
-      bytes=snapshotFile(common,packed.image);
+      bytes=snapshotFile(common,packed.image,compact?record.serialized:undefined);
     }else{
       parents=previous.chain;
       const delta=diffJson(previous.image,packed.image);

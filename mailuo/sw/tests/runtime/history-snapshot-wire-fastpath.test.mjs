@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {deflateRawSync,inflateRawSync} from 'node:zlib';
+import {createInMemoryWorkspaceHistoryStore,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
+import {compactImageForStore} from '../../dist/workspace-commands/src/workspace-history.js';
+import {readFrame,SNAPSHOT_INTERVAL,writeFrame} from '../../tools/history-journal.mjs';
+
+const fixture=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const frameBytes=body=>Buffer.from(JSON.stringify({...body,checksum:hash(JSON.stringify(body))})+'\n');
+
+for(const large of [false,true])test(`snapshot preserves exact compact image bytes with ${large?'compressed':'plain'} output and opaque metadata`,async()=>{
+  const store=createInMemoryWorkspaceHistoryStore(),cas=store.compareAndSwap;
+  store.compactHistory=true;
+  const api=createWorkspaceHistoryApi(store);
+  const extension=JSON.parse('{"__proto__":{"note":"保留"},"2":["\\ud800",null],"10":{"b":2,"a":1},"serialized":null}');
+  if(large)extension.long='多语言 🧩 "\\\n'.repeat(10000);
+  const session=await api.startWorkspaceSession('wire-check',{...fixture,extension});
+  let checked=0;
+  store.compareAndSwap=async input=>{
+    const compact=compactImageForStore(input.nextSerialized);
+    assert.ok(compact);
+    for(const nestedMarker of [false,true]){
+      // Exercise unknown keys both around the serialized member and within
+      // metadata. The latter contains the same member name as the envelope.
+      const opaque=JSON.parse(nestedMarker
+        ?'{"z":{"serialized":null,"__proto__":{"x":"引文"}},"2":false,"a":"\\"serialized\\":null"}'
+        :'{"z":{"serialized":"值"},"2":false,"a":"\\"serialized\\":null"}');
+      const record={sequence:SNAPSHOT_INTERVAL,unknownBefore:opaque,serialized:input.nextSerialized,unknownAfter:[null,'😀']};
+      const previous={image:{},chain:[{sequence:SNAPSHOT_INTERVAL-1,digest:'0'.repeat(64)}]};
+      const digest=hash(input.nextSerialized),frame=writeFrame(record,previous,{digest});
+      const image={...record,serialized:compact},raw=Buffer.from(JSON.stringify(image));
+      const common={format:'mailuo-history-journal',version:1,sequence:SNAPSHOT_INTERVAL,sessionDigest:digest};
+      let expected;
+      if(raw.length>=64*1024&&raw.length<=4*1024*1024){
+        const compressed=deflateRawSync(raw,{level:1});
+        expected=4*Math.ceil(compressed.length/3)+128<raw.length
+          ?frameBytes({...common,version:2,kind:'snapshot',codec:'deflate-raw',rawLength:raw.length,data:compressed.toString('base64')})
+          :frameBytes({...common,kind:'snapshot',image});
+      }else expected=frameBytes({...common,kind:'snapshot',image});
+      assert.deepEqual(frame.bytes,expected);
+      const decoded=JSON.parse(frame.bytes);
+      assert.equal(decoded.version,large?2:1);
+      if(decoded.version===2)assert.deepEqual(inflateRawSync(Buffer.from(decoded.data,'base64')),raw);
+      const reopened=await readFrame(SNAPSHOT_INTERVAL,async()=>frame.bytes);
+      assert.equal(reopened.record.serialized,input.nextSerialized);
+      assert.deepEqual(reopened.record.unknownBefore,opaque);
+      assert.deepEqual(reopened.record.unknownAfter,[null,'😀']);
+      checked++;
+    }
+    return cas(input);
+  };
+  const row=structuredClone(session.workspace.records[0]);row.fields.name='更新后的记录';
+  const plan=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:'edit',
+    action:{kind:'edit',operations:[{type:'record.upsert',expectedRevision:row.revision??0,value:row}]}});
+  const result=await api.commitHistoryAction(session,plan);
+  assert.equal(result.session.workspace.records[0].fields.name,'更新后的记录');
+  assert.equal(checked,2);
+});

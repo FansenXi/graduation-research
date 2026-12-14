@@ -5,7 +5,7 @@ import {diffJson} from './history-json-delta.mjs';
 // receipt, current session and CLI/MCP contracts are independent of it.
 // Both snapshots are private, verified, immutable sessions. diffJson can
 // skip every unchanged subtree by reference; it never edits either snapshot.
-export function committedWorkspace(current,result,format){
+export function committedWorkspace(current,result,format,copyWorkspace=structuredClone){
   const next=result.session;
   if(format==='delta-v1'&&!result.receipt.replayed&&current.workspaceId===next.workspaceId&&
       current.revision+1===next.revision&&result.receipt.committedRevision===next.revision){
@@ -23,5 +23,5 @@ export function committedWorkspace(current,result,format){
       // into a rejected edit, even when inputs exceed the diff recursion limit.
     }
   }
-  return {workspace:structuredClone(next.workspace)};
+  return {workspace:copyWorkspace(next.workspace)};
 }
