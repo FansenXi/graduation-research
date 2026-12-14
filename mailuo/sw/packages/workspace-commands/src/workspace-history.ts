@@ -565,6 +565,9 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
 /** A host must provide its own atomic store to coordinate independent browser or CLI processes. */
 export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMemoryWorkspaceHistoryStore()):WorkspaceHistoryApi{
   const sessions=new WeakMap<WorkspaceSession,CapturedSession>(),plans=new WeakMap<PreparedHistoryAction,CapturedPlan>();
+  // A load and the following preparation may share a store read. This is
+  // not session state and never travels in a request or serialized history.
+  const reads=new WeakMap<WorkspaceSession,object>();
   const focusOwner=crypto.randomUUID();
   function makeSession(state:State,serialized:string):WorkspaceSession{
     const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:state.workspace,
@@ -574,11 +577,13 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
   function captured(session:WorkspaceSession):CapturedSession{
     const found=sessions.get(session);if(!found)throw Error('invalid or foreign workspace session');return found;
   }
-  async function current(workspaceId:string,baseline?:CapturedSession):Promise<CapturedSession>{
-    const stored=await store.read(workspaceId);if(!stored)throw Error('history workspace is unavailable');
+  async function current(workspaceId:string,baseline?:CapturedSession,hint?:object,requestId?:string){
+    const reused=hint&&store.reuseRead?.(workspaceId,hint,requestId);
+    const stored=reused??await store.read(workspaceId);
+    if(!stored)throw Error('history workspace is unavailable');
     const state=baseline?.serialized===stored.serialized?baseline.state:await parse(stored.serialized);
     if(state.workspaceId!==workspaceId||state.revision!==stored.revision)throw Error('history store returned an invalid session');
-    return {state,serialized:stored.serialized};
+    return {state,serialized:stored.serialized,read:reused?hint:stored};
   }
   return {
     async startWorkspaceSession(workspaceId,workspace){
@@ -587,7 +592,12 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[],untrustedRequestIds:[]};
       const serialized=await serialize(state);await store.create(workspaceId,serialized);return makeSession(state,serialized);
     },
-    async loadWorkspaceSession(workspaceId){const found=await current(workspaceId);return makeSession(found.state,found.serialized);},
+    async loadWorkspaceSession(workspaceId,inspection){
+      const found=await current(workspaceId,undefined,inspection);
+      const session=makeSession(found.state,found.serialized);
+      if(store.reuseRead&&found.read)reads.set(session,found.read);
+      return session;
+    },
     async prepareHistoryAction(session,request){
       const base=captured(session),{captured:saved}=captureJson(request,'history request');
       if(!object(request)||request.workspaceId!==base.state.workspaceId||!nonempty(request.requestId)||
@@ -615,12 +625,14 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         ...(saved.action.kind==='edit'?{edit:result.state}:{})});
       return freeze(plan);
     },
-    async commitHistoryAction(session,prepared):Promise<HistoryCommitResult>{
+    async commitHistoryAction(session,prepared,inspection):Promise<HistoryCommitResult>{
       const supplied=captured(session),plan=plans.get(prepared);
       if(!plan||!sameValue(prepared,plan.publicPlan))throw Error('history preview or request changed');
       if(supplied.state.workspaceId!==plan.base.state.workspaceId)throw Error('history workspace identity changed');
       const capturedPreview=plan.publicPlan;
-      const authority=await current(plan.base.state.workspaceId,plan.base);
+      const hint=inspection??(supplied===plan.base?reads.get(session):undefined);
+      reads.delete(session);
+      const authority=await current(plan.base.state.workspaceId,plan.base,hint,capturedPreview.requestId);
       const previous=authority.state.receipts.find(item=>item.requestId===capturedPreview.requestId);
       const baseDigest=await sessionDigest(plan.base.state,plan.base.serialized);
       if(previous){

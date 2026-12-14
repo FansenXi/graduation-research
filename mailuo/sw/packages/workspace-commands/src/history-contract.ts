@@ -68,6 +68,12 @@ export interface WorkspaceHistoryStore {
   /** Opt-in internal encoding for new publications. Default remains expanded v2. */
   readonly compactHistory?:boolean;
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;
+  /**
+   * Optional process-local hint from this store's inspected receipt or read.
+   * Planning may reuse that exact snapshot. compareAndSwap must independently
+   * read and verify the authoritative bytes and receipt at publication.
+   */
+  reuseRead?(workspaceId:string,hint:object,requestId?:string):{readonly revision:number;readonly serialized:string}|undefined;
   create(workspaceId:string,serialized:string):Promise<void>;
   /** Stores without checkpoints must omit this capability and reject restore requests. */
   readCheckpoint?:WorkspaceHistoryCheckpointReader;
@@ -82,9 +88,10 @@ export interface WorkspaceHistoryStore {
 
 export interface WorkspaceHistoryApi {
   startWorkspaceSession(workspaceId:string,workspace:unknown):Promise<WorkspaceSession>;
-  loadWorkspaceSession(workspaceId:string):Promise<WorkspaceSession>;
+  /** The optional receipt inspection selects its snapshot for one transaction. */
+  loadWorkspaceSession(workspaceId:string,inspection?:object):Promise<WorkspaceSession>;
   prepareHistoryAction(session:WorkspaceSession,request:HistoryRequest):Promise<PreparedHistoryAction>;
-  commitHistoryAction(session:WorkspaceSession,prepared:PreparedHistoryAction):Promise<HistoryCommitResult>;
+  commitHistoryAction(session:WorkspaceSession,prepared:PreparedHistoryAction,inspection?:object):Promise<HistoryCommitResult>;
   serializeWorkspaceSession(session:WorkspaceSession):string;
   restoreWorkspaceSession(serialized:string):Promise<WorkspaceSession>;
 }

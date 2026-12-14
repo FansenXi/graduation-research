@@ -57,16 +57,20 @@ function checkpointReader(record){
   };
 }
 async function sequence(root){
-  const numbers=[];
-  for(const entry of await readdir(root,{withFileTypes:true})){
+  const entries=await readdir(root,{withFileTypes:true});
+  // Each valid generation indexes a slot. A contiguous sequence has exactly
+  // max + 1 distinct members, regardless of listing order or staging files.
+  const seen=new Uint8Array(entries.length);
+  let count=0,max=-1;
+  for(const entry of entries){
     const match=GENERATION.exec(entry.name);
     if(!match){if(await reservedGenerationName(root,entry.name))throw Error('reserved history generation name collision: '+entry.name);continue}
     const number=Number(match[1]);if(!entry.isFile()||!safe(number))throw Error('invalid history generation '+entry.name);
-    numbers.push(number);
+    if(number>=seen.length||seen[number])throw Error('missing history store generation');
+    seen[number]=1;count++;max=Math.max(max,number);
   }
-  numbers.sort((a,b)=>a-b);
-  if(!numbers.length||numbers.some((value,index)=>value!==index))throw Error('missing history store generation');
-  return numbers.at(-1);
+  if(!count||max+1!==count)throw Error('missing history store generation');
+  return max;
 }
 // All store handles share at most one private, verified generation. A new
 // read checks the directory and hashes every byte from disk again. Retaining
@@ -176,15 +180,35 @@ function sameError(error,code){return error?.code===code||error?.cause?.code===c
 /** One immutable generation is the atomic publication of history and checkpoint metadata. */
 export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}={}){
   const root=resolve(directory);
+  // Hints cannot pin history after another generation replaces the sole
+  // bounded cache entry. Only the original object from this handle works;
+  // no revision, digest or other caller-visible field is trusted.
+  const hints=new WeakMap();
+  function observed(state,result,requestId){
+    if(state===latestVerified)hints.set(result,{state:new WeakRef(state),requestId,loaded:requestId===undefined});
+    return result;
+  }
   return {
     compactHistory,
+    reuseRead(workspaceId,hint,requestId){
+      const saved=hints.get(hint),state=saved?.state.deref();
+      if(!state||state!==latestVerified||state.record.workspaceId!==workspaceId)return;
+      if(requestId===undefined){
+        if(saved.loaded)return;
+        saved.loaded=true;
+      }else{
+        hints.delete(hint);
+        if(saved.requestId!==undefined&&saved.requestId!==requestId)return;
+      }
+      return {revision:state.inspection.revision,serialized:state.record.serialized};
+    },
     async read(workspaceId){
       let state;try{state=await readLatest(root,compactHistory)}catch(error){if(sameError(error,'ENOENT')){
         try{await readdir(root)}catch(directoryError){if(sameError(directoryError,'ENOENT'))return undefined;throw directoryError}
       }throw error}
       const {record,inspection}=state;
       if(record.workspaceId!==workspaceId)throw Error('history workspace identity mismatch');
-      return {revision:inspection.revision,serialized:record.serialized};
+      return observed(state,{revision:inspection.revision,serialized:record.serialized});
     },
     async create(workspaceId,serialized){
       const inspection=await inspectCurrentHistoryForCreate(serialized);
@@ -243,11 +267,12 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
     },
     async inspectReceipt(requestId){
       // Request matching must not materialize a copy of every checkpoint.
-      const {record,inspection}=await readLatest(root,compactHistory);
+      const state=await readLatest(root,compactHistory),{record,inspection}=state;
       const external=record.externalReceipts?.find(item=>item.requestId===requestId);
-      return {workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
+      const result={workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
         external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId),
         untrusted:inspection.untrustedRequestIds.includes(requestId)};
+      return !nonempty(requestId)||external||result.recorded?result:observed(state,result,requestId);
     },
     async inspect(){const {record,inspection}=await readLatest(root,compactHistory);return {record:detachedRecord(record),inspection}},
     async checkpoint({expectedRevision,requestId,name}){
