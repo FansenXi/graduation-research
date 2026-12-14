@@ -410,6 +410,17 @@ export async function activeEditBaseline(serialized:string):Promise<Workspace>{
   return clone(entry.before);
 }
 
+// A host planning against an API-issued session can inspect its focus without
+// serializing the session or accepting a baseline from the caller. These
+// readers are private to each history API and do not change its public shape.
+type FocusBaselineReader=(session:WorkspaceSession,groupId:string,revision:number)=>Readonly<Workspace>|undefined;
+const focusBaselineReaders=new WeakMap<WorkspaceHistoryApi,FocusBaselineReader>();
+export function activeEditBaselineForSession(api:WorkspaceHistoryApi,session:WorkspaceSession,groupId:string,revision:number):Readonly<Workspace>|undefined{
+  const read=focusBaselineReaders.get(api);
+  if(!read)throw Error('invalid or foreign workspace history API');
+  return read(session,groupId,revision);
+}
+
 // Verification can span thousands of asynchronous digests. Keep its private
 // capture alive until this particular read has checked its record and budget.
 // A global "last read" hint may already have been replaced or collected.
@@ -639,7 +650,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
     if(state.workspaceId!==workspaceId||state.revision!==stored.revision)throw Error('history store returned an invalid session');
     return {state,serialized:stored.serialized,read:reused?hint:stored};
   }
-  return {
+  const api:WorkspaceHistoryApi={
     async startWorkspaceSession(workspaceId,workspace){
       if(!nonempty(workspaceId))throw Error('invalid workspace identity');
       const text=requireJsonValue(workspace);await validateWorkspace(workspace,text);
@@ -747,4 +758,18 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       return makeSession(state,serialized);
     },
   };
+  focusBaselineReaders.set(api,(session,groupId,revision)=>{
+    const {state}=captured(session);
+    if(!nonempty(groupId))throw Error('invalid history request action');
+    if(!safeRevision(revision)||revision!==state.revision||session.revision!==state.revision||session.workspaceId!==state.workspaceId)
+      throw Error('history request workspace or revision is invalid');
+    const entry=state.past.at(-1);
+    if(state.activeGroupId!==groupId||state.activeGroupOwner!==focusOwner||entry?.action.kind!=='edit'||
+      entry.action.groupId!==groupId||state.future.length!==0)return;
+    // A cancel preview checks this before returning; preserve its errors for
+    // unknown reminder data even though planning uses the unmodified baseline.
+    retainSchemaReminder(entry.before,state.workspace);
+    return freeze(entry.before);
+  });
+  return api;
 }

@@ -3,7 +3,7 @@ import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
-import {activeEditBaseline,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
+import {activeEditBaselineForSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
 import {sameValue} from '../dist/workspace-commands/src/value-equality.js';
 import {retainTopicParents} from '../dist/view-engine/src/topic-integrity.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
@@ -215,11 +215,11 @@ async function planFieldAction(session,clientId,api,current,input){
   if(typeof input.requestId!=='string'||!input.requestId.trim()||typeof intent.groupId!=='string'||!intent.groupId.trim())throw Error('字段请求身份无效');
   let basis=current.workspace;
   const fieldGroup=fieldFocus(clientId,intent);
-  try{
-    await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:randomUUID(),action:{kind:'edit',groupId:intent.groupId,cancelGroup:true,operations:[]}});
+  const focus=activeEditBaselineForSession(api,current,intent.groupId,current.revision);
+  if(focus){
     if(session.fieldGroups?.get(fieldGroup.key)!==fieldGroup.targets)throw Error('字段焦点目标已变化，请重新输入。');
-    basis=await activeEditBaseline(api.serializeWorkspaceSession(current));
-  }catch(error){if(error?.message!=='history group is no longer current')throw error;}
+    basis=focus;
+  }
   return {intent,action:{kind:'edit',groupId:intent.groupId,operations:planFieldIntent(basis,intent)},fieldGroup};
 }
 
@@ -688,10 +688,7 @@ export class LocalProjectAuthority {
       let focusWorkspace;
       if(input.groupId&&intent.kind==='save'){
         if(typeof input.groupId!=='string')throw Error('专题焦点身份无效');
-        try{
-          await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:randomUUID(),action:{kind:'edit',groupId:input.groupId,cancelGroup:true,operations:[]}});
-          focusWorkspace=await activeEditBaseline(api.serializeWorkspaceSession(current));
-        }catch(error){if(error?.message!=='history group is no longer current')throw error;}
+        focusWorkspace=activeEditBaselineForSession(api,current,input.groupId,current.revision);
       }
       let pinBaseline,pinKey;
       if(intent.kind==='pin'){
