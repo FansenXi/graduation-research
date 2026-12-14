@@ -87,7 +87,7 @@ export function duplicateRelations(groups:SelectedRelation[],recordIds:ReadonlyM
     if(incomplete&&!allowIncomplete)throw Error('当前项目格式不能保存待补关系，请补选参与者、跳过该关系或复制引用。');
     const id=allocate(relation.id),copy=structuredClone(relation);
     copy.id=id;
-    if(copy.revision!==undefined)copy.revision=0;
+    copy.revision=1;
     function trim(roles:Roles,typeId:string,fields:Record<string,unknown>){
       const type=typeFor(types,typeId),completion=required(type,roles,participants);
       for(const role of Object.keys(roles))roles[role]=roles[role].filter(old=>participants.has(old)).map(old=>{
@@ -111,14 +111,14 @@ export function duplicateRelations(groups:SelectedRelation[],recordIds:ReadonlyM
         const owner=aliases.get(extension.sourceRelationId);
         if(owner)extension.sourceRelationId=owner;
       }
-      for(const item of collection.items){
+      for(const [i,item] of collection.items.entries()){
         const missing=trim(item.roles,item.relationTypeId,item.fields);
         if(missing)item.completion=missing;else delete item.completion;
         const itemKey=relationEndpointUniquenessKey({id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,
           roles:item.roles,fields:item.fields,mailuoRelationCompletion:item.completion});
         if(itemKey!==key)throw Error('保留的参与者无法同时满足各语义的角色要求，请补选参与者或跳过该关系。');
         const legacy=item.id.startsWith('legacy-relation:')&&aliases.get(item.id.slice('legacy-relation:'.length));
-        const next=legacy?'legacy-relation:'+legacy:'assertion:'+id.length+':'+id+':'+item.id;
+        const next=legacy?'legacy-relation:'+legacy:'assertion:'+id+':'+i;
         semanticIds.set(item.id,next);
         item.id=next;
       }

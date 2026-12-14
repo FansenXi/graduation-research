@@ -5,6 +5,7 @@ import {checkAuthoredDisplay,introducedAuthoredDisplayIssues} from '../../view-e
 import {inspectAuthoredStyles} from '../../view-engine/src/authored-styles.js';
 import {assignNewManualLayerPositions,authoredLayerLayoutMode} from '../../view-engine/src/authored-layer-layout.js';
 import {indexWorkspaceIdentityOccurrences} from './deletion-opaque-references.js';
+import {mayContainIdentity} from './identity-reservations.js';
 import {duplicateRelations,remapRecordFields,selectedRelations,type RelationBinding} from './branch-relations.js';
 
 export interface BranchCopy {
@@ -19,10 +20,22 @@ export interface BranchCopy {
 
 const validId=(id:unknown):id is string=>typeof id==='string'&&id.trim().length>0;
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
-function identity(kind:string,seed:string,id:string){return `copy:${kind}:${seed.length}:${seed}:${id}`;}
+// The seed names one paste transaction. Bound the source component so
+// repeatedly copying a copy cannot grow identities or semantic aliases.
+// This suffix selects a candidate only. Never rely on its uniqueness.
+function identity(kind:string,seed:string,id:string){
+  let a=0x811c9dc5,b=0x811c9dc5;
+  for(let i=0;i<id.length;i++){
+    a=Math.imul(a^id.charCodeAt(i),16777619);
+    b=Math.imul(b^id.charCodeAt(id.length-1-i),16777619);
+  }
+  return `copy:${kind}:${seed.length}:${seed}:${(a>>>0).toString(36)}-${(b>>>0).toString(36)}`;
+}
 export function copiedDisplayId(seed:string,id:string):string{return identity('node-display',seed,id);}
 
 function selection(workspace:Record<string,unknown>,viewId:string,displayIds:readonly string[]){
+  if(workspace.format!=='mailuo-workspace'||!['0.5.1','0.5.2','0.5.3'].includes(String(workspace.formatVersion)))
+    throw Error('不支持的工作区版本。');
   if(!validId(viewId)||!Array.isArray(displayIds)||!displayIds.length||displayIds.some(id=>!validId(id))||
     new Set(displayIds).size!==displayIds.length)throw Error('请选择当前视图中不同的节点。');
   const views=workspace.views as ViewDefinition[],view=views.find(v=>v.id===viewId),config=view?.authoredDisplay;
@@ -58,6 +71,8 @@ function pastedNodes(config:AuthoredDisplayConfig,nodes:AuthoredViewNodeDisplay[
     }else if(parentId===null)delete copy.mailuoParentDisplayId;
     return copy;
   });
+  const parents=new Set(copies.map(n=>n.mailuoParentDisplayId));
+  for(const copy of copies)if(copy.mailuoCollapsed&&!parents.has(copy.id))delete copy.mailuoCollapsed;
   // Keep a manual arrangement intact. Translate the entire selection below
   // the occupied area, without changing the existing nodes or their mode.
   for(const layer of config.layers){
@@ -108,7 +123,9 @@ function remapSemantic(target:{id:string;semanticId?:unknown},binding:RelationBi
 /** Execute on a validated workspace inside the ordinary history transaction.
  * No graph data or text supplied by the caller is trusted as a paste payload. */
 export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):Record<string,unknown>{
-  if(!object(op)||op.type!=='branch.copy'||Object.keys(op).some(k=>!['type','viewId','displayIds','mode','seed','decisions','parentId'].includes(k))||
+  const keys=['type','viewId','displayIds','mode','seed','decisions'];
+  if(!object(op)||op.type!=='branch.copy'||keys.some(k=>!Object.hasOwn(op,k))||
+    Object.keys(op).some(k=>k!=='parentId'&&!keys.includes(k))||
     !validId(op.seed)||!['duplicate','reference'].includes(op.mode)||!object(op.decisions)||
     (Object.hasOwn(op,'parentId')&&op.parentId!==null&&!validId(op.parentId)))throw Error('复制命令格式无效。');
   const {viewId,displayIds,mode,decisions,seed,parentId}=op;
@@ -117,11 +134,18 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
     !Object.hasOwn(decisions,id)||!['keep','skip'].includes(decisions[id])))
     throw Error('请逐条选择保留选中部分或跳过关系。');
   const kept=groups.filter(g=>!g.missing.length||decisions[g.relation.id]==='keep');
-  const index=indexWorkspaceIdentityOccurrences(workspace);
+  // All generated IDs contain the same seed marker, including identities
+  // embedded in relation-prefixed references or opaque object keys.
+  const marker=`:${seed.length}:${seed}:`;
+  const index=mayContainIdentity(workspace,text=>text.includes(marker))?indexWorkspaceIdentityOccurrences(workspace):undefined;
+  const allocated=new Set<string>();
   function allocate(domain:'node-display'|'record'|'relation'|'relation-display'|'transition'|'citation'|'branch',source:string,displayId?:string){
     const id=identity(domain,seed,source);
     const global=domain==='record'||domain==='relation'||domain==='citation';
-    if(index.has(id,{domain,viewId:global?undefined:viewId,displayId}))throw Error('粘贴标识已被使用，请重新粘贴。');
+    const key=displayId?JSON.stringify([displayId,id]):id;
+    if(allocated.has(key)||index?.has(id,{domain,viewId:global?undefined:viewId,displayId}))
+      throw Error('粘贴标识已被使用，请重新粘贴。');
+    allocated.add(key);
     return id;
   }
   const duplicate=mode==='duplicate',nodeIds=new Map<string,string>(),recordIds=new Map<string,string>();
@@ -135,7 +159,7 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
   const newRecords=duplicate?originals.map(record=>{
     const copy=structuredClone(record);
     copy.id=recordIds.get(record.id)!;
-    if(copy.revision!==undefined)copy.revision=0;
+    copy.revision=1;
     remapRecordFields(copy.fields,recordTypes.get(copy.typeId)?.fields??[],recordIds);
     return copy;
   }):[];
@@ -159,7 +183,18 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
     return line;
   }));
   const inserted=pastedNodes(config,nodes,nodeIds,recordIds,parentId);
-  const existing=parentId?config.nodeDisplays.map(n=>n.id===parentId&&n.mailuoCollapsed?{...n,mailuoCollapsed:false}:n):config.nodeDisplays;
+  const byId=new Map(config.nodeDisplays.map(node=>[node.id,node])),open=new Set<string>();
+  for(const node of inserted){
+    let parent=node.mailuoParentDisplayId;
+    while(parent&&byId.has(parent)&&!open.has(parent)){
+      open.add(parent);parent=byId.get(parent)!.mailuoParentDisplayId;
+    }
+  }
+  const existing=config.nodeDisplays.map(node=>{
+    if(!node.mailuoCollapsed||!open.has(node.id))return node;
+    const {mailuoCollapsed,...expanded}=node;
+    return expanded;
+  });
   let next:AuthoredDisplayConfig={...config,nodeDisplays:[...existing,...inserted],relationDisplays:[...config.relationDisplays,...newLines]};
   if(config.transitions){
     const internal=config.transitions.flatMap(t=>{

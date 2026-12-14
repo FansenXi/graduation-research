@@ -250,3 +250,56 @@ test('reject malformed, missing, stale and replayed choices without changing the
   assert.equal(config(repeat).nodeDisplays.length,config(w).nodeDisplays.length+4);
   assert.deepEqual(w,before);
 });
+
+test('identity screening honors opaque keys, ignores typed strings, and keeps repeated copies bounded',async()=>{
+  const w=project(),id=copiedDisplayId('sample',a);
+  w.records[0].fields.name=id;
+  assert.doesNotThrow(()=>applyBranchCopy(w,op()));
+  assert.throws(()=>applyBranchCopy({...w,metadata:{[id]:'hidden'}},op()),/粘贴标识/);
+  let next=await rebuildPortablePackRelations(w,1),displayIds=[a,b];
+  for(let generation=0;generation<15;generation++){
+    const seed='round-'+generation;
+    next=applyBranchCopy(next,op({seed,displayIds}));
+    displayIds=displayIds.map(original=>copiedDisplayId(seed,original));
+    for(const current of [...displayIds,next.records.at(-1).id,next.relations.at(-1).id,
+        next.relations.at(-1).mailuoSemantics.items[0].id])assert.ok(current.length<100);
+  }
+  await valid(next);
+});
+
+test('pasting into a folded destination reveals the target ancestry without modifying the source',async()=>{
+  const w=project(),d=config(w);
+  d.nodeDisplays[0].mailuoParentDisplayId=c;
+  d.nodeDisplays[1].mailuoParentDisplayId=a;
+  d.nodeDisplays[0].mailuoCollapsed=true;
+  d.nodeDisplays.at(-1).mailuoCollapsed=true;
+  const original=structuredClone(w);
+  const out=applyBranchCopy(w,op({displayIds:[c],parentId:b}));
+  for(const n of config(out).nodeDisplays)assert.ok(!n.mailuoCollapsed);
+  assert.equal(pasted(out,c).mailuoParentDisplayId,b);
+  assert.deepEqual(w,original);
+  await valid(out);
+});
+
+test('one confirmed branch paste is one durable history entry including incomplete roles, display targets and citations',async()=>{
+  const {createWorkspaceHistoryApi}=await import('../../dist/workspace-commands/src/index.js');
+  const w=project();addMail(w);
+  const api=createWorkspaceHistoryApi();
+  let session=await api.startWorkspaceSession('branch-roundtrip',w);
+  const step=async action=>{
+    const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:'copy-'+session.revision,action};
+    const prepared=await api.prepareHistoryAction(session,request);
+    const committed=await api.commitHistoryAction(session,prepared);
+    session=await api.restoreWorkspaceSession(api.serializeWorkspaceSession(committed.session));
+  };
+  await step({kind:'edit',operations:[op({decisions:{mail:'keep'}})]});
+  const copied=structuredClone(session.workspace);
+  assert.equal(copied.relations.find(r=>r.mailuoRelationCompletion).typeId,'type:mail');
+  assert.equal(copied.citations.length,4);
+  await step({kind:'undo'});
+  assert.deepEqual(session.workspace,w);
+  assert.equal(session.canUndo,false);
+  await step({kind:'redo'});
+  assert.deepEqual(session.workspace,copied);
+  await valid(session.workspace);
+});
