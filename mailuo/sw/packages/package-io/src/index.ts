@@ -48,7 +48,7 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
    throw Error('invalid package organization');
  }
  const prior=checks?.registry;
- const schema=prior&&prior.definition===pack.schema?prior.value:new SchemaRegistry(pack.schema);
+ const schema=prior&&prior.definition===pack.schema?prior.value:SchemaRegistry.fromWorkspace(pack.schema);
  if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema,fields:registeredFields(pack.schema)};
  const fields=checks?.registry?.fields??schema;
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};

@@ -811,7 +811,7 @@ function transactionInput(document:PortablePackV3):TransactionInput{
   const index=<T extends {id:string}>(items:T[])=>new Map(items.map(item=>[item.id,item]));
   const snapshot:GraphSnapshot={records:index(document.records),relations:index(document.relations),
     sources:index(document.sources),revision:0};
-  return {views:document.views,snapshot,get schema(){return new SchemaRegistry(document.schema);}};
+  return {views:document.views,snapshot,get schema(){return SchemaRegistry.fromWorkspace(document.schema);}};
 }
 
 function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,options:{preview?:boolean}={},

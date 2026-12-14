@@ -166,7 +166,7 @@ function projectSession(current){
     views:workspace.views,
     get snapshot(){return graph??={records:index(workspace.records),relations:index(workspace.relations),
       sources:index(workspace.sources),revision:0};},
-    get schema(){return registry??=new SchemaRegistry(workspace.schema);},
+    get schema(){return registry??=SchemaRegistry.fromWorkspace(workspace.schema);},
     get editor(){return editor??=new WorkspaceEditor(this.snapshot,this.schema,{allowIncompleteRelations:true});},
   };
 }

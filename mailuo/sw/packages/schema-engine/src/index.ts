@@ -1,4 +1,5 @@
 import type {DomainSchema,RecordEntity,RelationEntity,RelationCompletion,ValidationResult,FieldDefinition,TypeDefinition,RelationTypeDefinition,PresentationBag} from '../../core-model/src/index.js';
+import {hasFrozenJsonProof} from '../../core-model/src/json-data.js';
 import {isFieldSources} from '../../core-model/src/field-sources.js';
 const known=new Set(['string','text','number','boolean','date-range','enum','record-reference','source-reference','source-reference-list','array','object','quantity']);
 const validId=(id:string)=>/^[a-zA-Z][\w.:-]*$/.test(id);
@@ -33,13 +34,42 @@ export class SchemaRegistry {
   /** Display semantics are an opaque schema-level bag here; presentation-engine owns validation. */
   private presentation:PresentationBag|undefined;
   constructor(schema?:DomainSchema){if(schema)this.load(schema);}
-  load(schema:DomainSchema){
-    if(schema.presentation!==undefined&&(typeof schema.presentation!=='object'||schema.presentation===null||Array.isArray(schema.presentation)))throw Error('schema.presentation must be an object');
-    this.presentation=schema.presentation===undefined?undefined:structuredClone(schema.presentation);
-    for(const t of schema.recordTypes)this.registerRecordType(t);for(const t of schema.relationTypes)this.registerRelationType(t);
+  /** Stage a privately decoded workspace. Only a whole schema with an
+   * existing deep JSON proof can supply the registry's internal values.
+   * Registration still checks every definition in order. Edits replace map
+   * entries and all public readers continue to return detached copies. */
+  static fromWorkspace(schema:DomainSchema){
+    if(!hasFrozenJsonProof(schema))return new SchemaRegistry(schema);
+    const result=new SchemaRegistry();
+    result.#setPresentation(schema,true);
+    for(const type of schema.recordTypes)result.#record(type,true);
+    for(const type of schema.relationTypes)result.#relation(type,true);
+    return result;
   }
-  registerRecordType(type:TypeDefinition){if(!validId(type.id)||!Number.isInteger(type.version)||type.version<1)throw Error('invalid record type identity');const ids=new Set<string>();for(const f of type.fields){const err=validField(f);if(err.length||ids.has(f.id))throw Error(`invalid field ${f.id}: ${err.join(';')} duplicate=${ids.has(f.id)}`);ids.add(f.id);}const previous=this.records.get(type.id);if(previous&&type.version<=previous.version)throw Error('schema version must increase');this.records.set(type.id,structuredClone(type));}
-  registerRelationType(type:RelationTypeDefinition){
+  #setPresentation(schema:DomainSchema,share:boolean){
+    if(schema.presentation!==undefined&&(typeof schema.presentation!=='object'||schema.presentation===null||Array.isArray(schema.presentation)))throw Error('schema.presentation must be an object');
+    this.presentation=share||schema.presentation===undefined?schema.presentation:structuredClone(schema.presentation);
+  }
+  load(schema:DomainSchema){
+    this.#setPresentation(schema,false);
+    for(const t of schema.recordTypes)this.registerRecordType(t);
+    for(const t of schema.relationTypes)this.registerRelationType(t);
+  }
+  registerRecordType(type:TypeDefinition){this.#record(type,false);}
+  #record(type:TypeDefinition,share:boolean){
+    if(!validId(type.id)||!Number.isInteger(type.version)||type.version<1)throw Error('invalid record type identity');
+    const ids=new Set<string>();
+    for(const f of type.fields){
+      const err=validField(f);
+      if(err.length||ids.has(f.id))throw Error(`invalid field ${f.id}: ${err.join(';')} duplicate=${ids.has(f.id)}`);
+      ids.add(f.id);
+    }
+    const previous=this.records.get(type.id);
+    if(previous&&type.version<=previous.version)throw Error('schema version must increase');
+    this.records.set(type.id,share?type:structuredClone(type));
+  }
+  registerRelationType(type:RelationTypeDefinition){this.#relation(type,false);}
+  #relation(type:RelationTypeDefinition,share:boolean){
     if(!validId(type.id)||!Number.isInteger(type.version)||type.version<1)throw Error('invalid relation type identity');
     if(!type.roles||typeof type.roles!=='object'||Array.isArray(type.roles)||!Object.keys(type.roles).length)throw Error('relation roles must be a role-to-constraint object');
     for(const [role,rule] of Object.entries(type.roles)){
@@ -50,7 +80,7 @@ export class SchemaRegistry {
     }
     const ids=new Set<string>();for(const f of type.fields??[]){const err=validField(f);if(err.length||ids.has(f.id))throw Error(`invalid relation field ${f.id}`);ids.add(f.id);}
     const previous=this.relations.get(type.id);if(previous&&type.version<=previous.version)throw Error('schema version must increase');
-    this.relations.set(type.id,structuredClone(type));
+    this.relations.set(type.id,share?type:structuredClone(type));
   }
   /** Reference checks need only the active version and field kinds. Do not
    * copy presentation settings, validation choices, roles or opaque data. */
