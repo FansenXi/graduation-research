@@ -1446,14 +1446,18 @@ function App(){
   const selectedCanvasRenderIds=useMemo(()=>new Set(canvasSelection.flatMap(item=>item.renderId?[item.renderId]:[])),[canvasSelection]);
   const focusedNodeRenderId=authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===selectedNodeRenderId&&node.entityId===selected)
     ?selectedNodeRenderId:undefined;
+  // planCanvas shares these two objects only after checking the published
+  // graph, presentation, style inputs and display identities. Moving a node
+  // or renaming a layer changes the view but not its field values or paint.
+  const canvasRegistry=versionedCanvas.registry;
   const authoredNodeStyles=useMemo(()=>{
     if(!ws||!wsSnapshot||!authoredConfig)return undefined;
     try{return {value:resolveAuthoredNodePaint(ws.view,wsSnapshot,canvasSchema!,{
       recordName:id=>getName(wsSnapshot.records.get(id),ws.presentation)||'找不到原记录',
       sourceName:id=>referenceText(wsSnapshot.sources.get(id)?.title)||'找不到原来源',
-    },versionedCanvas.registry)};}
+    },canvasRegistry)};}
     catch(error){return {error:String(error)};}
-  },[ws?.view,wsSnapshot,ws?.editor,ws?.presentation,authoredConfig,versionedCanvas.registry]);
+  },[canvasRegistry?.projection??ws?.view,canvasRegistry?.styles??ws?.presentation,wsSnapshot,canvasSchema,!!authoredConfig]);
   const snapshot=wsSnapshot;
   useEffect(()=>{
     if(!editingSource||liveSourceGroup.current)return;

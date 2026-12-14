@@ -134,3 +134,26 @@ test('a renamed or reordered plane has fresh labels and order while the unchange
   assert.deepEqual(await refreshed.plan.layout(),await fresh.plan.layout());
   assert.deepEqual(initial.labels,original);
 });
+
+test('paint inputs change even when editing a style keeps geometry and the published graph intact',async()=>{
+  const {ws,data,initial}=await first();
+  const old=initial.plan.registry;
+  for(const [key,defaults] of [['node',{shape:'diamond',fill:'#238888'}],['edge',{opacity:.24,line:'dotted'}]]){
+    const workspace=await parseProjectWorkspace(changed((_,raw)=>{
+      raw.views[0].authoredStyles[key].defaults=defaults;
+    }),ws);
+    assert.equal(workspace.editor,ws.editor);
+    const next=planCanvas('here',workspace,data,measure,initial).plan;
+    assert.equal(next.base.layoutKey,initial.plan.base.layoutKey);
+    assert.notEqual(next.registry.styles,old.styles);
+    if(key==='node'){
+      const target={nodeDisplayId:next.base.config.nodeDisplays[0].id,stage:'selected'};
+      assert.equal(old.styles.nodePaint(target).style.fill,undefined);
+      assert.equal(next.registry.styles.nodePaint(target).style.fill,defaults.fill);
+    }else{
+      const {displayId,branchId}=next.registry.projection.edges[0];
+      assert.equal(old.styles.edgePaint({displayId,branchId}).line,undefined);
+      assert.equal(next.registry.styles.edgePaint({displayId,branchId}).line,defaults.line);
+    }
+  }
+});

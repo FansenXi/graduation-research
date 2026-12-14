@@ -38,13 +38,15 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
   const previousAdapter=useRef<{scope:string|undefined;value:SpatialAdapterResult}|undefined>(undefined);
   const relationIds=useMemo(()=>new Set(props.relations.map(relation=>relation.id)),[props.relations]);
 
-  // Styles can change independently of the prepared geometry; never re-run layout just to render them.
+  // A registry owns all style targets, including temporarily hidden edges.
+  // Without one, the unprepared view, records and relations are the inputs.
+  const registry=props.authoredRegistry;
   const authoredStyles=useMemo(()=>{
     if(!props.authoredProjection)return undefined;
-    try{return {value:props.authoredRegistry?resolveAuthoredEdgePaint(props.authoredRegistry,props.roleName):
+    try{return {value:registry?resolveAuthoredEdgePaint(registry,props.roleName):
       buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations,props.roleName)};}
     catch(error){return {error:String(error)};}
-  },[props.view,props.records,props.relations,props.roleName,props.authoredRegistry,!!props.authoredProjection]);
+  },[registry?.projection??props.view,registry?.styles??props.records,registry?undefined:props.relations,props.roleName,!!props.authoredProjection]);
 
   // Authored geometry bypasses scale-based graph projection. Its adapter
   // only consumes zoom at the label threshold. The rig and overlays still
