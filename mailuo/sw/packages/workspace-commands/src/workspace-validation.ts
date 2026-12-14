@@ -1,4 +1,5 @@
 import {createHistoryPrefixIndex,type HistoryPrefix} from './history-hash-prefix.js';
+import {tryBackgroundHash,type HashInput} from './history-hash-thread.js';
 import {maxWireParts,type WireRanges} from './history-wire-parts.js';
 import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
 import {decodeWorkspaceVersioned,validateFrozenWorkspaceV3,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
@@ -65,7 +66,7 @@ export function retainHistoryWire(parts:readonly string[],budget:number):WireRan
   return ranges;
 }
 
-function wireInput(parts:readonly string[],byteLength:(text:string)=>number){
+function wireInput(parts:readonly string[],byteLength:(text:string)=>number,share:boolean){
   const remember=Object.isFrozen(parts)&&parts.length<=maxWireParts;
   const prior=remember?(previousParts?.deref()??fallbackParts?.deref()):undefined;
   const known=prior&&previousEncoding.get(prior);
@@ -77,8 +78,19 @@ function wireInput(parts:readonly string[],byteLength:(text:string)=>number){
     const text=parts[i]!;
     let block=encoded.get(text)??known?.encoded.get(text);
     const length=block?.byteLength??byteLength(text);
-    if(!block&&remember&&length!==text.length&&length>=1024&&length+256<=free){
-      const data=encoder.encode(text);
+    if(remember&&length!==text.length&&length>=1024&&length+256<=free&&
+        (!block||share&&!(block.buffer instanceof SharedArrayBuffer))){
+      let data:Uint8Array;
+      if(share){
+        // Write once into private storage. Neither the worker nor snapshots
+        // can transfer or detach a block needed by another publication.
+        data=new Uint8Array(new SharedArrayBuffer(length));
+        if(block)data.set(block);
+        else{
+          const {read,written}=encoder.encodeInto(text,data);
+          if(read!==text.length||written!==length)throw Error('incomplete history block');
+        }
+      }else data=encoder.encode(text);
       const cost=data.buffer.byteLength+256;
       if(cost<=free){block=data;free-=cost;}
     }
@@ -116,16 +128,26 @@ export function copyHistoryWire(parts:readonly string[],target:Uint8Array){
   if(offset!==output.byteLength)throw Error('history wire length mismatch');
 }
 
-export async function digestHistoryWire(parts:readonly string[]){
+function hashWireInput(input:HashInput){
+  const hash=nativeCrypto!.createHash('sha256');
+  for(let i=0;i<input.length;i++)hash.update(input[i]!);
+  return hash.digest('hex');
+}
+
+// Scheduling is private to compact publications. For small streams the
+// cost of sharing the input outweighed the reduction in disk wait time.
+const backgroundWireUnits=2*1024*1024;
+export async function prepareHistoryWire(parts:readonly string[],units:number){
   if(!nativeBuffer||!nativeCrypto||!historyWireLimit()){
     const data=new TextEncoder().encode(parts.join(''));
     return {bytes:data.length,value:await digest(data)};
   }
-  const {input,bytes}=wireInput(parts,nativeBuffer.byteLength);
+  const share=units>=backgroundWireUnits&&parts.length<=maxWireParts&&Object.isFrozen(parts)&&typeof SharedArrayBuffer==='function';
+  const {input,bytes}=wireInput(parts,nativeBuffer.byteLength,share);
   if(bytes<=maxFragmentBytes){
-    const hash=nativeCrypto.createHash('sha256');
-    for(let i=0;i<input.length;i++)hash.update(input[i]!);
-    return {bytes,value:hash.digest('hex')};
+    const pending=share?tryBackgroundHash(input):undefined;
+    const value=pending?pending.then(result=>result??hashWireInput(input)):hashWireInput(input);
+    return {bytes,value};
   }
   const encoded=new Uint8Array(bytes),encoder=new TextEncoder();
   let offset=0;
@@ -134,6 +156,10 @@ export async function digestHistoryWire(parts:readonly string[]){
     else{encoded.set(block,offset);offset+=block.byteLength;}
   }
   return {bytes,value:await digest(encoded)};
+}
+export async function digestHistoryWire(parts:readonly string[]){
+  const {bytes,value}=await prepareHistoryWire(parts,0);
+  return {bytes,value:await value};
 }
 export async function digest(value:string|Uint8Array<ArrayBuffer>):Promise<string>{
   if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&value.length<=maxSynchronousHashLength)

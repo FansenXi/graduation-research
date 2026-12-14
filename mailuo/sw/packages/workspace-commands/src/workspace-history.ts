@@ -5,7 +5,7 @@ import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {copyHistoryWire,createPrivateHistoryDigest,digest,digestHistoryWire,historyWireLimit,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -699,7 +699,16 @@ function freeze<T>(value:T):T{
 
 // A state can have multiple wire representations. Require the exact same
 // immutable string before reusing its SHA-256. No process-wide list of sessions.
-const sessionDigests=new WeakMap<State,{serialized:string;value:string}>();
+type SessionDigest={serialized:string;value:string|Promise<string>};
+const sessionDigests=new WeakMap<State,SessionDigest>();
+function rememberDigest(state:State,entry:SessionDigest){
+  sessionDigests.set(state,entry);
+  // A stale or rejected publication may never request an inspection.
+  // Retain only the completed value, and drop failed work by identity.
+  if(typeof entry.value!=='string')void entry.value.then(value=>{entry.value=value;},()=>{
+    if(sessionDigests.get(state)===entry)sessionDigests.delete(state);
+  });
+}
 async function sessionDigest(state:State,serialized:string):Promise<string>{
   const known=sessionDigests.get(state);
   if(known?.serialized===serialized)return known.value;
@@ -935,8 +944,10 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const nextSerialized=writeEnvelope(envelope,successor,plan.base,undefined,stream);
       const next:CapturedSession={state:successor,serialized:nextSerialized};
       if(stream?.parts){
-        const {value,bytes}=await digestHistoryWire(stream.parts);
-        sessionDigests.set(successor,{serialized:nextSerialized,value});
+        // The disk read may run while the ordered SHA-256 is computed.
+        // Transition verification still awaits inspection before append.
+        const {value,bytes}=await prepareHistoryWire(stream.parts,nextSerialized.length);
+        rememberDigest(successor,{serialized:nextSerialized,value});
         next.wire={parts:stream.parts,bytes};
       }
       const publication:Publication={base:plan.base,next,
