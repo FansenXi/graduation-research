@@ -58,6 +58,17 @@ export class SpatialRuntime {
   showGuides=true;
   errors:string[]=[];
   frameSerial=0;
+  // setProjection can run before useFrame. A diagnostic must not combine
+  // a new projection with positions from the previous frame.
+  private frameProjection:SpatialProjection|null=null;
+  publishFrames(projection:SpatialProjection,frames:Map<string,RuntimeNodeFrame>):void{
+    this.frames=frames;
+    this.frameProjection=projection;
+    this.frameSerial++;
+  }
+  frameSerialFor(projection:SpatialProjection):number|null{
+    return this.frameProjection===projection?this.frameSerial:null;
+  }
   /** R3F coalesces requests before the next display frame. */
   requestFrame:()=>void=()=>{};
   /** Titles reserve space before badges, then relation labels. Publish the
@@ -87,7 +98,7 @@ export class SpatialRuntime {
   reset():void{
     this.dragFrames.reset();this.hoveredBranchRenderId=null;
     this.overheadFocus.clear();this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
-    this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;
+    this.errors=[];this.projection=null;this.adapter=null;this.frameProjection=null;this.frameSerial=0;
   }
 }
 

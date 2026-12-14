@@ -287,8 +287,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     }
     if(demand&&transitioning)state.invalidate();
     continuing.current=transitioning||!!camera.isMoving?.();
-    runtime.frames = frames;
-    runtime.frameSerial++;
+    runtime.publishFrames(projection,frames);
 
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
     const allNodes=fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes;

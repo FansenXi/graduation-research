@@ -17,11 +17,12 @@ function observe(trigger,{name,visible,ids,operation}){
       })].join('|');
   };
   const before=style();
+  const initialSerial=window.__spatialDebug?.diagnose()?.currentFrameSerial;
   window.__editResponse=null;
   trigger.addEventListener('click',event=>{
     const start=event.timeStamp,elapsed=()=>performance.now()-start;
     const sample={name,visible,operation,dispatchMs:elapsed(),pendingDomMs:null,pendingFrameMs:null,
-      responseMs:null,layerFrameMs:null,canvasFrameMs:null};
+      responseMs:null,layerFrameMs:null,initialSerial,legacyCanvasFrameMs:null,canvasFrameMs:null};
     window.__editResponse=sample;
     const pending=()=>trigger.matches(marker)&&trigger.checkVisibility({opacityProperty:true,visibilityProperty:true});
     const dom=()=>{if(sample.pendingDomMs===null&&pending())sample.pendingDomMs=elapsed();};
@@ -38,10 +39,16 @@ function observe(trigger,{name,visible,ids,operation}){
       if(sample.layerFrameMs===null&&document.querySelector('button[aria-label="'+(visible?'隐藏':'显示')+'「小事件」"]'))
         sample.layerFrameMs=elapsed();
       if(sample.layerFrameMs!==null&&!document.querySelector('.canvas-frame[data-projection-pending="true"]')){
-        const nodes=window.__spatialDebug?.diagnose()?.nodes;
-        if(nodes){
-          const shown=nodes.filter(n=>n.kind==='record'&&n.frame?.visible).map(n=>n.renderId);
-          if(shown.length===ids.length&&ids.every(id=>shown.includes(id))){
+        const diagnostic=window.__spatialDebug?.diagnose();
+        if(diagnostic?.nodes){
+          const shown=diagnostic.nodes.filter(n=>n.kind==='record'&&n.frame?.visible).map(n=>n.renderId);
+          const expected=shown.length===ids.length&&ids.every(id=>shown.includes(id));
+          // On hide, the new node list is a subset of the old one. Preserve
+          // the former endpoint, then wait for geometry from this projection.
+          if(expected&&sample.legacyCanvasFrameMs===null)sample.legacyCanvasFrameMs=elapsed();
+          const serial=diagnostic.currentFrameSerial;
+          if(expected&&Number.isInteger(serial)&&serial>(initialSerial??0)){
+            sample.canvasFrameSerial=serial;
             sample.canvasFrameMs=elapsed();
             const commits=performance.getEntriesByType('resource').filter(r=>
               r.initiatorType==='fetch'&&r.startTime>=start&&r.name.endsWith('/'+operation));
@@ -96,6 +103,8 @@ export async function run(ctx){
     await save();
     assert.ok(!sample.timeout,'图层目录和画布应同时反映预期的节点显示');
     assert.ok(Number.isFinite(sample.responseMs)&&sample.responseMs>0);
+    assert.ok(sample.canvasFrameSerial>(sample.initialSerial??0));
+    assert.ok(sample.legacyCanvasFrameMs!==null&&sample.legacyCanvasFrameMs<=sample.canvasFrameMs);
     // Fast replies may race a delayed animation callback. Keep slow frames in
     // the distribution. The separately held request below must paint pending.
     if(strict)assert.ok(sample.pendingDomMs!==null,'操作进行时应标记受理它的按钮');
