@@ -4036,18 +4036,19 @@ function App(){
     setSourceUri(invalidSourceValues.current.get(JSON.stringify([draftSession,id,locator]))??(typeof source?.[locator]==='string'?source[locator]:''));
   }
   const saveSource=async()=>{
-    const current=latestWorkspace.current,session=draftSession;if(!current||projectReadOnly)return;
-    const title=sourceTitle,location=sourceUri,source=editingSource,locator=source?.locator??'uri',revision=draftClock.current;
+    const current=latestWorkspace.current,session=draftSession;if(!current||projectReadOnly||editingSource)return;
+    const revision=draftClock.current;
+    const ownsDraft=()=>modeRef.current==='source'&&!editingSourceRef.current&&draftClock.current===revision&&
+      session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
     try{
-      const plan=await projectService.previewSourceAuthoring({kind:'source-save',value:{...(source?{id:source.id}:{}),title,locator,location}});
-      const stillCurrent=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&current===latestWorkspace.current&&draftClock.current===revision;
+      const plan=await projectService.prepareSourceCreation(sourceTitle,sourceUri);
+      const stillCurrent=()=>ownsDraft()&&current===latestWorkspace.current;
       if(!stillCurrent())throw Error('项目或输入已变化，请重新操作');
-      const id=plan.summary.sourceId;if(!id)throw Error('来源身份不可用');
-      await commitUnifiedHistory(current,{kind:'edit',operations:[]},stillCurrent,undefined,undefined,undefined,undefined,()=>projectService.commitSourceAuthoring(plan),{kind:'source',id,typeId:source?.locator??'',fieldIds:['title',locator],wasNew:!source});
+      await commitUnifiedHistory(current,{kind:'edit',operations:[]},stillCurrent,undefined,undefined,undefined,undefined,
+        plan.commit,{kind:'source',id:plan.id,typeId:'',fieldIds:['title','uri'],wasNew:true});
       // Only the submitted draft belongs to this response. Keep text
       // typed while the request was in flight as a separate new source.
-      if(modeRef.current==='source'&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
-        editingSourceRef.current===source&&draftClock.current===revision){
+      if(ownsDraft()){
         loadSource('');clearEditorDraft();setNotice('已更新工作区');
       }
     }catch(error){setNotice(editFailureMessage(error,`操作未执行：${String(error)}`));}

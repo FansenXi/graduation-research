@@ -5,8 +5,8 @@ import {relationCandidatesFor} from '../../../packages/workspace-commands/src/re
 import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
-import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace,type RecordCreationIntent} from './workspace.js';
-import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
+import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,workspaceSource,type Workspace,type RecordCreationIntent} from './workspace.js';
+import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
 import type {LiveContextPin} from './live-context-pin.js';
@@ -56,6 +56,7 @@ export type ProjectInstanceImportPreview={previewId:string;revision:number;reque
 export type FieldIntent={groupId:string;edits:{kind:'record'|'relation'|'source';id:string;field:string;op:'set'|'remove'|'add-source'|'remove-source';value?:unknown;typeId?:string;definition?:FieldDefinition}[]};
 export type ProjectFieldIntentPreview={previewId:string;revision:number;requestId:string;intent:FieldIntent};
 export type SourceAuthoringIntent={kind:'field-literature';value:FieldLiteratureIntent}|{kind:'source-import';value:{jsonl:string}}|{kind:'source-save';value:{id?:string;title:string;locator:'url'|'uri'|'archive_id';location:string}};
+type SourceCreationRequest={requestId:string;intent:{kind:'source-save';value:{title:string;locator:'uri';location:string}}};
 export type ProjectSourceAuthoringPreview={previewId:string;revision:number;requestId:string;intent:SourceAuthoringIntent;summary:{sourceId?:string;created?:boolean;sourceIds:string[];count?:number}};
 export type ProjectLiveStylePreview={unchanged:true;revision:number}|{unchanged:false;previewId:string;revision:number;requestId:string;intent:{style:LiveStyleIntent;groupId:string}};
 export type ProjectCheckpointInfo={id:string;name:string;revision:number;createdAt:string|null};
@@ -94,7 +95,7 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directSources:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #directRecordPlans=new WeakMap<ProjectRecordCreationPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:RecordCreationIntent;expected:RecordCreationExpected};
      publicPlan:ProjectRecordCreationPreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directCanvasPlans=new WeakMap<ProjectCanvasNodePreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasNodePlan['intent']};
@@ -178,7 +179,7 @@ export class ProjectService {
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
-    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directRecords:snapshot.capabilities?.directRecordCreation===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true,directOffsetFreeze:snapshot.capabilities?.directPositionOffsetFreeze===true};
+    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directRecords:snapshot.capabilities?.directRecordCreation===true,directSources:snapshot.capabilities?.directSourceCreation===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true,directOffsetFreeze:snapshot.capabilities?.directPositionOffsetFreeze===true};
     const pending=client.pending();
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
@@ -468,6 +469,27 @@ export class ProjectService {
   async commitFieldIntent(preview:ProjectFieldIntentPreview):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     return this.#commitRemotePlan('commit-field-intent',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
+  /** The form can allocate a new ID locally. Keep the request private so
+   * changing a draft or supplying a different ID cannot redirect the write. */
+  async prepareSourceCreation(title:string,location:string){
+    const remote=this.#remote,choice=this.choice(),current=this.#host().workspace;
+    if(!remote||!current||this.#host().readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
+    const intent:SourceCreationRequest['intent']={kind:'source-save',value:{title,locator:'uri',location}};
+    if(!remote.directSources||remote.snapshot.capabilities?.directSourceCreation!==true||!globalThis.crypto?.subtle){
+      const preview=await this.previewSourceAuthoring(intent);
+      const id=preview.summary.sourceId;if(!id)throw Error('来源身份不可用');
+      return Object.freeze({id,commit:()=>this.commitSourceAuthoring(preview)});
+    }
+    const snapshot=remote.snapshot,requestId=crypto.randomUUID();
+    const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
+    const request={direct:true,expectedRevision:snapshot.revision,requestId,expectedWorkspaceSha256,intent};
+    return Object.freeze({id:`source:${requestId}`,commit:async()=>{
+      if(this.#remote!==remote||remote.snapshot!==snapshot||this.#host().workspace!==current||
+        !this.choiceCurrent(choice)||!matchesSnapshot(current,snapshot))throw Error('工作区已变化，请重新操作。');
+      return this.#commitRemotePlan('commit-source-authoring',request,snapshot.revision,
+        workspace=>verifyDirectSourceCreation(workspace,request));
+    }});
+  }
   async previewSourceAuthoring(intent:SourceAuthoringIntent):Promise<ProjectSourceAuthoringPreview>{
     const remote=this.#remote,host=this.#host();if(!remote||!host.workspace||host.readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
     const choice=this.choice(),requestId=crypto.randomUUID();
@@ -728,16 +750,17 @@ export class ProjectService {
           if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
-          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'&&
-            !(['commit-field-intent','commit-canvas-node','commit-canvas-link','commit-position-offset','commit-record-creation'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
+          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:
+            !usesDirectCommit(plan.path,(plan.request as {direct?:boolean}).direct===true)};
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);
         const directNode=plan?.path==='commit-canvas-node'&&(plan.request as {direct?:boolean}).direct===true;
         const directRecord=plan?.path==='commit-record-creation'&&(plan.request as {direct?:boolean}).direct===true;
         const directLink=plan?.path==='commit-canvas-link'&&(plan.request as {direct?:boolean}).direct===true;
+        const directSource=plan?.path==='commit-source-authoring'&&(plan.request as {direct?:boolean}).direct===true;
         const directOffset=plan?.path==='commit-position-offset'&&(plan.request as {direct?:boolean}).direct===true;
-        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directRecord||directLink||directOffset))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
+        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directRecord||directLink||directSource||directOffset))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
         const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(result.workspace)),current.view.id);
         if(!later&&result.status==='committed'&&directNode)
           verifyDirectCanvasNode(workspace,plan.request as {requestId:string;intent:CanvasNodePlan['intent']});
@@ -745,6 +768,8 @@ export class ProjectService {
           verifyDirectRecordCreation(workspace,plan.request as {intent:RecordCreationIntent;expected:RecordCreationExpected});
         if(!later&&result.status==='committed'&&directLink)
           verifyDirectCanvasLink(workspace,plan.request as {requestId:string;intent:CanvasLinkIntent});
+        if(!later&&result.status==='committed'&&directSource)
+          verifyDirectSourceCreation(workspace,plan.request as SourceCreationRequest);
         if(!later&&result.status==='committed'&&directOffset)
           verifyDirectPositionOffset(workspace,(plan.request as {intent:ProjectPositionOffsetIntent}).intent);
         const fresh=client.resumedPending?await client.freshClient():client;
@@ -927,6 +952,12 @@ function verifyDirectPositionOffset(workspace:Workspace,intent:ProjectPositionOf
     if(!sameValue(actual,expected))throw Error('已提交坐标无法核对，请保留输入。');
   }
 }
+function verifyDirectSourceCreation(workspace:Workspace,request:SourceCreationRequest){
+  const source=workspaceSource(workspace,`source:${request.requestId}`),{title,location}=request.intent.value;
+  if(!source||source.title!==title.trim()||source.uri!==location.trim()||source.reviewStatus!=='unverified')
+    throw Error('已提交来源无法核对，请保留输入。');
+}
+
 function verifyDirectRecordCreation(workspace:Workspace,request:{intent:RecordCreationIntent;expected:RecordCreationExpected}):void{
   const {intent,expected}=request,record=workspaceRecord(workspace,intent.recordId);
   const config=committedDisplay(workspace,intent.viewId),nodes=config?.nodeDisplays.filter(node=>node.entityId===intent.recordId)??[];

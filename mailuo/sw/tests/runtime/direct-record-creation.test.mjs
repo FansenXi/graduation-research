@@ -48,6 +48,37 @@ async function fixture(t,{legacy=false,layered=false,plain=false}={}){
 }
 const fresh=()=>({viewId:'default',recordId:`user:${randomUUID()}`,fields:{},name:'  新记录  '});
 const paths=(calls,name)=>calls.filter(item=>item.path.endsWith('/'+name));
+
+test('source creation checks the submitted draft, validates the returned source and recovers the same ID',async t=>{
+  const {service,host,opened,calls}=await fixture(t);
+  const old=await service.prepareSourceCreation('Earlier','Shelf 1');
+  host.draftRevision++;
+  await assert.rejects(old.commit,/变化/);
+  assert.equal(paths(calls,'commit-source-authoring').length,0);
+  const commit=opened.client.commitPlan.bind(opened.client);
+  let corrupt=true;
+  opened.client.commitPlan=async(...args)=>{
+    const result=await commit(...args);
+    if(!corrupt)return result;
+    corrupt=false;
+    const copy=structuredClone(result);
+    copy.workspace.sources[0].uri='Shelf 3';
+    return copy;
+  };
+  const plan=await service.prepareSourceCreation(' Current ',' Shelf 2 ');
+  assert.ok(Object.isFrozen(plan));
+  await assert.rejects(plan.commit,ProjectEditOutcomeError);
+  const recovered=await service.recoverEditOutcome(()=>true);
+  assert.equal(recovered.outcome,'committed');
+  assert.deepEqual(recovered.workspace.exchangeState.raw.sources,[
+    {id:plan.id,title:'Current',uri:'Shelf 2',reviewStatus:'unverified'}]);
+  const callsToSave=paths(calls,'commit-source-authoring');
+  assert.equal(paths(calls,'preview-source-authoring').length,0);
+  assert.equal(callsToSave.length,2);
+  assert.deepEqual(callsToSave[0].body,callsToSave[1].body);
+  await assert.rejects(plan.commit,/变化/);
+});
+
 function normalized(workspace,recordId){
   const copy=structuredClone(workspace),record=copy.records.find(item=>item.id===recordId),view=copy.views[0];
   const node=view.authoredDisplay.nodeDisplays.find(item=>item.entityId===recordId);

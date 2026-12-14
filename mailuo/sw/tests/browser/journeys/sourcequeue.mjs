@@ -4,7 +4,7 @@ import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {download} from '../authoring/files.mjs';
 
-export async function run(ctx,{lostReply=false}={}){
+export async function run(ctx,{lostReply=false,legacy=false}={}){
   const {page,button,step,dir}=ctx;
   const title=page.getByLabel('来源标题',{exact:true}),uri=page.getByLabel('链接或档案定位',{exact:true});
   const create=button('创建来源'),first=['Archive A','Box 1'],second=['Archive B','Box 2'];
@@ -17,6 +17,14 @@ export async function run(ctx,{lostReply=false}={}){
   const draft=async()=>[await title.inputValue(),await uri.inputValue()];
   const data={requests:[]};
   const save=()=>writeFile(join(dir,'source-requests.json'),JSON.stringify(data,null,2));
+  // Simulate an older handshake. The actual writes, history and all later
+  // responses still come from the running project service.
+  if(legacy)await page.route('**/api/sessions',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    const response=await route.fetch(),snapshot=await response.json();
+    delete snapshot.capabilities.directSourceCreation;
+    await route.fulfill({response,json:snapshot});
+  });
   await step('从首页新建空项目，在来源面板输入第一条资料',async()=>{
     await button('新建项目').click();await button('新建节点').waitFor();
     await button('来源').click();await fill(first);assert.deepEqual(await draft(),first);
@@ -71,7 +79,10 @@ export async function run(ctx,{lostReply=false}={}){
       assert.deepEqual(commits.map(x=>x.title),lostReply?[first[0],first[0],second[0]]:[first[0],second[0]]);
       if(lostReply)assert.deepEqual(commits[0],commits[1]);
       assert.notEqual(commits[0].requestId,commits.at(-1).requestId);
-      if(process.env.MAILUO_REQUIRE_DIRECT_SOURCES==='1'){
+      if(legacy){
+        assert.equal(data.requests.filter(x=>x.op==='preview-source-authoring').length,2);
+        assert.ok(commits.every(r=>!r.direct));
+      }else if(process.env.MAILUO_REQUIRE_DIRECT_SOURCES==='1'){
         assert.equal(data.requests.length,lostReply?3:2);
         assert.ok(commits.every(r=>r.direct));
       }
