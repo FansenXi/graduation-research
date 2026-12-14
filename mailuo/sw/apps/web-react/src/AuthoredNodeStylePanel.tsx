@@ -1,3 +1,4 @@
+import {LiveStyleActions,StyleValueSource} from './LiveStyleControls';
 import {withViewInputGroup,type InputGroupOwner} from './live-view-input';
 import {useViewInputFocus} from './useViewInputFocus';
 import {projectEditFailureMessage} from './project-service';
@@ -252,9 +253,8 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
           const key=JSON.stringify([model.target,property]);
           return <fieldset className="layer-editor-group" aria-label={`${titles[property]}属性`} key={key}>
             <legend>{titles[property]}</legend>
-            <p className="help">本范围：{has?(property.startsWith('labels.')?'已设置':property==='shape'?shapes[String(current)]:String(current)):'未设置'}</p>
-            <p className="help">继承：{shown(inherited,property)}</p>
-            <p className="help">当前显示：{shown(effective,property)}</p>
+            <StyleValueSource override={has?(property.startsWith('labels.')?'已设置':property==='shape'?shapes[String(current)]:String(current)):undefined}
+              inherited={shown(inherited,property)} effective={shown(effective,property)}/>
             {property.startsWith('labels.')?<LabelEditor inputGroups={inputGroups} stage={stageName} value={current??inheritedValue}
               fields={fields} live dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onRaw={(value,raw,group,effectiveBefore)=>onRaw?.({type:'view.style.set',viewId:draft.id,kind:'node',target:model.target!,property,value},group,draft,{kind:'node',nodeDisplayId:anchor},raw,true,effectiveBefore)} onSet={(value,group,cancel,effectiveBefore)=>stage(property,value,false,group,cancel,effectiveBefore)}/>:
               <SimpleEditor property={property as SimpleProperty} value={current??nodeOverride(inherited?.style??{},property)}
@@ -264,16 +264,11 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
           </fieldset>;
         })}
       </fieldset>
-      <div style={{position:'sticky',bottom:0,background:'#1a2630',borderTop:'1px solid #394752',padding:'0 0 8px'}}>
-        <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
-        {dirty&&<p className="help">请先设置或恢复正在编辑的内容。</p>}
-        <div><button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做上一步</button></div>
-        {error&&<p role="alert">{error}</p>}
-      </div>
+      <LiveStyleActions busy={busy} dirty={dirty} stale={stale} error={error} outcomePending={outcomePending}
+        canUndo={canUndo} canRedo={canRedo} onHistory={history} onClose={onClose}/>
     </>;
   }
-  return <aside className="inspector" aria-label="节点样式">
+  return <aside className="inspector live-style-panel" aria-label="节点样式">
     <div className="inspector-title"><span>节点样式</span><button type="button" aria-label="关闭节点样式" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">{stale&&hasDraft&&<div role="alert"><p>视图、数据或选中节点已变化，请重新加载后编辑。</p>
       <button type="button" className="zoom-chip" disabled={busy} onClick={reset}>放弃草稿并重新加载</button></div>}{content}</div>

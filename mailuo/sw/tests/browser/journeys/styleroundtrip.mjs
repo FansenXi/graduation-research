@@ -129,7 +129,9 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('撤销单个节点改色',async()=>{
     await button('撤销上一步',node).click();
-    await row(node,'填充').getByText('本范围：未设置').waitFor();
+    await row(node,'填充').getByText('本范围：#f83046').waitFor({state:'hidden'});
+    await row(node,'填充').getByText(/继承：#18def2/).waitFor();
+    assert.equal(await button('清除填充',node).isDisabled(),true);
     assert.equal(await field(node,'填充值').inputValue(),'#18def2');
     await applied();
   });
@@ -137,7 +139,7 @@ export async function run({page,step,button,openProject,dir}){
     await button('重做上一步',node).click();
     await row(node,'填充').getByText('本范围：#f83046').waitFor();
     await applied();
-    await button('关闭节点样式').click();
+    await button('完成',node).click();
     await node.waitFor({state:'hidden'});
   });
   await step('点击空白处，核对两人的填充色',async()=>{
@@ -145,7 +147,23 @@ export async function run({page,step,button,openProject,dir}){
     await page.mouse.click(canvas.left+canvas.width*.5,canvas.top+canvas.height*.25);
     await page.mouse.move(4,4);
   });
-  await step('选择关系分支并打开线条样式',async()=>{
+  await step('点击通信线中点，在整条显示上改线宽，不默认选择分支',async()=>{
+    const frame=await inspect();
+    const [a,b]=['甲','乙'].map(name=>frame.nodes.find(n=>n.name===name&&n.inside));
+    await page.mouse.click((a.x+b.x)/2,(a.y+b.y)/2);
+    await button('编辑线条样式').waitFor();
+    assert.equal(await button('移除此分支').count(),0);
+    await button('编辑线条样式').click();
+    const scope=field(edge,'作用范围');
+    assert.equal(await scope.inputValue(),'display');
+    assert.equal(await scope.locator('option[value=branch]').isDisabled(),true);
+    await field(edge,'线宽值').fill('6');
+    await row(edge,'线宽').getByText('本范围：6 像素').waitFor();
+    await applied();
+  });
+  await step('完成整条线的修改，重新点选单个分支',async()=>{
+    await button('完成',edge).click();
+    await edge.waitFor({state:'hidden'});
     const frame=await inspect();
     const pt=frame.relations[0].click;
     assert.ok(pt,'通信层没有可单独选中的关系分支');
@@ -156,10 +174,12 @@ export async function run({page,step,button,openProject,dir}){
     await scope.getByText(branchId==='sender'?'发件人':'收件人',{exact:true}).waitFor();
     await button('编辑线条样式').click();
     await edge.waitFor();
+    assert.equal(await field(edge,'作用范围').inputValue(),'branch');
+    assert.equal(await field(edge,'线宽值').inputValue(),'6');
+    assert.equal(await button('清除线宽',edge).isDisabled(),true);
   });
-  await step('设整条通信关系为六像素宽的紫色虚线',async()=>{
+  await step('将六像素宽的通信线设为紫色虚线',async()=>{
     await field(edge,'作用范围').selectOption('display');
-    await field(edge,'线宽值').fill('6');
     await row(edge,'线宽').getByText('本范围：6 像素').waitFor();
     await applied();
     await field(edge,'线型值').selectOption('dashed');
@@ -174,7 +194,7 @@ export async function run({page,step,button,openProject,dir}){
     await applied();
     assert.equal(await field(edge,'起点角色').inputValue(),'sender');
     assert.equal(await field(edge,'终点角色').inputValue(),'recipient');
-    await field(edge,'角色标签值').selectOption('true');
+    await field(edge,'角色标签值').selectOption({label:'按缩放与可用空间自动显示'});
     await applied();
     await field(edge,'名称值').fill('往来信件');
     await row(edge,'名称').getByText('本范围：往来信件').waitFor();
@@ -188,7 +208,9 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('撤销分支颜色，核对继承紫色',async()=>{
     await button('撤销上一步',edge).click();
-    await row(edge,'颜色').getByText('本范围：未设置').waitFor();
+    await row(edge,'颜色').getByText('本范围：#fad33c').waitFor({state:'hidden'});
+    await row(edge,'颜色').getByText(/继承：#e629ed/).waitFor();
+    assert.equal(await button('清除颜色',edge).isDisabled(),true);
     await applied();
     assert.equal(await field(edge,'颜色值').inputValue(),'#e629ed');
   });

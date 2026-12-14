@@ -65,9 +65,14 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       const key=JSON.stringify([edge.relationId,edge.endpointRenderIds[0]]);
       const group=groups.get(key)??[];group.push(edge);groups.set(key,group);
     }
-    for(const group of groups.values())for(const edge of group)byBranch.set(edge.renderId,group);
+    for(const group of groups.values()){
+      // An authored midpoint selects the display hub itself. Highlight both
+      // segments of that occurrence without giving either branch priority.
+      if(adapter.authoredLayers)byBranch.set(group[0]!.endpointRenderIds[0],group);
+      for(const edge of group)byBranch.set(edge.renderId,group);
+    }
     return byBranch;
-  },[projection.edges]);
+  },[projection.edges,adapter.authoredLayers]);
   const decks=useMemo(()=>{
     const planes=adapter.readingPlanes;
     if(!planes?.[0]?.overhead||planes.length<2)return;

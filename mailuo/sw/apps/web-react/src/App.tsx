@@ -1004,7 +1004,10 @@ function App(){
       const relation=snapshot?.relations.get(id);
       return !!relation&&!!directPair(relation);
     });
-    if(direct){openRelationLine(direct);return;}
+    if(direct&&ws){
+      openRelationLine(direct.relationId,JSON.stringify(['relation-display',ws.view.id,direct.displayId]));
+      return;
+    }
     const byChoice=new Map<string,RelationLineHit>();
     for(const line of lines){
       const branch=authoredBranchFor(line.renderId);
@@ -3143,10 +3146,12 @@ function App(){
   }
   const canvasNodeDrag:CanvasNodeDrag|undefined=canvasMoveMode?{begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
-  const selectedUnboundDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
-    JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
+  const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
+    display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
+  const lineStyleTarget=activeLine?{displayId:activeLine.displayId,branchId:activeLine.branchId}:
+    selectedWholeDisplay?.branches.length?{displayId:selectedWholeDisplay.id}:undefined;
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
-  if(activeLine)latestLine.current={displayId:activeLine.displayId,branchId:activeLine.branchId};
+  if(lineStyleTarget)latestLine.current=lineStyleTarget;
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
   const empty=!!snapshot&&!snapshot.records.size;
   function layerName(id:string){
@@ -3166,7 +3171,7 @@ function App(){
       latestNodeDisplay.current=lead?.nodeDisplayId;setBatchPositionOpen(false);setCanvasMoveMode(false);
     }
     setSearchPicked(previous=>previous.filter(renderId=>!renderIds.has(renderId)));
-    if(activeLine?.layerId===id||selectedUnboundDisplay?.layerId===id)clearRelationSelection();
+    if(activeLine?.layerId===id||selectedWholeDisplay?.layerId===id)clearRelationSelection();
   }
   function exitTemporaryLayer(id:string){
     if(layerActivity.pending()||!canExitTemporary||!viewScopeId||!authoredConfig||!temporaryLayers.has(id))return;
@@ -4737,7 +4742,7 @@ function App(){
       {authoredConfig&&<div className="authoring-layer-dock" role="group" aria-label="当前视图图层">
         <AuthoringLayerList blockedBy={layerActivity} key={viewScopeId} layers={authoredConfig.layers} currentLayerId={authoringLayer?.id??null}
           docked contents={layerContents} selectedNodeDisplayIds={new Set(canvasSelection.flatMap(item=>item.nodeDisplayId?[item.nodeDisplayId]:[]))}
-          selectedRelationDisplayId={activeLine?.displayId??selectedUnboundDisplay?.id}
+          selectedRelationDisplayId={activeLine?.displayId??selectedWholeDisplay?.id}
           onNode={(id,additive,center)=>{
             const node=authoredConfig.nodeDisplays.find(item=>item.id===id);
             if(node&&ws){
@@ -5023,13 +5028,13 @@ function App(){
             </dl>
           </details>}
         </section>}
-        {selectedUnboundDisplay&&!selectedUnboundDisplay.branches.length&&<section className="relation-line-scope" aria-label="当前关系显示">
+        {selectedWholeDisplay&&!selectedWholeDisplay.branches.length&&<section className="relation-line-scope" aria-label="当前关系显示">
           <p role="status">{Object.values(selectedRelation.roles).some(ids=>ids.length>0)?'部分关系：当前没有可见分支。':'当前关系没有参与者和可见分支。'}{Object.entries(selectedRelation.roles).flatMap(([role,ids])=>ids.map(id=>`${nameOfRole(selectedRelation.id,role)}：${referenceRecordNames.get(id)??'找不到原记录'}`)).join('、')}。可在图层编辑器管理此处显示，或引用已有关系。</p>
-          <dl><div><dt>图层</dt><dd>{layerName(selectedUnboundDisplay.layerId)}</dd></div><div><dt>显示 ID</dt><dd>{selectedUnboundDisplay.id}</dd></div></dl>
+          <dl><div><dt>图层</dt><dd>{layerName(selectedWholeDisplay.layerId)}</dd></div><div><dt>显示 ID</dt><dd>{selectedWholeDisplay.id}</dd></div></dl>
         </section>}
         {relationDetails(selectedRelation,semanticEditHost)}
         {!projectReadOnly&&!reveal&&layerWorkspaceMode!=='preview'&&<div className="relation-edit-actions">
-          {activeLine&&!isGrouped(selectedRelation.id)&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen||mode!=='explore'||layerEditorOpen}
+          {lineStyleTarget&&!isGrouped(selectedRelation.id)&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen||mode!=='explore'||layerEditorOpen}
             onClick={()=>setStylePanelOpen(true)}>编辑线条样式</button>}
           {activeLine&&!isGrouped(selectedRelation.id)&&<button type="button" className="zoom-chip" onClick={()=>setRemovingBranch(activeLine.renderId)}>移除此分支</button>}
           <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
@@ -5538,7 +5543,7 @@ function App(){
         onSeparate={async separate=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent())throw Error('项目或选择已变化，请重新选择。');await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'record.separation.set',recordIds:fusionSelection.items.map(item=>item.recordId),separate}]},stillCurrent);setFusionSelection(previous=>previous===fusionSelection?{...previous,revision:revisionClock.current,separated:separate}:previous);setNotice(separate?'已设为不同对象，可撤销；比较输入仍保留。':'已取消保持分开，可撤销；比较输入仍保留。');}} onDraftChange={()=>setFusionDraftDirty(true)} onClose={()=>{setFusionSelection(undefined);setFusionDraftDirty(false);}}/>;
     })()}
     {stylePanelOpen&&ws&&snapshot&&<AuthoredEdgeStylePanel view={styleDraftView(ws.view)} snapshot={snapshot}
-      selection={activeLine?{displayId:activeLine.displayId,branchId:activeLine.branchId}:latestLine.current??{displayId:''}}
+      selection={lineStyleTarget??latestLine.current??{displayId:''}}
       workspaceToken={ws.editor} sessionKey={draftSession} inputDrafts={styleRawDrafts()} requestedScope={requestedStyle?.kind==='edge'?requestedStyle:undefined} outcomePending={historyOutcome?.session===draftSession} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
       roleName={(role,relation)=>canvasRoleName(relation.id,role)}
       relationTypeName={id=>relationTypes.find(type=>type.id===id)?.label??'未命名关系类型'}
