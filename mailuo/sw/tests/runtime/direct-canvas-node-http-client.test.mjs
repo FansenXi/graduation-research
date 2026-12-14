@@ -97,3 +97,24 @@ test('recovery rejects a different workspace at the same revision and releases t
   assert.deepEqual(recovered.workspace.exchangeState.raw,changed);assert.equal(recovered.workspace.editor.snapshot.records.has(plan.recordId),false);
   assert.equal(opened.client.pending(),undefined);
 });
+
+test('a real view-only delta and its undo keep the graph while changing the displayed layer',async t=>{
+  const {service,host}=await fixture(t);
+  const before=host.workspace;
+  const created=(await service.commitCanvasNode(await service.previewCanvasNode('default',input,0,()=>true))).workspace;
+  assert.notStrictEqual(created.editor,before.editor);
+  host.workspace=created;
+  const layer=created.view.authoredDisplay.layers[0];
+  const toggled=(await service.commitLayerVisibility(created.view.id,{type:'visibility',id:layer.id,visible:!layer.visible})).workspace;
+  assert.strictEqual(toggled.editor,created.editor);
+  assert.equal(toggled.view.authoredDisplay.layers[0].visible,!layer.visible);
+  assert.notStrictEqual(toggled.exchangeState.raw,created.exchangeState.raw);
+  host.workspace=toggled;
+  const restored=(await service.edit({kind:'undo'})).workspace;
+  assert.strictEqual(restored.editor,created.editor);
+  assert.equal(JSON.stringify(restored.exchangeState.raw),JSON.stringify(created.exchangeState.raw));
+  host.workspace=restored;
+  const empty=(await service.edit({kind:'undo'})).workspace;
+  assert.notStrictEqual(empty.editor,created.editor);
+  assert.equal(empty.editor.snapshot.records.size,0);
+});

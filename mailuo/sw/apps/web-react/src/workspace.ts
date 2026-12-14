@@ -5,6 +5,7 @@ import {resolvePresentation, type PresentationConfig} from '../../../packages/pr
 import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import {canvasNodeRequestIds,planCanvasNodeIntent,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {planDirectCanvasLink,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
+import {sameOrderedJson} from '../../../packages/workspace-commands/src/value-equality.js';
 import type {ViewOp} from '../../../packages/view-engine/src/index.js';
 
 interface GraphProjection {
@@ -133,6 +134,32 @@ export async function parseWorkspace(text: string): Promise<Workspace> {
     contextVersions,
     exchangeState: {raw: decoded.raw},
   };
+}
+
+// Only handles sealed at the service boundary can be carried forward. No
+// view, context, mutable exchange document or history is kept in this index.
+const publishedGraphs=new WeakMap<GraphProjection,string>();
+function sameRows(a:ReadonlyMap<string,unknown>,b:ReadonlyMap<string,unknown>){
+  if(a.size!==b.size)return false;
+  const rows=b.values();
+  for(const row of a.values())if(!sameOrderedJson(row,rows.next().value))return false;
+  return true;
+}
+
+/** Always validate and detach the complete response. A verified view-only
+ * delta may keep a previous editor if every private graph row is identical,
+ * including row order, opaque fields and their key order. */
+export async function parseProjectWorkspace(text:string,prior?:Workspace):Promise<Workspace>{
+  const workspace=await parseWorkspace(text);
+  const previous=prior?.editor;
+  if(previous&&publishedGraphs.get(previous)===workspace.id){
+    const before=projectionData.get(previous),after=projectionData.get(workspace.editor)!;
+    if(before&&before.snapshot.revision===after.snapshot.revision&&sameOrderedJson(before.schema,after.schema)&&
+      sameRows(before.snapshot.records,after.snapshot.records)&&sameRows(before.snapshot.relations,after.snapshot.relations)&&
+      sameRows(before.snapshot.sources,after.snapshot.sources))return {...workspace,editor:previous};
+  }
+  publishedGraphs.set(Object.freeze(workspace.editor),workspace.id);
+  return workspace;
 }
 
 export function selectWorkspaceView(workspace: Workspace, id: string): Workspace {

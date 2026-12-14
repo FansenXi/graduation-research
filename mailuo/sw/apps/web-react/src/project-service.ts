@@ -5,7 +5,7 @@ import {relationCandidatesFor} from '../../../packages/workspace-commands/src/re
 import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
-import {parseWorkspace,planWorkspaceLink,planWorkspaceNode,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace} from './workspace.js';
+import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
@@ -167,7 +167,7 @@ export class ProjectService {
     return revision!==remote.snapshot.revision;
   }
   async bindRemote(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,expected?:ProjectChoice):Promise<Workspace>{
-    const parsed=await parseWorkspace(JSON.stringify(snapshot.workspace));
+    const parsed=await parseProjectWorkspace(JSON.stringify(snapshot.workspace));
     const workspace=snapshot.defaultViewId?selectWorkspaceView(parsed,snapshot.defaultViewId):parsed;
     // Decoding can yield long enough for the user to enter more text. Do
     // the final check immediately before replacing this session's binding.
@@ -198,7 +198,7 @@ export class ProjectService {
     try{
       const encoded=new CommitWorkspaceText();
       const result=await remote.client.commitPlan(path,input,remote.snapshot,encoded);received=true;published=result.status==='committed';
-      const workspace=selectWorkspaceView(await parseWorkspace(encoded.take(result)),current.view.id);
+      const workspace=selectWorkspaceView(await parseProjectWorkspace(encoded.take(result),graphCandidate(current,remote.snapshot,result)),current.view.id);
       if(this.#remote!==remote)throw Error('项目会话已变化');
       verify?.(workspace);
       remote.client.acknowledge(path,input);remote.snapshot=result;return {state:this.historyState()!,workspace};
@@ -649,7 +649,7 @@ export class ProjectService {
       try{
         const encoded=new CommitWorkspaceText();
         const result=await remote.client.commit(request,remote.snapshot,encoded);received=true;published=result.status==='committed';
-        const workspace=selectWorkspaceView(await parseWorkspace(encoded.take(result)),current.view.id);
+        const workspace=selectWorkspaceView(await parseProjectWorkspace(encoded.take(result),graphCandidate(current,remote.snapshot,result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
         remote.client.acknowledge('commit',request);remote.snapshot=result;
         return {state:this.historyState()!,workspace};
@@ -677,7 +677,7 @@ export class ProjectService {
       if(!current||this.#editing||remote.pending||remote.pendingPlan||!canAdopt())throw Error('请先处理尚未生效的输入，草稿仍然保留。');
       const snapshot=await remote.client.snapshot();
       if(this.#remote!==remote||!this.choiceCurrent(choice,true)||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
-      const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(snapshot.workspace)),current.view.id);
+      const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(snapshot.workspace)),current.view.id);
       if(this.#remote!==remote||!this.choiceCurrent(choice,true)||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
       remote.snapshot=snapshot;return {state:this.historyState()!,workspace};
     }
@@ -697,7 +697,7 @@ export class ProjectService {
           const fresh=client.resumedPending?await client.freshClient():client;
           const snapshot=await fresh.snapshot();
           if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
-          const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(snapshot.workspace)),current.view.id);
+          const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(snapshot.workspace)),current.view.id);
           if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
@@ -710,7 +710,7 @@ export class ProjectService {
         const directLink=plan?.path==='commit-canvas-link'&&(plan.request as {direct?:boolean}).direct===true;
         const directOffset=plan?.path==='commit-position-offset'&&(plan.request as {direct?:boolean}).direct===true;
         if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directLink||directOffset))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
-        const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
+        const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(result.workspace)),current.view.id);
         if(!later&&result.status==='committed'&&directNode)
           verifyDirectCanvasNode(workspace,plan.request as {requestId:string;intent:CanvasNodePlan['intent']});
         if(!later&&result.status==='committed'&&directLink)
@@ -835,6 +835,13 @@ export class ProjectService {
 
 }
 
+
+// A changed collection needs a fresh graph. Structural sharing from a
+// verified delta is a cheap filter only, never the equality proof.
+function graphCandidate(current:Workspace,base:RemoteProjectSnapshot,next:RemoteProjectSnapshot){
+  const a=base.workspace,b=next.workspace;
+  return a.records===b.records&&a.relations===b.relations&&a.sources===b.sources&&a.schema===b.schema?current:undefined;
+}
 
 // Read only from the just-decoded response. Validate in place, and never
 // retain the borrowed configuration beyond this synchronous check.

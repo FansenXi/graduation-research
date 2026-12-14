@@ -222,3 +222,47 @@ test('a default link uses the same isolated graph for candidate and schema check
   assert.deepEqual(make().graphOperations.at(-1).value.roles,{source:['p1'],target:['p3']});
   assert.deepEqual(workspace.exchangeState.raw,raw);
 });
+
+test('service revisions can keep a read-only graph for view changes, independent of exposed copies',async()=>{
+  const prior=await projection.parseProjectWorkspace(JSON.stringify(input));
+  const original=prior.editor.snapshot;
+  prior.exchangeState.raw.records[0].id='external';
+  prior.view.id='external';
+  prior.editor.snapshot.records.clear();
+  prior.editor.schema.toJSON().recordTypes.length=0;
+  const raw=structuredClone(input);
+  raw.views[0].authoredDisplay.layers[0].visible=!raw.views[0].authoredDisplay.layers[0].visible;
+  const next=await projection.parseProjectWorkspace(JSON.stringify(raw),prior);
+  assert.notStrictEqual(next,prior);
+  assert.strictEqual(next.editor,prior.editor);
+  assert.ok(Object.isFrozen(next.editor));
+  assert.deepEqual(next.editor.snapshot,original);
+  assert.deepEqual(next.view,raw.views[0]);
+  assert.deepEqual(next.exchangeState.raw,raw);
+  assert.notStrictEqual(next.view,prior.view);
+  const unrelated=await projection.parseProjectWorkspace(JSON.stringify(raw));
+  assert.notStrictEqual(unrelated.editor,next.editor);
+  const invalid=structuredClone(raw);invalid.views[0].authoredDisplay.nodeDisplays.push(invalid.views[0].authoredDisplay.nodeDisplays[0]);
+  await assert.rejects(projection.parseProjectWorkspace(JSON.stringify(invalid),prior),/duplicate node display/);
+});
+
+test('a different record, role, source, field order, schema, row order or workspace replaces the graph',async()=>{
+  const prior=await projection.parseProjectWorkspace(JSON.stringify(input));
+  for(const change of [
+    w=>w.records[0].fields.name='另一项',
+    w=>w.relations[0].roles.writer=[w.records[1].id],
+    w=>w.sources[0].title='另一部引文集',
+    w=>w.records[0]=Object.fromEntries(Object.entries(w.records[0]).reverse()),
+    w=>w.schema.recordTypes[0].name='本次模型',
+    w=>w.records.reverse(),w=>w.sources.reverse(),
+    w=>w.id='other',
+  ]){
+    const raw=structuredClone(input);change(raw);
+    const text=JSON.stringify(raw);
+    assert.notEqual(text,JSON.stringify(input),String(change));
+    const next=await projection.parseProjectWorkspace(text,prior);
+    assert.notStrictEqual(next.editor,prior.editor,String(change));
+    assert.deepEqual(next.editor.snapshot, (await projection.parseWorkspace(text)).editor.snapshot);
+    assert.deepEqual(next.exchangeState.raw,raw);
+  }
+});
