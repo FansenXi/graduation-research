@@ -33,3 +33,54 @@ test('fragmented hashing captures bytes before yielding',async()=>{
     }
   }
 });
+
+test('a private history can extend and alternate verified SHA prefixes without changing any canonical digest',async()=>{
+  const {createPrivateHistoryDigest}=await import('../../dist/workspace-commands/src/workspace-validation.js');
+  const local=createPrivateHistoryDigest(),independent=createPrivateHistoryDigest();
+  const big=new Uint8Array(1100000).fill(0x35);
+  const a=Buffer.from('前段'),b=Buffer.from('后段');
+  async function check(header,blocks,tail,compute=local){
+    const head=Buffer.from(header),parts=[head,91,...blocks,93,44,Buffer.from(tail)];
+    const input=bytes(parts);
+    const prefix={start:2,end:2+blocks.length,headBytes:head.length+1};
+    assert.equal(await compute(parts,input.length,prefix),sha(input));
+  }
+  await check('甲',[big],'一');
+  await check('甲',[big,44,a],'二');
+  await check('乙',[big,44,a],'三');
+  await check('甲',[big,44,a,44,b],'四');
+  await check('甲',[big,44,b,44,a],'五');
+  await check('甲',[big,45,b,44,a],'六');
+  await check('甲',[big,45,b,44,a],'七',independent);
+  await check('超长标题'.repeat(500),[big,45,b,44,a],'八');
+  const different=big.slice();different[800000]++;
+  await check('甲',[different,45,b,44,a],'九');
+  await check('甲',[different,45,b,44,a],'十');
+  // Caller-owned arrays never consult the private prefix index.
+  different[300000]++;
+  assert.equal(await native([different],different.length),sha(different));
+});
+
+test('prefix reuse requires the same complete groups and exact preceding bytes',async()=>{
+  const {createHistoryPrefixIndex}=await import('../../dist/workspace-commands/src/history-hash-prefix.js');
+  const lookup=createHistoryPrefixIndex(),a=Buffer.from('前段'),b=Buffer.from('后段');
+  const pass=(head,blocks)=>lookup([Buffer.from(head),...blocks,93],{start:1,end:blocks.length+1,headBytes:Buffer.byteLength(head)});
+  const first=pass('甲',[a,44,b]);
+  assert.equal(first.resume,0);
+  first.save('first');
+  assert.equal(pass('乙',[a,44,b]).resume,0);
+  assert.equal(pass('甲',[a,45,b]).resume,0);
+  assert.equal(pass('甲',[a,44,Buffer.from(b)]).resume,0);
+  assert.equal(pass('甲',[b,44,a]).resume,0);
+  const extended=pass('甲',[a,44,b,44,a]);
+  assert.equal(extended.hash,'first');
+  assert.equal(extended.resume,4);
+  assert.equal(extended.saveAt,6);
+  extended.save('longer');
+  assert.equal(pass('甲',[a,44,b]).resume,0);
+  pass('乙',[a]).save('second');
+  pass('丙',[a]).save('third');
+  assert.equal(pass('甲',[a,44,b,44,a]).resume,0);
+  assert.equal(pass('甲'.repeat(2000),[a]),undefined);
+  assert.equal(pass('甲',Array(513).fill(b)),undefined);
+});

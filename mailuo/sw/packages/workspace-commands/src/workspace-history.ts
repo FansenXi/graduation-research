@@ -1,10 +1,11 @@
+import {historyPrefixBudget,type HistoryPrefix} from './history-hash-prefix.js';
 import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {copyHistoryWire,digest,digestHistoryParts,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {copyHistoryWire,createPrivateHistoryDigest,digest,digestHistoryWire,historyWireLimit,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -62,16 +63,19 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 
 // The canonical checksum and ordered session are separate byte streams.
 // The fragment allowance includes both ordered indexes, the three group
-// tables, the byte views and their backing buffers. Keep one weak generation.
+// tables, the hash checkpoints, byte views and backing buffers. Keep one weak
+// generation of encoded fragments.
 const groupIndexes=historyWireLimit()?new Map(['past','future','receipts'].map(name=>[name,createHistoryGroupIndex()])):undefined;
-const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget:1024*1024;
+const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget-historyPrefixBudget:1024*1024;
 const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
 const writeEnvelope=createCompactWriter();
 const packHistory=createPrivateHistoryPacker();
-function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:number}{
+const digestCompact=createPrivateHistoryDigest();
+function canonicalCompact(payload:unknown){
   return encodeCompact(reuse=>{
     const encoder=new TextEncoder(),encode=(value:unknown)=>encoder.encode(canonical(value));
     const parts:(Uint8Array|number)[]=[];
+    let prefix:HistoryPrefix|undefined;
     let length=0;
     const bytes=(part:Uint8Array)=>{parts.push(part);length+=part.byteLength;};
     const punctuation=(token:string)=>{parts.push(token.charCodeAt(0));length++;};
@@ -83,7 +87,7 @@ function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:n
         const group=depth===1&&field&&value.length>=rowsPerGroup&&deeplyFrozen.has(value)?groupIndexes?.get(field):undefined;
         let i=0;
         if(group){
-          const keys=group(value);
+          const keys=group(value),first=parts.length,headBytes=length;
           for(let j=0;j<keys.length;j++){
             if(i)punctuation(',');
             const start=i;
@@ -94,6 +98,7 @@ function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:n
             }));
             i+=rowsPerGroup;
           }
+          if(field==='past'&&keys.length)prefix={start:first,end:parts.length,headBytes};
         }
         for(;i<value.length;i++){
           if(i)punctuation(',');
@@ -116,7 +121,7 @@ function canonicalCompact(payload:unknown):{parts:(Uint8Array|number)[];length:n
       }
     }
     append(payload,0);
-    return {parts,length};
+    return {parts,length,prefix};
   });
 }
 /** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */
@@ -139,7 +144,7 @@ async function sessionEnvelope(state:State,{compact=false,fragments=compact,prev
   if(compact&&saved.untrustedRequestIds&&deeplyFrozen.has(saved.receipts)&&deeplyFrozen.has(saved.untrustedRequestIds))
     verifiedReceipts.set(saved.receipts,saved.untrustedRequestIds);
   const compactParts=fragments?canonicalCompact(payload):undefined;
-  const checksum=compactParts?await digestHistoryParts(compactParts.parts,compactParts.length):await digest(canonical(payload));
+  const checksum=compactParts?await digestCompact(compactParts.parts,compactParts.length,compactParts.prefix):await digest(canonical(payload));
   return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
 }
 async function serialize(state:State):Promise<string>{
