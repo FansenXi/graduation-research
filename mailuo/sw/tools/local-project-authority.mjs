@@ -37,7 +37,7 @@ import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
 import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,automaticLayerConfirmation,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
-import {planAuthoredSpatial,prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
+import {inspectAuthoredLayerGeometry,prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
 import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings} from './project-directory.mjs';
 
 export {projectSessionIds};
@@ -128,9 +128,9 @@ async function readLayerGeometry(decoded,view,config,{positionsFor,lockFor}){
   const requested=config.nodeDisplays.filter(node=>wanted.has(node.layerId));
   if(!issues.length&&pinned&&requested.every(node=>node.position)&&
       config.layers.every(layer=>!wanted.has(layer.id)||authoredLayerModeOf(config,layer.id)==='manual')){
-    // Validate projection, presentation and label inputs against this exact
-    // session before using the fixed coordinates. Do not start layout.
-    if(planAuthoredSpatial(input).status!=='authored')throw Error('图层排布不可用');
+    // No placement can depend on text or styles once the requested
+    // coordinates and transforms are fixed. Still check the full view.
+    if(inspectAuthoredLayerGeometry(input).status!=='authored')throw Error('图层排布不可用');
     return {config,positions:new Map(requested.map(node=>[node.id,node.position]))};
   }
   const prepared=await prepareAuthoredLayerPositions(input);

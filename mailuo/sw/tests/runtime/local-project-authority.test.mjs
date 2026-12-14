@@ -759,8 +759,18 @@ test('stored spaces avoid solving an unrelated automatic layer for layout, move 
   const params=()=>({expectedRevision:0,requestId:randomUUID()});
   const intent={viewId,action:{type:'set-layout',id:targetLayerId,mode:'auto'}};
   const request={...params(),intent};
+  // Planning a pinned geometry change needs IDs, coordinates and
+  // diagnostics, never detached copies of all the record bodies.
+  const clone=structuredClone;
+  let copiedGraphs=0;
+  const capture=t.mock.method(globalThis,'structuredClone',(value,...options)=>{
+    if(value instanceof Map&&value.get('person:a')?.id==='person:a')copiedGraphs++;
+    return clone(value,...options);
+  });
   const plan=await authority.previewLayerAction(sessionId,clientId,request);
   assert.deepEqual(plan.requiresConfirmation,[{id:targetLayerId,name:'通信'}]);
+  capture.mock.restore();
+  assert.equal(copiedGraphs,0,'pinned layout should not copy every record into a render plan');
   assert.equal(calls.mock.callCount(),0,'automatic placement discards the old coordinates after confirmation');
   const move=await authority.previewDisplayMove(sessionId,clientId,{...params(),intent:{viewId,
     operation:{type:'node-display.move',id:'node:a:letters',targetLayerId,x:10,y:20,expectedEntityId:'person:a',duplicate:'keep-both'}}});

@@ -119,25 +119,33 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
 type LayerPlacement=Exclude<PreparedAuthoredSpatial,{status:'authored'}>|
   {status:'authored';unitScale:number;layout:Pick<AuthoredDisplayLayout,'nodePositions'>};
 
+type LayerGeometryInput=Pick<PrepareAuthoredSpatialInput,'view'|'snapshot'|'schema'>;
+
+/** Synchronous validation for a stored coordinate read. Project the complete
+ * view including hidden layers and partial relations. The returned geometry
+ * owns its display data and never retains the workspace graph or a solver. */
+export function inspectAuthoredLayerGeometry({view,snapshot,schema}:LayerGeometryInput){
+  const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+  if(full.status!=='authored')return full;
+  const {unitScale}=parseSpatialConfig(view);
+  parseVisuals(view);
+  resolvePresentation(schema,view);
+  if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
+  return {...full,unitScale};
+}
+
 /** A project transaction needs the pre-edit node coordinates to pin the layer
  * transforms. With every displayed record already positioned on a manual
  * layer, neither hub placement nor label refinement can change those points.
  * Preserve the complete solver and refinement for any unconstrained layer. */
-export async function prepareAuthoredLayerPositions(
-  input:Pick<PrepareAuthoredSpatialInput,'view'|'snapshot'|'schema'>):Promise<LayerPlacement>{
-  const {view,snapshot,schema}=input;
+export async function prepareAuthoredLayerPositions(input:LayerGeometryInput):Promise<LayerPlacement>{
+  const {view}=input;
   const config=view[AUTHORED_DISPLAY_KEY];
   if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(config)&&allDisplaysPositioned(config)){
-    // Project even partially displayed relations. A branch can have a
-    // diagnostic without affecting the validity of the fixed coordinates.
-    const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+    const full=inspectAuthoredLayerGeometry(input);
     if(full.status!=='authored')return full;
-    const {unitScale}=parseSpatialConfig(view);
-    parseVisuals(view);
-    resolvePresentation(schema,view);
-    if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
     const raw=layoutWithoutSolver(view.id,full.config,full.projection);
-    if(raw)return {status:'authored',unitScale,layout:{nodePositions:raw.nodePositions}};
+    if(raw)return {status:'authored',unitScale:full.unitScale,layout:{nodePositions:raw.nodePositions}};
   }
   const prepared=await prepareAuthoredSpatial(input);
   if(prepared.status!=='authored')return prepared;

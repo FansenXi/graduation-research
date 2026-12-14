@@ -2,7 +2,7 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {importPack} from '../../dist/package-io/src/index.js';
-import {deriveAuthoredLayerPlan,prepareAuthoredSpatial,prepareAuthoredLayerPositions} from '../../dist/spatial-engine/src/index.js';
+import {deriveAuthoredLayerPlan,prepareAuthoredSpatial,prepareAuthoredLayerPositions,inspectAuthoredLayerGeometry} from '../../dist/spatial-engine/src/index.js';
 import {inspectAuthoredLayerSpaces} from '../../dist/view-engine/src/index.js';
 import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 
@@ -65,11 +65,29 @@ test('coordinate-only reads keep configuration validation, absent and occupied r
     const data=input();data.view[field]=value;
     await assert.rejects(prepareAuthoredSpatial(data),err);
     await assert.rejects(prepareAuthoredLayerPositions(data),err);
+    assert.throws(()=>inspectAuthoredLayerGeometry(data),err);
   }
   const data=input();
   for(const state of ['occupied','absent']){
     if(state==='occupied')data.view.authoredDisplay={format:'unknown',version:27};
     else delete data.view.authoredDisplay;
     assert.deepEqual(await prepareAuthoredLayerPositions(data),await prepareAuthoredSpatial(data));
+    assert.deepEqual(inspectAuthoredLayerGeometry(data),await prepareAuthoredSpatial(data));
   }
+});
+
+
+test('stored geometry includes hidden and folded records, with detached coordinates and projected target diagnostics',async()=>{
+  const source=input(),before=structuredClone(source);
+  const config=source.view.authoredDisplay;
+  config.nodeDisplays[0].mailuoCollapsed=true;
+  config.nodeDisplays[1].mailuoParentDisplayId=config.nodeDisplays[0].id;
+  config.relationDisplays[0].branches.find(b=>b.role==='recipient').nodeDisplayId='node:b:people';
+  const projected=inspectAuthoredLayerGeometry(source);
+  assert.equal(projected.status,'authored');
+  assert.equal(projected.projection.nodes.filter(n=>n.kind==='record').length,config.nodeDisplays.length);
+  assert.ok(projected.issues.length>0);
+  assert.deepEqual(projected.config,config);
+  projected.config.nodeDisplays[0].position.x=-104;
+  assert.deepEqual(config.nodeDisplays[0].position,before.view.authoredDisplay.nodeDisplays[0].position);
 });
