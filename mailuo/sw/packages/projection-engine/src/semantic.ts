@@ -1,4 +1,5 @@
-import type {ProjectionPlugin,GraphProjection,ID,RecordEntity,RelationEntity,ProjectionContext,ProjectedNode,ProjectedEdge} from '../../core-model/src/index.js';
+import type {ProjectionPlugin,GraphProjection,ID,RecordEntity,RelationEntity,ProjectionContext,ProjectedNode} from '../../core-model/src/index.js';
+import {addNeighbors,projectRelations} from './relation-projection.js';
 
 export interface SemanticRule {
   id:string;
@@ -53,7 +54,7 @@ export class SemanticProjector implements ProjectionPlugin {
     if(!Number.isFinite(ctx.zoom)||ctx.zoom<0)throw Error('invalid zoom');
     while(this.level+1<this.config.rules.length&&ctx.zoom>=this.config.rules[this.level+1]!.enterZoom)this.level++;
     while(this.level>0&&ctx.zoom<this.config.rules[this.level]!.exitZoom)this.level--;
-    const rule=this.config.rules[this.level]!,focus=new Set(ctx.focusIds),expanded=new Set(ctx.expandedIds);
+    const rule=this.config.rules[this.level]!,focus=new Set(ctx.focusIds);
     const bundles=this.config.detailBundles;
     const bundleMatches=(bundle:NonNullable<typeof bundles>[number])=>
       ctx.focusIds.some(id=>bundle.memberIds.includes(id)||bundle.macroIds.includes(id));
@@ -62,9 +63,19 @@ export class SemanticProjector implements ProjectionPlugin {
       ?? bundles?.find(bundle=>ctx.focusIds.includes(bundle.macroIds[0]!))
       ?? bundles?.find(bundleMatches);
     const bundleMembers=new Set(this.activeBundle?.memberIds);
-    const nearby=new Set<ID>([...focus,...expanded]);
-    for(const relation of relations){const ids=Object.values(relation.roles).flat();if(ids.some(id=>focus.has(id)||expanded.has(id)))ids.forEach(id=>nearby.add(id));}
-    for(const id of [...focus,...expanded])for(const child of this.config.portalLinks[id]??[])nearby.add(child);
+    const nearby=new Set<ID>();
+    // Only unbundled detail tiers consult proximity. In the overview all
+    // allowed records are already visible regardless of relation endpoints.
+    if(!bundles&&rule.allowedTiers.some(tier=>!this.config.overviewTiers.includes(tier))){
+      const seeds=new Set(focus);
+      for(const id of ctx.expandedIds)seeds.add(id);
+      addNeighbors(relations,seeds,nearby);
+      const links=this.config.portalLinks;
+      for(const id of seeds){
+        nearby.add(id);
+        if(Object.hasOwn(links,id))for(const child of links[id]??[])nearby.add(child);
+      }
+    }
     // Detail scope: at a detail level a focused object opens every detail record sharing its scope
     // (for example the telescope's optics domain). It never affects the overview level.
     const scopeField=this.config.detailScopeField,scopeValues=new Set<string>();
@@ -80,19 +91,10 @@ export class SemanticProjector implements ProjectionPlugin {
       if(this.config.overviewTiers.includes(tier)||(bundles?bundleMembers.has(id):nearby.has(id)||scopeMatch))shown.add(id);
     }
     for(const id of focus)if(records.has(id)&&(!bundles||this.level>0))shown.add(id);
-    const nodes:ProjectedNode[]=[...shown].map(id=>({renderId:`record:${id}`,entityId:id,kind:'record'}));
+    const nodes:ProjectedNode[]=[];
+    for(const id of shown)nodes.push({renderId:`record:${id}`,entityId:id,kind:'record'});
     for(const [parent,children] of Object.entries(this.config.portalLinks))if(shown.has(parent)&&children.some(id=>records.has(id)&&!shown.has(id)))nodes.push({renderId:`portal:${parent}`,kind:'portal',memberIds:children.filter(id=>records.has(id))});
-    const edges:ProjectedEdge[]=[];
-    for(const relation of relations){
-      const participants=[...new Set(Object.values(relation.roles).flat().filter(id=>shown.has(id)))];
-      if(participants.length<2)continue;
-      if(participants.length===2)edges.push({renderId:`relation:${relation.id}`,relationId:relation.id,source:`record:${participants[0]}`,target:`record:${participants[1]}`});
-      else {
-        const hub=`relation-hub:${relation.id}`;
-        nodes.push({renderId:hub,kind:'aggregate',memberIds:participants});
-        for(const id of participants)edges.push({renderId:`relation-spoke:${relation.id}:${id}`,relationId:relation.id,source:hub,target:`record:${id}`});
-      }
-    }
+    const edges=projectRelations(relations,shown,nodes);
     return {nodes,edges,hiddenCount:records.size-shown.size,level:rule.id};
   }
 }
