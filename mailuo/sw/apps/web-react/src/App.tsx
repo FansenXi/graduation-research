@@ -2069,9 +2069,13 @@ function App(){
           setEditingRelation(structuredClone(relation));setRelationType(relation.typeId);
         }else if(pending.kind==='source'&&pending.wasNew){
           const source=workspaceSource(refreshed.workspace,pending.id);if(!source)throw Error('已提交来源已变化，请保留输入并检查历史。');
-          const locator=typeof source.url==='string'?'url':typeof source.uri==='string'?'uri':'archive_id';
-          setEditingSource({id:pending.id,locator});
-          if(pending.draftRevision===draftRevision)clearEditorDraft();
+          // A newer creation draft must not start editing the source
+          // whose earlier receipt was lost.
+          if(pending.draftRevision===draftRevision){
+            const locator=typeof source.url==='string'?'url':typeof source.uri==='string'?'uri':'archive_id';
+            setEditingSource({id:pending.id,locator});
+            clearEditorDraft();
+          }
         }
         if(!pending.canvasDraft&&pending.kind!=='source'&&pending.draftRevision===draftRevision)clearEditorDraft();
       }
@@ -4040,7 +4044,12 @@ function App(){
       if(!stillCurrent())throw Error('项目或输入已变化，请重新操作');
       const id=plan.summary.sourceId;if(!id)throw Error('来源身份不可用');
       await commitUnifiedHistory(current,{kind:'edit',operations:[]},stillCurrent,undefined,undefined,undefined,undefined,()=>projectService.commitSourceAuthoring(plan),{kind:'source',id,typeId:source?.locator??'',fieldIds:['title',locator],wasNew:!source});
-      loadSource('');clearEditorDraft();setNotice('已更新工作区');
+      // Only the submitted draft belongs to this response. Keep text
+      // typed while the request was in flight as a separate new source.
+      if(modeRef.current==='source'&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
+        editingSourceRef.current===source&&draftClock.current===revision){
+        loadSource('');clearEditorDraft();setNotice('已更新工作区');
+      }
     }catch(error){setNotice(editFailureMessage(error,`操作未执行：${String(error)}`));}
   };
   function createSourceOnEnter(event:ReactKeyboardEvent<HTMLInputElement>,field:'title'|'url'|'uri'|'archive_id'){
