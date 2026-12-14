@@ -4,6 +4,7 @@ import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
 import {activeEditBaseline,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
 import {sameValue} from '../dist/workspace-commands/src/value-equality.js';
+import {retainTopicParents} from '../dist/view-engine/src/topic-integrity.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
 import {requireJsonValue} from '../dist/workspace-commands/src/versioned-batch.js';
 import {CutPasteHistoryController} from '../dist/workspace-commands/src/cut-paste-history.js';
@@ -957,7 +958,7 @@ export class LocalProjectAuthority {
         const node=before.nodeDisplays.find(item=>item.id===action.id&&item.entityId===action.entityId);
         if(!node)throw Error('节点显示已变化，请重新选择。');
         if(before.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))||before.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id))throw Error('请先移除引用此显示的关系或层间对应。');
-        next={...before,nodeDisplays:before.nodeDisplays.filter(item=>item.id!==node.id)};
+        next={...before,nodeDisplays:retainTopicParents(before.nodeDisplays.filter(item=>item.id!==node.id))};
       }else if(action.type==='add-relation'){
         const display=bindLayerRelation(before,action.display,decoded.snapshot.relations.get(action.display.relationId));
         next={...before,relationDisplays:[...before.relationDisplays,display]};

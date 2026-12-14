@@ -887,3 +887,24 @@ test('a valid replacement of the same revision cannot inherit a pending canvas e
   await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,{...request,previewId:plan.previewId}),/预览已失效/);
   assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,next);
 });
+
+test('removing a parent through the layer inspector leaves its child at the root and undo restores the branch',async()=>{
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-topic-removal-')));
+  const {sessionId,clientId}=await authority.create('主题删除');
+  const viewId='default',requestId=randomUUID();
+  const root=await authority.previewCanvasNode(sessionId,clientId,{expectedRevision:0,requestId,
+    intent:{viewId,input:{target:{kind:'initial'},position:{x:0,y:0},name:'主干'}}});
+  await authority.commitCanvasNode(sessionId,clientId,{previewId:root.previewId,expectedRevision:0,requestId,intent:root.intent});
+  const branch=await authority.commit(sessionId,clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'edit',operations:[
+    {type:'topic.edit',action:'child',viewId,displayId:root.displayId,name:'分支',recordId:'record:child',nodeId:'display:child',typeId:'record.default.child'}
+  ]}});
+  const remove={expectedRevision:2,requestId:randomUUID(),intent:{viewId,action:{type:'remove-node',id:root.displayId,entityId:root.recordId}}};
+  const plan=await authority.previewLayerAction(sessionId,clientId,remove);
+  const result=await authority.commitLayerAction(sessionId,clientId,{...remove,intent:plan.intent,previewId:plan.previewId});
+  const nodes=result.workspace.views[0].authoredDisplay.nodeDisplays;
+  assert.equal(nodes.length,1);assert.equal(nodes[0].id,'display:child');
+  assert.equal(nodes[0].mailuoParentDisplayId,undefined);
+  assert.deepEqual(result.workspace.records,branch.workspace.records);
+  const undone=await authority.commit(sessionId,clientId,{expectedRevision:3,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undone.workspace,branch.workspace);
+});
