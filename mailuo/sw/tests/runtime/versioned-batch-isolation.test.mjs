@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {prepareVersionedWorkspaceBatch as batch} from '../../dist/workspace-commands/src/index.js';
+import {createWorkspaceHistoryApi,prepareVersionedWorkspaceBatch as batch} from '../../dist/workspace-commands/src/index.js';
 import {requireJsonValue,validatedBatchOutput} from '../../dist/workspace-commands/src/versioned-batch.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -50,4 +50,24 @@ test('a caller cannot reorder opaque metadata or adopt a hidden property while v
     const pending=batch(w,rename);mutate(w.extra);
     await assert.rejects(pending,/input changed|JSON data property/);
   }
+});
+
+test('a frozen history snapshot stays isolated from concurrent public batches and caller edits',async()=>{
+  const api=createWorkspaceHistoryApi(),workspaceId='history:private-source',raw=fresh();
+  raw.extension={future:[{opaque:1}],vendor:'unknown'};
+  const session=await api.startWorkspaceSession(workspaceId,raw);
+  const request={workspaceId,expectedRevision:0,requestId:'rename',action:{kind:'edit',operations:structuredClone(rename)}};
+  const [preview,external]=await Promise.all([
+    api.prepareHistoryAction(session,request),batch(session.workspace,request.action.operations)
+  ]);
+  external.workspace.records[0].fields.name='external';
+  external.workspace.extension.future[0].opaque=2;
+  assert.deepEqual(session.workspace,raw);
+  const pending=api.prepareHistoryAction(session,request);
+  request.action.operations[0].operations[0].value='changed';
+  await assert.rejects(pending,/changed/);
+  const saved=await api.commitHistoryAction(session,preview);
+  const expected=structuredClone(raw);expected.views[0].label='书信清单';
+  assert.deepEqual(saved.session.workspace,expected);
+  assert.equal(JSON.stringify((await api.loadWorkspaceSession(workspaceId)).workspace),JSON.stringify(expected));
 });

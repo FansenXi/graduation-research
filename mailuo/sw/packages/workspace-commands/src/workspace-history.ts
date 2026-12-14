@@ -302,6 +302,18 @@ const verifiedSnapshots=new WeakSet<Entry>();
 // Only private JSON snapshots reach this point. Neighbouring history entries
 // share a workspace by identity, including when a compact session is opened.
 const checkedWorkspaces=new WeakSet<Workspace>();
+// Only history owns these captured operation arrays. The public batch API
+// must still detach a session.workspace even when callers pass a frozen one.
+const pendingBatchSources=new WeakMap<object,Workspace>();
+// These implementations replace edited rows without mutating shared data.
+// New commands keep the full source capture until their writes are audited.
+const copyOnWriteEdits=new Set(['record.upsert','relation.upsert','source.upsert','topic.edit','branch.copy',
+  'view.edit','view.style.set','view.style.clear','view.style.rule.set','view.style.rule.remove']);
+export function consumeHistoryBatchSource(workspace:unknown,operations:unknown):boolean{
+  if(!Array.isArray(operations)||!object(workspace)||pendingBatchSources.get(operations)!==workspace)return false;
+  pendingBatchSources.delete(operations);
+  return true;
+}
 async function checkSnapshot(workspace:Workspace):Promise<void>{
   if(checkedWorkspaces.has(workspace))return;
   await validateWorkspace(workspace,JSON.stringify(workspace));
@@ -414,7 +426,11 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
       // the history stacks and receipts, and never consumes a changes list.
       after=preparedWorkspace;changes=[];
     }else{
-      const result=await prepareVersionedWorkspaceBatch(sameGroup&&previous?previous.before:next.workspace,action.operations);
+      const source=sameGroup&&previous?previous.before:next.workspace;
+      if(source.formatVersion==='0.5.3'&&checkedWorkspaces.has(source)&&deeplyFrozen.has(source)&&
+        Array.isArray(action.operations)&&action.operations.every(op=>object(op)&&typeof op.type==='string'&&copyOnWriteEdits.has(op.type)))
+        pendingBatchSources.set(action.operations,source);
+      const result=await prepareVersionedWorkspaceBatch(source,action.operations);
       if(result.blocked)throw Error('history preview has unresolved blockers');
       // Only a result returned directly to this private call is eligible.
       // Sharing below preserves exact values and key order. Verify the final
@@ -590,6 +606,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       if(!nonempty(workspaceId))throw Error('invalid workspace identity');
       const text=requireJsonValue(workspace);await validateWorkspace(workspace,text);
       const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[],untrustedRequestIds:[]};
+      checkedWorkspaces.add(state.workspace);
       const serialized=await serialize(state);await store.create(workspaceId,serialized);return makeSession(state,serialized);
     },
     async loadWorkspaceSession(workspaceId,inspection){

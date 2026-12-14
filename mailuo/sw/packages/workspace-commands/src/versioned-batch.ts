@@ -6,6 +6,7 @@ import {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLa
   undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
 import {sameValue} from './value-equality.js';
 import {checkJsonData} from './json-data.js';
+import {consumeHistoryBatchSource} from './workspace-history.js';
 import {validateWorkspaceJson} from './workspace-validation.js';
 import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
@@ -241,36 +242,43 @@ type PrepareV3=(raw:PortablePackV3,operations:unknown,
 
 /** Capture inputs before asynchronous validation and never return a stale transaction. */
 export async function prepareVersionedBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
-  const {text:workspaceText,captured:capturedWorkspace}=captureJson(workspace,'workspace');
+  const privateSource=consumeHistoryBatchSource(workspace,operations);
+  const {text:workspaceText,captured:capturedWorkspace}=privateSource
+    ?{text:undefined,captured:workspace}:captureJson(workspace,'workspace');
   const {text:operationsText,captured:capturedOperations}=captureJson(operations,'operations');
   const {text:optionsText,captured:capturedOptions}=captureJson(options,'options');
   const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions,workspaceText,prepareV3);
   // Compare the exact source again, including unknown metadata key order.
   // The original captures already resolved JSON round-trip fidelity.
-  if(strictJsonText(workspace,'workspace')!==workspaceText||
+  if((!privateSource&&(strictJsonText(workspace,'workspace')!==workspaceText||!sameValue(workspace,capturedWorkspace)))||
     strictJsonText(operations,'operations')!==operationsText||
     strictJsonText(options,'options')!==optionsText||
-    !sameValue(workspace,capturedWorkspace)||!sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))
+    !sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))
     throw Error('workspace transaction input changed during preparation');
   return result;
 }
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},
-  workspaceText:string,prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
+  workspaceText:string|undefined,prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
+  // Only a checked, recursively frozen history root can omit its source
+  // text. Its operations were also captured as JSON. Verify generated
+  // descriptors and decode the final bytes without a second round trip.
+  const sourceText=()=>workspaceText??JSON.stringify(workspace);
+  const outputText=(value:unknown)=>workspaceText===undefined?strictJsonText(value,'workspace'):requireJsonValue(value);
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(topicCommands,op.type))){
     if(!object(workspace)||operations.length!==1)throw Error('主题和分支操作必须单独提交。');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
-    await validateWorkspaceJson(workspaceText,workspace.formatVersion);
+    if(workspaceText!==undefined)await validateWorkspaceJson(workspaceText,workspace.formatVersion);
     const op=operations[0];
     const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):applyBranchCopy(workspace,op);
-    await validateWorkspaceJson(requireJsonValue(next),workspace.formatVersion);
+    await validateWorkspaceJson(outputText(next),workspace.formatVersion);
     const result={workspace:next,changes:[{kind:op.type,viewId:op.viewId}]};
     validatedOutputs.add(result);
     return result;
   }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(viewCollectionCommands,op.type))){
     if(operations.length!==1)throw Error('视图管理操作必须单独提交。');
-    const decoded=await decodeWorkspaceV3(workspaceText);
+    const decoded=await decodeWorkspaceV3(sourceText());
     if(!options.preview)assertGenericWritePreservesSnapshot(decoded.raw);
     const prepared=planViewCollection(decoded,operations[0]);
     await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
@@ -286,7 +294,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
   }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='schema.type.remove')){
     if(operations.length!==1)throw Error('删除类型必须单独提交。');
-    const {raw}=await decodeWorkspaceV3(workspaceText);
+    const {raw}=await decodeWorkspaceV3(sourceText());
     if(!options.preview)assertGenericWritePreservesSnapshot(raw);
     const plan=prepareSchemaTypeRemoval(raw,operations[0]);
     if(!plan.preview.canCommit&&!options.preview)throw Error(plan.preview.blockers.join(' '));
@@ -296,7 +304,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&['record.fuse','record.separation.set'].includes(op.type))){
     if(operations.length!==1)throw Error('record fusion or separation must be the only operation in its transaction');
     const op=operations[0];
-    await decodeWorkspaceV3(workspaceText);
+    await decodeWorkspaceV3(sourceText());
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     if(op.type==='record.separation.set'){
       const prepared=prepareRecordSeparation(workspace,op);
@@ -368,7 +376,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
   }
   if(!object(workspace))return prepareWorkspaceBatch(workspace,operations,options);
   if(workspace.formatVersion==='0.5.1'){
-    importWorkspaceJson(workspaceText,'local.workspace');
+    importWorkspaceJson(sourceText(),'local.workspace');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     requireJsonValue(operations,'operations');
     const prepared=prepareWorkspaceBatch(workspace,retainOperationData(workspace,operations),options);
@@ -382,7 +390,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     // This private capture was parsed from these exact bytes. A successful
     // decode for the same bytes already establishes the complete V3 domain
     // checks, including all nested extensions and resources.
-    await validateWorkspaceJson(workspaceText,'0.5.3');
+    if(workspaceText!==undefined)await validateWorkspaceJson(workspaceText,'0.5.3');
     const raw=workspace as PortablePackV3;
     if(!options.preview)assertGenericWritePreservesSnapshot(raw);
     const preferenceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&op.type==='project.preference.schema-drop-reminder'):[];
@@ -428,13 +436,13 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
     // Preference, citation and position metadata updates can change the
     // previously checked result. Validate the final serialized value.
-    await validateWorkspaceJson(requireJsonValue(prepared.workspace),'0.5.3');
+    await validateWorkspaceJson(outputText(prepared.workspace),'0.5.3');
     if(prepared.history)prepared.history.after=structuredClone(prepared.workspace);
     validatedOutputs.add(prepared);
     return prepared;
   }
   if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
-  const {raw}=await decodeWorkspaceV2(workspaceText);
+  const {raw}=await decodeWorkspaceV2(sourceText());
   if(!options.preview)assertGenericWritePreservesSnapshot(raw);
   requireJsonValue(operations,'operations');
   const legacyProjection={...raw,formatVersion:'0.5.1'};
