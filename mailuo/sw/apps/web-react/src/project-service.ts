@@ -5,7 +5,7 @@ import {relationCandidatesFor} from '../../../packages/workspace-commands/src/re
 import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
-import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace} from './workspace.js';
+import {parseProjectWorkspace,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,type Workspace,type RecordCreationIntent} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
@@ -40,7 +40,9 @@ type CanvasNodePlan={revision:number;requestId:string;intent:{viewId:string;inpu
 export type ProjectCanvasNodePreview=CanvasNodePlan & ({previewId:string;direct?:false}|{direct:true;expectedWorkspaceSha256:string});
 export type ProjectInitialLayer={previewId:string;revision:number;config:AuthoredDisplayConfig};
 export type ProjectLayerActionPreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;initialPreviewId?:string;groupId?:string;action:LayerEditorAction};requiresConfirmation:{id:string;name:string}[]};
-export type ProjectRecordCreationPreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;recordId:string;typeId?:string;fields:Record<string,unknown>;name:string;layerId?:string;anchorId?:string};record:RecordEntity;typeId:string;layerId?:string};
+type RecordCreationPlan={revision:number;requestId:string;intent:RecordCreationIntent;record:RecordEntity;typeId:string;layerId?:string};
+export type ProjectRecordCreationPreview=RecordCreationPlan & ({previewId:string;direct?:false}|{direct:true;expectedWorkspaceSha256:string});
+type RecordCreationExpected={record:RecordEntity;layerId?:string;displayId?:string};
 export type ProjectRelationCreationIntent={viewId:string;draft:RelationEntity;defaultType:boolean;layerId?:string;bindings:Record<string,string>;canvas?:{layerId:string;sourceRecordId:string;targetRecordId:string;sourceDisplayId:string;targetDisplayId:string}};
 export type ProjectRelationCreationPreview={previewId:string;revision:number;requestId:string;intent:ProjectRelationCreationIntent;typeId:string;relation:RelationEntity};
 export type ProjectPositionOffsetIntent={viewId:string;items:{node:AuthoredViewNodeDisplay;position:{x:number;y:number}}[];delta:{x:number;y:number};groupId?:string};
@@ -92,7 +94,9 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #directRecordPlans=new WeakMap<ProjectRecordCreationPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:RecordCreationIntent;expected:RecordCreationExpected};
+     publicPlan:ProjectRecordCreationPreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directCanvasPlans=new WeakMap<ProjectCanvasNodePreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasNodePlan['intent']};
      publicPlan:ProjectCanvasNodePreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directLinkPlans=new WeakMap<ProjectCanvasLinkPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasLinkIntent};
@@ -174,7 +178,7 @@ export class ProjectService {
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
-    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true,directOffsetFreeze:snapshot.capabilities?.directPositionOffsetFreeze===true};
+    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directRecords:snapshot.capabilities?.directRecordCreation===true,directLinks:snapshot.capabilities?.directCanvasLink===true,directOffsets:snapshot.capabilities?.directPositionOffset===true,directOffsetFreeze:snapshot.capabilities?.directPositionOffsetFreeze===true};
     const pending=client.pending();
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
@@ -288,11 +292,25 @@ export class ProjectService {
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新检查影响。');
     return {...preview,requestId};
   }
-  async previewRecordCreation(intent:ProjectRecordCreationPreview['intent']):Promise<ProjectRecordCreationPreview>{
-    const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
+  async previewRecordCreation(intent:RecordCreationIntent,ownsInput?:()=>boolean):Promise<ProjectRecordCreationPreview>{
+    const remote=this.#remote,choice=this.choice(),current=this.#host().workspace;if(!remote)throw Error('项目服务尚未连接');
     const requestId=crypto.randomUUID();
-    const preview=await remote.client.post<Omit<ProjectRecordCreationPreview,'requestId'>>('preview-record-creation',{expectedRevision:remote.snapshot.revision,requestId,intent});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新操作。');
+    if(remote.directRecords&&remote.snapshot.capabilities?.directRecordCreation===true&&globalThis.crypto?.subtle){
+      if(!current||this.#host().readOnly||remote.pending||remote.pendingPlan||!matchesSnapshot(current,remote.snapshot)||ownsInput&&!ownsInput())
+        throw Error('工作区已变化，请重新操作。');
+      const snapshot=remote.snapshot,capturedIntent=structuredClone(intent),expected=expectedRecordCreation(current,capturedIntent,requestId);
+      const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
+      if(this.#remote!==remote||remote.snapshot!==snapshot||this.#host().workspace!==current||this.#host().readOnly||
+        !this.choiceCurrent(choice)||!matchesSnapshot(current,snapshot)||ownsInput&&!ownsInput())throw Error('工作区已变化，请重新操作。');
+      const preview:ProjectRecordCreationPreview={direct:true,revision:snapshot.revision,requestId,intent:capturedIntent,
+        record:expected.record,typeId:expected.record.typeId,...(expected.layerId?{layerId:expected.layerId}:{}),expectedWorkspaceSha256};
+      this.#directRecordPlans.set(preview,{request:{direct:true,expectedRevision:snapshot.revision,requestId,expectedWorkspaceSha256,
+        intent:structuredClone(capturedIntent),expected:structuredClone(expected)},publicPlan:structuredClone(preview),snapshot,workspace:current,choice,ownsInput});
+      return preview;
+    }
+    if(ownsInput&&!ownsInput())throw Error('工作区已变化，请重新操作。');
+    const preview=await remote.client.post<Omit<RecordCreationPlan,'requestId'>&{previewId:string}>('preview-record-creation',{expectedRevision:remote.snapshot.revision,requestId,intent});
+    if(this.#remote!==remote||!this.choiceCurrent(choice)||ownsInput&&!ownsInput())throw Error('工作区已变化，请重新操作。');
     return {...preview,requestId};
   }
   // The canvas needs a verified baseline even if no relation matches.
@@ -312,6 +330,14 @@ export class ProjectService {
     return result;
   }
   async commitRecordCreation(preview:ProjectRecordCreationPreview){
+    if(preview.direct===true){
+      const captured=this.#directRecordPlans.get(preview),remote=this.#remote;
+      if(!captured||!sameValue(preview,captured.publicPlan)||!remote||remote.snapshot!==captured.snapshot||
+        this.#host().workspace!==captured.workspace||!this.choiceCurrent(captured.choice)||!matchesSnapshot(captured.workspace,captured.snapshot)||
+        captured.ownsInput&&!captured.ownsInput())throw Error('工作区已变化，请重新操作。');
+      return this.#commitRemotePlan('commit-record-creation',captured.request,preview.revision,
+        workspace=>verifyDirectRecordCreation(workspace,captured.request));
+    }
     return this.#commitRemotePlan('commit-record-creation',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
   async previewRelationCreation(intent:ProjectRelationCreationIntent):Promise<ProjectRelationCreationPreview>{
@@ -702,17 +728,20 @@ export class ProjectService {
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
           return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'&&
-            !(['commit-field-intent','commit-canvas-node','commit-canvas-link','commit-position-offset'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
+            !(['commit-field-intent','commit-canvas-node','commit-canvas-link','commit-position-offset','commit-record-creation'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);
         const directNode=plan?.path==='commit-canvas-node'&&(plan.request as {direct?:boolean}).direct===true;
+        const directRecord=plan?.path==='commit-record-creation'&&(plan.request as {direct?:boolean}).direct===true;
         const directLink=plan?.path==='commit-canvas-link'&&(plan.request as {direct?:boolean}).direct===true;
         const directOffset=plan?.path==='commit-position-offset'&&(plan.request as {direct?:boolean}).direct===true;
-        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directLink||directOffset))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
+        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directRecord||directLink||directOffset))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
         const workspace=selectWorkspaceView(await parseProjectWorkspace(JSON.stringify(result.workspace)),current.view.id);
         if(!later&&result.status==='committed'&&directNode)
           verifyDirectCanvasNode(workspace,plan.request as {requestId:string;intent:CanvasNodePlan['intent']});
+        if(!later&&result.status==='committed'&&directRecord)
+          verifyDirectRecordCreation(workspace,plan.request as {intent:RecordCreationIntent;expected:RecordCreationExpected});
         if(!later&&result.status==='committed'&&directLink)
           verifyDirectCanvasLink(workspace,plan.request as {requestId:string;intent:CanvasLinkIntent});
         if(!later&&result.status==='committed'&&directOffset)
@@ -897,6 +926,15 @@ function verifyDirectPositionOffset(workspace:Workspace,intent:ProjectPositionOf
     if(!sameValue(actual,expected))throw Error('已提交坐标无法核对，请保留输入。');
   }
 }
+function verifyDirectRecordCreation(workspace:Workspace,request:{intent:RecordCreationIntent;expected:RecordCreationExpected}):void{
+  const {intent,expected}=request,record=workspaceRecord(workspace,intent.recordId);
+  const config=committedDisplay(workspace,intent.viewId),nodes=config?.nodeDisplays.filter(node=>node.entityId===intent.recordId)??[];
+  if(!record||record.id!==expected.record.id||record.typeId!==expected.record.typeId||record.schemaVersion!==expected.record.schemaVersion||
+    !sameValue(record.fields,expected.record.fields)||expected.layerId&&
+    (nodes.length!==1||nodes[0]?.id!==expected.displayId||nodes[0]?.layerId!==expected.layerId)||
+    !expected.layerId&&nodes.length!==0)throw Error('已提交节点无法核对，请保留输入。');
+}
+
 function verifyDirectCanvasNode(workspace:Workspace,request:{requestId:string;intent:CanvasNodePlan['intent']},expected?:CanvasNodePlan):void{
   const ids=canvasNodeRequestIds(request.requestId),recordId=ids('record'),displayId=ids('node-display');
   const target=request.intent.input.target,layerId=target.kind==='initial'?ids('layer'):target.layerId;

@@ -6,7 +6,7 @@ import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import {canvasNodeRequestIds,planCanvasNodeIntent,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {planDirectCanvasLink,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
 import {sameOrderedJson} from '../../../packages/workspace-commands/src/value-equality.js';
-import type {ViewOp} from '../../../packages/view-engine/src/index.js';
+import {inspectAuthoredDisplay,type ViewOp} from '../../../packages/view-engine/src/index.js';
 
 interface GraphProjection {
   readonly snapshot: GraphSnapshot;
@@ -62,6 +62,23 @@ function planningEditor(workspace: Workspace) {
 }
 export function planWorkspaceNode(workspace: Workspace, input: CanvasNodeCreationInput, requestId: string) {
   return planCanvasNodeIntent(planningEditor(workspace), workspace.view, input, canvasNodeRequestIds(requestId));
+}
+export interface RecordCreationIntent {viewId:string;recordId:string;typeId?:string;fields:Record<string,unknown>;name:string;layerId?:string;anchorId?:string;}
+/** Predict only the identities and record that the service must publish. */
+export function expectedRecordCreation(workspace: Workspace, intent: RecordCreationIntent, requestId: string) {
+  const editor=planningEditor(workspace),graph=editor.snapshot;
+  if(workspace.view.id!==intent.viewId||graph.records.has(intent.recordId))throw Error('工作区已变化，请重新操作。');
+  const existing=intent.typeId?editor.schema.getRecordType(intent.typeId):undefined;
+  if(intent.typeId&&!existing)throw Error('所选类型已不存在，请重新选择。');
+  const typeId=existing?.id??`record.default.${requestId}`;
+  const record={id:intent.recordId,typeId,schemaVersion:existing?.version??1,
+    fields:existing?structuredClone(intent.fields):{name:intent.name.trim()||'未命名节点'}};
+  const inspected=inspectAuthoredDisplay(workspace.view);
+  if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
+  const initialize=inspected.status==='absent'&&graph.records.size===0&&graph.relations.size===0;
+  const layerId=initialize?`layer:${requestId}`:inspected.status==='authored'?intent.layerId:undefined;
+  if(inspected.status==='authored'&&!layerId)throw Error('请先创建一个图层。');
+  return {record,...(layerId?{layerId,displayId:`node-display:${requestId}`}:{})};
 }
 export function planWorkspaceLink(workspace: Workspace, intent: CanvasLinkIntent, requestId: string) {
   return planDirectCanvasLink(planningEditor(workspace), workspace.view, intent, workspace.exchangeState.raw.mailuoEditorPreferences, requestId);

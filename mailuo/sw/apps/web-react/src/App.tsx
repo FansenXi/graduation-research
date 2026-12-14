@@ -3756,7 +3756,7 @@ function App(){
       const fields:Record<string,unknown>={};
       for(const field of chosenType?.fields??[]){const raw=Object.hasOwn(values,field.id)?values[field.id]:undefined;const value=raw===undefined&&field.defaultValue!==undefined?field.defaultValue:parseFieldValue(field,raw??'');if(value!==undefined)fields[field.id]=value;}
       const intent={viewId:ws.view.id,recordId:id,...(chosenType?{typeId:chosenType.id}:{}),fields,name:values.name??'',...(authoredConfig||targetId?{layerId:layerForCreation(targetId)}:{}),...(selected?{anchorId:selected}:{})};
-      const plan=await projectService.previewRecordCreation(intent);
+      const plan=await projectService.previewRecordCreation(intent,canCommit);
       if(latestWorkspace.current!==ws)throw Error('工作区已变化，请重新操作。');
       await commitUnifiedHistory(ws,{kind:'edit',operations:[]},canCommit,undefined,undefined,undefined,undefined,()=>projectService.commitRecordCreation(plan),{kind:'record',id:plan.record.id,typeId:typeIdRef.current,fieldIds:Object.keys(plan.record.fields),wasNew:true});
       const next=latestWorkspace.current;

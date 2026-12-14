@@ -44,7 +44,7 @@ export {projectSessionIds};
 const encoder = new TextEncoder();
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
-const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
+const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directRecordCreation:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
 // Only the local HTTP adapter can pass these symbols. Every workspace given to
 // authorityReply comes directly from this authority's history API, which has
 // already validated and deeply frozen it. The adapter immediately serializes
@@ -358,6 +358,63 @@ function captureDirectPositionOffset(input){
       !item.position||!Number.isFinite(item.position.x)||!Number.isFinite(item.position.y)||!sameValue(item,{node:item.node,position:item.position})))
     throw Error('坐标直接提交请求无效');
   return request;
+}
+
+
+// A form may supply an entity ID, but never a history operation or generated
+// display ID. Bind the expected effect to the request and check it against
+// the authority's own plan before publishing.
+function captureDirectRecordCreation(input){
+  const request=clone(input),{expectedRevision,requestId,expectedWorkspaceSha256,intent,expected}=request??{};
+  const {viewId,recordId,typeId,fields,name,layerId,anchorId}=intent??{};
+  const exactIntent={viewId,recordId,...(Object.hasOwn(intent??{},'typeId')?{typeId}:{}),fields,name,
+    ...(Object.hasOwn(intent??{},'layerId')?{layerId}:{}),...(Object.hasOwn(intent??{},'anchorId')?{anchorId}:{})};
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||typeof requestId!=='string'||!uuid.test(requestId)||
+    typeof expectedWorkspaceSha256!=='string'||!/^[a-f0-9]{64}$/.test(expectedWorkspaceSha256)||
+    ![viewId,recordId].every(value=>typeof value==='string'&&value.trim())||typeof name!=='string'||
+    !fields||typeof fields!=='object'||Array.isArray(fields)||
+    [typeId,layerId,anchorId].some(value=>value!==undefined&&(typeof value!=='string'||!value.trim()))||
+    !expected||typeof expected!=='object'||Array.isArray(expected)||!sameValue(intent,exactIntent)||
+    !sameValue(request,{direct:true,expectedRevision,requestId,expectedWorkspaceSha256,intent,expected}))
+    throw Error('节点创建直接提交请求无效');
+  requireJsonValue(request,'direct record creation request');
+  return request;
+}
+
+// Both workflows run the same complete transaction planner. Direct requests
+// use IDs derived from their request UUID so they can be verified on recovery.
+function planRecordCreationAction(current,intent,createId){
+  requireJsonValue(intent,'record creation');
+  const decoded=projectSession(current),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent?.viewId);
+  if(!view||typeof intent.recordId!=='string'||!intent.recordId.trim()||!intent.fields||typeof intent.fields!=='object'||Array.isArray(intent.fields))throw Error('节点创建输入无效');
+  const graph=decoded.snapshot,existing=intent.typeId?decoded.schema.getRecordType(intent.typeId):undefined;
+  if(graph.records.has(intent.recordId))throw Error('节点标识已存在，请重新操作。');
+  if(intent.typeId&&!existing)throw Error('所选类型已不存在，请重新选择。');
+  const typeId=existing?.id??createId('type');
+  const graphOperations=existing?[{type:'record.upsert',value:{id:intent.recordId,typeId,schemaVersion:existing.version,fields:intent.fields}}]:
+    defaultNodeOperations(decoded,{recordId:intent.recordId,typeId,name:typeof intent.name==='string'?intent.name:''});
+  const inspected=inspectAuthoredDisplay(view);
+  if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
+  const initialize=inspected.status==='absent'&&graph.records.size===0&&graph.relations.size===0;
+  const initialConfig=initialize?createInitialAuthoredLayer(view,graph,{nodes:[],edges:[]},createId):undefined;
+  let operations=[...graphOperations],layerId,displayId;
+  if(inspected.status==='authored'||initialConfig){
+    layerId=initialConfig?.layers[0]?.id??intent.layerId;
+    if(!layerId)throw Error('请先创建一个图层。');
+    displayId=createId('node-display');
+    const created=planNewLayerDisplay(graph,view,{graphOperations,initialConfig,
+      display:{kind:'node',id:displayId,recordId:intent.recordId,layerId}});
+    const rawConfig=withInitialLayerDepths(inspected,created);
+    const baseline=inspected.status==='authored'?inspected.config:initialConfig??rawConfig;
+    const config=assignNewManualLayerPositions(baseline,rawConfig);
+    operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]});
+  }else if(view.semanticProjection!==undefined&&decoded.views.length){
+    const projection={nodes:[{renderId:`record:${intent.recordId}`,entityId:intent.recordId,kind:'record'}],edges:[]};
+    const updated=new IncrementalLayout().compute(projection,view,{anchorId:intent.anchorId});
+    operations.push({type:'view.edit',viewId:view.id,operations:[{type:'position.set',id:intent.recordId,...updated.positions[intent.recordId]}]});
+  }
+  const record=graphOperations.find(op=>op.type==='record.upsert').value;
+  return {action:{kind:'edit',operations},record,typeId,...(layerId?{layerId,displayId}:{})};
 }
 
 // A picked point in an established view only appends one display. Keep the
@@ -1070,37 +1127,11 @@ export class LocalProjectAuthority {
     return this.#enqueue(session,async()=>{
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
-      const intent=clone(input.intent);requireJsonValue(intent,'record creation');
-      const decoded=projectSession(current),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
-      if(!view||typeof intent.recordId!=='string'||!intent.recordId.trim()||!intent.fields||typeof intent.fields!=='object'||Array.isArray(intent.fields))throw Error('节点创建输入无效');
-      const graph=decoded.snapshot,existing=intent.typeId?decoded.schema.getRecordType(intent.typeId):undefined;
-      if(intent.typeId&&!existing)throw Error('所选类型已不存在，请重新选择。');
-      const typeId=existing?.id??`record.default.${randomUUID()}`;
-      const graphOperations=existing?[{type:'record.upsert',value:{id:intent.recordId,typeId,schemaVersion:existing.version,fields:intent.fields}}]:
-        defaultNodeOperations(decoded,{recordId:intent.recordId,typeId,name:typeof intent.name==='string'?intent.name:''});
-      const inspected=inspectAuthoredDisplay(view);
-      if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
-      const initialize=inspected.status==='absent'&&graph.records.size===0&&graph.relations.size===0;
-      const initialConfig=initialize?createInitialAuthoredLayer(view,graph,{nodes:[],edges:[]},kind=>`${kind}:${randomUUID()}`):undefined;
-      let operations=[...graphOperations],layerId;
-      if(inspected.status==='authored'||initialConfig){
-        layerId=initialConfig?.layers[0]?.id??intent.layerId;
-        if(!layerId)throw Error('请先创建一个图层。');
-        const created=planNewLayerDisplay(graph,view,{graphOperations,initialConfig,
-          display:{kind:'node',id:`node-display:${randomUUID()}`,recordId:intent.recordId,layerId}});
-        const rawConfig=withInitialLayerDepths(inspected,created);
-        const baseline=inspected.status==='authored'?inspected.config:initialConfig??rawConfig;
-        const config=assignNewManualLayerPositions(baseline,rawConfig);
-        operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]});
-      }else if(view.semanticProjection!==undefined&&decoded.views.length){
-        const projection={nodes:[{renderId:`record:${intent.recordId}`,entityId:intent.recordId,kind:'record'}],edges:[]};
-        const updated=new IncrementalLayout().compute(projection,view,{anchorId:intent.anchorId});
-        operations.push({type:'view.edit',viewId:view.id,operations:[{type:'position.set',id:intent.recordId,...updated.positions[intent.recordId]}]});
-      }
-      const action={kind:'edit',operations};
-      await preparePreview(api,current,input.requestId,action);
-      const previewId=randomUUID();registerPreview(session,previewId,{kind:'record-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
-      return {previewId,revision:current.revision,intent,typeId,...(layerId?{layerId}:{}),record:graphOperations.find(op=>op.type==='record.upsert').value};
+      const intent=clone(input.intent);
+      const plan=planRecordCreationAction(current,intent,kind=>kind==='type'?`record.default.${randomUUID()}`:`${kind}:${randomUUID()}`);
+      await preparePreview(api,current,input.requestId,plan.action);
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'record-creation',clientId,revision:current.revision,requestId:input.requestId,intent,action:plan.action,canCommit:true});
+      return {previewId,revision:current.revision,intent,typeId:plan.typeId,...(plan.layerId?{layerId:plan.layerId}:{}),record:plan.record};
     });
   }
 
@@ -1341,7 +1372,8 @@ export class LocalProjectAuthority {
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
       const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
       const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:
-        {kind:receiptKind,intent:clone(input.intent),...(['direct-canvas-node','direct-canvas-link','direct-position-offset'].includes(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
+        {kind:receiptKind,intent:clone(input.intent),...(['direct-canvas-node','direct-canvas-link','direct-position-offset','direct-record-creation'].includes(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
+          ...(mode==='direct-record-creation'?{expected:clone(input.expected)}:{}),
           ...(confirmationKinds.has(kind)?{confirmManualLayout:input.confirmManualLayout===true}:{})};
       const externalRequest={workspaceId:session.manifest.projectId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
@@ -1390,6 +1422,12 @@ export class LocalProjectAuthority {
           const plan=await planFieldAction(session,clientId,api,current,input);
           preview={...plan,canCommit:true};
           action=plan.action;
+        }else if(mode==='direct-record-creation'){
+          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+          const plan=planRecordCreationAction(current,input.intent,kind=>kind==='type'?`record.default.${input.requestId}`:`${kind}:${input.requestId}`);
+          const expected={record:plan.record,...(plan.layerId?{layerId:plan.layerId,displayId:plan.displayId}:{})};
+          if(!sameValue(expected,input.expected))throw Error('节点创建结果已变化，请重新操作。');
+          preview={...plan,canCommit:true};action=plan.action;
         }else if(mode==='direct-canvas-node'){
           if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
           const plan=await planCanvasNodeAction(current,input.intent,canvasNodeRequestIds(input.requestId));
@@ -1451,7 +1489,10 @@ export class LocalProjectAuthority {
     return this.#commitPlanned(sessionId,clientId,input,'canvas-node',replyFormat);
   }
   async commitLayerAction(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'layer-action',replyFormat);}
-  async commitRecordCreation(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'record-creation',replyFormat);}
+  async commitRecordCreation(sessionId,clientId,input,replyFormat){
+    if(input?.direct===true)return this.#commitPlanned(sessionId,clientId,captureDirectRecordCreation(input),'record-creation',replyFormat,'direct-record-creation');
+    return this.#commitPlanned(sessionId,clientId,input,'record-creation',replyFormat);
+  }
   async commitRelationCreation(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'relation-creation',replyFormat);}
   async commitPositionOffset(sessionId,clientId,input,replyFormat){
     if(input?.direct===true)return this.#commitPlanned(sessionId,clientId,captureDirectPositionOffset(input),'position-offset',replyFormat,'direct-position-offset');
