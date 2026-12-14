@@ -61,21 +61,41 @@ export class ProjectClient {
     return value as T;
   }
   private rememberClient():void{sessionStorage.setItem(`mailuo.service-client.v1:${this.sessionId}`,this.clientId);}
+  private get pendingKey(){return `mailuo.pending-request.v1:${this.sessionId}`;}
   pending():PendingProjectRequest|undefined{
-    const raw=sessionStorage.getItem(`mailuo.pending-request.v1:${this.sessionId}`);if(!raw)return;
+    const raw=sessionStorage.getItem(this.pendingKey);
+    return raw?this.decodePending(raw):undefined;
+  }
+  private decodePending(raw:string):PendingProjectRequest{
     const value=JSON.parse(raw) as PendingProjectRequest;
     if(value.version!==1||value.sessionId!==this.sessionId||typeof value.clientId!=='string'||typeof value.path!=='string'||!value.request)
       throw Error('待核对的请求记录无效，请保留当前数据。');
     return value;
   }
-  private reserve(path:string,request:unknown):void{
-    const existing=this.pending();
-    if(existing&&(existing.path!==path||JSON.stringify(existing.request)!==JSON.stringify(request)))throw Error('请先核对先前请求的结果。');
-    if(!existing)sessionStorage.setItem(`mailuo.pending-request.v1:${this.sessionId}`,JSON.stringify({version:1,sessionId:this.sessionId,clientId:this.clientId,path,request}));
+  private pendingText(path:string,body:string):string{
+    // Both fragments are JSON.stringify results. Embed the exact wire body
+    // as the last member of the existing v1 record, without encoding it twice.
+    const header=JSON.stringify({version:1,sessionId:this.sessionId,clientId:this.clientId,path});
+    return header.slice(0,-1)+',"request":'+body+'}';
+  }
+  private reserve(path:string,request:unknown):string{
+    const existing=this.pending(),body=JSON.stringify(request);
+    if(!body)throw Error('待保存的请求无效。');
+    if(existing&&(existing.path!==path||JSON.stringify(existing.request)!==body))throw Error('请先核对先前请求的结果。');
+    if(!existing)sessionStorage.setItem(this.pendingKey,this.pendingText(path,body));
+    return body;
   }
   private release(path:string,request:unknown):void{
-    const existing=this.pending();
-    if(existing&&existing.path===path&&JSON.stringify(existing.request)===JSON.stringify(request))sessionStorage.removeItem(`mailuo.pending-request.v1:${this.sessionId}`);
+    const raw=sessionStorage.getItem(this.pendingKey);
+    if(!raw)return;
+    const body=JSON.stringify(request);
+    // Read storage again, even after success. A later writer may own it.
+    // Recovered sessions may have a different client ID or key order.
+    if(body?.[0]!=='{'||raw!==this.pendingText(path,body)){
+      const existing=this.decodePending(raw);
+      if(existing.path!==path||JSON.stringify(existing.request)!==body)return;
+    }
+    sessionStorage.removeItem(this.pendingKey);
   }
   acknowledge(path:string,request:unknown):void{this.release(path,request);}
   static async list():Promise<RemoteProjectListing[]>{const token=this.token();return this.value(await this.send(token,'/api/sessions'));}
@@ -150,8 +170,8 @@ export class ProjectClient {
   }
   async commitPlan(path:string,input:unknown,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
     const request=structuredClone(input);let response:Response;
-    this.reserve(path,request);
-    try{response=await this.request(path,{method:'POST',headers:commitHeaders(base),body:JSON.stringify(request)});}
+    const body=this.reserve(path,request);
+    try{response=await this.request(path,{method:'POST',headers:commitHeaders(base),body});}
     catch{throw new ProjectPlanResultUnknown(path,request);}
     if(response.status>=500||response.status===408||response.status===429)throw new ProjectPlanResultUnknown(path,request);
     if(!response.ok){
@@ -166,9 +186,9 @@ export class ProjectClient {
   }
   async commit(input:RemoteHistoryRequest,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
     const request=structuredClone(input);
-    this.reserve('commit',request);
+    const body=this.reserve('commit',request);
     let response:Response;
-    try{response=await this.request('commit',{method:'POST',headers:commitHeaders(base),body:JSON.stringify(request)});}
+    try{response=await this.request('commit',{method:'POST',headers:commitHeaders(base),body});}
     catch{throw new ProjectResultUnknown(request);}
     if(response.status>=500||response.status===408||response.status===429)throw new ProjectResultUnknown(request);
     if(!response.ok){
