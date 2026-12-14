@@ -30,7 +30,11 @@ async function fixture(t){
       assert.equal(path,'commit-live-style');
       return authority.commitLiveStyle(sessionId,clientId,request);
     },
-    commit:request=>authority.commit(sessionId,clientId,request)};
+    commit:request=>authority.commit(sessionId,clientId,request),
+    async commitAction(action,base){
+      const request={requestId:crypto.randomUUID(),expectedRevision:base.revision,action:structuredClone(action)};
+      return {request,result:await this.commit(request)};
+    }};
   host.workspace=await service.bindRemote(client,opened,opened.name);
   const view=opened.workspace.views[0],displayId=view.authoredDisplay.relationDisplays[0].id;
   const anchor={kind:'edge',displayId};

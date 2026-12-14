@@ -184,8 +184,18 @@ export class ProjectClient {
     }
     try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectPlanResultUnknown(path,request);}
   }
+  /** New edits own their input until verification. Only hand the detached
+   * request back alongside its reply or in the recovery error. */
+  async commitAction(action:HistoryAction,base:RemoteProjectSnapshot,encoded:CommitWorkspaceText){
+    const request={expectedRevision:base.revision,requestId:crypto.randomUUID(),action:structuredClone(action)};
+    const result=await this.sendHistory(request,base,encoded);
+    return {request,result};
+  }
+  /** Replay accepts an existing identity supplied by the caller. */
   async commit(input:RemoteHistoryRequest,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
-    const request=structuredClone(input);
+    return this.sendHistory(structuredClone(input),base,encoded);
+  }
+  private async sendHistory(request:RemoteHistoryRequest,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult>{
     const body=this.reserve('commit',request);
     let response:Response;
     try{response=await this.request('commit',{method:'POST',headers:commitHeaders(base),body});}

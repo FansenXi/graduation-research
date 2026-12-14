@@ -3,7 +3,7 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const code=await build({entryPoints:['apps/web-react/src/project-client.ts'],bundle:true,format:'esm',write:false});
-const {ProjectClient,ProjectPlanResultUnknown}=await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].contents).toString('base64'));
+const {ProjectClient,ProjectPlanResultUnknown,ProjectResultUnknown}=await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].contents).toString('base64'));
 
 function fixture(t){
   const storage=new Map(),sent=[],sessionId='会话 "ß"\\',clientId='client }"quoted"',client=new ProjectClient('token',sessionId,clientId);
@@ -81,4 +81,33 @@ test('lost replies retain a detached request with the exact bytes sent even if t
   assert.equal(sent[0].reserved,storage.get(key));assert.equal(sent[0].body,body);
   client.acknowledge('commit-test',request);assert.ok(storage.get(key));
   assert.equal(JSON.stringify(client.pending().request),body);
+});
+
+test('new history actions are detached once, then verified or recovered against the same original request',async t=>{
+  const {client,request,sent,disconnect}=fixture(t);
+  const {action}=request,original=structuredClone(action),clone=structuredClone;
+  let copies=0;
+  t.mock.method(globalThis,'structuredClone',(value,...args)=>{
+    if(value?.kind==='edit'||value?.action?.kind==='edit')copies++;
+    return clone(value,...args);
+  });
+  const running=client.commitAction(action,{revision:32});
+  action.operations.length=0;
+  const {request:captured,result}=await running;
+  assert.equal(copies,1);assert.deepEqual(captured.action,original);
+  assert.equal(captured.expectedRevision,32);assert.equal(result.status,'unchanged');
+  assert.equal(sent[0].body,JSON.stringify(captured));
+  client.acknowledge('commit',captured);
+  assert.equal(client.pending(),undefined);
+  disconnect();
+  const lost=client.commitAction(original,{revision:33});
+  original.operations[0].fields.title='next';
+  await assert.rejects(lost,error=>{
+    assert.ok(error instanceof ProjectResultUnknown);
+    assert.equal(JSON.stringify(error.request),sent[1].body);
+    assert.equal(JSON.stringify(client.pending().request),sent[1].body);
+    assert.notEqual(error.request.requestId,captured.requestId);
+    assert.equal(error.request.expectedRevision,33);
+    assert.deepEqual(error.request.action,captured.action);return true;
+  });
 });

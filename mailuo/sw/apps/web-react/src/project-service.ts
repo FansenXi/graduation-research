@@ -693,17 +693,26 @@ export class ProjectService {
       if(remote.pending||remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
       if(!current||host.readOnly||this.#editing||!matchesSnapshot(current,remote.snapshot))throw Error('工作区与项目服务不一致，请保留输入');
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
-      const request={expectedRevision:remote.snapshot.revision,requestId:crypto.randomUUID(),action:structuredClone(action)};
       this.#editing=true;this.#mutation++;
-      let received=false,published=false;
+      let received:RemoteHistoryRequest|undefined,published=false;
       try{
         const encoded=new CommitWorkspaceText();
-        const result=await remote.client.commit(request,remote.snapshot,encoded);received=true;published=result.status==='committed';
+        const {request,result}=await remote.client.commitAction(action,remote.snapshot,encoded);
+        received=request;published=result.status==='committed';
         const workspace=selectWorkspaceView(await parseProjectWorkspace(encoded.take(result),graphCandidate(current,remote.snapshot,result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
         remote.client.acknowledge('commit',request);remote.snapshot=result;
         return {state:this.historyState()!,workspace};
-      }catch(error){if(error instanceof ProjectResultUnknown||received){remote.pending=request;const outcome=published?'committed':'unknown';this.#host().outcome(outcome);throw new ProjectEditOutcomeError(outcome,true);}throw error;}
+      }catch(error){
+        const pending=error instanceof ProjectResultUnknown?error.request:received;
+        if(pending){
+          remote.pending=pending;
+          const outcome=published?'committed':'unknown';
+          this.#host().outcome(outcome);
+          throw new ProjectEditOutcomeError(outcome,true);
+        }
+        throw error;
+      }
       finally{this.#editing=false;}
     }
     throw Error('项目服务尚未连接');
