@@ -25,9 +25,10 @@ export function checkTopicParents(nodes:readonly Display[]):void{
  * children. Keep only links whose endpoints still travel together. For copies,
  * use the supplied ID map exclusively, even if an original ID is present at
  * the destination. A parent that loses its last child no longer folds. */
-export function retainTopicParents(nodes:Display[],mapping?:ReadonlyMap<string,string>):Display[]{
+export function retainTopicParents(nodes:Display[],mapping?:ReadonlyMap<string,string>,existing:readonly Display[]=[]):Display[]{
   if(!nodes.some(node=>node.mailuoParentDisplayId||node.mailuoCollapsed))return nodes;
-  const layers=new Map(nodes.map(node=>[node.id,node.layerId]));
+  const layers=new Map(existing.map(node=>[node.id,node.layerId]));
+  for(const node of nodes)layers.set(node.id,node.layerId);
   const parents=new Set<string>();
   const next=nodes.map(node=>{
     const previous=node.mailuoParentDisplayId;
