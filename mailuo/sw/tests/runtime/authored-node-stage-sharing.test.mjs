@@ -105,3 +105,22 @@ test('edge direction extensions stay detached between branches and repeated read
  assert.equal(resolver.resolveEdge(sender).style.direction.extension.items.get('key').note,'保留');
  assert.equal(direction.extension.items.get('key').note,'保留');
 });
+
+test('a prepared resolver is independent of the original view, graph and schema before its first lookup',()=>{
+  const {view,snapshot,schema}=input(),id=view.id;
+  const resolver=prepareAuthoredStyles(view,snapshot,{schema});
+  view.id='changed';
+  view.authoredStyles.node.defaults.labels.overview.fields[0].fieldId='shelf';
+  view.authoredDisplay.nodeDisplays.length=0;
+  snapshot.records.get('person:a').fields.name='外部改动';
+  for(const type of schema.recordTypes){
+    for(const field of type.fields)field.dataType='quantity';
+    type.id='replaced';
+  }
+  const result=resolver.resolveNode({nodeDisplayId:'node:a:letters',stage:'overview'});
+  assert.equal(result.status,'resolved');
+  assert.equal(result.viewId,id);
+  assert.equal(result.label.text,'甲');
+  assert.equal(result.style.fill,'#778899');
+  assert.equal(result.style.labels.overview.fields[0].fieldId,'name');
+});

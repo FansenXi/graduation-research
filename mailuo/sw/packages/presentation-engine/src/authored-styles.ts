@@ -65,14 +65,22 @@ function matches(match:AuthoredStyleMatch,layerId:string,typeId:string,fields:Re
   return true;
 }
 
+// Keep unusual JS inputs detached too, including values from an untyped caller.
+function captureName<T extends string>(value:T):T{
+  return typeof value==='string'?value:structuredClone(value);
+}
+
 /** Parse and index once when view/graph changes; cache each target and return isolated results. */
 export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayGraph,
   options:AuthoredStylePreparationOptions={}):PreparedAuthoredStyles{
-  const viewCopy=structuredClone(view),inspection=inspectAuthoredStyles(viewCopy);
+  // The two inspectors already detach their own extension slots. Keep only
+  // the view ID alongside them; a resolver never reads unrelated view data.
+  const viewId=captureName(view.id);
+  const inspection=inspectAuthoredStyles(view);
   if(inspection.status!=='authored')return inspection;
   const snapshot:AuthoredDisplayGraph={records:structuredClone(graph.records),relations:structuredClone(graph.relations)};
   const styles=inspection.config;
-  const {displays,nodes,targetIssues,issues}=inspectAuthoredStyleTargets(viewCopy,styles,snapshot);
+  const {displays,nodes,targetIssues,issues}=inspectAuthoredStyleTargets(view,styles,snapshot);
   const knownTargets=styleTargets(styles),invalidated=new Map<string,AuthoredStyleTarget>();
   for(const target of options.invalidatedTargets??[]){
     const key=authoredStyleTargetKey(target),known=knownTargets.get(key);
@@ -84,8 +92,10 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const stale=(target:AuthoredStyleTarget)=>invalidated.has(authoredStyleTargetKey(target));
   const edgeLayers=new Map(styles.edge?.layers?.map(layer=>[layer.layerId,layer.style])??[]);
   const nodeLayers=new Map(styles.node?.layers?.map(layer=>[layer.layerId,layer.style])??[]);
-  const schema=options.schema===undefined?undefined:structuredClone(options.schema);
-  const fieldTypes=new Map(schema?.recordTypes.map(type=>[type.id,new Map(type.fields.map(field=>[field.id,field.dataType]))])??[]);
+  // Labels only depend on scalar field kinds. Do not retain the source
+  // schema or copy role constraints, presentation bags and validation lists.
+  const fieldTypes=new Map(options.schema?.recordTypes.map(type=>[captureName(type.id),
+    new Map(type.fields.map(field=>[captureName(field.id),captureName(field.dataType)]))])??[]);
   const edgeDisplays=new Map(styles.edge?.displays?.map(display=>[display.displayId,display])??[]);
   const nodeDisplays=new Map(styles.node?.displays?.map(node=>[node.nodeDisplayId,node.style])??[]);
   const edgeRules=ordered(styles.edge?.rules??[]),nodeRules=ordered(styles.node?.rules??[]);
@@ -152,7 +162,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     }
     const direction=resolveDirection(style.direction,relation.roles,snapshot.records,branch?.role);
     const effectiveColor=style.color===undefined?undefined:style.lightness===undefined?style.color:colorAtLightness(style.color,style.lightness);
-    return {status:'resolved',viewId:viewCopy.id,displayId:display.id,...(branch?{branchId:branch.id,role:branch.role,participantId:branch.participantId}:{}),
+    return {status:'resolved',viewId,displayId:display.id,...(branch?{branchId:branch.id,role:branch.role,participantId:branch.participantId}:{}),
       layerId:display.layerId,relationId:display.relationId,style,sources,effectiveColor,direction};
   }
   function cachedNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
@@ -220,7 +230,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     if(style.labels)for(const stage of labelStages){
       const spec=style.labels[stage];if(spec!==undefined)style.labels[stage]=structuredClone(spec);
     }
-    return {status:'resolved',viewId:viewCopy.id,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources};
+    return {status:'resolved',viewId,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources};
   }
   return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode,
     layoutEdgeLabel,layoutNodeLabel};
