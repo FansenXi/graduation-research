@@ -139,6 +139,9 @@ export async function parseWorkspace(text: string): Promise<Workspace> {
 // Only handles sealed at the service boundary can be carried forward. No
 // view, context, mutable exchange document or history is kept in this index.
 const publishedGraphs=new WeakMap<GraphProjection,string>();
+export function isPublishedGraph(editor:GraphProjection):boolean{
+  return publishedGraphs.has(editor);
+}
 function sameRows(a:ReadonlyMap<string,unknown>,b:ReadonlyMap<string,unknown>){
   if(a.size!==b.size)return false;
   const rows=b.values();

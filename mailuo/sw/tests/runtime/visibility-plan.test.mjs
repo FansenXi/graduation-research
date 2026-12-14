@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+
+const root=fileURLToPath(new URL('../..',import.meta.url));
+const {outputFiles}=await build({bundle:true,platform:'node',format:'esm',write:false,stdin:{resolveDir:root,contents:`
+  export {parseProjectWorkspace,parseWorkspace,selectWorkspaceView} from './apps/web-react/src/workspace.ts';
+  export {readPanelData} from './apps/web-react/src/editor-panel-data.ts';
+  export {planCanvas} from './apps/web-react/src/visibility-plan.ts';
+  export {composePreparedAuthoredSpatial} from './packages/spatial-engine/src/index.ts';
+`}});
+const {parseProjectWorkspace,parseWorkspace,selectWorkspaceView,readPanelData,planCanvas,composePreparedAuthoredSpatial}=await import(
+  'data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+const input=JSON.parse(await readFile(new URL('../fixtures/context-restore-refresh-v3.json',import.meta.url),'utf8'));
+const measure=labels=>labels;
+const changed=(update,base=input)=>{const value=structuredClone(base);update(value.views[0].authoredDisplay,value);return JSON.stringify(value);};
+async function first(){
+  const ws=await parseProjectWorkspace(JSON.stringify(input));
+  const data=readPanelData(ws.editor);
+  const initial=planCanvas('here',ws,data,measure);
+  assert.ok(initial);
+  return {ws,data,initial};
+}
+
+test('hiding and revealing layers preserve the complete registry and match a fresh composition',async()=>{
+  const {ws,data,initial}=await first();
+  const layout=await initial.plan.layout();
+  let previous=initial;
+  for(const mask of [[true,false],[false,true],[false,false],[true,true]]){
+    const next=await parseProjectWorkspace(changed(d=>d.layers.forEach((l,i)=>{l.visible=mask[i];})),ws);
+    const reused=planCanvas('here',next,data,measure,previous);
+    const fresh=planCanvas('here',next,data,measure);
+    assert.strictEqual(reused.plan.registry,initial.plan.registry);
+    assert.deepEqual(reused.plan.base,fresh.plan.base);
+    assert.deepEqual(reused.plan.base.config.layers.map(l=>l.visible),mask);
+    const updated=composePreparedAuthoredSpatial({...reused.plan.base,layout},{useAuthoredLayerDepth:true});
+    const independent=composePreparedAuthoredSpatial({...fresh.plan.base,layout:await fresh.plan.layout()},{useAuthoredLayerDepth:true});
+    assert.deepEqual(updated,independent);
+    assert.ok(updated.graph.nodes.every(n=>mask[updated.config.layers.findIndex(l=>l.id===n.layerId)]));
+    next.view.authoredDisplay.layers[0].name='external';
+    assert.notEqual(reused.plan.base.config.layers[0].name,'external');
+    previous=reused;
+  }
+  assert.deepEqual(initial.plan.base.config,input.views[0].authoredDisplay);
+});
+
+test('a new font footprint, renamed layer, new view, different graph or scope cannot reuse stale inputs',async()=>{
+  const {ws,data,initial}=await first();
+  const toggled=await parseProjectWorkspace(changed(d=>{d.layers[0].visible=false;}),ws);
+  const bigger=labels=>{for(const label of labels.nodes.values())label.width+=24;return labels;};
+  const updated=planCanvas('here',toggled,data,bigger,initial);
+  assert.notEqual(updated.plan.base.layoutKey,initial.plan.base.layoutKey);
+  assert.equal(updated.plan.base.layoutKey,planCanvas('here',toggled,data,bigger).plan.base.layoutKey);
+  for(const update of [
+    d=>{d.layers[0].name='收件人';},
+    d=>d.layers.reverse(),
+    d=>{d.nodeDisplays[0].extra={text:'备注'};},
+    (d,raw)=>{raw.records[0].fields.name='更名';},
+    (d,raw)=>{raw.schema.recordTypes[0].extra='元数据';},
+    (d,raw)=>{raw.views[0].extra='其他';},
+  ]){
+    const next=await parseProjectWorkspace(changed(update),ws);
+    const panel=readPanelData(next.editor,data);
+    const plan=planCanvas('here',next,panel,measure,initial);
+    assert.notStrictEqual(plan.plan.registry,initial.plan.registry,String(update));
+    assert.deepEqual(plan.plan.base,planCanvas('here',next,panel,measure).plan.base);
+  }
+  assert.notStrictEqual(planCanvas('another',toggled,data,measure,initial).plan.registry,initial.plan.registry);
+  const second=selectWorkspaceView(toggled,input.views[1].id);
+  assert.notStrictEqual(planCanvas('here',second,data,measure,initial).plan.registry,initial.plan.registry);
+  const arbitrary=await parseWorkspace(JSON.stringify(input)),unknown=readPanelData(arbitrary.editor);
+  const prior=planCanvas('here',arbitrary,unknown,measure);
+  assert.notStrictEqual(planCanvas('here',arbitrary,unknown,measure,prior).plan.registry,prior.plan.registry);
+  assert.equal(planCanvas('here',arbitrary,data,measure,initial),undefined);
+});

@@ -1,11 +1,12 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,planAuthoredSpatial,selectAuthoredSpatial,
+import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,selectAuthoredSpatial,
   type AuthoredSpatialResult,type PreparedAuthoredSpatial,type ReusableAuthoredLayout} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
 import type {Workspace} from './workspace.js';
+import {planCanvas,type CanvasPlan} from './visibility-plan.js';
 import type {EditorPanelData} from './editor-panel-data.js';
 
 export type DisplayScope=ReadonlyMap<string,ReadonlySet<string>>;
@@ -79,22 +80,19 @@ export function useAuthoredCanvas(
 
 type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
 
-/** Only geometry crosses revisions. The plan owns cloned inputs for this
- * render; an identical layout key does not imply identical labels or styles. */
+/** Keep geometry by layout key. Additional reuse needs an identical
+ * graph and proof that only layer visibility changed in the same view. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
   data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
   sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
   const [failure,setFailure]=useState<{token:object;message:string}>();
+  const committed=useRef<CanvasPlan|undefined>(undefined);
   const request=useMemo(()=>{
-    if(!scope||!workspace||!data||workspace.editor!==data.editor)return;
+    if(!scope||!workspace||!data)return;
     try{
-      // The panel snapshot and schema are already detached from this editor.
-      // planAuthoredSpatial takes its own copy before any asynchronous work.
-      const plan=planAuthoredSpatial({view:workspace.view,snapshot:data.snapshot,
-        schema:data.definitions,presentation:workspace.presentation,measureLabels:measureAuthoredLayoutLabels});
-      if(plan.status!=='authored')return;
-      return {plan,token:{}};
+      const next=planCanvas(scope,workspace,data,measureAuthoredLayoutLabels,committed.current);
+      if(next)return {next,plan:next.plan,token:{}};
     }catch(error){return {error:String(error)};}
   },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
   const plan=request?.plan;
@@ -111,6 +109,10 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   },[plan,cached]);
   const placed=cached?.layout??immediate?.layout;
   const hit=!!placed;
+  // Never publish speculative inputs or a stale async result to a new render.
+  useLayoutEffect(()=>{
+    committed.current=placed?request?.next:undefined;
+  },[placed,request]);
   useEffect(()=>{
     if(!scope){
       setLayout(undefined);setFailure(undefined);return;
