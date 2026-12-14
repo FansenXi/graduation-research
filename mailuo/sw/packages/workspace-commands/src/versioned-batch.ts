@@ -5,6 +5,7 @@ import {citationOperationRegistry,prepareCitationBatchV2} from '../../citation-e
 import {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,
   undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
 import {sameValue} from './value-equality.js';
+import {checkJsonData} from './json-data.js';
 import {validateWorkspaceJson} from './workspace-validation.js';
 import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
@@ -32,26 +33,20 @@ export function assertGenericWritePreservesSnapshot(workspace:unknown):void{
     throw Error('named snapshot cannot be written by the generic CLI; import and restore it in the browser');
 }
 
-function assertPlainData(value:unknown,path:string,seen=new Set<object>()):void{
-  if(!value||typeof value!=='object')return;
-  if(seen.has(value))throw Error(`${path} contains a cycle`);
-  if(!Array.isArray(value)&&Object.getPrototypeOf(value)!==Object.prototype)throw Error(`${path} is not a plain JSON object`);
-  seen.add(value);
-  for(const [key,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))){
-    if(Array.isArray(value)&&key==='length')continue;
-    if(!descriptor.enumerable||!('value' in descriptor))throw Error(`${path}.${key} is not a JSON data property`);
-    assertPlainData(descriptor.value,`${path}.${key}`,seen);
-  }
-  seen.delete(value);
+// The round-trip check already produced an independent copy. Preserve it
+// for the transaction instead of cloning the same input again before await.
+function captureJson<T>(value:T,label:string):{text:string;captured:T}{
+  checkJsonData(value,label,new Set(),true);
+  let text;
+  try{text=JSON.stringify(value);}catch(error){throw Error(`${label} is not a JSON value: ${error instanceof Error?error.message:String(error)}`);}
+  const captured=typeof text==='string'?JSON.parse(text):undefined;
+  if(typeof text!=='string'||!sameValue(captured,value))throw Error(`${label} contains values that cannot be preserved as JSON`);
+  return {text,captured};
 }
 
 /** Reject JS values which stringify would otherwise silently change. */
 export function requireJsonValue(value:unknown,label='workspace'):string{
-  assertPlainData(value,label);assertPreservableJson(value,label);
-  let text;
-  try{text=JSON.stringify(value);}catch(error){throw Error(`${label} is not a JSON value: ${error instanceof Error?error.message:String(error)}`);}
-  if(typeof text!=='string'||!sameValue(JSON.parse(text),value))throw Error(`${label} contains values that cannot be preserved as JSON`);
-  return text;
+  return captureJson(value,label).text;
 }
 /** V2 is JSON, so reject JS values which stringify would otherwise silently change. */
 export async function validateWorkspaceV2Value(workspace:unknown){
@@ -227,9 +222,9 @@ type PrepareV3=(decoded:Awaited<ReturnType<typeof decodeWorkspaceV3>>,operations
 
 /** Capture inputs before asynchronous validation and never return a stale transaction. */
 export async function prepareVersionedBatch(workspace:unknown,operations:unknown,options:{preview?:boolean},prepareV3:PrepareV3):Promise<VersionedWorkspaceBatchResult>{
-  const workspaceText=requireJsonValue(workspace);
-  requireJsonValue(operations,'operations');requireJsonValue(options,'options');
-  const capturedWorkspace=structuredClone(workspace),capturedOperations=structuredClone(operations),capturedOptions=structuredClone(options);
+  const {text:workspaceText,captured:capturedWorkspace}=captureJson(workspace,'workspace');
+  const {captured:capturedOperations}=captureJson(operations,'operations');
+  const {captured:capturedOptions}=captureJson(options,'options');
   const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions,workspaceText,prepareV3);
   requireJsonValue(workspace);requireJsonValue(operations,'operations');requireJsonValue(options,'options');
   if(!sameValue(workspace,capturedWorkspace)||!sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))

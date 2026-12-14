@@ -8,6 +8,7 @@ import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchC
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {viewCollectionCommands} from './registry.js';
 import {sameValue as same} from './value-equality.js';
+import {checkJsonData} from './json-data.js';
 import {validateWorkspaceJson} from './workspace-validation.js';
 import {schemaTypeRemovalCommand} from './registry.js';
 import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand,recordFusionCommand,recordSeparationCommand,contextVersionRestoreCommand} from './registry.js';
@@ -497,26 +498,7 @@ export function stageNodeDeletion(base:unknown,preview:NodeDeletionPreview){
   return {...prepared,history};
 }
 export function assertPreservableJson(value:unknown,path='$',seen=new Set<object>()):void{
-  if(value===null||typeof value==='string'||typeof value==='boolean')return;
-  if(typeof value==='number'){
-    if(!Number.isFinite(value)||Object.is(value,-0))throw Error(`${path} is not a preservable JSON number`);
-    return;
-  }
-  if(typeof value!=='object')throw Error(`${path} is not a JSON value`);
-  if(seen.has(value))throw Error(`${path} contains a cycle`);
-  if(!Array.isArray(value)&&Object.getPrototypeOf(value)!==Object.prototype&&Object.getPrototypeOf(value)!==null)throw Error(`${path} is not a JSON object`);
-  if(Object.getOwnPropertySymbols(value).length)throw Error(`${path} contains symbol keys`);
-  if(Object.getOwnPropertyNames(value).some(key=>!(Array.isArray(value)&&key==='length')&&!Object.getOwnPropertyDescriptor(value,key)?.enumerable))
-    throw Error(`${path} contains non-enumerable properties`);
-  seen.add(value);
-  if(Array.isArray(value)){
-    for(let i=0;i<value.length;i++){
-      if(!Object.hasOwn(value,i))throw Error(`${path}[${i}] is missing`);
-      assertPreservableJson(value[i],`${path}[${i}]`,seen);
-    }
-    if(Object.keys(value).some(key=>!/^(0|[1-9][0-9]*)$/.test(key)||Number(key)>=value.length))throw Error(`${path} has unsupported array properties`);
-  }else for(const [key,item] of Object.entries(value))assertPreservableJson(item,`${path}.${key}`,seen);
-  seen.delete(value);
+  checkJsonData(value,path,seen,false);
 }
 /** V2 must be validated in its actual format before any legacy command projection. */
 export async function previewNodeDeletionV2(base:unknown,operation:NodeDeletionOperation):Promise<NodeDeletionPreview>{
