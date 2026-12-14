@@ -2142,7 +2142,10 @@ function App(){
   },[workspaceCacheKey,workspace?.id,workspace?.exchangeState?.raw.formatVersion,projectReadOnly,historyRetry]);
   function canvasCreationTarget(current:Workspace):CanvasNodeTarget{
     const inspected=inspectAuthoredDisplay(current.view);
-    if(inspected.status==='absent'&&!editorData(current).snapshot.records.size&&!editorData(current).snapshot.relations.size)return {kind:'initial'};
+    if(inspected.status==='absent'){
+      const graph=editorData(current).snapshot;
+      if(!graph.records.size&&!graph.relations.size)return {kind:'initial'};
+    }
     if(inspected.status!=='authored')throw Error('请先在当前视图创建图层。');
     const layer=inspected.config.layers.find(item=>item.id===authoringLayerRef.current);
     if(!layer)throw Error('请先选择当前编辑层。');
@@ -2604,7 +2607,8 @@ function App(){
         if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection))throw Error('工作区或选择已变化，请重新预览。');
         setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:false,displayPreview:preview});
       }else{
-        const items=recordIds.map(id=>{const record=editorData(current).snapshot.records.get(id);if(!record)throw Error('选中的节点已不存在。');return {id,expectedRevision:record.revision??0};});
+        const records=editorData(current).snapshot.records;
+        const items=recordIds.map(id=>{const record=records.get(id);if(!record)throw Error('选中的节点已不存在。');return {id,expectedRevision:record.revision??0};});
         const preview=await projectService.previewDeletion('records',{type:'record.delete-linked.batch',items});
         if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection))throw Error('工作区或选择已变化，请重新预览。');
         setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:false,sharedPreview:preview});
@@ -2661,6 +2665,7 @@ function App(){
         throw Error('画布或选择已更新，请重新选择后剪切。');
       const inspected=inspectAuthoredDisplay(current.view);if(inspected.status!=='authored')throw Error('当前图层不可用。');
       const config=inspected.config,scene=current===ws?authoredCanvas.scene:undefined;
+      const records=current.editor.snapshot.records;
       const nodes=selection.map(item=>{
         const matches=config.nodeDisplays.filter(node=>node.entityId===item.recordId);
         const projected=item.renderId?scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
@@ -2670,7 +2675,7 @@ function App(){
         const projectedNode=scene?.graph.nodes.find(candidate=>'nodeDisplayId' in candidate&&candidate.nodeDisplayId===node.id);
         const position=node.position??(projectedNode?scene?.positions.get(projectedNode.renderId):undefined);
         if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error('节点位置尚未准备好，请稍后重试。');
-        return {id:node.id,name:getName(current.editor.snapshot.records.get(node.entityId),current.presentation)||'未命名节点',
+        return {id:node.id,name:getName(records.get(node.entityId),current.presentation)||'未命名节点',
           layerName:config.layers.find(layer=>layer.id===node.layerId)?.name??node.layerId,x:position.x,y:position.y};
       });
       if(new Set(nodes.map(node=>node.id)).size!==nodes.length)throw Error('选区中存在重复显示，请重新选择。');
