@@ -1,6 +1,7 @@
 // Storage-only representation. Keep the exact session digest, including
 // extension key order. Default store handles expose the public v2 session.
 import {createHash} from 'node:crypto';
+import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {compactImageForStore} from '../dist/workspace-commands/src/workspace-history.js';
 import {parseExactJson} from '../dist/package-io/src/index.js';
 import {transformHistoryStacks} from '../dist/workspace-commands/src/history-stacks.js';
@@ -44,10 +45,10 @@ export function historyFootprint(record,image){
   return metadataBytes+sessionBytes+imageBytes;
 }
 
-function file(body){
+function file(body){return checksummed(Buffer.from(JSON.stringify(body)));}
+function checksummed(bytes){
   // The nonempty journal header always owns the first keys. Append the
   // lowercase hex checksum to those exact bytes without encoding the image twice.
-  const bytes=Buffer.from(JSON.stringify(body));
   const trailer=Buffer.from(',"checksum":"'+hashBytes(bytes)+'"}\n');
   return Buffer.concat([bytes.subarray(0,-1),trailer]);
 }
@@ -56,6 +57,38 @@ function parse(bytes){
   try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}
   catch{throw Error('history store is not valid UTF-8');}
   return parseExactJson(text,'node history generation');
+}
+
+// Periodic anchors dominate the bytes written by long-lived sessions.
+// Keep small and very large anchors plain to bound synchronous codec work.
+// The checksum covers the stored form. The session digest still verifies
+// the exact result of applying every descendant to the unpacked image.
+const PACKED_VERSION=2,MIN_IMAGE=64*1024,MAX_IMAGE=4*1024*1024;
+function snapshotFile(common,image){
+  // Serialize the image once, even if compression cannot save space.
+  const prefix=JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":';
+  const plain=Buffer.from(prefix+JSON.stringify(image)+'}');
+  const bytes=plain.subarray(Buffer.byteLength(prefix),-1);
+  if(bytes.length>=MIN_IMAGE&&bytes.length<=MAX_IMAGE){
+    const packed=deflateRawSync(bytes,{level:1});
+    if(4*Math.ceil(packed.length/3)+128<bytes.length){
+      return file({...common,version:PACKED_VERSION,kind:'snapshot',codec:'deflate-raw',
+        rawLength:bytes.length,data:packed.toString('base64')});
+    }
+  }
+  return checksummed(plain);
+}
+function readSnapshot(frame){
+  if(frame.version===VERSION)return frame.image;
+  const {codec,rawLength,data}=frame;
+  check(frame.version===PACKED_VERSION&&codec==='deflate-raw'&&!Object.hasOwn(frame,'image')&&
+    Number.isSafeInteger(rawLength)&&rawLength>=MIN_IMAGE&&rawLength<=MAX_IMAGE&&
+    typeof data==='string'&&data.length>0&&data.length<rawLength);
+  const bytes=Buffer.from(data,'base64');
+  check(bytes.toString('base64')===data);
+  const {buffer,engine}=inflateRawSync(bytes,{maxOutputLength:rawLength,info:true});
+  check(engine.bytesWritten===bytes.length&&buffer.length===rawLength);
+  return parse(buffer);
 }
 
 // File number, not document revision, defines the snapshot period. A named
@@ -70,7 +103,7 @@ export function writeFrame(record,previous,inspection){
   }else{
     const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
     if(sequence%SNAPSHOT_INTERVAL===0||!previous.image){
-      bytes=file({...common,kind:'snapshot',image:packed.image});
+      bytes=snapshotFile(common,packed.image);
     }else{
       parents=previous.chain;
       const delta=diffJson(previous.image,packed.image);
@@ -103,7 +136,8 @@ export async function readFrame(sequence,read,cached){
   chain.push({sequence,digest:hash});
   while(frame?.format===FORMAT){
     const {checksum,...body}=frame;
-    check(frame.version===VERSION&&frame.sequence===number&&validDigest(frame.sessionDigest)&&
+    check((frame.version===VERSION||frame.version===PACKED_VERSION&&frame.kind==='snapshot')&&
+      frame.sequence===number&&validDigest(frame.sessionDigest)&&
       checksum===hashBytes(JSON.stringify(body)));
     if(frame.kind==='snapshot')break;
     check(frame.kind==='delta'&&validDigest(frame.parent)&&number%SNAPSHOT_INTERVAL!==0&&frames.length<SNAPSHOT_INTERVAL-1);
@@ -117,7 +151,7 @@ export async function readFrame(sequence,read,cached){
   check(frame?.sequence===number);
   let image;
   if(frame.format===FORMAT){
-    image=frame.image;
+    image=readSnapshot(frame);
     check(image?.sequence===number);
   }else{
     check(typeof frame.serialized==='string');

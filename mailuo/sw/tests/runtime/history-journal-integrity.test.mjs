@@ -321,3 +321,36 @@ test('a warm chain checks all files with bounded concurrency and drains reads be
   await assert.rejects(readFrame(tip,read,cached),/checksum|chain/);
   assert.equal(active,0);
 });
+
+test('a compressed anchor can be reopened without earlier files and rejects malformed or oversized packed data',async t=>{
+  const dir=await temporary(t),store=open(dir),api=createWorkspaceHistoryApi(store);
+  const extra=JSON.parse('{"__proto__":{"keep":"扩展"},"z":123,"first":false}');
+  extra.notes='一段足够长的历史记录。'.repeat(4000);
+  let state=await api.startWorkspaceSession(id,{...workspace,extra});
+  for(let i=1;i<=SNAPSHOT_INTERVAL+1;i++)state=(await(await plan(api,state,'pack-'+i,'项'+i))()).session;
+  const saved=api.serializeWorkspaceSession(state);
+  const n=SNAPSHOT_INTERVAL;
+  const bytes=await readFile(path(dir,n)),frame=JSON.parse(bytes);
+  assert.equal(frame.kind,'snapshot');
+  assert.equal(frame.version,2);
+  assert.equal(frame.codec,'deflate-raw');
+  assert.ok(bytes.length<frame.rawLength);
+  const read=seq=>readFile(path(dir,seq));
+  const reopened=await readFrame(n+1,seq=>{assert.ok(seq>=n);return read(seq);});
+  assert.equal(reopened.record.serialized,saved);
+  const cold=dir+'-packed';
+  await cp(dir,cold,{recursive:true});
+  assert.equal((await open(cold).read(id)).serialized,saved);
+  const {checksum,...body}=frame;
+  const modified=changes=>{
+    const next={...body,...changes};
+    return Buffer.from(JSON.stringify({...next,checksum:createHash('sha256').update(JSON.stringify(next)).digest('hex')})+'\n');
+  };
+  const garbage=Buffer.concat([Buffer.from(body.data,'base64'),Buffer.of(1)]).toString('base64');
+  for(const changes of [{version:3},{kind:'delta'},{codec:'unsupported'},{image:{}},{rawLength:2**31},
+    {rawLength:body.rawLength+1},{rawLength:body.rawLength-1},{data:garbage},{data:body.data.slice(4)},
+    {data:body.data+' '},{sessionDigest:'0'.repeat(64)}]){
+    await assert.rejects(readFrame(n,async()=>modified(changes)));
+  }
+  await assert.rejects(readFrame(n,async()=>Buffer.from(JSON.stringify({...frame,checksum:'0'.repeat(64)}))),/checksum/);
+});
