@@ -38,3 +38,29 @@ export function dragProjector(projection:SpatialProjection,scope:string|undefine
     return positions.size?positions:undefined;
   };
 }
+
+// The React DOM and R3F roots commit independently. If the DOM has already
+// retired a preview, the old scene still needs the last painted offsets until
+// the frame that actually consumes the replacement projection.
+export class DragFrames {
+  private scope?:string;
+  private target?:SpatialProjection;
+  private latest?:ReadonlyMap<string,Vec3>;
+  private painted?:ReadonlyMap<string,Vec3>;
+  stage(scope:string|undefined,target:SpatialProjection,latest?:ReadonlyMap<string,Vec3>){
+    if(this.scope!==scope)this.reset();
+    this.scope=scope;
+    this.target=target;
+    this.latest=latest;
+  }
+  forFrame(projection:SpatialProjection){
+    if(this.latest||projection===this.target)this.painted=this.latest;
+    return this.painted;
+  }
+  reset(){
+    this.scope=undefined;
+    this.target=undefined;
+    this.latest=undefined;
+    this.painted=undefined;
+  }
+}

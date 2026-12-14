@@ -1,3 +1,4 @@
+import {DragFrames} from './drag-preview.js';
 import type {OverheadFocus} from './overhead-focus.js';
 import type {CameraRigLike, FrameStats, SceneMetrics, SpatialAdapterResult} from './contracts.js';
 import {emptyStats} from './quality.js';
@@ -39,7 +40,7 @@ export class SpatialRuntime {
   adapter:SpatialAdapterResult|null=null;
   camera:CameraRigLike|null=null;
   frames=new Map<string,RuntimeNodeFrame>();
-  dragPositions?:ReadonlyMap<string,Vec3>;
+  readonly dragFrames=new DragFrames();
   layerWeights=new Map<string,number>();
   /** Updated once just after the lens moves, shared by all rendering passes. */
   overheadFocus=new Map<string,OverheadFocus>();
@@ -84,7 +85,7 @@ export class SpatialRuntime {
     for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
   }
   reset():void{
-    this.dragPositions=undefined;this.hoveredBranchRenderId=null;
+    this.dragFrames.reset();this.hoveredBranchRenderId=null;
     this.overheadFocus.clear();this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
     this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;
   }

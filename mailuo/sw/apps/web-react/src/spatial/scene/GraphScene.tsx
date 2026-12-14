@@ -143,6 +143,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   }, []);
 
   useFrame((state, delta) => {
+    const dragPositions=runtime.dragFrames.forFrame(projection);
     const demand=state.frameloop==='demand';
     // On first paint after sleep R3F reports the idle interval as delta.
     const waking=demand&&!continuing.current;
@@ -252,7 +253,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         else if(destination)opacity=expanded;
         else if(!pinned)opacity*=sharp;
       }
-      const drag=runtime.dragPositions?.get(node.renderId);
+      const drag=dragPositions?.get(node.renderId);
       let position = drag??lerp3(node.anchorPosition, node.position, expanded);
       if(decks&&overhead&&pinned){
         const plane=decks.byLayer.get(node.layerId);

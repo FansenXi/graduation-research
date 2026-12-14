@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 
 const bundle=await build({entryPoints:['apps/web-react/src/spatial/drag-preview.ts'],
   bundle:true,platform:'node',format:'esm',write:false});
-const {createDragPreview,dragProjector}=await import(
+const {createDragPreview,dragProjector,DragFrames}=await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 test('drag subscriptions are local and clearing a preview restores the original scene',()=>{
@@ -41,4 +41,18 @@ test('dragging touches only selected render instances and shares styles, labels 
   assert.deepEqual(last.get('b'),[30,-1,3]);
   assert.deepEqual(nodes[1].position,[8,0,-1]);
   assert.deepEqual(base.projection.edges[0].endpointRenderIds,['a2','b']);
+});
+
+test('an earlier WebGL frame retains the preview until it draws the adopted projection',()=>{
+  const handoff=new DragFrames(),a={},b={},c={},pending=new Map([['x',[8,0,0]]]);
+  handoff.stage('view',a,pending);
+  assert.equal(handoff.forFrame(a),pending);
+  handoff.stage('view',b);
+  handoff.stage('view',c);
+  assert.equal(handoff.forFrame(a),pending);
+  assert.equal(handoff.forFrame(b),pending);
+  assert.equal(handoff.forFrame(c),undefined);
+  handoff.stage('view',c,pending);handoff.forFrame(c);
+  handoff.stage('other',a);
+  assert.equal(handoff.forFrame(c),undefined);
 });

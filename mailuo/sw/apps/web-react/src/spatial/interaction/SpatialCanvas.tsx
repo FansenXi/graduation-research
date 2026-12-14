@@ -309,15 +309,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // Publish just the newest positions directly to this canvas's runtime.
   useLayoutEffect(()=>{
     const store=props.dragPreview;
-    if(!store||!adapter.authoredLayers)return;
+    if(!store||!adapter.authoredLayers){runtime.dragFrames.reset();return;}
     const project=dragProjector(adapter.projection,props.viewScopeId,props.authoredUnitScale??1);
     const sync=()=>{
-      runtime.dragPositions=project(store.read());
+      runtime.dragFrames.stage(props.viewScopeId,adapter.projection,project(store.read()));
       runtime.requestFrame();
     };
     const detach=store.subscribe(sync);
     sync();
-    return ()=>{detach();runtime.dragPositions=undefined;};
+    return detach;
   },[props.dragPreview,props.viewScopeId,props.authoredUnitScale,adapter,runtime]);
   const requestedHover=pointerRenderId??props.highlightedRenderId;
   const hoveredRenderId=requestedHover&&adapter.projection.nodes.some(node=>node.renderId===requestedHover)?requestedHover:null;
