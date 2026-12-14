@@ -90,3 +90,13 @@ test('only a consecutive pair of nearby taps within the input-time interval requ
   assert.deepEqual(calls,['pick','center','pick','pick','pick','pick','pick']);
   handle.dispose();
 });
+
+test('a drag uses the release coordinates if the browser coalesced the last movement',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>{},pan:()=>{},orbit:()=>{},interrupt:()=>{},
+    beginNodeDrag:()=>true,moveNodeDrag:p=>calls.push(p.x),endNodeDrag:commit=>calls.push(commit)}});
+  const event=x=>({target:host,pointerType:'mouse',pointerId:1,button:0,clientX:x,clientY:20});
+  host.fire('pointerdown',event(20));win.fire('pointermove',event(40));win.fire('pointerup',event(45));
+  host.fire('pointerdown',event(45));win.fire('pointerup',event(62));
+  assert.deepEqual(calls,[40,45,true,62,true]);handle.dispose();
+});
