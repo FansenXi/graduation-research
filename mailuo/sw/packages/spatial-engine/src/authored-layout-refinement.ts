@@ -65,7 +65,8 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
   for(const layer of layers){
     const layerNodes=config.nodeDisplays.filter(node=>node.layerId===layer.id);
     const mode=authoredLayerLayoutMode(layer,layerNodes);
-    if(mode!=='auto')continue;
+    // Swapping a parent and its child would invert the visible hierarchy.
+    if(mode!=='auto'||layerNodes.some(node=>node.mailuoParentDisplayId))continue;
     const movable=layerNodes.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
     if(movable.length<2)continue;
     if(layerNodes.some(node=>!nodes.has(node.id)))continue;

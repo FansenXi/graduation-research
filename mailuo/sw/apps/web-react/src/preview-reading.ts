@@ -90,8 +90,11 @@ export function planPreviewReading(input:{
   const relationDisplayIds=new Set<string>();
   const local=layerId?layers.get(layerId):undefined;
   if(local){
-    if(selected)local.add(selected.id);
-    else for(const node of config.nodeDisplays)if(node.layerId===layerId)local.add(node.id);
+    if(selected){
+      local.add(selected.id);
+      if(selected.mailuoParentDisplayId)local.add(selected.mailuoParentDisplayId);
+      for(const node of config.nodeDisplays)if(node.mailuoParentDisplayId===selected.id)local.add(node.id);
+    }else for(const node of config.nodeDisplays)if(node.layerId===layerId)local.add(node.id);
     for(const relation of config.relationDisplays){
       if(relation.layerId!==layerId||!relation.branches.length||
         selected&&!relation.branches.some(branch=>branch.nodeDisplayId===selected.id))continue;

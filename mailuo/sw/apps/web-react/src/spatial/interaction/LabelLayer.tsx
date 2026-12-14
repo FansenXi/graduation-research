@@ -415,14 +415,15 @@ export function LabelLayer(props:LabelLayerProps){
         priority+=weight*20;
         // Keep the same type metrics under the pointer. Colour and a keyline
         // carry hover, so hovering a title cannot move it out from under a click.
-        const fontSize=isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
-        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected?600:400);
+        const root=!!node.topic&&!node.topic.parentRenderId;
+        const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400);
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=allowWrapping&&fullWidth>titleWidth;
         const rows=wrapped?Math.min(3,Math.ceil(fullWidth/Math.max(1,titleWidth-2*TITLE_PADDING_X-fontSize*2))):1;
         const titleHeight=Math.ceil(fontSize*1.3*rows)+2*TITLE_PADDING_Y;
-        const detail=pyramid?readingDate(record,magnification,isSelected,peer)
+        const detail=node.topic?.collapsed?'▸ '+node.topic.childCount+' 个子主题':pyramid?readingDate(record,magnification,isSelected,peer)
           :!authored&&isSelected?record.subLabel:undefined;
         const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity):0;
         // Never abbreviate a date or drop its uncertainty to fit a title.
@@ -569,6 +570,11 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.emphasized!==isEmphasized)el.dataset.emphasized=isEmphasized;
         const relationEndpoint=String(candidate.relationEndpoint);
         if(el.dataset.relationEndpoint!==relationEndpoint)el.dataset.relationEndpoint=relationEndpoint;
+        const topic=candidate.node.topic;
+        if(topic){
+          const role=topic.parentRenderId?(topic.childCount?'branch':'leaf'):'root';
+          if(el.dataset.topic!==role)el.dataset.topic=role;
+        }else if(el.dataset.topic)delete el.dataset.topic;
         const fontSize=`${candidate.fontSize}px`;
         if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
         const showDetail=rect.height>candidate.titleHeight&&candidate.detail;

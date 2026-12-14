@@ -12,6 +12,23 @@ export {READING_DISTANCE,READING_PITCH};
 type Side=NonNullable<SpatialNode['labelPlacement']>;
 type Slot={x:number;y:number;side:Side};
 
+/** Preserve authored branch geometry inside a preview band. Projected
+ * positions already include manual placements and any layer transforms. */
+function topicSlots(items:readonly SpatialNode[],slots:Map<string,Slot>,center:number,
+  vertical:number,subject?:SpatialNode){
+  let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+  for(const {position:[x,y]} of items){
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.max(top,y);bottom=Math.min(bottom,y);
+  }
+  const cx=subject?.position[0]??(left+right)/2,cy=subject?.position[1]??(top+bottom)/2;
+  const sx=.34/(Math.max(right-cx,cx-left)||1),sy=vertical/(Math.max(top-cy,cy-bottom)||1);
+  for(const node of items){
+    const x=(node.position[0]-cx)*sx,y=(node.position[1]-cy)*sy;
+    slots.set(node.renderId,{x,y:center+y,side:y<0?'below':'above'});
+  }
+}
+
 /** Place incoming and outgoing authored routes in opposite fans. Adjacent
  * spokes progressively shorten towards the sides, leaving room for titles
  * outside each fan. The centre slot follows authored order (wheel priority). */
@@ -33,6 +50,8 @@ export function readingSlots(nodes:readonly SpatialNode[],context:ReadingContext
     const offset=peerSpread*(2*j/Math.max(1,peerRows-1)-1);
     slots.set(node.renderId,{x:(i%2?1:-1)*.315,y:center+offset,side:offset<0?'below':'above'});
   }
+  const focused=nodes.find(node=>node.renderId===subject);
+  if(focused?.topic&&peers.length)topicSlots([focused,...peers],slots,center,(incoming.length||outgoing.length) ? .12 : .25,focused);
   function fan(ids:string[],direction:1|-1){
     const outside=direction>0?'above':'below';
     const count=Math.floor(ids.length/2);
@@ -107,6 +126,12 @@ export function overviewSlots(nodes:readonly SpatialNode[],layers:readonly {id:s
   const slots=new Map<string,Slot>();
   let offset=0;
   for(const [index,items] of bands.entries()){
+    if(items.some(node=>node.topic)){
+      const count=rows[index];
+      topicSlots(items,slots,.355-.77*(offset+count/2)/height,.28*count/height);
+      offset+=count+separation;
+      continue;
+    }
     const count=rows[index],perRow=Math.ceil(items.length/count);
     items.sort((a,b)=>b.position[1]-a.position[1]||a.position[0]-b.position[0]);
     for(let row=0;row<count;row++){

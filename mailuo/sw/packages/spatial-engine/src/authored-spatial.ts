@@ -2,7 +2,7 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSna
 import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,resolvePresentation,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {topicChildren,inspectAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
 import {refineAuthoredLayout} from './authored-layout-refinement.js';
@@ -65,7 +65,7 @@ export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):
   const snapshot:AuthoredDisplayGraph&{sources?:GraphSnapshot['sources']}={records:structuredClone(input.snapshot.records),relations:structuredClone(input.snapshot.relations),
     ...(sourceMap?{sources:structuredClone(sourceMap)}:{})};
   const allLayers=new Set(inspection.config.layers.map(layer=>layer.id));
-  const full=projectAuthoredView(view,snapshot,{sessionRevealedLayerIds:allLayers});
+  const full=projectAuthoredView(view,snapshot,{sessionRevealedLayerIds:allLayers,includeCollapsedTopics:true});
   if(full.status!=='authored')throw Error('authored view changed during preparation');
   const spatial=structuredClone(input.spatial??parseSpatialConfig(view));
   if(!Number.isFinite(spatial.unitScale)||spatial.unitScale<=0)throw Error('spatial unitScale must be positive');
@@ -77,7 +77,7 @@ export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):
   // visibility and the reader's camera do not change the layout.
   const layoutKey=JSON.stringify([view.id,spatial.unitScale,
     full.config.layers.map(layer=>{const raw=layer as unknown as Record<string,unknown>;return [layer.id,raw.mailuoLayoutMode,raw.mailuoLayerDepth];}),
-    full.config.nodeDisplays.map(node=>[node.id,node.layerId,node.position]),
+    full.config.nodeDisplays.map(node=>[node.id,node.layerId,node.position,node.mailuoParentDisplayId]),
     full.projection.nodes.map(node=>node.kind==='record'
       ?[node.kind,node.renderId,node.nodeDisplayId,node.layerId]
       :[node.kind,node.renderId,node.displayId,node.layerId,node.memberRenderIds]),
@@ -153,13 +153,23 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   };
   const selected=(nodeDisplayId:string,entityId:string)=>options.selectedNodeDisplayId!==undefined
     ?options.selectedNodeDisplayId===nodeDisplayId:!!options.selectedId&&options.selectedId===entityId;
+  const children=topicChildren(config.nodeDisplays);
+  const topics=children.size?new Map(config.nodeDisplays.map(n=>[n.id,n])):undefined;
+  const visible=topics?new Set(graph.nodes.flatMap(n=>n.kind==='record'?[n.nodeDisplayId]:[])):undefined;
   const nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[]=graph.nodes.map(node=>{
     const position=positionOf(node.renderId,node.layerId);
     if(node.kind==='record'){
       const record=prepared.snapshot.records.get(node.entityId),active=selected(node.nodeDisplayId,node.entityId);
-      return {renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
+      const display=topics?.get(node.nodeDisplayId),parent=display?.mailuoParentDisplayId;
+      const group=children.get(node.nodeDisplayId);
+      const topic=parent||group?{
+        ...(parent&&{parentRenderId:JSON.stringify(['node-display',node.viewId,parent])}),
+        childCount:group?.length??0,
+        collapsed:!!display?.mailuoCollapsed&&!group?.some(id=>visible?.has(id)),
+      }:undefined;
+      return {...(topic&&{topic}),renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
         position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,visualType:record?.typeId??'unknown',
-        state:active?'selected':'default',priority:active?100:10,anchorIds:[],emphasis:0,
+        state:active?'selected':'default',priority:active?100:group?(parent?35:70):10,anchorIds:[],emphasis:0,
         reviewWeight:resolveReviewWeight(record,prepared.presentation),
     ...(prepared.layout.labelPlacements?.get(node.renderId)?{labelPlacement:prepared.layout.labelPlacements.get(node.renderId)!.side}:{})};
     }

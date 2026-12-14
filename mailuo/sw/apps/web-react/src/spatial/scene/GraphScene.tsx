@@ -5,6 +5,7 @@ import type {SpatialEdge, SpatialNode} from '../../../../../packages/spatial-eng
 import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
+import {TopicLinkField,type TopicLink} from './TopicLinkField.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
 import {AuthoredNodeField,type AuthoredNodeFieldHandle} from './AuthoredNodeField.js';
 import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
@@ -49,6 +50,14 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const elapsedRef = useRef(0);
   const continuing=useRef(false);
   const currentIds=useMemo(()=>new Set(projection.nodes.map(node=>node.renderId)),[projection.nodes]);
+  const topicLinks=useMemo(()=>{
+    const links:TopicLink[]=[];
+    for(const node of projection.nodes){
+      const parent=node.topic?.parentRenderId;
+      if(parent&&currentIds.has(parent))links.push({parent,child:node.renderId});
+    }
+    return links;
+  },[projection.nodes,currentIds]);
   const propsRef = useRef(props);
   propsRef.current = props;
   const nodeCache = useRef(new Map<string, SpatialNode>());
@@ -360,6 +369,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)&&
       <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
     <StemField adapter={adapter} runtime={runtime} />
+    {!!topicLinks.length&&<TopicLinkField links={topicLinks} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
     {adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}

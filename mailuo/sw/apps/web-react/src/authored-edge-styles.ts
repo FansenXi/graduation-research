@@ -20,7 +20,7 @@ export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:Readon
   const display=inspectAuthoredDisplay(view);
   if(display.status!=='authored')return;
   const graph={records:new Map(records),relations:new Map(relations.map(relation=>[relation.id,relation]))};
-  const projected=projectAuthoredView(view,graph,{sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
+  const projected=projectAuthoredView(view,graph,{includeCollapsedTopics:true,sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
   if(projected.status!=='authored')return;
   const prepared=prepareAuthoredStyles(view,graph);
   const styles=new Map<string,ResolvedAuthoredEdgeStyle>(),resolutions=new Map<string,EdgeStyleResolution>();

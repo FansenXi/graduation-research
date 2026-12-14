@@ -28,6 +28,8 @@ export interface EdgeVisualRule {line?:EdgeLine;directed?:boolean;dynamic?:EdgeD
 export interface SpatialVisuals {nodeTypes?:Record<string,NodeVisualRule>;relationTypes?:Record<string,EdgeVisualRule>;defaultNode?:NodeVisualRule;defaultEdge?:EdgeVisualRule;}
 
 export interface SpatialNode {
+  /** Non-semantic, display-local hierarchy. Never a relation/pick target. */
+  topic?:{parentRenderId?:string;childCount:number;collapsed:boolean};
   renderId:string;
   entityId?:ID;
   kind:SpatialNodeKind;

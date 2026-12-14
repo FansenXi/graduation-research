@@ -30,7 +30,7 @@ export function buildAuthoredCanvasNodeStyles(view:ViewDefinition,graph:GraphSna
     !(node.rules??[]).some(item=>hasStyle(item.style))&&!(node.displays??[]).some(item=>hasStyle(item.style)))return;
   const prepared=prepareAuthoredStyles(view,graph,{schema});
   if(prepared.status!=='ready')return;
-  const projected=projectAuthoredView(view,graph,{sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
+  const projected=projectAuthoredView(view,graph,{includeCollapsedTopics:true,sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
   if(projected.status!=='authored')return;
   const {fieldRoles}=resolvePresentation(schema,view);
   const styles=new Map<string,AuthoredCanvasNodeStyle>();

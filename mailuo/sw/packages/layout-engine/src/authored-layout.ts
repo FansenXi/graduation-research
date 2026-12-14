@@ -1,5 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-model/src/index.js';
 import type {Position} from './index.js';
+import {layoutTopicForest} from './topic-layout.js';
 import {placeAuthoredHubs} from './authored-hubs.js';
 import type {LayoutConstraint} from './local-layout.js';
 import {authoredLayerLayoutMode} from '../../view-engine/src/authored-layer-layout.js';
@@ -55,12 +56,28 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
   // positions use an unrelated origin and are never a valid manual geometry fallback.
   const positions=new Map<string,Position>();
   for(const [layerId,group] of groups){
-    const nodes=group.sort(),ids=new Set(nodes),edgeKeys=new Map<string,{source:string;target:string}>();
     const layerRecords=config.nodeDisplays.filter(node=>node.layerId===layerId);
     if(layerRecords.every(constrained)){
       for(const node of layerRecords)positions.set(nodeKeys.get(node.id)!,node.position!);
       continue;
     }
+    // Ordinary graph components on the same layer keep their own ELK layout.
+    // Hubs touching the tree are positioned from the final member coordinates.
+    const tree=automatic.has(layerId)?layoutTopicForest(layerRecords):undefined;
+    const excluded=new Set<string>();
+    let treeBottom=0;
+    if(tree?.size){
+      for(const [id,point] of tree){
+        const key=nodeKeys.get(id)!;
+        excluded.add(key);positions.set(key,point);
+        treeBottom=Math.max(treeBottom,point.y);
+      }
+      if(tree.size===layerRecords.length)continue;
+      for(const edge of fullGraph.edges)if(excluded.has(keysByRenderId.get(edge.target)!))
+        excluded.add(keysByRenderId.get(edge.source)!);
+    }
+    const nodes=group.filter(key=>!excluded.has(key)).sort(),ids=new Set(nodes);
+    const edgeKeys=new Map<string,{source:string;target:string}>();
     for(const edge of fullGraph.edges){
       const source=keysByRenderId.get(edge.source)!,target=keysByRenderId.get(edge.target)!;
       if(ids.has(source)&&ids.has(target))edgeKeys.set(JSON.stringify([source,target]),{source,target});
@@ -72,7 +89,9 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     const {layeredLayout}=await import('./local-layout.js');
     const result=await layeredLayout.layout({nodes,edges,constraints,allowOverlappingFixed:true});
     if(result.conflicts.length)throw Error(`authored layout failed: ${result.conflicts.join('; ')}`);
-    for(const [id,point] of Object.entries(result.positions))positions.set(id,point);
+    const free=Object.entries(result.positions);
+    const offset=tree?.size?treeBottom+120-free.reduce((top,[,p])=>Math.min(top,p.y),Infinity):0;
+    for(const [id,point] of free)positions.set(id,offset?{x:point.x,y:point.y+offset}:point);
   }
   const nodePositions=new Map<string,Position>();
   for(const node of config.nodeDisplays){

@@ -1,11 +1,15 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,DisplayTarget,ViewDefinition} from '../../core-model/src/index.js';
-import {diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {collapsedTopicDisplays,diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {projectAuthoredDisplays} from './authored-displays.js';
 
 export interface AuthoredViewProjectionOptions {
   /** Temporary visibility changes are session inputs and never rewrite the authored layer. */
   sessionRevealedLayerIds?:ReadonlySet<string>;
   sessionHiddenLayerIds?:ReadonlySet<string>;
+  /** Search/selection reveals ancestors within the current layer mask. */
+  revealedNodeDisplayIds?:ReadonlySet<string>;
+  /** Layout and style preparation require even currently folded descendants. */
+  includeCollapsedTopics?:boolean;
   visibleNodeDisplayIds?:ReadonlySet<string>;
   visibleRelationDisplayIds?:ReadonlySet<string>;
   invalidatedTargets?:readonly DisplayTarget[];
@@ -24,10 +28,18 @@ export function projectAuthoredView(view:ViewDefinition,graph:AuthoredDisplayGra
   const visibleLayers=new Set(config.layers.filter(layer=>
     (layer.visible||(options.sessionRevealedLayerIds?.has(layer.id)??false))&&!(options.sessionHiddenLayerIds?.has(layer.id)??false),
   ).map(layer=>layer.id));
+  const folded=options.includeCollapsedTopics?undefined:collapsedTopicDisplays(config.nodeDisplays,options.revealedNodeDisplayIds);
   const visibleNodeDisplayIds=new Set(config.nodeDisplays.filter(node=>visibleLayers.has(node.layerId)&&
-    (options.visibleNodeDisplayIds?.has(node.id)??true)).map(node=>node.id));
+    !folded?.has(node.id)&&(options.visibleNodeDisplayIds?.has(node.id)??true)).map(node=>node.id));
   const visibleRelationDisplayIds=new Set(config.relationDisplays.filter(display=>visibleLayers.has(display.layerId)&&
     (options.visibleRelationDisplayIds?.has(display.id)??true)).map(display=>display.id));
+  // Folding a participant must not leave a lone spoke ending in space.
+  // A multi-party relation still links the remaining visible participants.
+  if(folded?.size)for(const display of config.relationDisplays){
+    if(!display.branches.some(b=>folded.has(b.nodeDisplayId)))continue;
+    const endpoints=new Set(display.branches.filter(b=>visibleNodeDisplayIds.has(b.nodeDisplayId)).map(b=>b.nodeDisplayId));
+    if(endpoints.size<2)visibleRelationDisplayIds.delete(display.id);
+  }
   const projection=projectAuthoredDisplays({viewId:view.id,records:graph.records,relations:graph.relations,
     nodeDisplays:config.nodeDisplays,relationDisplays:config.relationDisplays,visibleNodeDisplayIds,visibleRelationDisplayIds,
     invalidatedTargets:options.invalidatedTargets});

@@ -37,7 +37,7 @@ export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
   presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,schema?:DomainSchema,
-  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,
+  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>,
 ){
   const [layout,setLayout]=useState<LayoutState>();
   const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
@@ -67,9 +67,9 @@ export function useAuthoredCanvas(
   },[view,revealLayerId,selectedLayerIds,prepared]);
   const scene=useMemo(()=>{
     if(!prepared||!visibility)return;
-    const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
+    const result=composePreparedAuthoredSpatial(prepared,{selectedId,revealedNodeDisplayIds,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
     return result.status==='authored'?result:undefined;
-  },[prepared,visibility,selectedId,sessionNodeDisplayIdsByLayer,relationIds]);
+  },[prepared,visibility,selectedId,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
   return {scene,error:layout?.scope===scope?layout?.error:undefined};
 }
 
@@ -77,7 +77,7 @@ type VersionedProjection=Awaited<ReturnType<typeof captureWorkspaceProjection>>;
 type VersionedLayout={scope:string;workspace:Workspace;revision:number;projection?:VersionedProjection;prepared?:PreparedAuthoredSpatial;error?:string};
 /** Read all projection inputs from one validated session; pass the app's edit revision. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
-  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>){
+  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
   const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
   useEffect(()=>{
@@ -98,14 +98,14 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     if(inspection.status!=='authored')return;
     const config=inspection.config;
     const isV3=current.projection.formatVersion==='0.5.3';
-    const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,
+    const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,revealedNodeDisplayIds,
       ...displayFilters(current.prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
     return result.status==='authored'?result:undefined;
-  },[current,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds]);
+  },[current,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
   // Only the previous scene of this exact session and view may remain
   // visible. The canvas stays inert until its replacement is ready.
   const refreshing=!current&&!!scope&&layout?.scope===scope&&layout.prepared?.status==='authored';

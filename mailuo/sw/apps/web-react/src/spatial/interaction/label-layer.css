@@ -34,6 +34,11 @@
   color: var(--ml-text, #e4e9ef);
   background: rgba(5, 7, 10, .88);
 }
+.spatial-labels .spatial-label[data-topic="root"] {
+  color: #b9e7fa;
+  font-weight: 600;
+}
+.spatial-labels .spatial-label[data-topic] .spatial-label-sub { color: #a5c7db; }
 .spatial-labels .spatial-label[data-reading-target="true"] {
   color: #d8e8ef;
 }
