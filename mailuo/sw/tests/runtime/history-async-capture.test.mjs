@@ -48,3 +48,32 @@ test('prepared preview remains immutable while the storage CAS is waiting',async
   assert.equal(result.receipt.requestId,'request:original');
   assert.equal(result.session.workspace.records[0].fields.name,'预览甲');
 });
+
+test('a private view edit stays detached from its caller and a copied preview cannot publish it',async()=>{
+  const workspace=await initial(),api=commands.createWorkspaceHistoryApi();
+  const session=await api.startWorkspaceSession('history:test',workspace);
+  const view=workspace.views[0],value=structuredClone(view.authoredDisplay);
+  const name='独立图层改名';
+  value.layers[0].name=name;
+  const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value}]}]};
+  const input={...request(workspace),action};
+  const hold=api.prepareHistoryAction(session,input);
+  value.layers[0].name='调用方在等待期间写入';
+  await assert.rejects(hold,/request changed/);
+  value.layers[0].name=name;
+  const plan=await api.prepareHistoryAction(session,input);
+  const layer=plan.action.operations[0].operations[0].value.layers[0];
+  assert.notEqual(layer,value.layers[0]);
+  assert.equal(Object.isFrozen(value.layers[0]),false);
+  assert.throws(()=>{layer.name='冻结后改动';},TypeError);
+  value.layers[0].name='预览后改动';
+  assert.equal(layer.name,name);
+  await assert.rejects(api.commitHistoryAction(session,structuredClone(plan)),/preview or request changed/);
+  const otherApi=commands.createWorkspaceHistoryApi();
+  const other=await otherApi.startWorkspaceSession('history:test',workspace);
+  await assert.rejects(otherApi.commitHistoryAction(other,plan),/preview or request changed/);
+  const saved=await api.commitHistoryAction(session,plan);
+  assert.equal(saved.session.workspace.views[0].authoredDisplay.layers[0].name,name);
+  assert.equal((await api.commitHistoryAction(saved.session,plan)).receipt.replayed,true);
+  assert.deepEqual(session.workspace,workspace);
+});

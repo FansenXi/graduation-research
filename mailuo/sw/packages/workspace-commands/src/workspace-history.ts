@@ -19,7 +19,7 @@ interface StoredReceipt {requestId:string;requestDigest:string;committedRevision
 interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];untrustedRequestIds?:string[];activeGroupId?:string;activeGroupOwner?:string;}
 interface Envelope {format:'mailuo-workspace-history-session';version:2|3;state:State|Record<string,unknown>;checksum:string;}
 interface CapturedSession {state:State;serialized:string;}
-interface CapturedPlan {publicPlan:PreparedHistoryAction;base:CapturedSession;request:HistoryRequest;requestDigest:string;edit?:State;}
+interface CapturedPlan {base:CapturedSession;request:HistoryRequest;requestDigest:string;edit?:State;}
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const nonempty=(value:unknown):value is string=>typeof value==='string'&&!!value.trim();
@@ -503,8 +503,11 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     }else{
       const source=sameGroup&&previous?previous.before:next.workspace;
       if(source.formatVersion==='0.5.3'&&checkedWorkspaces.has(source)&&deeplyFrozen.has(source)&&
-        Array.isArray(action.operations)&&action.operations.every(op=>object(op)&&typeof op.type==='string'&&copyOnWriteEdits.has(op.type)))
-        pendingBatchSources.set(action.operations,{source,current:next.workspace});
+        Array.isArray(action.operations)&&action.operations.every(op=>object(op)&&typeof op.type==='string'&&copyOnWriteEdits.has(op.type))){
+        // The operations came from captureJson, never from the caller.
+        // Reuse that exact private capture for the batch and frozen preview.
+        pendingBatchSources.set(freeze(action.operations),{source,current:next.workspace});
+      }
       const result=await prepareVersionedWorkspaceBatch(source,action.operations);
       if(result.blocked)throw Error('history preview has unresolved blockers');
       // Only a result returned directly to this private call is eligible.
@@ -702,26 +705,28 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         if(receipt.requestDigest!==requestDigest)throw Error('history request ID was reused with different content');
         if(!sameValue(request,saved))throw Error('history request changed during preview');
         const replay:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,
-          requestId:saved.requestId,action:clone(saved.action),changes:[]};
-        plans.set(replay,{publicPlan:clone(replay),base,request:saved,requestDigest});return freeze(replay);
+          requestId:saved.requestId,action:saved.action,changes:[]};
+        plans.set(replay,{base,request:saved,requestDigest});return freeze(replay);
       }
       if(saved.expectedRevision!==base.state.revision)throw Error('history request workspace or revision is invalid');
       const result=await applyAction(base.state,saved.action,focusOwner,store.readCheckpoint?.bind(store));
       if(!sameValue(request,saved))throw Error('history request changed during preview');
       const plan:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,requestId:saved.requestId,
-        action:clone(saved.action),changes:result.changes};
+        action:saved.action,changes:result.changes};
       // A pure edit's preview has already produced the entire successor.
       // Reserve a private reference only for that plan's lifetime. Undo,
       // redo, copies and checkpoint restores still recheck at commit.
-      plans.set(plan,{publicPlan:clone(plan),base,request:saved,requestDigest,
+      plans.set(plan,{base,request:saved,requestDigest,
         ...(saved.action.kind==='edit'?{edit:result.state}:{})});
       return freeze(plan);
     },
     async commitHistoryAction(session,prepared,inspection):Promise<HistoryCommitResult>{
       const supplied=captured(session),plan=plans.get(prepared);
-      if(!plan||!sameValue(prepared,plan.publicPlan))throw Error('history preview or request changed');
+      // Only the deeply frozen object we returned can address the private
+      // plan in this API's WeakMap. A copy cannot inherit its authority.
+      if(!plan)throw Error('history preview or request changed');
       if(supplied.state.workspaceId!==plan.base.state.workspaceId)throw Error('history workspace identity changed');
-      const capturedPreview=plan.publicPlan;
+      const capturedPreview=prepared;
       const hint=inspection??(supplied===plan.base?reads.get(session):undefined);
       reads.delete(session);
       const authority=await current(plan.base.state.workspaceId,plan.base,hint,capturedPreview.requestId);
@@ -741,7 +746,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       let candidate=plan.edit;
       if(!candidate){
         const applied=await applyAction(plan.base.state,plan.request.action,focusOwner,store.readCheckpoint?.bind(store));
-        if(!sameValue(applied.changes,plan.publicPlan.changes))throw Error('history preview changed');
+        if(!sameValue(applied.changes,capturedPreview.changes))throw Error('history preview changed');
         candidate=applied.state;
       }
       const revision=candidate.revision+1;

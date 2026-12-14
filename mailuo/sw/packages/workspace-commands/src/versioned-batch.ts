@@ -250,15 +250,17 @@ export async function prepareVersionedBatch(workspace:unknown,operations:unknown
   const privateSource=consumeHistoryBatchSource(workspace,operations);
   const {text:workspaceText,captured:capturedWorkspace}=privateSource
     ?{text:undefined,captured:workspace}:captureJson(workspace,'workspace');
-  const {text:operationsText,captured:capturedOperations}=captureJson(operations,'operations');
+  // A one-shot history source also authenticates its private operation
+  // array by identity. It was already captured as JSON and deeply frozen.
+  const {text:operationsText,captured:capturedOperations}=privateSource
+    ?{text:undefined,captured:operations}:captureJson(operations,'operations');
   const {text:optionsText,captured:capturedOptions}=captureJson(options,'options');
   const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions,workspaceText,prepareV3,privateSource);
   // Compare the exact source again, including unknown metadata key order.
   // The original captures already resolved JSON round-trip fidelity.
-  if((!privateSource&&(strictJsonText(workspace,'workspace')!==workspaceText||!sameValue(workspace,capturedWorkspace)))||
-    strictJsonText(operations,'operations')!==operationsText||
-    strictJsonText(options,'options')!==optionsText||
-    !sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))
+  if((!privateSource&&(strictJsonText(workspace,'workspace')!==workspaceText||!sameValue(workspace,capturedWorkspace)||
+    strictJsonText(operations,'operations')!==operationsText||!sameValue(operations,capturedOperations)))||
+    strictJsonText(options,'options')!==optionsText||!sameValue(options,capturedOptions))
     throw Error('workspace transaction input changed during preparation');
   return result;
 }
