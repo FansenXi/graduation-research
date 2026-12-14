@@ -409,47 +409,41 @@ button.primary:only-child,
 }
 
 /* ── 画布：标题 / 空态 / 提示 ──────────── */
+/* 连线状态在属性栏内变化，保留已看到的画布落点。 */
 .canvas-link-status {
+  position:sticky;
+  top:0;
+  z-index:3;
   display:flex;
-  align-items:center;
-  gap:8px;
-  min-height:30px;
-  max-width:min(560px,100%);
-  padding:3px 10px;
-  font-size:11px;
+  flex:none;
+  flex-direction:column;
+  gap:6px;
+  padding:9px 10px;
+  font-size:12px;
   color:var(--ml-text-muted);
   background:var(--ml-panel);
-  border:1px solid var(--ml-line-strong);
-  border-radius:var(--ml-radius);
-  white-space:nowrap;
+  border-bottom:1px solid var(--ml-line-strong);
 }
+.workbench .canvas-link-status + .properties-head { position:static; }
 .canvas-link-status__text {
   display:flex;
-  align-items:center;
-  gap:6px;
-  min-width:0;
+  flex-direction:column;
+  gap:3px;
 }
 .canvas-link-status__origin {
-  max-width:150px;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-  font-weight:600;
   color:var(--ml-text);
 }
-.canvas-link-status__actions {
-  display:flex;
-  align-items:center;
-  gap:4px;
-}
+.canvas-link-status__actions,
 .canvas-link-status__retry {
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   gap:4px;
-  padding-left:8px;
-  color:var(--ml-danger);
-  border-left:1px solid var(--ml-line);
 }
+.canvas-link-status__retry { color:var(--ml-danger); overflow-wrap:anywhere; }
 .canvas-link-status__retry button { min-height:22px; padding:1px 6px; font-size:11px; }
 
 .canvas-reveal-banner {
@@ -1770,7 +1764,6 @@ details.project-row[open] > summary::before { content:"▾"; }
   .workspace-start-content h1 { font-size:14px; }
   .workspace-start-actions button { padding:3px 8px; font-size:11px; }
   .empty-workspace h1 { font-size:14px; }
-  .canvas-link-status { max-width:100%; }
 }
 
 /* Busy controls keep their label, keyboard focus and hit box. */

@@ -4822,22 +4822,6 @@ function App(){
           <button type="button" aria-label="退出画布点选" aria-keyshortcuts="Escape"
             onClick={()=>setActiveRelationRole(null)}>退出点选 <kbd>Esc</kbd></button>
         </div>}
-        {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具">
-          <div className="canvas-link-status__text" role="status">            {canvasLinkStart&&<strong className="canvas-link-status__origin">起点：{canvasLinkStart.name}</strong>}
-            <span>{canvasCommitPending||relationChoiceBusy?'正在处理连线…':canvasTargetChecking||canvasTypeBusy?'正在核对端点…':
-              canvasTypeChoice||relationChoice?.canvas?'请完成关系选择。':canvasLinkRetry?'请重试或另选终点。':
-              canvasLinkStart?'请在画布或搜索结果中选择终点。':'请选择起点。'}</span>
-          </div>
-          <div className="canvas-link-status__actions">
-            {canvasLinkStart&&<button type="button" className="zoom-chip" disabled={canvasCommitPending||relationChoiceBusy} onClick={()=>resetCanvasLink(false)}>取消起点（继续连线）</button>}
-            <button type="button" className="zoom-chip" disabled={canvasCommitPending||relationChoiceBusy} onClick={()=>resetCanvasLink(true)}>退出连线</button>
-          </div>
-          {canvasLinkRetry&&<div className="canvas-link-status__retry">
-            <span role="alert">{canvasLinkRetry.error}</span>
-            <button type="button" disabled={canvasTargetChecking} onClick={retryCanvasLink}>重试连线</button>
-            <button type="button" onClick={()=>{setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);setNotice('');}}>取消终点</button>
-          </div>}
-        </div>}
       </div>
       {reveal&&<div className="canvas-reveal-banner" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button><button type="button" className="popup-close" aria-label="关闭临时定位提示" onClick={endReveal}>×</button></div>}
       {ws&&projection&&(!empty||canvasCreateMode)?<SpatialWorkspace key={workspaceCacheKey} projectionPending={spatialProjectionPending}
@@ -5000,6 +4984,23 @@ function App(){
       <div className="topic-host" ref={setTopicHost}/>
     </main>
     <aside id="properties-dock" className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+      {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具" inert={spatialProjectionPending||undefined}>
+        <div className="canvas-link-status__text" role="status">
+          {canvasLinkStart&&<strong className="canvas-link-status__origin" title={canvasLinkStart.name}>起点：{canvasLinkStart.name}</strong>}
+          <span>{canvasCommitPending||relationChoiceBusy?'正在处理连线…':canvasTargetChecking||canvasTypeBusy?'正在核对端点…':
+            canvasTypeChoice||relationChoice?.canvas?'请完成关系选择。':canvasLinkRetry?'请重试或另选终点。':
+            canvasLinkStart?'请在画布或搜索结果中选择终点。':'请选择起点。'}</span>
+        </div>
+        <div className="canvas-link-status__actions">
+          {canvasLinkStart&&<button type="button" className="zoom-chip" disabled={canvasCommitPending||relationChoiceBusy} aria-label="取消起点（继续连线）" onClick={()=>resetCanvasLink(false)}>取消起点</button>}
+          <button type="button" className="zoom-chip" disabled={canvasCommitPending||relationChoiceBusy} onClick={()=>resetCanvasLink(true)}>退出连线</button>
+        </div>
+        {canvasLinkRetry&&<div className="canvas-link-status__retry">
+          <span role="alert">{canvasLinkRetry.error}</span>
+          <button type="button" disabled={canvasTargetChecking} onClick={retryCanvasLink}>重试连线</button>
+          <button type="button" onClick={()=>{setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);setNotice('');}}>取消终点</button>
+        </div>}
+      </div>}
       {!previewReading&&!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
           <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?'编辑记录':mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
