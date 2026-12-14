@@ -10,6 +10,12 @@ export function commitHeaders(base?:RemoteProjectSnapshot){
   return headers;
 }
 
+/** SHA-256 of the exact UTF-8 workspace text used for server comparison. */
+export async function workspaceSha256(text:string):Promise<string>{
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)));
+  return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+}
+
 // A single call owns this handoff. Never attach the document text to the
 // long-lived service snapshot. Only a verified delta hands off its bytes.
 export class CommitWorkspaceText {
@@ -28,9 +34,7 @@ async function reconstruct(base:RemoteProjectSnapshot,delta:DeltaReply['workspac
   const data=applyJsonDelta(base.workspace,delta.changes);
   if(!data||typeof data!=='object'||Array.isArray(data))return;
   const text=JSON.stringify(data);
-  const bytes=new TextEncoder().encode(text);
-  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-  if(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')===delta.sha256)
+  if(await workspaceSha256(text)===delta.sha256)
     return {workspace:data as RemoteProjectSnapshot['workspace'],text};
 }
 

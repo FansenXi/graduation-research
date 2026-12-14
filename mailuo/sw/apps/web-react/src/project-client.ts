@@ -2,7 +2,7 @@ import {commitHeaders,readCommitReply,type CommitWorkspaceText} from './commit-w
 import type {HistoryAction} from '../../../packages/workspace-commands/src/history-contract';
 
 export interface RemoteProjectSnapshot {
-  capabilities?:{directFieldIntent?:boolean};
+  capabilities?:{directFieldIntent?:boolean;directCanvasNode?:boolean};
   defaultViewId?:string;
   projectId:string;
   name:string;
@@ -34,7 +34,7 @@ export class ProjectPlanResultUnknown extends Error {
   }
 }
 export class ProjectPlanExpired extends Error {
-  constructor(path?:string){super(path==='commit-layer-visibility'?'工作区已变化，请重新操作。':'原预览已失效，请保留输入并重新预览。');this.name='ProjectPlanExpired';}
+  constructor(path?:string,direct=false){super(path==='commit-layer-visibility'||path==='commit-canvas-node'&&direct?'工作区已变化，请重新操作。':'原预览已失效，请保留输入并重新预览。');this.name='ProjectPlanExpired';}
 }
 export interface PendingProjectRequest {version:1;sessionId:string;clientId:string;path:string;request:unknown;}
 
@@ -153,7 +153,7 @@ export class ProjectClient {
       let failure:unknown;
       try{failure=await response.json();}catch{throw new ProjectPlanResultUnknown(path,request);}
       const message=typeof (failure as {error?:unknown})?.error==='string'?(failure as {error:string}).error:'项目服务操作失败';
-      if(message==='操作预览已失效，请重新预览')throw new ProjectPlanExpired(path);
+      if(message==='操作预览已失效，请重新预览')throw new ProjectPlanExpired(path,(request as {direct?:boolean})?.direct===true);
       this.release(path,request);
       throw Error(message);
     }

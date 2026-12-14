@@ -33,6 +33,19 @@ function randomId(kind:CanvasNodeIdKind):string{
   return kind==='type'?`record.default.${id}`:kind==='record'?`user:${id}`:`${kind}:${id}`;
 }
 
+/** Derive recoverable identities from the one random request identity. */
+export function canvasNodeRequestIds(requestId:string):CanvasNodeIdFactory{
+  if(typeof requestId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId))
+    throw Error('请求身份无效');
+  const counts=new Map<CanvasNodeIdKind,number>();
+  return kind=>{
+    if(!['record','type','node-display','layer'].includes(kind))throw Error('无法生成有效标识，请重试。');
+    const count=counts.get(kind)??0;counts.set(kind,count+1);
+    const suffix=count?`${requestId}.${count}`:requestId;
+    return kind==='type'?`record.default.${suffix}`:kind==='record'?`user:${suffix}`:`${kind}:${suffix}`;
+  };
+}
+
 /** Prepare the same graph-and-display transaction used by the layer authoring form, without mutating either editor. */
 export function planCanvasNodeCreation(editor:WorkspaceEditor,viewEditor:ViewEditor,input:CanvasNodeCreationInput,
   createId:CanvasNodeIdFactory=randomId):CanvasNodeCreationPlan{

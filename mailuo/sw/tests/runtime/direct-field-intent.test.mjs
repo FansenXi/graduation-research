@@ -30,12 +30,12 @@ const direct=(revision,intent,requestId=randomUUID())=>({expectedRevision:revisi
 
 test('direct and two-step field submissions share receipts, focus groups and undo boundaries',async t=>{
   const root=await temporary(t),sample=await fixture(),authority=new LocalProjectAuthority(root),opened=await authority.open(sample.bytes);
-  assert.deepEqual(opened.capabilities,{directFieldIntent:true});
-  assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).capabilities,{directFieldIntent:true});
+  assert.deepEqual(opened.capabilities,{directFieldIntent:true,directCanvasNode:true});
+  assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).capabilities,{directFieldIntent:true,directCanvasNode:true});
   const id=opened.sessionId,client=opened.clientId,groupId=randomUUID(),intent={groupId,edits:[field('名称一')]};
   const req=direct(0,intent),preview=await authority.previewFieldIntent(id,client,req);
   const applied=await authority.commitFieldIntent(id,client,req);
-  assert.equal(applied.receipt.replayed,false);assert.deepEqual(applied.capabilities,{directFieldIntent:true});
+  assert.equal(applied.receipt.replayed,false);assert.deepEqual(applied.capabilities,{directFieldIntent:true,directCanvasNode:true});
   assert.equal(applied.workspace.records.find(x=>x.id==='person:a').fields.name,'名称一');
   assert.deepEqual(applied.workspace.relations,sample.workspace.relations);
   assert.deepEqual(applied.workspace.extension,sample.workspace.extension);
@@ -153,18 +153,18 @@ test('real HTTP capability, delta replies, replay and legacy preview checks',asy
   assert.equal((await fetch(base)).status,401);
   const auth={authorization:`Bearer ${token}`};
   const response=await fetch(base,{method:'POST',headers:{...auth,'content-type':'application/octet-stream'},body:sample.bytes});assert.equal(response.status,200);
-  const opened=await response.json();assert.deepEqual(opened.capabilities,{directFieldIntent:true});
+  const opened=await response.json();assert.deepEqual(opened.capabilities,{directFieldIntent:true,directCanvasNode:true});
   const endpoint=`${base}/${opened.sessionId}`,headers={...auth,'content-type':'application/json','x-mailuo-client':opened.clientId};
   async function post(path,input,options={}){const r=await fetch(`${endpoint}/${path}`,{method:'POST',headers:{...headers,...options},body:JSON.stringify(input)});return {status:r.status,body:await r.json()};}
   const req=direct(0,{groupId:randomUUID(),edits:[field('一次提交')]});
   const published=await post('commit-field-intent',req,{'x-mailuo-workspace':'delta-v1'});
-  assert.equal(published.status,200);assert.ok(published.body.workspaceDelta);assert.deepEqual(published.body.capabilities,{directFieldIntent:true});
+  assert.equal(published.status,200);assert.ok(published.body.workspaceDelta);assert.deepEqual(published.body.capabilities,{directFieldIntent:true,directCanvasNode:true});
   const delta=published.body.workspaceDelta,workspace=applyJsonDelta(opened.workspace,delta.changes);
   assert.equal(delta.baseRevision,0);assert.equal(hash(JSON.stringify(workspace)),delta.sha256);
   const snapshotResponse=await fetch(`${endpoint}/snapshot`,{headers}),snapshot=await snapshotResponse.json();
-  assert.equal(snapshotResponse.status,200);assert.deepEqual(snapshot.capabilities,{directFieldIntent:true});assert.deepEqual(snapshot.workspace,workspace);
+  assert.equal(snapshotResponse.status,200);assert.deepEqual(snapshot.capabilities,{directFieldIntent:true,directCanvasNode:true});assert.deepEqual(snapshot.workspace,workspace);
   const replay=await post('commit-field-intent',req);assert.equal(replay.status,200);assert.equal(replay.body.receipt.replayed,true);
-  assert.deepEqual(replay.body.workspace,workspace);assert.deepEqual(replay.body.capabilities,{directFieldIntent:true});
+  assert.deepEqual(replay.body.workspace,workspace);assert.deepEqual(replay.body.capabilities,{directFieldIntent:true,directCanvasNode:true});
   const legacyMissing=await post('commit-field-intent',{expectedRevision:0,requestId:req.requestId,intent:req.intent});
   assert.equal(legacyMissing.status,400);assert.match(legacyMissing.body.error,/预览已失效/);
   const stale=await post('commit-field-intent',direct(0,{groupId:randomUUID(),edits:[field('过期')]}));
@@ -188,7 +188,7 @@ test('real HTTP capability, delta replies, replay and legacy preview checks',asy
     assert.equal(confirmed.status,200);assert.equal(confirmed.body.receipt.replayed,true);
     assert.equal(confirmed.body.receipt.committedRevision,2);
     assert.equal(confirmed.body.workspace.records.find(x=>x.id==='person:a').fields.name,'恢复请求');
-    assert.deepEqual(confirmed.body.capabilities,{directFieldIntent:true});
+    assert.deepEqual(confirmed.body.capabilities,{directFieldIntent:true,directCanvasNode:true});
   }finally{fs.link=originalLink;fs.readFile=originalRead;syncBuiltinESMExports();}
 });
 
@@ -205,7 +205,7 @@ test('unknown outcomes for apply and cancel reconcile their original receipts af
   const cancel={expectedRevision:1,requestId:randomUUID(),action:{kind:'edit',groupId,cancelGroup:true,operations:[]}};
   inject=true;await assert.rejects(()=>authority.commit(id,client,cancel),ProjectOutcomeUnknown);
   const restarted=new LocalProjectAuthority(root),reopened=await restarted.connect(id);
-  assert.deepEqual(reopened.capabilities,{directFieldIntent:true});assert.deepEqual(reopened.workspace,sample.workspace);
+  assert.deepEqual(reopened.capabilities,{directFieldIntent:true,directCanvasNode:true});assert.deepEqual(reopened.workspace,sample.workspace);
   const reconciled=await restarted.commit(id,reopened.clientId,cancel);assert.equal(reconciled.receipt.replayed,true);
   assert.deepEqual(reconciled.workspace,sample.workspace);
   const replayApply=await restarted.commitFieldIntent(id,reopened.clientId,req);assert.equal(replayApply.receipt.replayed,true);

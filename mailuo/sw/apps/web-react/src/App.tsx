@@ -2179,8 +2179,14 @@ function App(){
       if(!draft||!current||projectReadOnly||draft.viewScope!==scope||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current.view.id!==viewId||writingWorkspace.current)throw Error('工作区已变化，请重新选择位置。');
       const target=canvasCreationTarget(current);
       if(!sameValue(target,draft.target))throw Error('当前图层已变化，请重新选择位置。');
-      const plan=await projectService.previewCanvasNode(current.view.id,{target,position:draft.position,name},draft.revision);
-      await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitCanvasNode(plan),{kind:'record',id:plan.record.id,typeId:plan.record.typeId,fieldIds:Object.keys(plan.record.fields),wasNew:true});
+      const ownsInput=()=>{
+        try{return current===latestWorkspace.current&&!projectWriteContext.current.readOnly&&modeRef.current==='explore'&&
+          session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&current.view.id===viewId&&
+          (!input||liveInputs.current.isPublishing(input))&&sameValue(canvasCreationTarget(current),draft.target);}
+        catch{return false;}
+      };
+      const plan=await projectService.previewCanvasNode(current.view.id,{target,position:draft.position,name},draft.revision,ownsInput);
+      await commitUnifiedHistory(current,{kind:'edit',operations:[]},ownsInput,undefined,undefined,input,undefined,()=>projectService.commitCanvasNode(plan),{kind:'record',id:plan.record.id,typeId:plan.record.typeId,fieldIds:Object.keys(plan.record.fields),wasNew:true});
       if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);setTypeId(plan.typeId);
       renderId=JSON.stringify(['node-display',current.view.id,plan.displayId]);
       setSelected(plan.recordId);setSelectedNodeRenderId(renderId);setNotice('已创建节点');};
