@@ -921,7 +921,9 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
             throw Error(`view.edit has unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
           }
         }
-        try{executeViewBatch(target,op.operations,after,viewOptions);}
+        // parseWorkspaceOperations already detached and checked this exact
+        // sequence. The public executeViewBatch still validates raw input.
+        try{target.transact(op.operations,after,viewOptions);}
         catch(error){
           if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
           throw error;

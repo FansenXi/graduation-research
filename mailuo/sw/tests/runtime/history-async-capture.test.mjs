@@ -109,3 +109,50 @@ test('only the immutable request in an active publication supplies a verified di
   assert.equal(result.session.revision,1);
   assert.equal(result.session.workspace.records[0].fields.name,'预览甲');
 });
+
+test('publishing types with a record, a view edit and preferences isolates the previous revision and survives replay',async()=>{
+  const workspace=await initial(),api=commands.createWorkspaceHistoryApi(),workspaceId='history:test';
+  workspace.schema.recordTypes[0].fields[0].metadata={order:['甲','乙']};
+  workspace.schema.relationTypes[0].roles.sender.opaque={original:true};
+  workspace.mailuoEditorPreferences={format:'mailuo-editor-preferences',version:1,opaque:{keep:true}};
+  const session=await api.startWorkspaceSession(workspaceId,workspace),before=JSON.stringify(session.workspace);
+  const view=workspace.views[0],value=structuredClone(view.authoredDisplay);
+  value.layers[0].name='添加仪器';
+  const operations=[
+    {type:'schema.publish',value:{id:'instrument',version:1,fields:[{id:'label',dataType:'string',required:true}]}},
+    {type:'schema.relation.publish',value:{id:'uses',version:1,roles:{user:{min:1},tool:{min:1,allowedTypes:['instrument']}},fields:[]}},
+    {type:'record.upsert',value:{id:'instrument:a',typeId:'instrument',schemaVersion:1,fields:{label:'尺'}}},
+    {type:'relation.upsert',value:{id:'uses:a',typeId:'uses',schemaVersion:1,roles:{user:[workspace.records[0].id],tool:['instrument:a']},fields:{}}},
+    {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value}]},
+    {type:'project.preference.canvas-link-type',typeId:'uses'},
+    {type:'project.preference.schema-drop-reminder',disabled:true}
+  ];
+  const input={...request(workspace),action:{kind:'edit',operations}};
+  const expected=(await commands.prepareVersionedWorkspaceBatch(workspace,operations)).workspace;
+  const pending=api.prepareHistoryAction(session,input);
+  operations[1].value.roles.tool.allowedTypes[0]='changed';
+  await assert.rejects(pending,/request changed/);
+  operations[1].value.roles.tool.allowedTypes[0]='instrument';
+  const plan=await api.prepareHistoryAction(session,input);
+  operations[0].value.fields[0].id='changed';
+  assert.equal(plan.action.operations[0].value.fields[0].id,'label');
+  assert.throws(()=>{plan.action.operations[1].value.roles.tool.min=2;},TypeError);
+  const saved=await api.commitHistoryAction(session,plan);
+  assert.equal(JSON.stringify(session.workspace),before);
+  assert.equal(JSON.stringify(saved.session.workspace),JSON.stringify(expected));
+  assert.deepEqual(saved.session.workspace.schema.recordTypes[0].fields[0].metadata,{order:['甲','乙']});
+  assert.deepEqual(saved.session.workspace.schema.relationTypes[0].roles.sender.opaque,{original:true});
+  assert.deepEqual(saved.session.workspace.mailuoEditorPreferences.opaque,{keep:true});
+  assert.equal((await api.commitHistoryAction(saved.session,plan)).receipt.replayed,true);
+  async function step(current,kind){
+    const historyAction=await api.prepareHistoryAction(current,{workspaceId,expectedRevision:current.revision,requestId:kind,action:{kind}});
+    return (await api.commitHistoryAction(current,historyAction)).session;
+  }
+  // The project-level schema prompt is intentionally independent of undo.
+  const undone=await step(saved.session,'undo'),original=JSON.parse(before);
+  original.mailuoEditorPreferences.schemaDropReminderDisabled=true;
+  assert.deepEqual(undone.workspace,original);
+  const redone=await step(undone,'redo');
+  assert.deepEqual(redone.workspace,expected);
+  assert.deepEqual((await commands.inspectWorkspaceHistorySession(api.serializeWorkspaceSession(redone))).workspace,expected);
+});
