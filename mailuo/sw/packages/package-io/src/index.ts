@@ -342,6 +342,7 @@ export interface DecodedWorkspaceV3 extends Omit<DecodedWorkspaceV2,'raw'> {raw:
 
 /** Parse JSON without silently discarding duplicate keys or changing its numeric values. */
 export function parseExactJson(text:string,label='JSON'):unknown {
+  if(typeof text!=='string')throw Error(`invalid JSON in ${label}: expected text`);
   let parsed:unknown;try{parsed=JSON.parse(text);}catch(error){throw Error(`invalid JSON in ${label}: ${error instanceof Error?error.message:String(error)}`);}
   // Native serialization cannot reproduce duplicate keys or a lossy
   // numeric token. Internally generated JSON and newline-terminated files
@@ -446,7 +447,7 @@ async function validateOrigin(origin:ExchangeOrigin):Promise<void>{
 }
 
 async function decodeParsedWorkspace<T extends PortablePackV2|PortablePackV3>(raw:T,allowIncomplete:boolean){
-  const graph=await validateExtendedWorkspace(raw,allowIncomplete,true);
+  const graph=await validateParsedWorkspace(raw,allowIncomplete,true);
   return {...editablePack(raw,graph,allowIncomplete),raw};
 }
 /** Validate V2 while preserving the raw JSON alongside the editor projection. */
@@ -461,14 +462,14 @@ export async function decodeWorkspaceV3(text:string):Promise<DecodedWorkspaceV3>
  * display data, including view extensions and nested relation roles. */
 export async function decodeWorkspaceProjectionV3(text:string){
   const raw=parseExactJson(text,'workspace') as PortablePackV3;
-  const {snapshot,schema,views}=await validateExtendedWorkspace(raw,true,true);
+  const {snapshot,schema,views}=await validateParsedWorkspace(raw,true,true);
   return {id:raw.id,raw,views,snapshot:structuredClone(snapshot),schema:schema.toJSON(),
     contexts:structuredClone(raw.contexts),contextVersions:structuredClone(raw.contextVersions),
     organization:structuredClone(raw.organization)};
 }
 /** Same V3 domain checks as decodeWorkspaceV3, without creating a new editor. */
 export async function validateWorkspaceV3Json(text:string):Promise<void>{
-  await validateExtendedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true,false);
+  await validateParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true,false);
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
 export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorkspaceV2|DecodedWorkspaceV3>{
@@ -479,10 +480,13 @@ export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorks
   if(version==='0.5.3')return decodeParsedWorkspace(value as PortablePackV3,true);
   throw Error('unsupported workspace version');
 }
-async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean){
+// Private to the exact-text decoders above. JSON.parse creates a fresh,
+// acyclic tree of plain data. parseExactJson also rejects duplicate keys,
+// -0 and numbers that cannot round-trip. Keep the recursive JS value check
+// on object/encoder entry points, where the caller supplies the tree.
+async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!==(allowIncomplete?'0.5.3':'0.5.2'))
     throw Error(allowIncomplete?'unsupported V3 workspace':'unsupported V2 workspace');
-  checkJsonValue(raw,'workspace',new Set());
   for(const key of ['records','relations','sources','views'] as const){
     if(!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
     for(const [i,item] of raw[key].entries())if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim())throw Error(`workspace.${key}[${i}].id must be a non-empty string`);

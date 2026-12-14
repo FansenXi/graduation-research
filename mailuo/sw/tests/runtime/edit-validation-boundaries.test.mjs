@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {decodeWorkspaceV3,decodeWorkspaceVersioned,parseExactJson,validateWorkspaceV3Json} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceProjectionV3,decodeWorkspaceV2,decodeWorkspaceV3,decodeWorkspaceVersioned,parseExactJson,validateWorkspaceV3Json} from '../../dist/package-io/src/index.js';
 import {inspectAuthoredDisplay,ViewEditor} from '../../dist/view-engine/src/index.js';
 import {prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {requireJsonValue} from '../../dist/workspace-commands/src/versioned-batch.js';
@@ -31,7 +31,7 @@ test('V3 validation and editable decoding check the same metadata, graph, displa
     [w=>w.contexts=[{}],/context/i],
   ]){
     const w=fresh();mutate(w);
-    for(const check of [validateWorkspaceV3Json,decodeWorkspaceV3,decodeWorkspaceVersioned])
+    for(const check of [validateWorkspaceV3Json,decodeWorkspaceV3,decodeWorkspaceVersioned,decodeWorkspaceProjectionV3])
       await assert.rejects(check(JSON.stringify(w)),pattern);
   }
 });
@@ -112,4 +112,28 @@ test('batch view changes retain draft isolation and still run final graph diagno
   assert.throws(()=>target.transact(editBroken.operations,editor.snapshot),/invalid references/);
   assert.deepEqual(target.view,view);
   assert.deepEqual(w,original);
+});
+
+test('all parsed-workspace routes reject lossy nested extension text and preserve unusual valid JSON',async()=>{
+  const extension=JSON.parse('{"__proto__":{"flag":true},"toString":null,"value":[0,1e-20,"\\ud800","\\udfff"]}');
+  for(const version of ['0.5.2','0.5.3']){
+    const raw={...fresh(),formatVersion:version,extension};
+    const checks=version==='0.5.3'?[decodeWorkspaceVersioned,decodeWorkspaceV3,decodeWorkspaceProjectionV3,validateWorkspaceV3Json]:
+      [decodeWorkspaceVersioned,decodeWorkspaceV2];
+    const compact=JSON.stringify(raw);
+    for(const decode of checks){
+      for(const text of [compact,JSON.stringify(raw,null,2)+'\n']){
+        const result=await decode(text);
+        if(decode!==validateWorkspaceV3Json)assert.deepEqual(result.raw,raw);
+      }
+      for(const token of ['-0','-0e5','1e-400','1e309','9007199254740993','0.12345678901234567890','{"a":0,"\\u0061":1}']){
+        const text=compact.replace('"value":[0,','"value":['+token+',');
+        assert.notEqual(compact,text);
+        await assert.rejects(decode(text),/duplicate JSON key|cannot be preserved/);
+      }
+      // Prevent a JS object from passing a different value to JSON.parse
+      // than the lexical checker sees through indexing.
+      await assert.rejects(decode({toString:()=>compact}),/expected text/);
+    }
+  }
 });
