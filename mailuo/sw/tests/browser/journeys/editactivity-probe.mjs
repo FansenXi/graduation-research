@@ -30,7 +30,12 @@ function install(spec){
       case 'value':{const el=document.querySelector(c.selector);return visible(el)&&el.value===c.value;}
       case 'visible':return [...document.querySelectorAll(c.selector)].some(visible);
       case 'hidden':return ![...document.querySelectorAll(c.selector)].some(visible);
-      case 'pending':return !!trigger&&visible(trigger)&&trigger.matches('[data-edit-pending][aria-busy="true"]');
+      case 'pending':{
+        const button=c.selector?document.querySelector(c.selector):trigger;
+        if(!visible(button)||!button.matches('[data-edit-pending][aria-busy="true"]'))return false;
+        const {left,top,width,height}=button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(left+width/2,top+height/2));
+      }
       case 'pressed':return [...document.querySelectorAll('button')].some(el=>visible(el)&&
         (el.getAttribute('aria-label')===c.name||el.textContent.trim()===c.name)&&el.getAttribute('aria-pressed')==='true');
       case 'request':return performance.getEntriesByType('resource').some(r=>r.initiatorType==='fetch'&&

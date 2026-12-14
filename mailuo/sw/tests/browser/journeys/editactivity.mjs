@@ -61,7 +61,7 @@ export async function run(ctx){
   await step('选中观测准备并粘贴三项独立副本',async()=>{
     await select(b);
     await measure({name:'粘贴三项副本',event:'keydown',key:'v',scene:true,
-      feedback:either(pending,text('已粘贴独立副本','[role="status"]')),
+      feedback:either({kind:'pending',selector:'.topic-paste[aria-label="粘贴副本"]'},text('已粘贴独立副本','[role="status"]')),
       complete:both(text('已粘贴独立副本','[role="status"]'),geom(10,names,3))},()=>page.keyboard.press('Control+v'));
     await button('适配视图').click();await settle(page);await count(10);await ready();
   });

@@ -118,6 +118,7 @@ export function useTopicTools(props:Props){
   const target=group?.target;
   const clip=clipboard&&clipboard.scope===scope&&clipboard.revision===revision?clipboard:undefined;
   const dialog=prompt&&prompt.scope===scope?prompt:undefined;
+  const pasteControl=useMemo(()=>clip?{}:undefined,[clip,target,viewId]);
   function close(){setPrompt(undefined);setError('');}
   function open(action:'child'|'sibling'|'parent'){
     if(target&&scope&&enabled&&!activity.pending()){setError('');setPrompt({action,target,revision,scope});}
@@ -138,7 +139,7 @@ export function useTopicTools(props:Props){
   }
   async function commit(op:TopicCommand,selectId:string){
     if(!enabled)return;
-    const release=activity.acquire();
+    const release=activity.acquire(op.type==='branch.copy'?pasteControl:op.action==='collapse'?target:undefined);
     if(!release)return;
     if(error)setError('');
     try{
@@ -198,7 +199,7 @@ export function useTopicTools(props:Props){
   }
   const pasteLabel=clip?.mode==='reference'?'粘贴引用':'粘贴副本';
   const destination=target&&!clip?.displayIds.includes(target.id)?'到「'+props.recordName(target.entityId)+'」下':'';
-  const pasteAction=clip&&<GuardedButton blockedBy={activity} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
+  const pasteAction=clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
     {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
   const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
   const tools=group&&viewId&&<div className="topic-actions">
@@ -210,7 +211,7 @@ export function useTopicTools(props:Props){
       <div className="topic-row">
         {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
           title="更改上级主题">{parent?'上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
-        {group.ids.size>1&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled}
+        {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
           aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
           onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>
           {target.mailuoCollapsed?'展开分支':'折叠分支'} · {group.ids.size-1}</GuardedButton>}

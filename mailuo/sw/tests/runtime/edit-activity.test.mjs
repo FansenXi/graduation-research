@@ -26,3 +26,19 @@ test('an edit is reserved before observers run, and a stale completion cannot un
   assert.equal(activity.pending(),false);
   assert.deepEqual(seen,[true,false,true]);
 });
+
+test('a shortcut identifies its own control and stale releases cannot undo a retry on it',()=>{
+  const activity=createEditActivity(),button={},other={};
+  assert.equal(activity.current(),undefined);
+  const release=activity.acquire(button),first=activity.current();
+  assert.equal(first.control,button);
+  assert.ok(Object.isFrozen(first));
+  assert.equal(activity.acquire(other),undefined);
+  release();
+  const again=activity.acquire(button);
+  assert.notEqual(activity.current(),first);
+  release();
+  assert.equal(activity.current().control,button);
+  again();
+  assert.equal(activity.current(),undefined);
+});
