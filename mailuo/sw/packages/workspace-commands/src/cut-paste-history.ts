@@ -11,7 +11,7 @@ import {planCrossViewCut} from './cross-view-cut.js';
 type Context={sessionKey:string;session:WorkspaceSession};
 type PreviewInput=Context&{targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy;requestId:string;targetViewId?:string;removeTransitions?:readonly string[];preludeOperations?:readonly unknown[]};
 type Prepared={key:string;workspaceId:string;revision:number;workspace:WorkspaceSession['workspace'];generation:number;
-  history:PreparedHistoryAction;stage?:ReturnType<CutClipboardController['stagePaste']>;projectId:string;graph:GraphSnapshot;sourceView:ViewEditor;crossView:boolean;targetViewId:string};
+  history:PreparedHistoryAction;projectId:string;graph:GraphSnapshot;sourceView:ViewEditor;crossView:boolean;targetViewId:string};
 
 /** Binds a cut mark to one opened project session and publishes a paste through unified history. */
 export class CutPasteHistoryController {
@@ -86,11 +86,13 @@ export class CutPasteHistoryController {
       }
       const result=this.cutController.previewPaste({...common,targets:input.targets,policy:input.policy});
       if(result.canCommit){
-        const stage=this.cutController.stagePaste({...common,preview:result});
+        // The history owner checks and stages the full sequence, including any
+        // preceding manual-layout edits. Capture it before exposing the preview.
+        if(!result.command)throw Error('cut preview has no move command');
         const history=await this.history.prepareHistoryAction(input.session,{workspaceId:input.session.workspaceId,
-          expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations:[...input.preludeOperations??[],stage.command]}});
+          expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations:[...input.preludeOperations??[],result.command]}});
         this.prepared.set(result.token,{key:input.sessionKey,workspaceId:input.session.workspaceId,revision:input.session.revision,
-          workspace:source.workspace??structuredClone(input.session.workspace),generation,history,stage,projectId:identity.projectId,graph:source.graph,sourceView:source.viewEditor,crossView:false,targetViewId:identity.viewId});
+          workspace:source.workspace??structuredClone(input.session.workspace),generation,history,projectId:identity.projectId,graph:source.graph,sourceView:source.viewEditor,crossView:false,targetViewId:identity.viewId});
       }
       return result;
     }finally{this.busy=false;}
@@ -104,7 +106,12 @@ export class CutPasteHistoryController {
     try{
       // Recheck dynamic move policy immediately before the authoritative publish.
       if(saved.crossView)this.cutController.assertCurrent({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.sourceView,graph:saved.graph});
-      else this.cutController.stagePaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.sourceView,graph:saved.graph,preview:input.preview});
+      else {
+        const {action}=saved.history;
+        const command=action.kind==='edit'?action.operations.at(-1):undefined;
+        this.cutController.assertPreparedPaste({projectId:saved.projectId,workspaceVersion:'0.5.3',
+          viewEditor:saved.sourceView,graph:saved.graph,preview:input.preview},command);
+      }
       let result:HistoryCommitResult;
       try{result=await this.history.commitHistoryAction(input.session,saved.history);}
       catch(error){
@@ -126,9 +133,9 @@ export class CutPasteHistoryController {
         else throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');
       }
       if(result.receipt.requestId!==saved.history.requestId)throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');
-      try{if(saved.crossView)this.cutController.cancel();else this.cutController.confirmPaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.stage!.viewEditor,
-        graph:saved.graph,receipt:saved.stage!.receipt});}
-      catch(error){console.error('粘贴已提交，清除剪切标记时出现问题',error);this.cutController.cancel();}
+      // The authoritative transaction receipt, including recovery of a lost
+      // response, is the only point where either kind of cut is consumed.
+      this.cutController.cancel();
       this.prepared.delete(input.preview.token);this.identity=undefined;this.generation++;
       return result;
     }finally{this.busy=false;}

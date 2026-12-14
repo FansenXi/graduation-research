@@ -129,3 +129,38 @@ test('only a validated immutable V3 history root can supply the cut graph and vi
   assert.deepEqual(s.workspace,before);
   assert.deepEqual((await history(api,result.session,{kind:'undo'},'undo')).workspace,before);
 });
+
+test('unified paste publishes the checked move, independent of edits to the returned preview or its targets',async()=>{
+  const base=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api);
+  const session=await api.startWorkspaceSession('paste:private',base);
+  await cut(ctl,session);
+  const ctx={sessionKey:'opened:one',session},items=targets('layer:letters');
+  const preview=await ctl.preview({...ctx,targets:items,requestId:'mark-once'});
+  items[0].x=8000;
+  preview.command.operations[0].items[1].x=9000;
+  const moved=await ctl.commit({...ctx,preview});
+  const nodes=moved.session.workspace.views[0].authoredDisplay.nodeDisplays;
+  assert.deepEqual(ids.map(id=>nodes.find(n=>n.id===id).position.x),[35,135]);
+  assert.equal(moved.session.revision,1);
+  assert.equal(ctl.selection,null);
+  assert.deepEqual((await history(api,moved.session,{kind:'undo'},'undo-paste')).workspace,base);
+});
+
+test('a substituted history move cannot pass the dynamic paste check or consume the mark',async()=>{
+  const base=await initial(),api=createWorkspaceHistoryApi(),session=await api.startWorkspaceSession('paste:swap',base);
+  let calls=0;
+  const ctl=new CutPasteHistoryController({...api,
+    async prepareHistoryAction(s,req){
+      const spoof=clone(req);spoof.action.operations.at(-1).operations[0].items[0].x=999;
+      return api.prepareHistoryAction(s,spoof);
+    },
+    async commitHistoryAction(...args){calls++;return api.commitHistoryAction(...args);}
+  });
+  await cut(ctl,session);
+  const ctx={sessionKey:'opened:one',session};
+  const preview=await ctl.preview({...ctx,targets:targets('layer:letters'),requestId:'swap'});
+  await assert.rejects(ctl.commit({...ctx,preview}),/prepared command/);
+  assert.equal(calls,0);
+  assert.ok(ctl.selection);
+  assert.deepEqual((await api.loadWorkspaceSession('paste:swap')).workspace,base);
+});
