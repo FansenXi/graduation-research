@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readPanelData,displayLabels} from '../../apps/web-react/src/editor-panel-data.ts';
+import {createPanelReader,readPanelData,displayLabels} from '../../apps/web-react/src/editor-panel-data.ts';
 import {LiveInputCoordinator} from '../../apps/web-react/src/live-input-coordinator.ts';
 
 test('panel lookups detach once per published editor and read the new one when an earlier queued field runs',()=>{
@@ -28,6 +28,27 @@ test('panel lookups detach once per published editor and read the new one when a
   const detached=old.snapshot;
   detached.records.clear();
   assert.equal(before.snapshot.records.size,1);
+});
+
+test('a queued input and the intervening render detach each published editor only once per window',()=>{
+  let graphs=0,schemas=0;
+  const make=value=>({
+    get snapshot(){graphs++;return {records:new Map([['item',{value}]])};},
+    get schema(){schemas++;return {toJSON:()=>({recordTypes:[],relationTypes:[]})};},
+  });
+  const read=createPanelReader(),other=createPanelReader();
+  const old=make('旧'),next=make('新');
+  const initial=read(old),queued=current=>read(current);
+  const beforePaint=queued(next);
+  assert.equal(beforePaint.snapshot.records.get('item').value,'新');
+  assert.strictEqual(read(next),beforePaint);
+  assert.strictEqual(read(old),initial);
+  assert.strictEqual(queued(next),beforePaint);
+  assert.deepEqual([graphs,schemas],[2,2]);
+  const independent=other(next);
+  independent.snapshot.records.clear();
+  assert.equal(read(next).snapshot.records.get('item').value,'新');
+  assert.deepEqual([graphs,schemas],[3,3]);
 });
 
 test('each occurrence is named once, numbering same-label displays in their original layer order',()=>{

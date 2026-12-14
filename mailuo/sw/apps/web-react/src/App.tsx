@@ -1,6 +1,6 @@
 import {createEditActivity} from './edit-activity';
 import {EditButton,GuardedButton} from './EditButton';
-import {readPanelData,displayLabels,type EditorPanelData} from './editor-panel-data';
+import {createPanelReader,displayLabels,type EditorPanelData} from './editor-panel-data';
 import {recoveryFieldValues} from './recovery-field-values';
 import {evidenceStatusLabel} from './evidence-status';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from 'react';
@@ -1231,11 +1231,10 @@ function App(){
   },[]);
   const writingWorkspace=useRef(false);
   const autoSaveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
-  const panelData=useMemo(()=>ws?readPanelData(ws.editor):undefined,[ws?.editor]);
+  const [readPanel]=useState(createPanelReader);
+  const panelData=ws?readPanel(ws.editor):undefined;
   const wsSnapshot=panelData?.snapshot;
-  // A queued edit may run after another response replaced the workspace.
-  // Only reuse the rendered snapshot while its editor identity still matches.
-  function editorData(current:Workspace){return readPanelData(current.editor,panelData);}
+  function editorData(current:Workspace){return readPanel(current.editor);}
   function acceptedGraph(){
     const current=latestWorkspace.current;
     return current&&editorData(current).snapshot;

@@ -13,6 +13,20 @@ export function readPanelData(editor:Workspace['editor'],rendered?:EditorPanelDa
     relationTypes:new Map(definitions.relationTypes.map(type=>[type.id,type]))};
 }
 
+/** One window's queued handlers may read a new version before its React
+ * render, or outlive the render that captured them. Resolve using the
+ * exact editor handle without holding older versions alive. */
+export function createPanelReader(){
+  const panels=new WeakMap<Workspace['editor'],EditorPanelData>();
+  return (editor:Workspace['editor']):EditorPanelData=>{
+    const existing=panels.get(editor);
+    if(existing)return existing;
+    const data=readPanelData(editor);
+    panels.set(editor,data);
+    return data;
+  };
+}
+
 type Definitions=ReturnType<Workspace['editor']['schema']['toJSON']>;
 export interface EditorPanelData {
   readonly editor:Workspace['editor'];
