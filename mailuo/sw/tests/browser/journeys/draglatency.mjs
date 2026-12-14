@@ -61,7 +61,8 @@ function summarize({moves,frames,release,requests,timeout},index){
     return Math.hypot(f.x-input.x,f.y-input.y);
   });
   assert.ok(intervals.length&&first&&first.at<release.at&&reached,'拖动期间应看到节点移动并抵达终点');
-  const direct=index>1&&(process.env.MAILUO_REQUIRE_DIRECT_OFFSET==='1'||requests.length===1);
+  const required=index===1?process.env.MAILUO_REQUIRE_DIRECT_OFFSET_FREEZE:process.env.MAILUO_REQUIRE_DIRECT_OFFSET;
+  const direct=required==='1'||requests.length===1;
   const expected=[['commit-position-offset',200]];
   if(!direct)expected.unshift(['preview-position-offset',200]);
   assert.deepEqual(requests.map(r=>[r.name,r.status]),expected);

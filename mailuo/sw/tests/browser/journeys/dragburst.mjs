@@ -1,5 +1,5 @@
 // MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs dragburst /tmp/drag-burst 1440
-// Hold the first preview before it reaches the service. A second gesture must
+// Hold the first position request before it reaches the service. A second gesture must
 // start at that pending position and remain visible throughout publication.
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -61,7 +61,8 @@ export async function run(ctx){
     for(const field of ['records','relations','sources'])assert.deepEqual(w[field],workspace[field]);
     for(const field of ['transitions','relationDisplays'])assert.deepEqual(display(w)[field],display(workspace)[field]);
     assert.equal(target(w).id,target(workspace).id);
-    const expected=i?report.requests[2*i-2]:null;
+    const expected=i?report.requests.filter(r=>r.kind==='commit')[i-1]:null;
+    if(i)assert.ok(expected);
     if(expected){
       const {point,delta}=expected;
       assert.deepEqual(target(w).position,{x:point.x+delta.x,y:point.y+delta.y});
@@ -70,7 +71,7 @@ export async function run(ctx){
     if(saved[i])assert.deepEqual(w,saved[i]);
     else saved[i]=w;
   }
-  const pattern='**/preview-position-offset';
+  const pattern='**/*-position-offset';
   let release,first=true;
   const gate=new Promise(resolve=>{release=resolve;});
   const onRequest=request=>{
@@ -85,7 +86,7 @@ export async function run(ctx){
     await route.continue();
   });
   try{
-    await step('暂扣第一次位置预览，将引力拖至右下方',async()=>{
+    await step('暂扣首次位置请求，将引力拖至右下方',async()=>{
       await Promise.all([page.waitForRequest(pattern),drag(1)]);
       await check(1,'暂扣首笔',3000);
       assert.equal(report.requests.length,1);
@@ -115,21 +116,21 @@ export async function run(ctx){
       const [dx,dy]=path[2];
       assert.ok(report.frames.length&&report.frames.every(p=>p&&Math.hypot(p.x-origin.x-dx,p.y-origin.y-dy)<3),
         '放行后节点应持续停留在最后的落点');
-      const [a,b,c,d]=report.requests;
-      // The first drag resolves missing layer transforms. Once those are
-      // fixed, the next drag can publish directly on a compatible service.
-      const direct=process.env.MAILUO_REQUIRE_DIRECT_OFFSET==='1'||c?.direct===true;
-      const expected=[['preview',revision],['commit',revision]];
-      if(!direct)expected.push(['preview',revision+1]);
-      expected.push(['commit',revision+1]);
-      assert.deepEqual(report.requests.map(r=>[r.kind,r.revision]),expected);
-      assert.equal(a.requestId,b.requestId);assert.notEqual(a.requestId,c.requestId);
-      if(direct){
-        assert.equal(c.direct,true);
-        assert.match(c.expectedWorkspaceSha256,/^[a-f0-9]{64}$/);
-      }else assert.equal(c.requestId,d.requestId);
+      const commits=report.requests.filter(r=>r.kind==='commit');
+      assert.equal(commits.length,2);
+      const [a,b]=commits;
+      const expected=[];
+      for(const [i,commit] of commits.entries()){
+        const required=i?process.env.MAILUO_REQUIRE_DIRECT_OFFSET:process.env.MAILUO_REQUIRE_DIRECT_OFFSET_FREEZE;
+        if(required==='1')assert.equal(commit.direct,true);
+        if(commit.direct===true)assert.match(commit.expectedWorkspaceSha256,/^[a-f0-9]{64}$/);
+        else expected.push(['preview',revision+i,commit.requestId]);
+        expected.push(['commit',revision+i,commit.requestId]);
+      }
+      assert.deepEqual(report.requests.map(r=>[r.kind,r.revision,r.requestId]),expected);
+      assert.notEqual(a.requestId,b.requestId);
       assert.deepEqual(a.point,target(workspace).position);
-      assert.deepEqual(c.point,{x:a.point.x+a.delta.x,y:a.point.y+a.delta.y});
+      assert.deepEqual(b.point,{x:a.point.x+a.delta.x,y:a.point.y+a.delta.y});
       await button('选择').click();await verify(2,'两次移动后');
     });
     for(const [action,i] of [['撤销',1],['撤销',0],['重做',1],['重做',2]]){
