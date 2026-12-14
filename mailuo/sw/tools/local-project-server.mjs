@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {readFile, realpath} from 'node:fs/promises';
 import {extname, join, relative, resolve, sep} from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
+import {createProjectCatalog} from './project-catalog.mjs';
 import {LocalProjectAuthority, ProjectOutcomeUnknown, httpWorkspaceReply, httpWorkspaceDeltaReply} from './local-project-authority.mjs';
 import {projectPostOperations} from './project-operation-routes.mjs';
 
@@ -27,6 +28,7 @@ function authorized(request, token) {
 export async function createProjectServer({root, site, token}) {
   if (typeof token !== 'string' || !/^[a-zA-Z0-9_-]{32,}$/.test(token)) throw Error('服务令牌无效');
   const authority = new LocalProjectAuthority(root);
+  const catalog=createProjectCatalog(resolve(root));
   const siteRoot = site ? await realpath(site) : undefined;
   const server = createServer(async (request, response) => {
     try {
@@ -39,7 +41,7 @@ export async function createProjectServer({root, site, token}) {
       if (path.startsWith('/api/')) {
         if (!authorized(request, token)) return json(response, 401, {error:'需要本机服务授权'});
         const segments = path.split('/').filter(Boolean);
-        if(request.method==='GET'&&path==='/api/sessions')return json(response,200,await authority.list());
+        if(request.method==='GET'&&path==='/api/sessions')return json(response,200,await authority.list(catalog));
         if(request.method==='POST'&&path==='/api/import'){
           if(request.headers['content-type']!=='application/octet-stream')return json(response,400,{error:'导入文件类型无效'});
           const sourceName=request.headers['x-mailuo-filename'];if(typeof sourceName!=='string')return json(response,400,{error:'缺少文件名称'});

@@ -1,6 +1,6 @@
 import {committedWorkspace,workspaceDigest} from './commit-workspace.mjs';
 import {randomUUID, createHash} from 'node:crypto';
-import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
 import {activeEditBaselineForSession,digestWorkspaceSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
@@ -38,13 +38,10 @@ import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/s
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
 import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
 import {prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
+import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings} from './project-directory.mjs';
 
+export {projectSessionIds};
 const encoder = new TextEncoder();
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export async function projectSessionIds(root){
-  const entries=await readdir(root,{withFileTypes:true});
-  return entries.filter(entry=>entry.isDirectory()&&uuid.test(entry.name)).map(entry=>entry.name);
-}
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
 const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
@@ -102,16 +99,6 @@ function lockMissingLayerSpaces(config,prepared,targetLayerId){
     transforms.set(id,{scale,originX:originX===0?0:originX,originY:originY===0?0:originY});
   }
   return ensureAuthoredLayerSpaces(config,transforms);
-}
-const utcTime=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
-function sessionMetadata(metadata,bytes){
-  if(!metadata||![1,2].includes(metadata.version)||metadata.sha256!==hash(bytes))throw Error('项目来源校验失败');
-  if(metadata.version===1)return {createdAt:null,source:{kind:'unknown'}};
-  const source=metadata.source;
-  if(!utcTime(metadata.createdAt)||!source||!['new','file','checkpoint','unknown'].includes(source.kind)||
-    source.kind==='checkpoint'&&(!uuid.test(source.parentSessionId)||typeof source.checkpointId!=='string'||!source.checkpointId||!Number.isSafeInteger(source.sourceRevision)||source.sourceRevision<0))
-    throw Error('项目会话元数据无效');
-  return {createdAt:metadata.createdAt,source:clone(source)};
 }
 // A connected project needs its identity and access mode, not a second
 // workspace plus all attachments. Reopen only the original, verified source
@@ -561,16 +548,7 @@ export class LocalProjectAuthority {
   }
 
   async #loadProject(sessionId) {
-    if (typeof sessionId !== 'string' || !uuid.test(sessionId)) throw Error('项目会话不存在');
-    const directory = join(this.#root, sessionId);
-    const [bytes, metadataText] = await Promise.all([
-      readFile(join(directory, 'source.mlproj')), readFile(join(directory, 'session.json'), 'utf8'),
-    ]);
-    const metadata = JSON.parse(metadataText);
-    const sessionInfo=sessionMetadata(metadata,bytes);
-    const project = await decodeProject(bytes);
-    if (metadata.projectId !== project.manifest.projectId || project.workspace.formatVersion !== '0.5.3')
-      throw Error('项目身份不一致');
+    const {directory,project,sessionInfo,metadata}=await readSessionSource(this.#root,sessionId);
     const store = createNodeWorkspaceHistoryStore(join(directory, 'history'),{compactHistory:true});
     return bindProject(directory,project,sessionInfo,metadata.sha256,store);
   }
@@ -596,23 +574,24 @@ export class LocalProjectAuthority {
     }
   }
 
-  async list(){
+  async list(catalog){
     let ids;try{ids=await projectSessionIds(this.#root);}catch(error){if(error?.code==='ENOENT')return [];throw error;}
-    const result=[];
+    const known=new Map(),pending=[];
     for(const id of ids){
       try{
-        // Listing a directory must not open an editing session for every project.
-        const session=this.#sessions.get(id)??await this.#loadProject(id);
-        const current=await session.store.summary();
-        if(current.workspaceId!==session.manifest.projectId||current.documentId!==session.documentId)throw Error('项目身份不一致');
-        result.push({sessionId:id,projectId:session.manifest.projectId,name:session.manifest.name,
-          revision:current.revision,canUndo:current.canUndo,canRedo:current.canRedo,
-          createdAt:session.metadata.createdAt??null,source:clone(session.metadata.source??{kind:'unknown'}),
-          checkpoints:current.checkpoints});
-      }
-      catch{result.push({sessionId:id,error:'项目会话暂时无法读取，原数据仍保留'});}
+        const session=this.#sessions.get(id);
+        // Only an exact hit on the live generation belongs on the edit
+        // thread. Another process may have advanced it since connection.
+        const current=await session?.store.cachedSummary();
+        if(current)known.set(id,sessionListing(id,session,current));
+        else pending.push(id);
+      }catch{known.set(id,listingFailure(id));}
     }
-    return result;
+    if(pending.length){
+      const entries=catalog?await catalog.read(pending):await coldProjectListings(this.#root,pending);
+      for(const {item} of entries)known.set(item.sessionId,item);
+    }
+    return ids.map(id=>known.get(id));
   }
 
   async #client(sessionId, clientId) {

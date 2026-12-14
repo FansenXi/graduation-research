@@ -113,7 +113,7 @@ function detachedPublication(input){
   }
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
-async function readLatest(root,compactHistory,allowMigration=true){
+async function readLatest(root,compactHistory,{allowMigration=true,listing=false}={}){
   const number=await sequence(root);
   const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root&&latestVerified.compactHistory===compactHistory?latestVerified:undefined);
   if(frame.inspection)return frame;
@@ -165,7 +165,7 @@ async function readLatest(root,compactHistory,allowMigration=true){
       if(!sameError(error,'EEXIST'))throw error;
       if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});
     }
-    return readLatest(root,compactHistory);
+    return readLatest(root,compactHistory,{allowMigration,listing});
   }
   if(!compactHistory&&(record.serialized.startsWith(compactHeader)||envelope?.version===3))
     record={...record,serialized:await expandStoredHistory(record.serialized)};
@@ -188,6 +188,8 @@ async function readLatest(root,compactHistory,allowMigration=true){
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
+  // Never evict an editing session just to enumerate projects.
+  if(listing)return {record,inspection,chain:frame.chain};
   const image=frame.image??packRecord(frame.record).image;
   return remember(root,record,inspection,{chain:frame.chain,image},compactHistory,pin);
 }
@@ -207,8 +209,26 @@ function sameError(error,code){return error?.code===code||error?.cause?.code===c
 // envelope and its exact revision, stacks and request receipts untouched.
 // A source directory must never be upgraded during a read-only export.
 export async function historyForRollback(directory){
-  const {record,inspection}=await readLatest(resolve(directory),true,false);
+  const {record,inspection}=await readLatest(resolve(directory),true,{allowMigration:false});
   return {record:{...detachedRecord(record),sequence:0},revision:inspection.revision,sourceSequence:record.sequence};
+}
+
+function historySummary(record,inspection){
+  const {workspaceId,documentId}=record,{revision,canUndo,canRedo}=inspection;
+  return {workspaceId,documentId,revision,canUndo,canRedo,
+    checkpoints:record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:record.version===1?null:createdAt??null}))};
+}
+
+// A proof is useful only for display. Nothing handed to a caller can seed
+// the editor's read cache or skip validation before publication.
+export async function catalogHistory(directory){
+  const {record,inspection,chain}=await readLatest(resolve(directory),true,{listing:true});
+  return {summary:historySummary(record,inspection),chain:clone(chain)};
+}
+export async function matchesCatalogHistory(directory,chain){
+  const root=resolve(directory),number=await sequence(root);
+  const proof={record:{sequence:chain.at(-1).sequence},chain};
+  return !!await readFrame(number,n=>readFile(join(root,filename(n))),proof,{cachedOnly:true});
 }
 
 /** One immutable generation is the atomic publication of history and checkpoint metadata. */
@@ -293,11 +313,14 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
+    async cachedSummary(){
+      const active=latestVerified;
+      if(active?.root!==root||active.compactHistory!==compactHistory||!await matchesCatalogHistory(root,active.chain))return;
+      return historySummary(active.record,active.inspection);
+    },
     async summary(){
       const {record,inspection}=await readLatest(root,compactHistory);
-      const {workspaceId,documentId}=record,{revision,canUndo,canRedo}=inspection;
-      return {workspaceId,documentId,revision,canUndo,canRedo,
-        checkpoints:record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:record.version===1?null:createdAt??null}))};
+      return historySummary(record,inspection);
     },
     // Read the comparison baseline and one named workspace from the same
     // verified generation. A separate summary + read could straddle an edit.

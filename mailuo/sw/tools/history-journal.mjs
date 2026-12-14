@@ -185,7 +185,8 @@ export function writeFrame(record,previous,inspection,checkpointEnvelope){
 // Pin a single directory listing. Verify every byte dependency even when
 // keeping the materialized tip in memory. A replaced base cannot be hidden
 // by an unchanged tail, timestamp or byte length.
-export async function readFrame(sequence,read,cached){
+export async function readFrame(sequence,read,cached,{cachedOnly=false}={}){
+  if(cachedOnly&&cached?.record.sequence!==sequence)return;
   const tip=await read(sequence);
   const hash=hashBytes(tip);
   if(cached?.record.sequence===sequence&&hash===cached.chain.at(-1).digest){
@@ -199,6 +200,7 @@ export async function readFrame(sequence,read,cached){
     }
     return cached;
   }
+  if(cachedOnly)return;
   const frames=[],chain=[];
   let frame=parse(tip),number=sequence;
   chain.push({sequence,digest:hash});
