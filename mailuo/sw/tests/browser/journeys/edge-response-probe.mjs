@@ -8,7 +8,7 @@ import {join} from 'node:path';
 function arm(trigger,spec){
   const initial=window.__spatialDebug?.diagnose?.();
   const sample=window.__edgeResponse={name:spec.name,event:spec.event,feedback:null,pendingMs:null,resultMs:null,
-    firstFrameMs:null,initialSerial:initial?.currentFrameSerial??null,started:false};
+    firstFrameMs:null,maxFrameGapMs:0,frameCount:0,initialSerial:initial?.currentFrameSerial??null,started:false};
   const shown=el=>{
     if(!el||!el.isConnected||!el.getClientRects().length||!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;
     const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight;
@@ -81,8 +81,10 @@ function arm(trigger,spec){
     if(!event.isTrusted||(type==='pointerdown'&&event.button!==0)||(spec.key&&event.key!==spec.key))return;
     trigger.removeEventListener(type,onInput,true);
     sample.started=true;sample.start=event.timeStamp;sample.dispatchMs=+(performance.now()-sample.start).toFixed(2);
+    let last=0;
     function frame(){
       const ms=+(performance.now()-sample.start).toFixed(2);sample.firstFrameMs??=ms;
+      sample.maxFrameGapMs=Math.max(sample.maxFrameGapMs,+(ms-last).toFixed(2));last=ms;sample.frameCount++;
       if(sample.pendingMs===null&&pending()){sample.pendingMs=ms;if(!sample.feedback)sample.feedback={kind:'pending-button',ms};}
       if(spec.feedback&&condition(spec.feedback)&&!sample.feedback)sample.feedback={kind:spec.feedbackName??'visible-change',ms};
       if(spec.observation&&sample.observationMs==null&&condition(spec.observation))sample.observationMs=ms;
