@@ -128,3 +128,27 @@ test('recover the first spread of isolated records without fitting on subsequent
   for(const key of ['distance','pitch','yaw','zoom','fitDistance'])assert.equal(rig.snapshot()[key],saved[key]);
   rig.dispose();
 });
+
+test('editor reveals a clipped topic title by the missing pixels and retains the working zoom',()=>{
+  const rig=new CameraRig({dom:{},width:878,height:823,fov:40,near:.1,far:600,
+    motion:{pitchInitial:.14,pitchMax:.5,yawLimit:.55,semanticOverviewScale:.52,panSpeed:1},reducedMotion:true});
+  rig.restore({...rig.snapshot(),target:[0,0,0],distance:5,yaw:0,pitch:0,fitDistance:5},0);
+  rig.update(1/60);
+  const initial=rig.snapshot(),margin={x:62,y:42};
+  const perPixel=rig.worldPerPixel();
+  const nearEdge=[(439-10)*perPixel,0,0];
+  rig.revealOutside([0,0,0],[],margin);rig.update(1/60);
+  assert.deepEqual(rig.snapshot(),initial);
+  const before=rig.projectToScreen(nearEdge);
+  assert.ok(before.x<878&&before.x>878-margin.x);
+  rig.revealOutside(nearEdge,[],margin);rig.update(1/60);
+  const after=rig.projectToScreen(nearEdge);
+  assert.ok(Math.abs(after.x-(878-margin.x))<.01);
+  assert.ok(Math.abs(after.y-before.y)<.01);
+  const outside=[-600*perPixel,600*perPixel,0];
+  rig.revealOutside(outside,[],margin);rig.update(1/60);
+  const corner=rig.projectToScreen(outside);
+  assert.ok(Math.abs(corner.x-margin.x)<.01&&Math.abs(corner.y-margin.y)<.01);
+  for(const key of ['pitch','yaw','distance','fitDistance','zoom'])assert.equal(rig.snapshot()[key],initial[key]);
+  rig.dispose();
+});

@@ -28,7 +28,7 @@ import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
-import {LabelLayer} from './LabelLayer.js';
+import {LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
@@ -908,6 +908,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const records=adapter.projection.nodes.filter(n=>n.kind==='record');
     editedDisplays.current={view:props.viewScopeId,count:records.length};
     if(!last||last.view!==props.viewScopeId||last.count>=records.length||props.blankCreation||props.placement)return;
+    // The caller reveals the new branch after this projection settles.
+    // Fitting the whole tree first would discard the author's working zoom.
+    if(records.some(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId))return;
     const action=addedContentFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
       point=>rig.projectToScreen(point),rig.getVisibleViewport());
     if(action?.reveal)rig.revealOutside(action.reveal,controlRects(rig.element,false));
@@ -1500,6 +1503,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   const handle=useMemo<SpatialHandle>(()=>({
     hasDisplayFrame:renderId=>runtimeRef.current.frames.get(renderId)?.visible===true,
+    revealDisplayInView:renderId=>{
+      const camera=rigRef.current,scene=adapterRef.current;
+      if(!camera||!scene?.authoredLayers||propsRef.current.projectionPending||propsRef.current.readingContext)return false;
+      const node=scene.projection.nodes.find(n=>n.kind==='record'&&n.renderId===renderId);
+      if(!node||!scene.projection.layers.some(layer=>layer.id===node.layerId&&layer.weightTarget>0))return false;
+      const label=scene.labels.get(renderId)?.label??'';
+      const margin=selectedTitleMargin(label,!!node.topic&&!node.topic.parentRenderId,camera.getVisibleViewport().width);
+      camera.revealOutside(node.position,controlRects(camera.element,false),margin);
+      return true;
+    },
     focus:handleFocus,
     locate:handleLocate,
     listVisibleRelations:()=>{

@@ -89,9 +89,9 @@ function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,hei
 
 let measureCanvas:HTMLCanvasElement|null=null;
 let measureContext:CanvasRenderingContext2D|null=null;
-function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxWidth:number,weight=400):number{
+function measureLabelWidth(element:LabelElement|undefined,text:string,fontSize:number,maxWidth:number,weight=400):number{
   const key=fontSize*1000+weight;
-  const cached=element.widths.get(key);
+  const cached=element?.widths.get(key);
   if(cached!==undefined)return Math.min(cached,maxWidth);
   let width=text.length*fontSize*.62;
   try{
@@ -103,12 +103,27 @@ function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxW
     }
   }catch{/* text metrics are best effort */}
   width=Math.max(12,Math.ceil(width)+2*TITLE_PADDING_X+1);
-  element.widths.set(key,width);
+  element?.widths.set(key,width);
   return Math.min(width,maxWidth);
 }
 
 const LABEL_MAX_WIDTH_PX=190;
 const READING_MAX_WIDTH_PX=300;
+
+function titleHeightFor(fontSize:number,fullWidth:number,titleWidth:number,wrapped:boolean){
+  const rows=wrapped?Math.min(3,Math.ceil(fullWidth/Math.max(1,titleWidth-2*TITLE_PADDING_X-fontSize*2))):1;
+  return Math.ceil(fontSize*1.3*rows)+2*TITLE_PADDING_Y;
+}
+
+/** The new display may not have a DOM label yet. Use the same selected-title
+ * metrics as placement, without forcing a synchronous DOM measurement. */
+export function selectedTitleMargin(label:string,root:boolean,width:number){
+  const fontSize=root?17:15;
+  const fullWidth=measureLabelWidth(undefined,label,fontSize,Infinity,600);
+  const titleWidth=Math.min(fullWidth,READING_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
+  const height=titleHeightFor(fontSize,fullWidth,titleWidth,fullWidth>titleWidth);
+  return {x:MARGIN+Math.ceil(titleWidth/2),y:MARGIN+markerLabelGap(10)+height};
+}
 
 /**
  * DOM label overlay for the spatial canvas.
@@ -421,8 +436,7 @@ export function LabelLayer(props:LabelLayerProps){
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=allowWrapping&&fullWidth>titleWidth;
-        const rows=wrapped?Math.min(3,Math.ceil(fullWidth/Math.max(1,titleWidth-2*TITLE_PADDING_X-fontSize*2))):1;
-        const titleHeight=Math.ceil(fontSize*1.3*rows)+2*TITLE_PADDING_Y;
+        const titleHeight=titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
         const detail=node.topic?.collapsed?'▸ '+node.topic.childCount+' 个子主题':pyramid?readingDate(record,magnification,isSelected,peer)
           :!authored&&isSelected?record.subLabel:undefined;
         const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity):0;

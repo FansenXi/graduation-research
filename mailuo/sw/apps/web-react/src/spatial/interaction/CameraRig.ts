@@ -314,7 +314,8 @@ export class CameraRig implements CameraRigLike {
   /** Check where a requested zoom will settle, not the previous painted frame.
    * Leave an on-screen target and the camera untouched. Otherwise pan the
    * minimum distance needed to leave room for the destination's title. */
-  revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[]):void{
+  revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[],
+    titleMargin?:{x:number;y:number}):void{
     const goal=this.goal;
     const basis=this.basisFor(goal.yaw,goal.pitch);
     const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
@@ -331,8 +332,12 @@ export class CameraRig implements CameraRigLike {
     const x=delta.dot(basis.right)/scale,y=delta.dot(basis.up)/scale;
     const sx=viewport.x+width/2+x,sy=viewport.y+height/2-y;
     const occluded=controls.some(box=>sx>=box.x&&sx<=box.x+box.width&&sy>=box.y&&sy<=box.y+box.height);
-    if(!occluded&&Math.abs(x)<=width/2&&Math.abs(y)<=height/2)return;
-    const limitX=Math.max(0,width/2-112),limitY=Math.max(0,height/2-90);
+    // Reading keeps any visible marker stationary. An explicit edit request
+    // also keeps the selected title inside the aperture, including at its edge.
+    const safeX=Math.max(0,width/2-(titleMargin?.x??0)),safeY=Math.max(0,height/2-(titleMargin?.y??0));
+    if(!occluded&&Math.abs(x)<=safeX&&Math.abs(y)<=safeY)return;
+    const limitX=titleMargin&&!occluded?safeX:Math.max(0,width/2-112);
+    const limitY=titleMargin&&!occluded?safeY:Math.max(0,height/2-90);
     const dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
     this.interrupt();
     this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
