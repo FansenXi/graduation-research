@@ -1,6 +1,7 @@
 import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
+import {LineBuffers,uploadVertices} from './line-buffers.js';
 import type {QualitySettings, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialEdge} from '../../../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
@@ -127,7 +128,7 @@ function allocate(segments: number, capacity: number): EdgeBuffers {
  */
 export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function EdgeField({adapter, quality, camera}, ref) {
   const segments = Math.max(1, quality.curveSegments);
-  const buffers = useRef<EdgeBuffers>(allocate(segments, 128));
+  const buffers = useMemo(()=>({current:allocate(segments,128)}),[segments]);
   const { size } = useThree();
   const viewCamera=useThree(state=>state.camera);
   const drawn=useRef<{skeleton:SpatialEdge[];detail:SpatialEdge[]}>({skeleton:[],detail:[]});
@@ -141,11 +142,8 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
     result.setDrawRange(0, 0);
     return result;
   }, []);
-  const skeletonGeometry = useMemo(() => {
-    const result = new THREE.BufferGeometry();
-    result.setDrawRange(0, 0);
-    return result;
-  }, []);
+  const sk=useMemo(()=>new LineBuffers(3),[]);
+  const skeletonGeometry=sk.geometry;
   const materials = useMemo(() => [[0, 0], [.7, 0], [0, .7]].map(([x, y], index) => new THREE.ShaderMaterial({
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,
@@ -162,10 +160,9 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
     depthTest: true,
   })), []);
   const skeletonMaterial = useMemo(() => new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, depthTest: true }), []);
-  const lastDetailKey = useRef('');
+  const lastDetailKey = useMemo(()=>({current:''}),[segments]);
   const activeWeights = useRef(new Map<string, number>());
   const count = useRef({ vertices: 0, edges: 0 });
-  const skeletonArrays = useRef({ positions: new Float32Array(0), colors: new Float32Array(0) });
   const skeletonColor = hexToRgb(visualTokens.color.edge.context);
 
   useEffect(() => () => {
@@ -194,11 +191,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
 
       // ---------------- skeleton: single 1px pass, always solid ----------------
       const skeletonVertices = skeleton.length * 2;
-      const sk = skeletonArrays.current;
-      if (sk.positions.length < skeletonVertices * 3) {
-        sk.positions = new Float32Array(skeletonVertices * 3);
-        sk.colors = new Float32Array(skeletonVertices * 3);
-      }
+      sk.reserve(skeletonVertices);
       for (let index = 0; index < skeleton.length; index++) {
         const edge = skeleton[index]!;
         const fromFrame = frames.get(edge.endpointRenderIds[0]!);
@@ -232,9 +225,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
           }
         }
       }
-      skeletonGeometry.setAttribute('position', new THREE.BufferAttribute(sk.positions.subarray(0, skeletonVertices * 3), 3));
-      skeletonGeometry.setAttribute('color', new THREE.BufferAttribute(sk.colors.subarray(0, skeletonVertices * 3), 3));
-      skeletonGeometry.setDrawRange(0, skeletonVertices);
+      sk.publish(skeletonVertices);
 
       // ---------------- detail: three-pass thicker line with evidence emphasis ----------------
       let data = buffers.current;
@@ -261,13 +252,19 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
           }
         }
         lastDetailKey.current = detailKey;
-        geometry.setAttribute('aColor', new THREE.BufferAttribute(data.colors, 3).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('aDash', new THREE.BufferAttribute(data.dashes, 1).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('aAlong', new THREE.BufferAttribute(data.alongs, 1).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('aDirected', new THREE.BufferAttribute(data.directed, 1).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('aAlpha', new THREE.BufferAttribute(data.alphas, 1).setUsage(THREE.DynamicDrawUsage));
-        geometry.setAttribute('aActive', new THREE.BufferAttribute(data.actives, 1).setUsage(THREE.DynamicDrawUsage));
+        if(geometry.getAttribute('position')?.array!==data.positions){
+          geometry.dispose();
+          geometry.setAttribute('aColor', new THREE.BufferAttribute(data.colors, 3).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute('aDash', new THREE.BufferAttribute(data.dashes, 1).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute('aAlong', new THREE.BufferAttribute(data.alongs, 1).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute('aDirected', new THREE.BufferAttribute(data.directed, 1).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute('aAlpha', new THREE.BufferAttribute(data.alphas, 1).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute('aActive', new THREE.BufferAttribute(data.actives, 1).setUsage(THREE.DynamicDrawUsage));
+        }
+        for(const name of ['aColor','aDash','aAlong','aDirected']){
+          uploadVertices(geometry.getAttribute(name) as THREE.BufferAttribute,vertexCount);
+        }
       }
       const smoothing = Math.min(1, Math.max(.03, dtSeconds * 8));
       const extraZoom = (camera as unknown as {getExtraZoom?:()=>number})?.getExtraZoom?.() ?? 1;
@@ -326,7 +323,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
       drawn.current={skeleton,detail};
       for (const name of ['position', 'aAlpha', 'aActive']) {
         const attribute = geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
-        if (attribute) attribute.needsUpdate = true;
+        if (attribute) uploadVertices(attribute,vertexCount);
       }
     },
     counts: () => count.current.vertices,
@@ -352,7 +349,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
           if(Math.min(alphas[vertex]!,alphas[vertex+1]!)>.03)consider(edge,positions,vertex*3);
         }
       });
-      const skeleton=skeletonArrays.current;
+      const skeleton=sk;
       drawn.current.skeleton.forEach((edge,index)=>{
         const offset=index*6;
         if(accept(edge.relationId,edge.renderId)&&Math.max(...skeleton.colors.subarray(offset,offset+3))>.08)

@@ -1,6 +1,7 @@
-﻿import {useEffect,useMemo,useRef} from 'react';
+﻿import {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
+import {LineBuffers} from './line-buffers.js';
 import type {SpatialAdapterResult} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import type {SpatialLayerState,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -23,48 +24,40 @@ const hexToRgb=(hex:string):[number,number,number]=>{
  */
 export function LayerPlanes({adapter,layers,runtime}:LayerPlanesProps){
   const bounds=adapter.macroBounds;
-  const materials=useRef(new Map<string,THREE.LineBasicMaterial>());
-  const geometries=useMemo(()=>{
-    const result=new Map<string,THREE.BufferGeometry>();
-    if(!bounds)return result;
-    const margin=1.6;
-    const minX=bounds.min[0]-margin,maxX=bounds.max[0]+margin;
-    const minY=bounds.min[1]-margin,maxY=bounds.max[1]+margin;
-    for(const layer of layers){
-      const z=layer.depth;
-      const ring=[[minX,minY,z],[maxX,minY,z],[maxX,maxY,z],[minX,maxY,z],[minX,minY,z]];
-      const geometry=new THREE.BufferGeometry();
-      geometry.setAttribute('position',new THREE.Float32BufferAttribute(ring.flat(),3));
-      result.set(layer.id,geometry);
-    }
-    return result;
-  },[bounds,layers]);
-  const lineMaterials=useMemo(()=>{
-    const result=new Map<string,THREE.LineBasicMaterial>();
-    for(const layer of layers){
-      const tone=layer.semanticLevel==='meso'?visualTokens.color.warmFaint:visualTokens.color.edge.context;
-      const [red,green,blue]=hexToRgb(tone);
-      result.set(layer.id,new THREE.LineBasicMaterial({color:new THREE.Color(red,green,blue),transparent:true,opacity:.18,depthWrite:false}));
-    }
-    return result;
-  },[layers]);
-  materials.current=lineMaterials;
-  useFrame(()=>{
-    for(const layer of layers){
-      const material=lineMaterials.get(layer.id);
-      if(!material)continue;
-      const weight=runtime.layerWeights.get(layer.id)??0;
-      const target=layer.semanticLevel==='meso'?.34:.16;
-      material.opacity=THREE.MathUtils.clamp(weight*target,.02,.6);
-    }
-  },-950);
+  if(!bounds)return null;
   return <group renderOrder={0}>
-    {layers.map(layer=>{
-      const geometry=geometries.get(layer.id);
-      const material=lineMaterials.get(layer.id);
-      return geometry&&material?<lineSegments key={layer.id} geometry={geometry} material={material} frustumCulled={false}/>:null;
-    })}
+    {layers.map(layer=><LayerOutline key={layer.id} layer={layer} bounds={bounds} runtime={runtime}/>)}
   </group>;
+}
+
+function LayerOutline({layer,bounds,runtime}:{
+  layer:SpatialLayerState;bounds:NonNullable<SpatialAdapterResult['macroBounds']>;runtime:SpatialRuntime;
+}){
+  const geometry=useMemo(()=>{
+    const value=new THREE.BufferGeometry();
+    value.setAttribute('position',new THREE.BufferAttribute(new Float32Array(5*3),3).setUsage(THREE.DynamicDrawUsage));
+    return value;
+  },[]);
+  useEffect(()=>()=>geometry.dispose(),[geometry]);
+  const [left,bottom]=bounds.min,[right,top]=bounds.max,z=layer.depth;
+  useLayoutEffect(()=>{
+    const minX=left-1.6,maxX=right+1.6,minY=bottom-1.6,maxY=top+1.6;
+    const points=geometry.getAttribute('position');
+    points.setXYZ(0,minX,minY,z);points.setXYZ(1,maxX,minY,z);
+    points.setXYZ(2,maxX,maxY,z);points.setXYZ(3,minX,maxY,z);points.setXYZ(4,minX,minY,z);
+    points.needsUpdate=true;
+    geometry.boundingSphere=null;
+  },[geometry,left,right,bottom,top,z]);
+  const meso=layer.semanticLevel==='meso';
+  const color=useMemo(()=>new THREE.Color(...hexToRgb(meso?visualTokens.color.warmFaint:visualTokens.color.edge.context)),[meso]);
+  const material=useRef<THREE.LineBasicMaterial>(null);
+  useFrame(()=>{
+    const weight=runtime.layerWeights.get(layer.id)??0;
+    if(material.current)material.current.opacity=THREE.MathUtils.clamp(weight*(meso?.34:.16),.02,.6);
+  },-950);
+  return <lineSegments geometry={geometry} frustumCulled={false}>
+    <lineBasicMaterial ref={material} color={color} transparent opacity={.18} depthWrite={false}/>
+  </lineSegments>;
 }
 
 interface StemFieldProps {
@@ -79,13 +72,13 @@ interface StemFieldProps {
  * styling deliberately differs from the warm/gray dashed relation lines that encode evidence status.
  */
 export function StemField({adapter,runtime}:StemFieldProps){
-  const geometry=useMemo(()=>new THREE.BufferGeometry(),[]);
+  const cache=useMemo(()=>new LineBuffers(3,true),[]);
+  const {geometry}=cache;
   const material=useMemo(()=>new THREE.LineDashedMaterial({
     color:0xffffff,vertexColors:true,transparent:true,opacity:.95,
     dashSize:.09,gapSize:.17,depthWrite:false,
   }),[]);
   const lineRef=useRef<THREE.LineSegments|null>(null);
-  const scratch=useRef({positions:new Float32Array(0),colors:new Float32Array(0),distances:new Float32Array(0)});
   useEffect(()=>()=>{geometry.dispose();material.dispose();},[geometry,material]);
   const stems=adapter.projection.stems??[];
   const mesoId=adapter.layers.find(layer=>layer.semanticLevel==='meso')?.id;
@@ -120,10 +113,7 @@ export function StemField({adapter,runtime}:StemFieldProps){
     const count=segments.length;
     if(!count){lines.visible=false;return;}
     const vertexCount=count*2;
-    const cache=scratch.current;
-    if(cache.positions.length<vertexCount*3){
-      cache.positions=new Float32Array(vertexCount*3);cache.colors=new Float32Array(vertexCount*3);cache.distances=new Float32Array(vertexCount);
-    }
+    cache.reserve(vertexCount);
     for(let index=0;index<count;index++){
       const segment=segments[index]!;
       const offset=index*6;
@@ -136,10 +126,7 @@ export function StemField({adapter,runtime}:StemFieldProps){
       const length=Math.hypot(segment.to[0]-segment.from[0],segment.to[1]-segment.from[1],segment.to[2]-segment.from[2]);
       cache.distances[index*2]=0;cache.distances[index*2+1]=length;
     }
-    geometry.setAttribute('position',new THREE.BufferAttribute(cache.positions.subarray(0,vertexCount*3),3));
-    geometry.setAttribute('color',new THREE.BufferAttribute(cache.colors.subarray(0,vertexCount*3),3));
-    geometry.setAttribute('lineDistance',new THREE.BufferAttribute(cache.distances.subarray(0,vertexCount),1));
-    geometry.setDrawRange(0,vertexCount);
+    cache.publish(vertexCount);
     lines.visible=true;
   },-949);
   return <lineSegments ref={lineRef} geometry={geometry} material={material} frustumCulled={false} renderOrder={0} />;
