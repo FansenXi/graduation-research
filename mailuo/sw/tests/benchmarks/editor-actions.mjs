@@ -1,5 +1,5 @@
 // Run from a built sw checkout. The same script can target two builds:
-// node /path/to/editor-actions.mjs [rounds] > actions.json
+// node /path/to/editor-actions.mjs [rounds] [priorEdits] > actions.json
 // Each round extends one session. Measure the public service calls only.
 // Payload setup, result checks, export and reconnect are outside the timers.
 import assert from 'node:assert/strict';
@@ -13,7 +13,8 @@ const load=path=>import(pathToFileURL(resolve(path)));
 const {LocalProjectAuthority}=await load('tools/local-project-authority.mjs');
 const {decodeProject}=await load('dist/project-files/src/index.js');
 const {inspectLiveStyle}=await load('dist/workspace-commands/src/live-style-intent.js');
-const rounds=Number(process.argv[2]??5);
+const rounds=Number(process.argv[2]??5),priorEdits=Number(process.argv[3]??0);
+assert.ok(Number.isSafeInteger(priorEdits)&&priorEdits>=0);
 assert.ok(Number.isSafeInteger(rounds)&&rounds>0);
 const source='../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj';
 const bytes=await readFile(source);
@@ -28,6 +29,20 @@ try{
   const {sessionId,clientId,workspace}=await service.open(bytes);
   assert.deepEqual(workspace,original);
   let current=workspace,revision=0;
+  // Build real undoable history without increasing the size of the graph.
+  // Do not include setup, validation or reconnect time in the mixed sample.
+  for(let step=0;step<priorEdits;step++){
+    const row=byId(current.records,'guide:light'),value='校订 '+String(step).padStart(6,'0');
+    const request={requestId:'prior-'+step,expectedRevision:revision};
+    const intent={groupId:'prior-group-'+step,edits:[{kind:'record',id:row.id,typeId:row.typeId,field:'name',op:'set',value}]};
+    const plan=await service.previewFieldIntent(sessionId,clientId,{...request,intent});
+    const result=await service.commitFieldIntent(sessionId,clientId,{...request,previewId:plan.previewId,intent:plan.intent});
+    assert.equal(result.revision,++revision);
+    assert.equal(result.canUndo,true);
+    assert.deepEqual(result.workspace,{...current,records:current.records.map(r=>r.id!==row.id?r:
+      {...r,revision:(r.revision??0)+1,fields:{...r.fields,name:value}})});
+    current=result.workspace;
+  }
   const samples=[];
   for(let round=1;round<=rounds;round++){
     async function step(kind,route,input){
@@ -144,5 +159,5 @@ try{
   assert.deepEqual(reopened.workspace,current);
   assert.deepEqual(await readFile(source),bytes);
   console.log(JSON.stringify({version:process.version,input:createHash('sha256').update(bytes).digest('hex'),
-    rounds,revision,records:current.records.length,relations:current.relations.length,layers:display(current).layers.length,samples}));
+    rounds,priorEdits,revision,records:current.records.length,relations:current.relations.length,layers:display(current).layers.length,samples}));
 }finally{await rm(root,{recursive:true,force:true});}
