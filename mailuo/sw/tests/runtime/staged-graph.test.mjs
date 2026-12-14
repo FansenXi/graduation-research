@@ -86,3 +86,21 @@ test('field source checks reject unknown shapes and editable reads stay independ
     assert.equal(readFieldSources(invalid,fields),undefined);
   }
 });
+
+test('reference checks read only the current field identifiers and kinds without sharing schema definitions',()=>{
+  const {schema}=ownedGraph(),record=input.schema.recordTypes[0],relation=input.schema.relationTypes[0];
+  const next={...record,version:2,fields:[{id:'book',dataType:'source-reference',label:'文献',required:true,vendor:{opaque:[1,2]}}]};
+  const earlier=schema.referenceFields('record',record.id);
+  assert.deepEqual(earlier,{version:1,fields:[{id:'name',dataType:'string'}]});
+  schema.registerRecordType(next);
+  assert.equal(earlier.version,1);
+  const active=schema.referenceFields('record',record.id);
+  assert.deepEqual(active,{version:2,fields:[{id:'book',dataType:'source-reference'}]});
+  active.fields[0].id='changed';
+  assert.deepEqual(schema.getRecordType(record.id),next);
+  const fields=schema.referenceFields('relation',relation.id);
+  assert.deepEqual(fields,{version:relation.version,fields:relation.fields.map(({id,dataType})=>({id,dataType}))});
+  fields.fields.length=0;
+  assert.deepEqual(schema.getRelationType(relation.id),relation);
+  assert.equal(schema.referenceFields('record',relation.id),undefined);
+});

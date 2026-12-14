@@ -53,8 +53,8 @@ function validationTypes(schema:FieldSchema){
     };
   }
   return {
-    getRecordType:lookup(id=>schema.getRecordType(id)),
-    getRelationType:lookup(id=>schema.getRelationType(id))
+    getRecordType:lookup(id=>schema instanceof SchemaRegistry?schema.referenceFields('record',id):schema.getRecordType(id)),
+    getRelationType:lookup(id=>schema instanceof SchemaRegistry?schema.referenceFields('relation',id):schema.getRelationType(id))
   };
 }
 /** Validate typed field references after record and relation schemas have been validated. */

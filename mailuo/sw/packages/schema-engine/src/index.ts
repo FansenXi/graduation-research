@@ -52,6 +52,15 @@ export class SchemaRegistry {
     const previous=this.relations.get(type.id);if(previous&&type.version<=previous.version)throw Error('schema version must increase');
     this.relations.set(type.id,structuredClone(type));
   }
+  /** Reference checks need only the active version and field kinds. Do not
+   * copy presentation settings, validation choices, roles or opaque data. */
+  referenceFields(kind:'record'|'relation',id:string){
+    const type=kind==='record'?this.records.get(id):this.relations.get(id);
+    if(!type)return;
+    return {version:type.version,fields:(type.fields??[]).map(field=>({
+      id:typeof field.id==='string'?field.id:structuredClone(field.id),dataType:field.dataType
+    }))};
+  }
   getRecordType(id:string){const v=this.records.get(id);return v?structuredClone(v):undefined;}
   getRelationType(id:string){const v=this.relations.get(id);return v?structuredClone(v):undefined;}
   listRecordTypes(){return [...this.records.values()].map(x=>structuredClone(x));}
