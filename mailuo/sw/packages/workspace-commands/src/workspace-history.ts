@@ -4,7 +4,7 @@ import {digest,validateWorkspaceJson} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
-import {prepareVersionedWorkspaceBatch,requireJsonValue} from './versioned-batch.js';
+import {captureJson,prepareVersionedWorkspaceBatch,requireJsonValue,validatedBatchOutput} from './versioned-batch.js';
 import {sameValue} from './value-equality.js';
 import type {HistoryAction,HistoryCommitResult,HistoryRequest,PreparedHistoryAction,WorkspaceHistoryApi,
   WorkspaceHistoryCheckpointReader,WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceSession} from './history-contract.js';
@@ -155,11 +155,11 @@ function validateAction(value:unknown):asserts value is HistoryAction{
 
 /** Hash the complete JSON request using the same canonical form as stored receipts. */
 export async function digestHistoryRequest(request:unknown):Promise<string>{
-  requireJsonValue(request,'history request');
+  const {captured}=captureJson(request,'history request');
   if(!object(request)||!nonempty(request.workspaceId)||!nonempty(request.requestId)||!safeRevision(request.expectedRevision))
     throw Error('invalid history request workspace, revision or request ID');
   validateAction(request.action);
-  const captured=clone(request),result=await digest(canonical(captured));
+  const result=await digest(canonical(captured));
   requireJsonValue(request,'history request');
   if(!sameValue(request,captured))throw Error('history request changed during digest');
   return result;
@@ -416,6 +416,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     return {state:next,changes:[{kind:'cancel-edit-group'}]};
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
+  let checkedBatch=false;
   if(action.kind==='edit'){
     if(preparedWorkspace){
       // Only verification supplies this result. It independently rebuilds
@@ -424,6 +425,10 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     }else{
       const result=await prepareVersionedWorkspaceBatch(sameGroup&&previous?previous.before:next.workspace,action.operations);
       if(result.blocked)throw Error('history preview has unresolved blockers');
+      // Only a result returned directly to this private call is eligible.
+      // Sharing below preserves exact values and key order. Verify the final
+      // bytes by digest without checking every JS descriptor a second time.
+      checkedBatch=validatedBatchOutput(result);
       after=result.workspace;changes=result.changes;
     }
   }else if(action.kind==='copy-selection'){
@@ -437,7 +442,8 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   }
   if(!preparedWorkspace)after=shareJson(next.workspace,after) as Workspace;
   if(sameValue(after,next.workspace))throw Error('history action made no change');
-  if(!preparedWorkspace){
+  if(checkedBatch)await checkSnapshot(after);
+  else if(!preparedWorkspace){
     await validateWorkspace(after);
     checkedWorkspaces.add(after);
   }
@@ -500,8 +506,8 @@ export async function inspectCurrentHistoryForCreate(serialized:string):Promise<
 /** Verify that one complete request produces exactly this successor before an atomic host publication. */
 export async function verifyWorkspaceHistoryTransition(currentSerialized:string,nextSerialized:string,request:HistoryRequest,readCheckpoint?:WorkspaceHistoryCheckpointReader,focusOwner?:string):
   Promise<{readonly current:WorkspaceHistoryInspection;readonly next:WorkspaceHistoryInspection}>{
-  const requestText=requireJsonValue(request,'history request');
-  const saved=clone(request),current=await parse(currentSerialized,true,true,readCheckpoint),next=await parse(nextSerialized,true,true,readCheckpoint);
+  const {text:requestText,captured:saved}=captureJson(request,'history request');
+  const current=await parse(currentSerialized,true,true,readCheckpoint),next=await parse(nextSerialized,true,true,readCheckpoint);
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
@@ -592,11 +598,11 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
     },
     async loadWorkspaceSession(workspaceId){const found=await current(workspaceId);return makeSession(found.state,found.serialized);},
     async prepareHistoryAction(session,request){
-      const base=captured(session);requireJsonValue(request,'history request');
+      const base=captured(session),{captured:saved}=captureJson(request,'history request');
       if(!object(request)||request.workspaceId!==base.state.workspaceId||!nonempty(request.requestId)||
         !safeRevision(request.expectedRevision))throw Error('history request workspace or revision is invalid');
       validateAction(request.action);
-      const saved=clone(request),requestDigest=await digest(canonical(saved));
+      const requestDigest=await digest(canonical(saved));
       const receipt=base.state.receipts.find(item=>item.requestId===saved.requestId);
       if(receipt){
         if(base.state.untrustedRequestIds?.includes(saved.requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
