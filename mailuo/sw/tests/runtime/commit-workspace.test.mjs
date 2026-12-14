@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createProjectServer} from '../../tools/local-project-server.mjs';
 import {committedWorkspace} from '../../tools/commit-workspace.mjs';
-import {readCommitReply,commitHeaders} from '../../apps/web-react/src/commit-workspace.ts';
+import {readCommitReply,commitHeaders,CommitWorkspaceText} from '../../apps/web-react/src/commit-workspace.ts';
 
 test('small HTTP commit replies restore the exact authority bytes, including undo and replay',async t=>{
   const root=await mkdtemp(join(tmpdir(),'mailuo-delta-')),token=randomUUID();
@@ -32,7 +32,9 @@ test('small HTTP commit replies restore the exact authority bytes, including und
   const snapshot=await request('snapshot');
   assert.ok(reply.workspaceDelta&&!reply.workspace);
   const before=structuredClone(base);
-  const exact=await readCommitReply(reply,intent,base,assert.fail);
+  const encoding=new CommitWorkspaceText();
+  const exact=await readCommitReply(reply,intent,base,assert.fail,encoding);
+  assert.equal(encoding.take(exact),JSON.stringify(snapshot.workspace));
   assert.equal(JSON.stringify(exact.workspace),JSON.stringify(snapshot.workspace));
   assert.deepEqual(base,before);
   assert.ok(JSON.stringify(reply).length<JSON.stringify(snapshot).length/10);
@@ -40,8 +42,10 @@ test('small HTTP commit replies restore the exact authority bytes, including und
   let recovered=0;
   for(const fail of [{version:42},{baseRevision:9},{sha256:'0'.repeat(64)},{changes:['same']},{changes:['array',[]]}]){
     const corrupted={...reply,workspaceDelta:{...reply.workspaceDelta,...fail}};
-    const repaired=await readCommitReply(corrupted,intent,base,async()=>{recovered++;return request('snapshot');});
+    const encoding=new CommitWorkspaceText();
+    const repaired=await readCommitReply(corrupted,intent,base,async()=>{recovered++;return request('snapshot');},encoding);
     assert.deepEqual(repaired.workspace,snapshot.workspace);
+    assert.equal(encoding.take(repaired),JSON.stringify(snapshot.workspace));
   }
   assert.equal(recovered,5);
   await assert.rejects(()=>readCommitReply(reply,{...intent,requestId:randomUUID()},base,assert.fail),/回执/);
@@ -65,4 +69,26 @@ test('an inefficient delta uses a detached full result',()=>{
   const result=committedWorkspace({...session,revision:0,workspace:{small:0}},{session,receipt:{committedRevision:1,replayed:false}},'delta-v1');
   assert.deepEqual(result,{workspace:{small:1}});
   assert.notEqual(result.workspace,session.workspace);
+});
+
+test('the digest text belongs to one verified result and is consumed once',async()=>{
+  const base={workspaceId:'plan',projectId:'plan',revision:3,workspace:{large:'档案'.repeat(512),visible:false}};
+  const next={...base,revision:4,workspace:{...base.workspace,visible:true}};
+  const receipt={requestId:'apply',replayed:false,committedRevision:4};
+  const value={status:'committed',projectId:'plan',revision:4,receipt,
+    ...committedWorkspace(base,{session:next,receipt},'delta-v1')};
+  assert.ok(value.workspaceDelta);
+  const request={requestId:'apply',expectedRevision:3};
+  const first=new CommitWorkspaceText(),second=new CommitWorkspaceText();
+  const [left,right]=await Promise.all([first,second].map(capture=>readCommitReply(value,request,base,assert.fail,capture)));
+  const text=JSON.stringify(next.workspace);
+  // Simulate subsequent edits to distinguish the text that was hashed from
+  // a new serialization. An independent reply never reuses another's text.
+  left.workspace.visible=false;
+  assert.equal(first.take(left),text);
+  assert.equal(first.take(left),JSON.stringify(left.workspace));
+  assert.equal(second.take(left),JSON.stringify(left.workspace));
+  right.workspace.visible=false;
+  assert.equal(second.take(right),JSON.stringify(right.workspace));
+  assert.equal(base.workspace.visible,false);
 });

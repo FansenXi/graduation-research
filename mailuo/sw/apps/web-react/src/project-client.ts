@@ -1,4 +1,4 @@
-import {commitHeaders,readCommitReply} from './commit-workspace';
+import {commitHeaders,readCommitReply,type CommitWorkspaceText} from './commit-workspace';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/history-contract';
 
 export interface RemoteProjectSnapshot {
@@ -142,7 +142,7 @@ export class ProjectClient {
     if(!response.ok)return ProjectClient.value(response);
     return new Uint8Array(await response.arrayBuffer());
   }
-  async commitPlan(path:string,input:unknown,base?:RemoteProjectSnapshot):Promise<RemoteCommitResult> {
+  async commitPlan(path:string,input:unknown,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
     const request=structuredClone(input);let response:Response;
     this.reserve(path,request);
     try{response=await this.request(path,{method:'POST',headers:commitHeaders(base),body:JSON.stringify(request)});}
@@ -156,9 +156,9 @@ export class ProjectClient {
       this.release(path,request);
       throw Error(message);
     }
-    try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot());}catch{throw new ProjectPlanResultUnknown(path,request);}
+    try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectPlanResultUnknown(path,request);}
   }
-  async commit(input:RemoteHistoryRequest,base?:RemoteProjectSnapshot):Promise<RemoteCommitResult> {
+  async commit(input:RemoteHistoryRequest,base?:RemoteProjectSnapshot,encoded?:CommitWorkspaceText):Promise<RemoteCommitResult> {
     const request=structuredClone(input);
     this.reserve('commit',request);
     let response:Response;
@@ -171,7 +171,7 @@ export class ProjectClient {
       this.release('commit',request);
       throw Error(typeof (failure as {error?:unknown})?.error==='string'?(failure as {error:string}).error:'项目服务操作失败');
     }
-    try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot());}catch{throw new ProjectResultUnknown(request);}
+    try{return await readCommitReply(await response.json(),request,base,()=>this.snapshot(),encoded);}catch{throw new ProjectResultUnknown(request);}
   }
   async export(expectedRevision:number):Promise<{revision:number;bytes:Uint8Array}> {
     const response=await this.request('export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision})});

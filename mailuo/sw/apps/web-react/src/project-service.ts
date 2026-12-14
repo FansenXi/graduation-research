@@ -1,3 +1,4 @@
+import {CommitWorkspaceText} from './commit-workspace';
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
@@ -173,8 +174,10 @@ export class ProjectService {
     if(!remote||!current||host.readOnly||this.#editing||remote.pending||remote.pendingPlan||remote.snapshot.revision!==revision)throw Error('工作区已变化，请重新预览。');
     this.#editing=true;this.#mutation++;
     let received=false,published=false;
-    try{const result=await remote.client.commitPlan(path,input,remote.snapshot);received=true;published=result.status==='committed';
-      const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
+    try{
+      const encoded=new CommitWorkspaceText();
+      const result=await remote.client.commitPlan(path,input,remote.snapshot,encoded);received=true;published=result.status==='committed';
+      const workspace=selectWorkspaceView(await parseWorkspace(encoded.take(result)),current.view.id);
       if(this.#remote!==remote)throw Error('项目会话已变化');
       remote.client.acknowledge(path,input);remote.snapshot=result;return {state:this.historyState()!,workspace};
     }catch(error){if(error instanceof ProjectPlanExpired&&!received)remote.client.acknowledge(path,input);if(error instanceof ProjectPlanResultUnknown||received){remote.pendingPlan={path,request:structuredClone(input)};const outcome=published?'committed':'unknown';this.#host().outcome(outcome);throw new ProjectEditOutcomeError(outcome,true);}throw error;}
@@ -511,8 +514,9 @@ export class ProjectService {
       this.#editing=true;this.#mutation++;
       let received=false,published=false;
       try{
-        const result=await remote.client.commit(request,remote.snapshot);received=true;published=result.status==='committed';
-        const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
+        const encoded=new CommitWorkspaceText();
+        const result=await remote.client.commit(request,remote.snapshot,encoded);received=true;published=result.status==='committed';
+        const workspace=selectWorkspaceView(await parseWorkspace(encoded.take(result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
         remote.client.acknowledge('commit',request);remote.snapshot=result;
         return {state:this.historyState()!,workspace};
