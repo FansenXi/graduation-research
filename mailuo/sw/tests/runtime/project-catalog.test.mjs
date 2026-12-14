@@ -102,3 +102,35 @@ test('HTTP catalog isolates large scans, keeps bad entries separate and checks a
   assert.equal(fresh.get(sessionId).revision,3);assert.equal(fresh.get(other.sessionId).name,'第二个项目');
   assert.deepEqual(fresh,again);
 });
+
+test('a catalog opened from an inline module rechecks large resources to EOF, including equal-size substitutions',async t=>{
+  const {createHash}=await import('node:crypto');
+  const {execFile}=await import('node:child_process');
+  const {promisify}=await import('node:util');
+  const {createEmptyProject,decodeProject,encodeProject}=await import('../../dist/project-files/src/project-codec.js');
+  const root=await directory(t);
+  const doc=await decodeProject(await createEmptyProject('原始扫描件'));
+  const input=Buffer.alloc(1024*1024+31,0x5e);
+  doc.manifest.resources.push({kind:'original',path:'original/input',size:input.length,
+    sha256:createHash('sha256').update(input).digest('hex')});
+  doc.resources.set('original/input',input);
+  const bytes=await encodeProject(doc),writer=new LocalProjectAuthority(root);
+  assert.ok(bytes.length>1024*1024);
+  const {sessionId}=await writer.open(bytes),path=join(root,sessionId,'source.mlproj');
+  const moduleUrl=new URL('../../tools/project-catalog.mjs',import.meta.url).href;
+  const script=`import {createProjectCatalog} from ${JSON.stringify(moduleUrl)};
+    const [result]=await createProjectCatalog(process.argv[1]).read([process.argv[2]]);
+    console.log(JSON.stringify(result.item));`;
+  const {stdout}=await promisify(execFile)(process.execPath,['--input-type=module','--eval',script,root,sessionId]);
+  const expected=JSON.parse(stdout);
+  assert.equal(expected.name,'原始扫描件');
+  const catalog=createProjectCatalog(root),reader=new LocalProjectAuthority(root);
+  assert.deepEqual(await reader.list(catalog),[expected]);
+  const changed=Buffer.from(bytes);changed[1024*1024]^=1;
+  for(const corrupt of [changed,bytes.subarray(0,bytes.length-1),Buffer.concat([bytes,Buffer.of(0)])]){
+    await writeFile(path,corrupt);
+    assert.match((await reader.list(catalog))[0].error,/暂时无法读取/);
+    await writeFile(path,bytes);
+    assert.deepEqual(await reader.list(catalog),[expected]);
+  }
+});

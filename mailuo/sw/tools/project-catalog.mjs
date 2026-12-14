@@ -2,6 +2,7 @@ import {Worker} from 'node:worker_threads';
 import {join} from 'node:path';
 import {readFile,readdir,stat} from 'node:fs/promises';
 import {matchesCatalogHistory} from './workspace-history-node-store.mjs';
+import {largeFileDigest} from './file-digest.mjs';
 import {hashBytes} from './history-journal.mjs';
 import {coldProjectListings} from './project-directory.mjs';
 
@@ -29,7 +30,10 @@ async function coldRows(root,ids){
   // The worker owns no client handles, write queues or long-lived project
   // graphs. Release the isolate before the next directory scan can start.
   return new Promise((resolve,reject)=>{
-    const task=new Worker(new URL('./project-catalog-worker.mjs',import.meta.url),{workerData:{root,ids}});
+    // --input-type describes the parent's stdin or eval source. This
+    // worker always runs a module file, even in a scripted embedding.
+    const execArgv=process.execArgv.some(arg=>arg==='--input-type'||arg.startsWith('--input-type='))?[]:undefined;
+    const task=new Worker(new URL('./project-catalog-worker.mjs',import.meta.url),{workerData:{root,ids},execArgv});
     let rows;
     task.once('message',value=>{rows=value;});
     task.once('error',reject);
@@ -37,11 +41,12 @@ async function coldRows(root,ids){
   });
 }
 
+const fileHash=(path,previousBytes)=>largeFileDigest(path,previousBytes)??readFile(path).then(hashBytes);
 async function unchanged(root,entry){
   const dir=join(root,entry.item.sessionId);
   try{
-    return hashBytes(await readFile(join(dir,'session.json')))===entry.metadata&&
-      hashBytes(await readFile(join(dir,'source.mlproj')))===entry.source&&
+    return await fileHash(join(dir,'session.json'),entry.metadataSize)===entry.metadata&&
+      await fileHash(join(dir,'source.mlproj'),entry.sourceSize)===entry.source&&
       await matchesCatalogHistory(join(dir,'history'),entry.chain);
   }catch{return false;}
 }

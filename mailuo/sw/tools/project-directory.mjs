@@ -32,7 +32,7 @@ export async function readSessionSource(root,sessionId){
   const project = await decodeProject(bytes);
   if (metadata.projectId !== project.manifest.projectId || project.workspace.formatVersion !== '0.5.3')
     throw Error('项目身份不一致');
-  return {directory,project,metadata,sessionInfo,metadataBytes};
+  return {directory,project,metadata,sessionInfo,metadataBytes,sourceSize:bytes.length};
 }
 
 export function sessionListing(id,session,current){
@@ -50,10 +50,10 @@ export async function coldProjectListings(root,ids){
   const result=[];
   for(const id of ids){
     try{
-      const {directory,project,sessionInfo,metadata,metadataBytes}=await readSessionSource(root,id);
+      const {directory,project,sessionInfo,metadata,metadataBytes,sourceSize}=await readSessionSource(root,id);
       const {summary,chain}=await catalogHistory(join(directory,'history'));
       const session={manifest:project.manifest,documentId:project.workspace.id,metadata:sessionInfo};
-      result.push({item:sessionListing(id,session,summary),source:metadata.sha256,metadata:hash(metadataBytes),chain});
+      result.push({item:sessionListing(id,session,summary),source:metadata.sha256,metadata:hash(metadataBytes),sourceSize,metadataSize:metadataBytes.length,chain});
     }catch{result.push({item:listingFailure(id)});}
   }
   return result;

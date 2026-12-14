@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdir,open,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
+import {mkdir,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
 import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
@@ -7,6 +7,7 @@ import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTrans
 import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
+import {largeFileDigest} from './file-digest.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^\d{16}\.json$/;
@@ -113,31 +114,10 @@ function detachedPublication(input){
   }
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
-// Large checks need a digest, not a second copy of the serialized file.
-// One scratch buffer may survive between reads. Overlapping calls always
-// have distinct storage and keep the existing four-file concurrency bound.
-const chunkBytes=512*1024;
-let spare;
-async function fileDigest(path){
-  const file=await open(path,'r');
-  let buffer;
-  try{
-    buffer=spare??Buffer.allocUnsafe(chunkBytes);spare=undefined;
-    const hash=createHash('sha256');
-    for(;;){
-      const {bytesRead}=await file.read(buffer,0,buffer.length,null);
-      if(!bytesRead)return hash.digest('hex');
-      hash.update(buffer.subarray(0,bytesRead));
-    }
-  }finally{
-    spare??=buffer;
-    await file.close();
-  }
-}
 function readGeneration(root,number,cached,cachedOnly=false){
   const path=n=>join(root,filename(n));
   return readFrame(number,n=>readFile(path(n)),cached,{
-    cachedOnly,verifyLarge:(n,size)=>size>=2*chunkBytes?fileDigest(path(n)):undefined,
+    cachedOnly,verifyLarge:(n,size)=>largeFileDigest(path(n),size),
   });
 }
 async function readLatest(root,compactHistory,{allowMigration=true,listing=false}={}){
