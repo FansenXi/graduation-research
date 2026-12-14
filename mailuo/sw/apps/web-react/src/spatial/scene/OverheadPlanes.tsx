@@ -1,6 +1,7 @@
-import {useMemo,useRef} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
-import {DoubleSide,Vector3,type BufferAttribute,type ShaderMaterial} from 'three';
+import {BufferAttribute,BufferGeometry,DoubleSide,DynamicDrawUsage,ShaderMaterial,Vector3,type Mesh,type Points} from 'three';
+import {clearUploadedRanges,updateRange} from './attribute-updates.js';
 import {OverheadClearance} from '../overhead-focus.js';
 import {visualTokens} from '../visual-tokens.js';
 import {resolveNodeToneColor} from '../../presentation.js';
@@ -123,16 +124,37 @@ function backgroundGeometry(planes:readonly ReadingPlane[],adapter:SpatialAdapte
 }
 
 interface Props {
-  planes:readonly ReadingPlane[];
+  planes?:readonly ReadingPlane[];
   adapter:SpatialAdapterResult;
-  reading:ReadingContext;
+  reading?:ReadingContext;
   runtime:SpatialRuntime;
+}
+
+// Material lifetime follows the WebGL scene. Geometry and per-deck values
+// belong only to the current projection. No layer IDs survive a mode switch.
+function makeMaterials(){
+  const common={transparent:true,depthTest:false,depthWrite:false};
+  const sheet={...common,side:DoubleSide,forceSinglePass:true};
+  const soft=()=>({spread:{value:1},blur:{value:1},dpr:{value:1},fade:{value:0}});
+  return {
+    face:new ShaderMaterial({...sheet,uniforms:{focus:{value:1},fade:{value:1}},vertexShader:vertex,fragmentShader:surface}),
+    lines:new ShaderMaterial({...sheet,uniforms:soft(),vertexShader:lineVertex,fragmentShader:lineFragment}),
+    haze:new ShaderMaterial({...common,uniforms:soft(),vertexShader:softVertex,fragmentShader:softFragment}),
+  };
+}
+type Materials=ReturnType<typeof makeMaterials>;
+
+export function OverheadPlanes({planes,adapter,reading,runtime}:Props){
+  const materials=useMemo(makeMaterials,[]);
+  useEffect(()=>()=>{for(const material of Object.values(materials))material.dispose();},[materials]);
+  if(!planes||reading?.scope!=='overhead')return null;
+  return <Decks planes={planes} adapter={adapter} reading={reading} runtime={runtime} materials={materials}/>;
 }
 
 /** Only the front plane and one revealed destination participate in picking.
  * Background points are splats of actual displays, independent of text, edge
  * and selection buffers. They never add a second target to the scene. */
-export function OverheadPlanes(props:Props){
+function Decks(props:Required<Props>&{materials:Materials}){
   const {planes,adapter,reading}=props;
   const layers=useMemo(()=>{
     const omit=new Set(reading.targetRenderIds);
@@ -155,76 +177,75 @@ export function OverheadPlanes(props:Props){
     }
   },-910);
   return <>{planes.map((plane,index)=>
-    <Deck key={plane.id} grid={grid} plane={plane} runtime={props.runtime} index={index} background={layers[index]}/>)}</>;
+    <Deck key={plane.id} materials={props.materials} grid={grid} plane={plane} runtime={props.runtime} index={index} background={layers[index]}/>)}</>;
 }
 
-function Deck({plane,runtime,index,background,grid}:{
+function Deck({plane,runtime,index,background,grid,materials}:{
+  materials:Materials;
   grid:OverheadClearance;
   plane:ReadingPlane;runtime:SpatialRuntime;index:number;background:ReturnType<typeof backgroundGeometry>[number];
 }){
   const {dots,markers,points,offsets,sides}=background;
   const [a,b,c]=plane.corners;
   const width=b[0]-a[0],height=a[1]-c[1];
-  const uniforms=useMemo(()=>({focus:{value:1},fade:{value:1}}),[]);
-  const soft=useMemo(()=>({spread:{value:1},blur:{value:1},dpr:{value:1},fade:{value:0}}),[]);
-  const face=useRef<ShaderMaterial>(null),haze=useRef<ShaderMaterial>(null),lines=useRef<ShaderMaterial>(null);
-  const clearance=useRef<BufferAttribute>(null);
+  const buffers=useMemo(()=>{
+    // Keep the attributes attached to their owning geometry until dispose().
+    const clearance=clearUploadedRanges(new BufferAttribute(background.clearance,1).setUsage(DynamicDrawUsage));
+    const lines=new BufferGeometry().setAttribute('position',new BufferAttribute(points,3))
+      .setAttribute('offset',new BufferAttribute(offsets,2)).setAttribute('side',new BufferAttribute(sides,1));
+    const haze=new BufferGeometry().setAttribute('position',new BufferAttribute(dots,3))
+      .setAttribute('clearance',clearance).setAttribute('marker',new BufferAttribute(markers,4));
+    return {lines,haze,clearance};
+  },[background]);
+  useEffect(()=>()=>{buffers.lines.dispose();buffers.haze.dispose();},[buffers]);
+  const face=useRef<Mesh>(null),haze=useRef<Points>(null),lines=useRef<Mesh>(null);
   const point=useMemo(()=>new Vector3(),[]);
+  const values=useMemo(()=>({focus:1,glass:0,strength:0,spread:0,blur:0,dpr:1}),[]);
   useFrame(({gl,camera,size})=>{
     const focus=runtime.overheadFocus.get(plane.id);
     const {delta,spread,glass,haze:strength}=focus??{delta:0,spread:0,glass:0,haze:0};
-    const attr=clearance.current;
-    if(strength>0&&attr){
-      let changed=false;
+    if(strength>0&&dots.length){
+      const attr=buffers.clearance;
+      let first=Infinity,last=-1;
       for(let i=0;i<dots.length;i+=3){
         point.fromArray(dots,i).project(camera);
         const gain=Math.fround(grid.transmission(point.x*size.width/2,point.y*size.height/2,index));
-        if(attr.getX(i/3)!==gain){attr.setX(i/3,gain);changed=true;}
+        if(attr.getX(i/3)!==gain){
+          attr.setX(i/3,gain);
+          first=Math.min(first,i/3);last=i/3;
+        }
       }
-      if(changed)attr.needsUpdate=true;
+      updateRange(attr,first,last);
     }
-    // R3F copies the uniforms into each material. Update the live GPU inputs.
-    if(face.current){
-      const u=face.current.uniforms;
-      u.focus.value=Math.max(0,1-Math.abs(delta));
-      face.current.visible=glass>0;
-      u.fade.value=glass;
-    }
-    for(const material of [haze.current,lines.current]){
-      if(!material)continue;
-      material.visible=strength>0;
-      if(!material.visible)continue;
-      const u=material.uniforms;
-      u.spread.value=spread;
-      u.blur.value=Math.max(0,delta);
-      u.dpr.value=gl.getPixelRatio();
-      u.fade.value=strength;
-    }
+    if(face.current)face.current.visible=glass>0;
+    if(haze.current)haze.current.visible=strength>0;
+    if(lines.current)lines.current.visible=strength>0;
+    values.focus=Math.max(0,1-Math.abs(delta));
+    values.glass=glass;values.strength=strength;
+    values.spread=spread;values.blur=Math.max(0,delta);values.dpr=gl.getPixelRatio();
   });
+  // Bind immediately before this object is drawn. Another deck may use the
+  // same shader next, even when one of the three passes has no geometry.
+  function bindFace(){
+    const material=materials.face;
+    material.uniforms.focus.value=values.focus;
+    material.uniforms.fade.value=values.glass;
+    material.uniformsNeedUpdate=true;
+  }
+  function bindSoft(material:ShaderMaterial){
+    const u=material.uniforms;
+    u.spread.value=values.spread;u.blur.value=values.blur;
+    u.dpr.value=values.dpr;u.fade.value=values.strength;
+    material.uniformsNeedUpdate=true;
+  }
   const order=-5-index*3;
   return <>
-    <mesh position={[0,0,a[2]]} renderOrder={order}>
+    <mesh ref={face} material={materials.face} onBeforeRender={bindFace} position={[0,0,a[2]]} renderOrder={order}>
       <planeGeometry args={[width*2,height*2.3]}/>
-      <shaderMaterial ref={face} uniforms={uniforms} vertexShader={vertex} fragmentShader={surface}
-        transparent side={DoubleSide} depthTest={false} depthWrite={false} forceSinglePass/>
     </mesh>
-    {points.length>0&&<mesh renderOrder={order+1} frustumCulled={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[points,3]}/>
-        <bufferAttribute attach="attributes-offset" args={[offsets,2]}/>
-        <bufferAttribute attach="attributes-side" args={[sides,1]}/>
-      </bufferGeometry>
-      <shaderMaterial ref={lines} uniforms={soft} vertexShader={lineVertex} fragmentShader={lineFragment}
-        transparent side={DoubleSide} depthTest={false} depthWrite={false} forceSinglePass/>
-    </mesh>}
-    {dots.length>0&&<points renderOrder={order+2} frustumCulled={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[dots,3]}/>
-        <bufferAttribute ref={clearance} attach="attributes-clearance" args={[background.clearance,1]}/>
-        <bufferAttribute attach="attributes-marker" args={[markers,4]}/>
-      </bufferGeometry>
-      <shaderMaterial ref={haze} uniforms={soft} vertexShader={softVertex} fragmentShader={softFragment}
-        transparent depthTest={false} depthWrite={false}/>
-    </points>}
+    {points.length>0&&<mesh ref={lines} geometry={buffers.lines} material={materials.lines}
+      onBeforeRender={()=>bindSoft(materials.lines)} renderOrder={order+1} frustumCulled={false}/>}
+    {dots.length>0&&<points ref={haze} geometry={buffers.haze} material={materials.haze}
+      onBeforeRender={()=>bindSoft(materials.haze)} renderOrder={order+2} frustumCulled={false}/>}
   </>;
 }
