@@ -2,7 +2,7 @@ import {publishCanvasFrame} from '../canvas-frames';
 import {dragProjector} from '../drag-preview.js';
 import {semanticHits} from '../../authored-edge-semantics.js';
 import {SemanticBadges} from './SemanticBadges.js';
-import {Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
@@ -138,7 +138,10 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
   render():ReactNode{return this.state.failed?null:this.props.children;}
 }
 
-interface SceneBridgeProps {
+interface SceneBridgeProps extends Pick<SpatialCanvasProps,'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
+  // DOM overlays read these inputs when the next frame is published.
+  roleSelectionEnabled:boolean;
+  labelFocusIds?:ReadonlySet<string>;
   runtime: SpatialRuntime;
   rig:CameraRig;
   adapter:SpatialAdapterResult;
@@ -170,9 +173,16 @@ interface SceneBridgeProps {
 function SceneBridge(props:SceneBridgeProps){
   const {rig,onFrame}=props;
   const seenSerial=useRef(rig.updateSerial);
-  // A React commit can change imperative scene inputs without changing
-  // any Three object props (e.g. hover, role selection, search results).
-  useLayoutEffect(()=>{props.runtime.requestFrame();});
+  // Commit selection in the same root as the projection that consumes it.
+  // A DOM-only rerender (for example a closed popup) must not wake a stale
+  // scene while R3F is still reconciling its replacement.
+  useLayoutEffect(()=>{
+    const {runtime,selectedId}=props;
+    runtime.selectedRenderId=selectedId?.startsWith('group:')?selectedId:selectedId?`record:${selectedId}`:null;
+    runtime.selectedRelationId=props.selectedRelationId??null;
+    runtime.selectedRelationRenderId=props.selectedRelationRenderId??null;
+    runtime.requestFrame();
+  });
   useFrame((state,delta)=>{
     const dt=Math.min(Math.max(delta||0,0),.1);
     if(rig.updateSerial===seenSerial.current)rig.update(dt);
@@ -204,6 +214,10 @@ function SceneBridge(props:SceneBridgeProps){
     onReady={props.onSceneReady}
   />;
 }
+
+// Pointer gestures and camera motion invalidate the runtime independently.
+// Changes to the scene or imperative overlay inputs cross this boundary.
+const CommittedScene=memo(SceneBridge);
 
 /**
  * R3F shell for the spatial workspace.
@@ -1109,14 +1123,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return points;
   },[]);
 
-  useLayoutEffect(()=>{
-    const selected=props.selectedId;
-    runtime.selectedRenderId=selected?.startsWith('group:')?selected:selected?`record:${selected}`:null;
-    runtime.selectedRelationId=props.selectedRelationId??null;
-    runtime.selectedRelationRenderId=props.selectedRelationRenderId??null;
-    runtime.requestFrame();
-  },[runtime,props.selectedId,props.selectedRelationId,props.selectedRelationRenderId]);
-
   const onFrame=useCallback((dtSeconds:number)=>{
     // GraphScene has already stepped the rig and published the current geometry.
     publishCanvasFrame(propsRef.current.handleRef);
@@ -1631,6 +1637,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const demand=adapter.authoredLayers&&!debugOpen;
   // Reading preview: the HUD names the single layer the reading focus lives in (its label, never the bare id).
   const readingLayerId=props.readingContext?.layerId??null;
+  const roleSelection=readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined;
   const readingLayerLabel=readingLayerId?adapter.spatialConfig.layers.find(layer=>layer.id===readingLayerId)?.label:undefined;
 
   return <div
@@ -1649,7 +1656,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<SceneBridge
+        {rig&&<CommittedScene
+          selectedRelationId={props.selectedRelationId}
+          selectedRelationRenderId={props.selectedRelationRenderId}
+          roleSelectionEnabled={!!roleSelection}
+          labelFocusIds={props.focusContextRenderIds}
+          level={props.level}
+          semanticZoom={props.semanticZoom}
           runtime={runtime}
           rig={rig}
           adapter={adapter}
@@ -1692,7 +1705,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
     {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
       focusedSelection={readingScope==='focus'&&!!props.selectedRelationId}
-      onSelectRole={readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined}
+      onSelectRole={roleSelection}
       selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}
