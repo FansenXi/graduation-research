@@ -320,7 +320,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const [viewport,setViewport]=useState<ReadingViewport>();
   const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.displayPick?.layout??props.readingContext,aspect,CAMERA_FOV,viewport),
     [props.adapter,props.readingContext,props.displayPick?.layout,aspect,viewport]);
-  useLayoutEffect(()=>{adapterRef.current=adapter;},[adapter]);
   // Pointer events can arrive between React commits and a WebGL frame.
   // Publish just the newest positions directly to this canvas's runtime.
   useLayoutEffect(()=>{
@@ -895,7 +894,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   // ------------------------------------------------------------------ adapter / navigation state
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    adapterRef.current=adapter;
     const instance=runtimeRef.current;
     instance.reducedMotion=reducedMotionRef.current;
     instance.setProjection(adapter.projection,adapter);

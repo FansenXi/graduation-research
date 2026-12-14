@@ -5,6 +5,19 @@ import {build} from 'esbuild';
 const bundle=await build({entryPoints:['apps/web-react/src/spatial/runtime.ts'],bundle:true,platform:'node',format:'esm',write:false});
 const {SpatialRuntime}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
+test('the second host of a committed projection cannot erase the final viewport count',()=>{
+  const runtime=new SpatialRuntime(false);
+  const current={layers:[],nodes:[{renderId:'a'},{renderId:'b'}]};
+  const adapter={projection:current};
+  runtime.setProjection(current,adapter);
+  runtime.publishFrames(current,new Map());
+  runtime.viewportRecordCount=1;
+  runtime.setProjection(current,adapter);
+  assert.equal(runtime.viewportRecordCount,1);
+  runtime.setProjection({...current},null);
+  assert.equal(runtime.viewportRecordCount,undefined);
+});
+
 test('a delayed empty frame or a superseded label adapter cannot signal readiness for the current scene',()=>{
   const runtime=new SpatialRuntime(false);
   const blank={projection:{layers:[],nodes:[]}},first={projection:{layers:[],nodes:[{renderId:'a'}]}};

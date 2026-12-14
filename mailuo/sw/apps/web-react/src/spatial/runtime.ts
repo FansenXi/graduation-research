@@ -109,8 +109,10 @@ export class SpatialRuntime {
   lastPublish=0;
   constructor(public reducedMotion=false){}
   setProjection(projection:SpatialProjection|null,adapter:SpatialAdapterResult|null):void{
+    // Both render roots install the adapter. The second installation may
+    // come after the final title pass, when no more frames are scheduled.
+    if(this.projection!==projection||this.adapter!==adapter)this.viewportRecordCount=undefined;
     this.projection=projection;this.adapter=adapter;
-    this.viewportRecordCount=undefined;
     if(!projection)return;
     // Initialise channels as they appear, but never overwrite live transition weights: the scene
     // writes those every frame and a reset here would show a 0→1 jump in diagnostics.

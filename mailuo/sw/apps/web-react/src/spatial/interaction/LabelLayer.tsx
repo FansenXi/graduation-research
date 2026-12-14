@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
 import {Vector3} from 'three';
 import type {PerspectiveCamera} from 'three';
 import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingContext, SpatialAdapterResult} from '../contracts.js';
@@ -141,32 +141,16 @@ export function selectedTitleMargin(label:string,root:boolean,width:number){
 export function LabelLayer(props:LabelLayerProps){
   const containerRef=useRef<HTMLDivElement|null>(null);
   const propsRef=useRef(props);
-  propsRef.current=props;
+  useLayoutEffect(()=>{propsRef.current=props;});
   const elementsRef=useRef(new Map<string,LabelElement>());
-  const signatureRef=useRef<string|null>(null);
 
-  // (Re)build one DOM node per label when the projection node set or label content changes.
-  useEffect(()=>{
+  // The first WebGL frame for this projection may also be its last. Install
+  // the matching node and label inputs before it can consume the overlay.
+  useLayoutEffect(()=>{
     const container=containerRef.current;
     if(!container)return;
     const {projection,labels}=props;
     const elements=elementsRef.current;
-    const signature=projection&&labels
-      ?projection.nodes.map(node=>node.renderId).join('|')
-        +'##'+Array.from(labels.values()).map(record=>`${record.renderId}:${record.label}:${record.subLabel??''}:${record.dateLabel??''}:${record.priority}`).join('|')
-      : '';
-    if(signatureRef.current===signature){
-      if(projection&&labels){
-        for(const node of projection.nodes){
-          const element=elements.get(node.renderId);
-          if(element)element.node=node;
-          const record=labels.get(node.renderId);
-          if(element&&record)element.record=record;
-        }
-      }
-      return;
-    }
-    signatureRef.current=signature;
     const renderIds=new Set<string>();
     if(projection&&labels){
       for(const node of projection.nodes){
@@ -175,18 +159,18 @@ export function LabelLayer(props:LabelLayerProps){
         renderIds.add(node.renderId);
         const existing=elements.get(node.renderId);
         if(existing){
+          const old=existing.record;
           existing.node=node;
-          if(existing.record.dateLabel!==record.dateLabel)existing.widths.clear();
           existing.record=record;
-          if(existing.text.textContent!==record.label){
-            existing.text.textContent=record.label;
+          if(old.kind!==record.kind)existing.el.dataset.kind=record.kind;
+          if(old.layerId!==record.layerId)existing.el.dataset.layer=record.layerId;
+          if(old.dateLabel!==record.dateLabel)existing.widths.clear();
+          if(old.label!==record.label||old.subLabel!==record.subLabel){
+            if(old.label!==record.label)existing.text.textContent=record.label;
+            if(old.subLabel!==record.subLabel)existing.sub.textContent=record.subLabel??'';
+            existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
             existing.widths.clear();
           }
-          if(existing.sub.textContent!==(record.subLabel??'')){
-            existing.sub.textContent=record.subLabel??'';
-            existing.widths.clear();
-          }
-          existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
           continue;
         }
         const el=document.createElement('div');
@@ -643,7 +627,6 @@ export function LabelLayer(props:LabelLayerProps){
       detach();
       container.textContent='';
       elementsRef.current.clear();
-      signatureRef.current=null;
       propsRef.current.screenPositions.current.clear();
       propsRef.current.runtime.metrics.labels=0;
       propsRef.current.runtime.viewportRecordCount=undefined;

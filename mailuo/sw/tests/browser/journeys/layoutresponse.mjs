@@ -57,6 +57,17 @@ export async function run(ctx){
       assert.ok(sample.publishedMs>=0&&sample.publishedMs<=sample.resultMs);
       assert.ok(await toggle.isChecked());changed.push(layer.id);
       await button('关闭编辑面板').click();
+      // A stale counter can survive indefinitely on a sleeping canvas.
+      // Check actual marker centres after the final HUD update, outside timing.
+      await settle(page);
+      const inView=await page.evaluate(()=>{
+        const canvas=document.querySelector('.spatial-canvas-host canvas');
+        return window.__spatialDebug.diagnose().nodes.filter(n=>n.kind==='record'&&n.frame?.visible&&
+          n.screen?.inFront&&n.screen.x>=0&&n.screen.x<canvas.clientWidth&&n.screen.y>=0&&n.screen.y<canvas.clientHeight).length;
+      });
+      const total=nodeDisplays.length;
+      assert.equal(await page.locator('.canvas-status-count').innerText(),
+        inView+' 个可见节点'+(inView<total?' / 共 '+total+' 个':''));
     });
   }
   assert.ok(changed.length>=2);
