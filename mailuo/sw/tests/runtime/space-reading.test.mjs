@@ -4,12 +4,12 @@ import {build} from 'esbuild';
 
 const bundle=await build({stdin:{contents:`
   export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
-  export {addedContentFrame,editingFrame,stackFrame} from './apps/web-react/src/spatial/interaction/stack-frame.ts';
+  export {contentChangeFrame,editingFrame,stackFrame} from './apps/web-react/src/spatial/interaction/stack-frame.ts';
   export {spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
   export {focusReadingAdapter} from './apps/web-react/src/spatial/reading-layout.ts';
   export {spaceOpacity,readingLinkSegments} from './apps/web-react/src/spatial/scene/reading-links.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {CameraRig,addedContentFrame,editingFrame,stackFrame,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,focusReadingAdapter,spaceOpacity,readingLinkSegments}=
+const {CameraRig,contentChangeFrame,editingFrame,stackFrame,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,focusReadingAdapter,spaceOpacity,readingLinkSegments}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 const layers=[3,-2.5,-8,-13.5].map((depth,i)=>({id:String(i),depth}));
@@ -106,7 +106,7 @@ test('recover the first spread of isolated records without fitting on subsequent
   const rig=new CameraRig({dom:{},width:878,height:823,fov:40,near:.1,far:600,
     motion:{pitchInitial:.14,pitchMax:.5,yawLimit:.55,semanticOverviewScale:.52,panSpeed:1},reducedMotion:true});
   const offscreen=[[0,32,0],[0,-32,0]],origin=[0,0,0];
-  const action=(previous,points,manual=false)=>addedContentFrame(previous,points,manual,
+  const action=(previous,points,manual=false)=>contentChangeFrame(previous,points,manual,
     p=>rig.projectToScreen(p),rig.getVisibleViewport());
   assert.equal(action(0,[origin]),undefined);
   assert.deepEqual(action(0,[offscreen[0]]),{reveal:offscreen[0]});
@@ -126,6 +126,14 @@ test('recover the first spread of isolated records without fitting on subsequent
   const {x,y}=rig.projectToScreen(point);
   assert.ok(x>0&&x<878&&y>0&&y<823);
   for(const key of ['distance','pitch','yaw','zoom','fitDistance'])assert.equal(rig.snapshot()[key],saved[key]);
+  // Undoing a layer reveal can hide the only visible record. Keep the
+  // camera scale even if it was chosen by the editor on entry.
+  for(const manual of [true,false]){
+    assert.equal(action(3,[],manual),undefined);
+    assert.equal(action(3,offscreen,manual),undefined);
+    const survivors=[[110,0,0],[90,0,0]];
+    assert.deepEqual(action(3,survivors,manual),{reveal:survivors[1]});
+  }
   rig.dispose();
 });
 

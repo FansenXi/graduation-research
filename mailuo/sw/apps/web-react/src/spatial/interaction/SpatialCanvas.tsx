@@ -22,7 +22,7 @@ import {visualTokens} from '../visual-tokens.js';
 import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {readingTargetAt} from './reading-targets.js';
-import {addedContentFrame,editingFrame,stackFrame} from './stack-frame.js';
+import {contentChangeFrame,editingFrame,stackFrame} from './stack-frame.js';
 import {PREVIEW_TRAVEL} from '../overhead-focus.js';
 import {spaceZoomRatio,layerTravelFraction,rewindLayerTravel} from './space-zoom.js';
 import {attachGestures} from './gestures.js';
@@ -919,7 +919,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[adapter,navigator,overviewLevel,props.viewScopeId,props.dormant,props.projectionPending]);
 
   // A rig can be ready while its new view is still empty. Observe settled
-  // additions separately from rig setup, including the first layout with
+  // population changes separately from setup, including the first layout with
   // nonzero extent. Never reframe a click placed at a canvas coordinate.
   const editedDisplays=useRef<{view?:string;count:number}|undefined>(undefined);
   useEffect(()=>{
@@ -928,14 +928,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const last=editedDisplays.current;
     const records=adapter.projection.nodes.filter(n=>n.kind==='record');
     editedDisplays.current={view:props.viewScopeId,count:records.length};
-    if(!last||last.view!==props.viewScopeId||last.count>=records.length||props.blankCreation||props.placement)return;
+    if(!last||last.view!==props.viewScopeId||last.count===records.length||!records.length||props.blankCreation||props.placement)return;
     // The caller reveals the new branch after this projection settles.
     // Fitting the whole tree first would discard the author's working zoom.
-    if(records.some(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId))return;
-    const action=addedContentFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
+    if(last.count<records.length&&records.some(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId))return;
+    const action=contentChangeFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
       point=>rig.projectToScreen(point),rig.getVisibleViewport());
-    if(action?.reveal)rig.revealOutside(action.reveal,controlRects(rig.element,false));
-    else if(action?.fit)openWorkspace(rig,adapter,props.focusLayerId,props.selectedNodeRenderId);
+    if(action?.reveal){
+      const survivor=records.length<last.count?records.find(n=>n.position===action.reveal):undefined;
+      const margin=survivor?selectedTitleMargin(adapter.labels.get(survivor.renderId)?.label??'',
+        !!survivor.topic&&!survivor.topic.parentRenderId,rig.getVisibleViewport().width):undefined;
+      rig.revealOutside(action.reveal,controlRects(rig.element,false),margin);
+    }else if(action?.fit)openWorkspace(rig,adapter,props.focusLayerId,props.selectedNodeRenderId);
   },[adapter,rig,props.viewScopeId,props.projectionPending,props.readingContext,props.blankCreation,props.placement]);
 
   useEffect(()=>{
