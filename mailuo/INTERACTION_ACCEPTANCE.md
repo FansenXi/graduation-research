@@ -1,5 +1,14 @@
 # 脉络交互复验 · 2026-12-13
 
+## 2026-12-14 · 线程等待、帧调度与图形资源复用
+
+使用独立的生产构建和临时项目副本。打开首页，以点击和按键进入各场景。在 sw 下按 node tests/browser/journeys/run.mjs 旅程名 新证据目录 宽度 执行。create 用 1024，其余用 1440。
+
+- canvasidle、editoridle 验证停稳、悬停恢复、切换视图及编辑后的唤醒。每步先确认目标画面，再检查空闲期。
+- pyramidwheel、spacewheel、pyramidcurve、inspections 验证进入、阅读关联、返回及比较。初始全览保留完整数量断言。缩放后同一次采样核对当前投影记录总数、画布内中心数和状态栏，另核对选中标题与返回距离。
+- topicgraphics 统计建图资源。create、immediateburst、immediaterecovery、immediatemixed 检查创建落点、拒绝恢复、拖动、连线与逐笔撤销重做。visibilityrepair、visibilityreplay 检查补读和恢复后的持久回执。
+- 性能计时单独用 topicresponse、editresponse。每版每个配置重复两次。行为、计时与图形探针分开运行。保留初次失败及修订后结果，原始位置见本轮证据包 checks.txt。
+
 ## 2026-12-14 · 编辑响应、历史读写与内存分配
 
 在 `sw` 目录运行 `npm run build:project`。用独立空目录保存截图。示例命令为 `MAILUO_EDGE=/usr/bin/chromium MAILUO_EXPECT_FEEDBACK=1 node tests/browser/journeys/run.mjs editresponse /tmp/mailuo-edit-check 1440`。以下场景将命令中的旅程名替换为对应名称，每次从首页开始。
