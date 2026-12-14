@@ -1,5 +1,5 @@
 import type {DataOrganization, GraphSnapshot, ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {parseResearchContextDocuments, parseResearchContextVersion, type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
+import {parseResearchContextDocuments, type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {decodeWorkspaceProjectionV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
 import {resolvePresentation, type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
@@ -79,11 +79,11 @@ export async function parseWorkspace(text: string): Promise<Workspace> {
   const views = decoded.views.length ? decoded.views : [{id: 'default', positions: {}}];
   const viewEditors = views.map(view => ({view}));
   const viewEditor = viewEditors[0]!;
-  const contexts = decoded.contexts?.length
-    ? parseResearchContextDocuments(decoded.contexts, contextReferences(graph))
-    : undefined;
+  // The decoder parsed these detached resources while checking their graph
+  // references; keep those results instead of parsing them a second time.
+  const contexts = decoded.validatedContexts?.length ? decoded.validatedContexts : undefined;
   retainContextExtensions(contexts, decoded.contexts);
-  const contextVersions = decoded.contextVersions?.map(parseResearchContextVersion);
+  const contextVersions = decoded.validatedContextVersions;
   return {
     id: decoded.id,
     editor,

@@ -119,3 +119,58 @@ test('the read-only display decoder preserves the complete V3 exchange document 
   await assert.rejects(decodeWorkspaceProjectionV3(JSON.stringify(repeated)),/duplicate/);
   await assert.rejects(decodeWorkspaceProjectionV3('{"id":"a","id":"b"}'),/duplicate/);
 });
+
+test('both display-copy paths keep graph, views and validated research data detached',async()=>{
+  const {decodeWorkspaceProjectionV3}=await import('../../dist/package-io/src/index.js');
+  for(const padding of ['', 'x'.repeat(1024*1024)]){
+    const source=structuredClone(input);
+    source.vendor={padding,extra:JSON.parse('{"__proto__":{"notes":[1,"文字"]},"pair":[0,1e-20]}')};
+    source.organization={version:1,lineages:[{id:'lineage',skeletonIds:[],steps:[],vendor:{note:'original'}}]};
+    const addView=doc=>{
+      doc.context.viewIds=['topic-view'];
+      doc.views=[{id:'topic-view',contextId:doc.context.id,label:'视图',level:'topic_overview',
+        visibleSectionIds:[],layoutHints:{vendor:{notes:['原稿']}}}];
+      doc.vendor={notes:['附加信息']};
+    };
+    addView(source.contexts[0]);addView(source.contextVersions[0]);
+    const text=JSON.stringify(source),decoded=await decodeWorkspaceProjectionV3(text);
+    const parsed=await projection.parseWorkspace(text);
+    assert.deepEqual(decoded.raw,source);
+    assert.deepEqual([...decoded.snapshot.records.values()],source.records);
+    assert.deepEqual([...decoded.snapshot.relations.values()],source.relations);
+    assert.deepEqual([...decoded.snapshot.sources.values()],source.sources);
+    assert.deepEqual(decoded.views,source.views);
+    assert.deepEqual(parsed.contexts[0].views[0].layoutHints,source.contexts[0].views[0].layoutHints);
+    assert.deepEqual(parsed.contexts[0].vendor,source.contexts[0].vendor);
+    decoded.snapshot.records.get('p1').fields.name='显示修改';
+    decoded.snapshot.relations.get('r1').roles.writer.length=0;
+    decoded.snapshot.sources.get('s1').title='显示来源';
+    decoded.views[0].authoredDisplay.layers[0].name='显示图层';
+    decoded.contexts[0].views[0].layoutHints.vendor.notes.push('显示修改');
+    decoded.organization.lineages[0].vendor.note='显示组织';
+    assert.deepEqual(decoded.raw,source);
+    decoded.raw.records[0].fields.name='原文修改';
+    assert.equal(decoded.snapshot.records.get('p1').fields.name,'显示修改');
+    parsed.contexts[0].views[0].layoutHints.vendor.notes.push('专题修改');
+    parsed.contexts[0].vendor.notes.push('专题扩展修改');
+    parsed.contextVersions[0].views[0].layoutHints.vendor.notes.push('历史修改');
+    assert.deepEqual(await projection.materializeWorkspace(parsed),source);
+  }
+});
+
+test('both display-copy paths perform complete domain and reference validation',async()=>{
+  for(const padding of ['', 'x'.repeat(1024*1024)]){
+    for(const [change,pattern] of [
+      [raw=>raw.relations[0].roles.writer=['missing'],/dangling ref/],
+      [raw=>raw.contexts[0].context.focusRecordIds=['missing'],/missing record/],
+      [raw=>raw.contextVersions.push(structuredClone(raw.contextVersions[0])),/duplicate context version/],
+      [raw=>raw.views[0].authoredDisplay.nodeDisplays.push(raw.views[0].authoredDisplay.nodeDisplays[0]),/duplicate node display/],
+      [raw=>raw.exchange.version=2,/unsupported workspace.exchange/],
+    ]){
+      const raw=structuredClone(input);raw.vendorPadding=padding;change(raw);
+      await assert.rejects(projection.parseWorkspace(JSON.stringify(raw)),pattern);
+    }
+    const text=JSON.stringify({...input,vendorPadding:padding});
+    await assert.rejects(projection.parseWorkspace(text.replace('"revision":1','"revision":-0')),/cannot be preserved/);
+  }
+});

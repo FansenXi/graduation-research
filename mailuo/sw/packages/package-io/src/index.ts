@@ -1,8 +1,8 @@
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
-import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
-import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateViewDefinition,checkAuthoredDisplay} from '../../view-engine/src/index.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateViewDefinition,isAuthoredDisplayMarker} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {sourceReferenceIssues,declaredSourceIds} from '../../core-model/src/source-references.js';
@@ -462,10 +462,19 @@ export async function decodeWorkspaceV3(text:string):Promise<DecodedWorkspaceV3>
  * display data, including view extensions and nested relation roles. */
 export async function decodeWorkspaceProjectionV3(text:string){
   const raw=parseExactJson(text,'workspace') as PortablePackV3;
-  const {snapshot,schema,views}=await validateParsedWorkspace(raw,true,true);
-  return {id:raw.id,raw,views,snapshot:structuredClone(snapshot),schema:schema.toJSON(),
-    contexts:structuredClone(raw.contexts),contextVersions:structuredClone(raw.contextVersions),
-    organization:structuredClone(raw.organization)};
+  // Reparse the very same checked text to detach the display in one native
+  // pass. Bound the extra parse for documents with large embedded resources;
+  // the existing selective clones avoid duplicating those resources.
+  const display=text.length<=1024*1024?JSON.parse(text) as PortablePackV3:undefined;
+  const contexts=display?display.contexts:structuredClone(raw?.contexts);
+  const contextVersions=display?display.contextVersions:structuredClone(raw?.contextVersions);
+  const graph=await validateParsedWorkspace(raw,true,!display,{contexts,contextVersions});
+  const snapshot:GraphSnapshot=display?{records:new Map(display.records.map(item=>[item.id,item])),
+    relations:new Map(display.relations.map(item=>[item.id,item])),
+    sources:new Map(display.sources.map(item=>[item.id,item])),revision:0}:structuredClone(graph.snapshot);
+  return {id:raw.id,raw,views:display?display.views:graph.views,snapshot,schema:graph.schema.toJSON(),
+    contexts,contextVersions,organization:display?display.organization:structuredClone(raw.organization),
+    validatedContexts:graph.validatedContexts,validatedContextVersions:graph.validatedContextVersions};
 }
 /** Same V3 domain checks as decodeWorkspaceV3, without creating a new editor. */
 export async function validateWorkspaceV3Json(text:string):Promise<void>{
@@ -484,7 +493,8 @@ export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorks
 // acyclic tree of plain data. parseExactJson also rejects duplicate keys,
 // -0 and numbers that cannot round-trip. Keep the recursive JS value check
 // on object/encoder entry points, where the caller supplies the tree.
-async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean){
+async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean,
+  contextCopy?:{contexts?:unknown[];contextVersions?:unknown[]}){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!==(allowIncomplete?'0.5.3':'0.5.2'))
     throw Error(allowIncomplete?'unsupported V3 workspace':'unsupported V2 workspace');
   for(const key of ['records','relations','sources','views'] as const){
@@ -499,20 +509,26 @@ async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIn
   const graph=validatePackData(raw,allowIncomplete,detachViews);
   if(allowIncomplete)for(const view of graph.views){
     const display=view.authoredDisplay;
-    if(Object.hasOwn(view,'authoredDisplay')&&checkAuthoredDisplay(display)){
-      const issues=inspectAuthoredLayerDepths(display).issues;
+    // validatePackData already checked every authored display on these same
+    // views. Only test the marker again before inspecting layer depth.
+    if(Object.hasOwn(view,'authoredDisplay')&&isAuthoredDisplayMarker(display)){
+      const issues=inspectAuthoredLayerDepths(display as unknown as AuthoredDisplayConfig).issues;
       if(issues.length)throw Error(`view ${view.id}: invalid authored layer depth: ${JSON.stringify(issues)}`);
     }
   }
   const {snapshot,schema}=graph;
   validateGraphFieldReferences(snapshot,schema);
   const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
-  if(raw.contexts!==undefined)parseResearchContextDocuments(raw.contexts,refs);
+  const contexts=contextCopy?contextCopy.contexts:raw.contexts;
+  const contextVersions=contextCopy?contextCopy.contextVersions:raw.contextVersions;
+  const validatedContexts=contexts===undefined?undefined:parseResearchContextDocuments(contexts,refs);
+  let validatedContextVersions:ReturnType<typeof parseResearchContextVersion>[]|undefined;
   if(raw.contextVersions!==undefined){
     const seen=new Set<string>();
-    for(const doc of raw.contextVersions){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);}
+    if(contextCopy)validatedContextVersions=[];
+    for(const doc of contextVersions!){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);validatedContextVersions?.push(item);}
   }
-  return graph;
+  return {...graph,validatedContexts,validatedContextVersions};
 }
 
 export async function encodePackArchiveV2(raw:PortablePackV2):Promise<Uint8Array>{
