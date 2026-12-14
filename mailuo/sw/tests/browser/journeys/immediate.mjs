@@ -17,6 +17,15 @@ function arm(button,{name,count,pendingSelector,point}){
   button.addEventListener('click',event=>{
     const start=performance.now();
     const sample={name,dispatchMs:start-event.timeStamp,unlabelledFrames:0,blankFrames:0,blankMs:0,coveredFrames:0,projectionFrames:0};
+    // Separate the DOM commit from the first render opportunity. Software
+    // rendering can delay a frame even when the name was mounted immediately.
+    const mounted=new MutationObserver(()=>{
+      const marker=document.querySelector(pendingSelector);
+      if(!marker?.textContent.includes(name))return;
+      sample.pendingDomMs=performance.now()-start;
+      mounted.disconnect();
+    });
+    mounted.observe(document.body,{childList:true,subtree:true});
     const visible=el=>el?.getClientRects().length&&el.checkVisibility({opacityProperty:true,visibilityProperty:true});
     // Check projected geometry only in the handoff gap. The dot may already
     // be present at the user's click, even if its DOM title is still absent.
@@ -35,6 +44,7 @@ function arm(button,{name,count,pendingSelector,point}){
     let blankSince;
     const capture=()=>{
       const elapsed=performance.now()-start;
+      sample.firstCallbackMs??=elapsed;
       if(blankSince!==undefined){
         sample.blankMs+=elapsed-blankSince;
         blankSince=undefined;
@@ -79,10 +89,12 @@ function arm(button,{name,count,pendingSelector,point}){
         sample.requests=requests;
         sample.commitResponseMs=commit?.endMs;
         sample.firstFrameMs=Math.min(sample.pendingMs??Infinity,sample.labelMs);
+        mounted.disconnect();
+        sample.eventToFeedbackMs=sample.firstFrameMs+sample.dispatchMs;
         sample.settledMs=elapsed;
         window.__immediateMeasurement=sample;
       }else if(elapsed<60000)requestAnimationFrame(capture);
-      else window.__immediateMeasurement={...sample,timeout:true};
+      else {mounted.disconnect();window.__immediateMeasurement={...sample,timeout:true};}
     };
     window.__immediateMeasurement=null;
     requestAnimationFrame(capture);
