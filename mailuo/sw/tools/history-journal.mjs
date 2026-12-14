@@ -52,12 +52,14 @@ function measure(record,image,metadataBytes){
 // publication either keeps this list or appends a fresh item. Migration
 // creates new items and a cold read parses a new tree. Never memoize caller
 // objects, the mutable copies returned by inspect(), or the byte checksum.
-export function createStoreHistoryFootprint(){
+export function createStoreHistoryFootprint(externalBytes){
   const checkpointSizes=new WeakMap();
   return (record,image)=>{
     const items=record.checkpoints;
-    if(!items.length||Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON'))return historyFootprint(record,image);
-    let bytes=checkpointSizes.get(items);
+    const receipts=externalBytes?.(record.externalReceipts);
+    if((!items.length&&receipts===undefined)||Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON'))
+      return historyFootprint(record,image);
+    let bytes=items.length?checkpointSizes.get(items):0;
     if(bytes===undefined){
       bytes=items.length-1; // separators inside the empty brackets counted below
       for(const item of items){
@@ -70,7 +72,9 @@ export function createStoreHistoryFootprint(){
       }
       checkpointSizes.set(items,bytes);
     }
-    const metadata=bytes+Buffer.byteLength(JSON.stringify({...record,serialized:null,checkpoints:[]}));
+    const header={...record,serialized:null,checkpoints:[]};
+    if(receipts!==undefined)header.externalReceipts=[];
+    const metadata=bytes+(receipts??0)+Buffer.byteLength(JSON.stringify(header));
     return measure(record,image,metadata);
   };
 }

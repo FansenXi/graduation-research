@@ -6,11 +6,45 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
+import {readFrame} from '../../tools/history-journal.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':
   value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}':JSON.stringify(value);
+
+test('observing encoding never grants a mutable handle to a retained external receipt',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-private-receipts-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const dir=join(root,'store'),store=createNodeWorkspaceHistoryStore(dir,{compactHistory:true});
+  const api=createWorkspaceHistoryApi({...store,compareAndSwap:input=>store.compareAndSwap({...input,
+    external:{requestId:input.requestId,digest:hash('ext-'+input.requestId)}})});
+  let session=await api.startWorkspaceSession('private-receipts',fixture);
+  const observed=new Set(),stringify=JSON.stringify;
+  try{
+    JSON.stringify=function(value,...args){
+      if(value?.serialized===null&&value.externalReceipts?.length)observed.add(value.externalReceipts);
+      return stringify(value,...args);
+    };
+    for(let i=1;i<=3;i++){
+      const value=structuredClone(session.workspace.records[0]);
+      value.fields.name='回执 '+i;
+      const action={kind:'edit',operations:[{type:'record.upsert',expectedRevision:value.revision??0,value}]};
+      const step=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:i-1,requestId:'请求-'+i,action});
+      session=(await api.commitHistoryAction(session,step)).session;
+    }
+  }finally{JSON.stringify=stringify;}
+  for(const items of observed){
+    Reflect.set(items[0],'requestId','改动旧回执');
+    Reflect.set(items,items.length-1,items[0]);
+  }
+  const stored=(await readFrame(3,n=>readFile(join(dir,String(n).padStart(16,'0')+'.json')))).record;
+  assert.deepEqual(stored.externalReceipts.map(x=>x.requestId),['请求-1','请求-2','请求-3']);
+  const current=(await store.inspect()).record;
+  assert.deepEqual(current.externalReceipts,stored.externalReceipts);
+  current.externalReceipts[0].requestId='修改导出的副本';
+  assert.deepEqual((await store.inspect()).record.externalReceipts,stored.externalReceipts);
+});
 
 test('external receipts are matched to unique trusted history receipts on cold reads',async t=>{
   const root=await mkdtemp(join(tmpdir(),'mailuo-external-receipts-'));

@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {catalogHistory,createNodeWorkspaceHistoryStore,matchesCatalogHistory} from '../../tools/workspace-history-node-store.mjs';
 import {createStoreHistoryFootprint,historyFootprint,packRecord,readFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
+import {createReceiptByteIndex} from '../../tools/history-receipt-bytes.mjs';
 
 const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const id='journal:independent-session';
@@ -353,6 +354,41 @@ test('a compressed anchor can be reopened without earlier files and rejects malf
     await assert.rejects(readFrame(n,async()=>modified(changes)));
   }
   await assert.rejects(readFrame(n,async()=>Buffer.from(JSON.stringify({...frame,checksum:'0'.repeat(64)}))),/checksum/);
+});
+
+test('external receipt bytes match complete UTF-8 encoding across appends, restarts, checkpoints and extensions',async t=>{
+  const {store}=await seed(t,1);
+  const {record}=await store.inspect();
+  const index=createReceiptByteIndex(),estimate=createStoreHistoryFootprint(index.bytes);
+  const compare=(receipts,checkpoints=[])=>{
+    const next={...record,externalReceipts:receipts,checkpoints};
+    for(const image of [undefined,packRecord(next).image]){
+      const bytes=Buffer.byteLength(JSON.stringify({...next,serialized:null}))+Buffer.byteLength(next.serialized)
+        +(image?Buffer.byteLength(JSON.stringify(image)):0);
+      assert.equal(estimate(next,image),bytes);
+    }
+  };
+  let items;
+  const receipt=n=>({requestId:'请求 “'+n+'” 🧭\n"\\'+String.fromCharCode(0xd800+n),digest:'9'.repeat(64),committedRevision:n});
+  for(let i=1;i<=24;i++){
+    items=index.append(items,receipt(i));
+    assert.equal(index.bytes(items),Buffer.byteLength(JSON.stringify(items))-2);
+    assert.ok(Object.isFrozen(items)&&Object.isFrozen(items[i-1]));
+    compare(items);compare(items,[{workspace,name:'检查点 '+i}]);
+    if(i===12){
+      items=JSON.parse(JSON.stringify(items));assert.equal(index.bytes(items),undefined);
+      index.adopt(items);compare(items);
+    }
+  }
+  const unknown=index.append(items,{...receipt(25),more:{note:'原文'}});
+  index.adopt(unknown);assert.equal(index.bytes(unknown),undefined);
+  compare(unknown);unknown.at(-1).more.note+='改变长度';compare(unknown);
+  const next=index.append(unknown,receipt(26));assert.equal(index.bytes(next),undefined);compare(next);
+  const saved={...record,externalReceipts:items};
+  try{
+    Object.defineProperty(Array.prototype,'toJSON',{value(){return 'changed';},configurable:true});
+    assert.equal(estimate(saved),historyFootprint(saved));
+  }finally{delete Array.prototype.toJSON;}
 });
 
 test('private checkpoint byte accounting matches full UTF-8 metadata at every publication',async t=>{

@@ -6,6 +6,7 @@ import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js'
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
 import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
+import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
 import {largeFileDigest,matchesFileBytes} from './file-digest.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
@@ -83,7 +84,8 @@ const maxCachedBytes=64*1024*1024;
 const maxAnchorBytes=12*1024*1024;
 const anchorCandidate=size=>size>=1024*1024&&size<=maxAnchorBytes;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
-const measureHistory=createStoreHistoryFootprint();
+const receiptBytes=createReceiptByteIndex();
+const measureHistory=createStoreHistoryFootprint(receiptBytes.bytes);
 let latestVerified;
 function remember(root,record,inspection,frame,compactHistory,pin){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,anchor:undefined};
@@ -224,6 +226,7 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
   // Never evict an editing session just to enumerate projects.
   if(listing)return {record,inspection,chain:frame.chain};
+  receiptBytes.adopt(record.externalReceipts);
   const image=frame.image??packRecord(frame.record).image;
   return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,pin);
 }
@@ -356,7 +359,8 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
         unchanged();
         const next={...migrateMetadata(record),sequence:record.sequence+1,serialized:saved.nextSerialized,
-          ...(saved.external?{externalReceipts:[...(record.externalReceipts??[]),{...saved.external,committedRevision:checked.next.revision}]}:{})};
+          ...(saved.external?{externalReceipts:receiptBytes.append(record.externalReceipts,
+            {...saved.external,committedRevision:checked.next.revision})}:{})};
         if(!safe(next.sequence))throw Error('history generation limit reached');
         // Unknown extensions on external requests may change shape in JSON.
         // Preserve them on disk and have the next read validate their encoding.
