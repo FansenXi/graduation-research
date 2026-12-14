@@ -26,7 +26,7 @@ import {inspectLiveContextPin} from '../dist/workspace-commands/src/live-context
 import {previewNodeDisplayDeletion} from '../dist/workspace-commands/src/node-display-deletion.js';
 import {prepareRelationDeletionForHistory} from '../dist/workspace-commands/src/relation-deletion.js';
 import {relationCandidatesFor} from '../dist/workspace-commands/src/relation-candidates.js';
-import {canCompleteCanvasLink,planCanvasLink} from '../dist/workspace-commands/src/canvas-link.js';
+import {canCompleteCanvasLink,planCanvasLink,planDirectCanvasLink} from '../dist/workspace-commands/src/canvas-link.js';
 import {planNewLayerDisplay} from '../dist/workspace-commands/src/layer-authoring.js';
 import {canvasNodeRequestIds,planCanvasNodeIntent} from '../dist/workspace-commands/src/canvas-node-create.js';
 import {previewRecordFusion,publicRecordFusionPreview} from '../dist/workspace-commands/src/record-fusion.js';
@@ -43,7 +43,7 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
-const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true});
+const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directCanvasLink:true});
 // Only the local HTTP adapter can pass these symbols. Every workspace given to
 // authorityReply comes directly from this authority's history API, which has
 // already validated and deeply frozen it. The adapter immediately serializes
@@ -342,6 +342,17 @@ function captureDirectCanvasNode(input){
   if(typeof viewId!=='string'||!viewId.trim()||typeof node?.name!=='string'||!picked||
     target.kind==='existing'&&Object.hasOwn(target,'revealed')&&typeof target.revealed!=='boolean'||!sameValue(intent,exact))
     throw Error('画布节点直接提交请求无效');
+  return request;
+}
+
+function captureDirectCanvasLink(input){
+  const request=captureDirectCanvas(input),intent=request.intent;
+  const {viewId,sourceDisplayId,targetDisplayId,selection}=intent;
+  const picked=selection?.kind==='type'?{kind:'type',id:selection.id}:selection?.kind==='new'?{kind:'new'}:undefined;
+  if(![viewId,sourceDisplayId,targetDisplayId].every(value=>typeof value==='string'&&value.trim())||!picked||
+    picked.kind==='type'&&(typeof picked.id!=='string'||!picked.id.trim())||
+    !sameValue(intent,{viewId,sourceDisplayId,targetDisplayId,selection:picked}))
+    throw Error('画布连线直接提交请求无效');
   return request;
 }
 
@@ -1260,7 +1271,7 @@ export class LocalProjectAuthority {
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
       const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
       const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:
-        {kind:receiptKind,intent:clone(input.intent),...(mode==='direct-canvas-node'?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
+        {kind:receiptKind,intent:clone(input.intent),...(['direct-canvas-node','direct-canvas-link'].includes(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
           ...(confirmationKinds.has(kind)?{confirmManualLayout:input.confirmManualLayout===true}:{})};
       const externalRequest={workspaceId:session.manifest.projectId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
@@ -1313,6 +1324,17 @@ export class LocalProjectAuthority {
           if(hash(JSON.stringify(current.workspace))!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
           const plan=await planCanvasNodeAction(current,input.intent,canvasNodeRequestIds(input.requestId));
           preview={...plan,canCommit:true};action=plan.action;
+        }else if(mode==='direct-canvas-link'){
+          if(hash(JSON.stringify(current.workspace))!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+          const decoded=projectSession(current),view=decoded.views.find(item=>item.id===input.intent.viewId);
+          if(!view)throw Error('当前视图已不存在');
+          const planned=planDirectCanvasLink(decoded,view,input.intent,current.workspace.mailuoEditorPreferences,input.requestId);
+          if(!planned)throw Error('关系需要选择或补全，请重新选择两端');
+          const relation=planned.graphOperations.find(op=>op.type==='relation.upsert');
+          if(!relation)throw Error('连线计划无效');
+          const config=planNewLayerDisplay(decoded.snapshot,view,planned);
+          action={kind:'edit',operations:[...planned.graphOperations,{type:'project.preference.canvas-link-type',typeId:relation.value.typeId},
+            {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
         }
         history=live?.prepared;
         if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
@@ -1376,7 +1398,10 @@ export class LocalProjectAuthority {
   }
   async commitSourceAuthoring(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'source-authoring',replyFormat);}
 
-  async commitCanvasLink(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'canvas',replyFormat);}
+  async commitCanvasLink(sessionId,clientId,input,replyFormat){
+    if(input?.direct===true)return this.#commitPlanned(sessionId,clientId,captureDirectCanvasLink(input),'canvas',replyFormat,'direct-canvas-link');
+    return this.#commitPlanned(sessionId,clientId,input,'canvas',replyFormat);
+  }
   async commitRelationReference(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'relation-reference',replyFormat);}
   async commitFusion(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'fusion',replyFormat);}
 

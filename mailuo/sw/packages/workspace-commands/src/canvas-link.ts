@@ -3,6 +3,38 @@ import type {RelationEntity,RelationTypeDefinition,ViewDefinition} from '../../c
 import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import {defaultRelationOperations} from './default-authoring.js';
 import type {LayerCreationInput} from './layer-authoring.js';
+import {relationCandidatesFor} from './relation-candidates.js';
+import {sameValue} from './value-equality.js';
+
+export type CanvasLinkIntent={viewId:string;sourceDisplayId:string;targetDisplayId:string;selection:{kind:'type';id:string}|{kind:'new'}};
+
+/** A single random request identity also identifies the created objects on replay. */
+export function canvasLinkRequestIds(requestId:string){
+  if(typeof requestId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId))
+    throw Error('请求身份无效');
+  return {typeId:`relation.default.${requestId}`,relationId:`user-relation:${requestId}`,displayId:`relation-display:${requestId}`,
+    sourceBranchId:`branch:${requestId}`,targetBranchId:`branch:${requestId}.1`};
+}
+
+/** Only an uninterrupted, unambiguous default may skip the preview. */
+export function planDirectCanvasLink(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,view:ViewDefinition,intent:CanvasLinkIntent,
+  preferences:unknown,requestId:string):LayerCreationInput|undefined{
+  if(view.id!==intent.viewId)return;
+  const pref=preferences&&typeof preferences==='object'&&!Array.isArray(preferences)?preferences as Record<string,unknown>:undefined;
+  if(preferences!==undefined&&(!pref||pref.format!=='mailuo-editor-preferences'||pref.version!==1||
+    pref.defaultCanvasRelationTypeId!==undefined&&(typeof pref.defaultCanvasRelationTypeId!=='string'||!pref.defaultCanvasRelationTypeId.trim())))return;
+  const saved=typeof pref?.defaultCanvasRelationTypeId==='string'?pref.defaultCanvasRelationTypeId:undefined;
+  const selection=saved?{kind:'type',id:saved}:editor.schema.toJSON().relationTypes.length===0?{kind:'new'}:null;
+  if(!selection||!sameValue(selection,intent.selection))return;
+  const inspection=inspectAuthoredDisplay(view);if(inspection.status!=='authored')return;
+  const source=inspection.config.nodeDisplays.find(node=>node.id===intent.sourceDisplayId);
+  const target=inspection.config.nodeDisplays.find(node=>node.id===intent.targetDisplayId);
+  if(!source||!target||source.id===target.id||source.entityId===target.entityId)return;
+  if(relationCandidatesFor([...editor.snapshot.relations.values()],[source.entityId,target.entityId],true).length)return;
+  const ids=canvasLinkRequestIds(requestId),existing=saved?editor.schema.getRelationType(saved):undefined;
+  if(saved&&(!existing||!canCompleteCanvasLink(editor,existing,source.entityId,target.entityId,ids.relationId)))return;
+  return planCanvasLink(editor,view,{...ids,sourceDisplayId:source.id,targetDisplayId:target.id,typeId:saved??ids.typeId});
+}
 
 export interface CanvasLinkInput {
   sourceDisplayId:string;targetDisplayId:string;relationId:string;typeId:string;

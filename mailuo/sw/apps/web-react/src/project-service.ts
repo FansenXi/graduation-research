@@ -19,6 +19,7 @@ import type {RecordFusionOperation,RecordFusionPreview} from '../../../packages/
 import type {ContextIntent} from '../../../packages/workspace-commands/src/context-intent-plan.js';
 import type {ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
 import {canvasNodeRequestIds,planCanvasNodeIntent,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
+import {canvasLinkRequestIds,planDirectCanvasLink,type CanvasLinkIntent} from '../../../packages/workspace-commands/src/canvas-link.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import type {previewNodeDisplayMove,NodeDisplayMoveOp} from '../../../packages/view-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
@@ -56,8 +57,8 @@ export type ProjectLiveStylePreview={unchanged:true;revision:number}|{unchanged:
 export type ProjectCheckpointInfo={id:string;name:string;revision:number;createdAt:string|null};
 export type ProjectCheckpointPreview={id:string;revision:number;snapshot:ProjectCheckpointInfo;changes:{resource:string;change:'added'|'removed'|'changed';added?:string[];removed?:string[];updated?:string[];reordered?:boolean}[]};
 export type ProjectContextPreview={unchanged:boolean;revision:number;requestId:string;previewId?:string;intent?:{context:ContextIntent;groupId?:string;before?:unknown};summary:{kind:'save';changed:boolean}|{kind:'restore';canCommit:boolean;blockers:string[];mappingGroups:ContextRestoreMappingGroup[];previewSha256:string}|{kind:'pin';before:unknown}|{kind:'layout';changed:boolean}};
-type CanvasLinkIntent={viewId:string;sourceDisplayId:string;targetDisplayId:string;selection:{kind:'type';id:string}|{kind:'new'}};
-export type ProjectCanvasLinkPreview={revision:number;requiresDetails:true;roles:Record<string,string[]>}|({revision:number;requiresDetails:false;previewId:string;intent:CanvasLinkIntent;requestId:string});
+type CanvasLinkPlan={revision:number;requiresDetails:false;intent:CanvasLinkIntent;requestId:string};
+export type ProjectCanvasLinkPreview={revision:number;requiresDetails:true;roles:Record<string,string[]>}|(CanvasLinkPlan&({previewId:string;direct?:false}|{direct:true;expectedWorkspaceSha256:string}));
 type RelationReferenceIntent={viewId:string;relationId:string;layerId:string;bindings:Record<string,string>;canvas?:{sourceDisplayId:string;targetDisplayId:string}};
 type ProjectRelationReferencePreview={previewId:string;revision:number;requestId:string;intent:RelationReferenceIntent};
 export type ProjectFusionPreview=Omit<RecordFusionPreview,'baseline'|'candidate'|'changes'>&{previewId:string;revision:number;requestId:string;intent:RecordFusionOperation;appearance?:{shape?:string;fill?:string;stroke?:string}};
@@ -89,9 +90,11 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directLinks:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #directCanvasPlans=new WeakMap<ProjectCanvasNodePreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasNodePlan['intent']};
      publicPlan:ProjectCanvasNodePreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
+   #directLinkPlans=new WeakMap<ProjectCanvasLinkPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:CanvasLinkIntent};
+     publicPlan:ProjectCanvasLinkPreview;snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput:()=>boolean}>();
    #fileGeneration=0;
    #mutation=0;
    #editing=false;
@@ -167,7 +170,7 @@ export class ProjectService {
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
-    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true};
+    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true,directNodes:snapshot.capabilities?.directCanvasNode===true,directLinks:snapshot.capabilities?.directCanvasLink===true};
     const pending=client.pending();
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
@@ -446,15 +449,46 @@ export class ProjectService {
     if(!preview.previewId||!preview.intent||preview.unchanged)throw Error('专题预览不可提交');
     return this.#commitRemotePlan('commit-context',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
-  async previewCanvasLink(intent:CanvasLinkIntent):Promise<ProjectCanvasLinkPreview>{
+  async previewCanvasLink(intent:CanvasLinkIntent,automatic?:{ownsInput:()=>boolean}):Promise<ProjectCanvasLinkPreview>{
     const remote=this.#remote,host=this.#host();if(!remote||!host.workspace||host.readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
     const choice=this.choice(),requestId=crypto.randomUUID();
+    if(automatic&&remote.directLinks&&remote.snapshot.capabilities?.directCanvasLink===true&&globalThis.crypto?.subtle&&!host.pendingDraft){
+      const current=host.workspace,snapshot=remote.snapshot;
+      if(!matchesSnapshot(current,snapshot)||!automatic.ownsInput())throw Error('项目或选择已变化，请重新选择两端。');
+      const captured=structuredClone(intent);
+      const plan=planDirectCanvasLink(current.editor,current.view,captured,current.exchangeState.raw.mailuoEditorPreferences,requestId);
+      if(plan){
+        const expectedWorkspaceSha256=await workspaceSha256(JSON.stringify(snapshot.workspace));
+        if(this.#remote!==remote||remote.snapshot!==snapshot||this.#host().workspace!==current||this.#host().readOnly||
+          !this.choiceCurrent(choice,true)||!matchesSnapshot(current,snapshot)||!automatic.ownsInput())
+          throw Error('项目或选择已变化，请重新选择两端。');
+        const preview:ProjectCanvasLinkPreview={revision:snapshot.revision,requiresDetails:false,direct:true,requestId,intent:captured,expectedWorkspaceSha256};
+        this.#directLinkPlans.set(preview,{request:{direct:true,expectedRevision:snapshot.revision,requestId,expectedWorkspaceSha256,intent:structuredClone(captured)},
+          publicPlan:structuredClone(preview),snapshot,workspace:current,choice,ownsInput:automatic.ownsInput});
+        return preview;
+      }
+    }
     const result=await remote.client.post<{revision:number;requiresDetails:true;roles:Record<string,string[]>}|{revision:number;requiresDetails:false;previewId:string;intent:CanvasLinkIntent}>('preview-canvas-link',
       {intent,requestId,expectedRevision:remote.snapshot.revision});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('项目或选择已变化，请重新选择两端。');
+    if(this.#remote!==remote||!this.choiceCurrent(choice)||automatic&&!automatic.ownsInput())throw Error('项目或选择已变化，请重新选择两端。');
     return result.requiresDetails?result:{...result,requestId};
   }
   async commitCanvasLink(preview:Extract<ProjectCanvasLinkPreview,{requiresDetails:false}>):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    if(preview.direct===true){
+      const captured=this.#directLinkPlans.get(preview),remote=this.#remote;
+      if(!captured||!sameValue(preview,captured.publicPlan)||!remote||remote.snapshot!==captured.snapshot||
+        this.#host().workspace!==captured.workspace||this.#host().readOnly||!this.choiceCurrent(captured.choice,true)||
+        !matchesSnapshot(captured.workspace,captured.snapshot)||!captured.ownsInput())
+        throw Error('项目或选择已变化，请重新选择两端。');
+      return this.#commitRemotePlan('commit-canvas-link',captured.request,preview.revision,workspace=>{
+        verifyDirectCanvasLink(workspace,captured.request);
+        const host=this.#host(),choice=captured.choice;
+        if(this.#remote!==remote||remote.snapshot!==captured.snapshot||host.workspace!==captured.workspace||host.readOnly||host.pendingDraft||
+          host.sessionId!==choice.sessionId||host.cacheKey!==choice.cacheKey||host.revision!==choice.revision||host.draftRevision!==choice.draftRevision||
+          !matchesSnapshot(captured.workspace,captured.snapshot)||!captured.ownsInput())
+          throw Error('项目或输入已变化，请保留输入并核对结果。');
+      });
+    }
     const input={previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent};
     return this.#commitRemotePlan('commit-canvas-link',input,preview.revision);
   }
@@ -634,15 +668,18 @@ export class ProjectService {
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
           return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'&&
-            !(['commit-field-intent','commit-canvas-node'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
+            !(['commit-field-intent','commit-canvas-node','commit-canvas-link'].includes(plan.path)&&(plan.request as {direct?:boolean}).direct===true)};
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);
         const directNode=plan?.path==='commit-canvas-node'&&(plan.request as {direct?:boolean}).direct===true;
-        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
+        const directLink=plan?.path==='commit-canvas-link'&&(plan.request as {direct?:boolean}).direct===true;
+        if(later&&(targets.length||activeBlockedSourceFields.length||activeBlockedEntities.length||directNode||directLink))throw Error('其他操作已修改工作区，请保留输入并检查冲突。');
         const workspace=selectWorkspaceView(await parseWorkspace(JSON.stringify(result.workspace)),current.view.id);
         if(!later&&result.status==='committed'&&directNode)
           verifyDirectCanvasNode(workspace,plan.request as {requestId:string;intent:CanvasNodePlan['intent']});
+        if(!later&&result.status==='committed'&&directLink)
+          verifyDirectCanvasLink(workspace,plan.request as {requestId:string;intent:CanvasLinkIntent});
         const fresh=client.resumedPending?await client.freshClient():client;
         if(fresh!==client){const checked=await fresh.snapshot();if(checked.revision!==result.revision||!sameValue(checked.workspace,result.workspace))throw Error('项目再次发生变化，请保留输入并重新核对。');}
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
@@ -772,6 +809,24 @@ function verifyDirectCanvasNode(workspace:Workspace,request:{requestId:string;in
     expected&&(expected.recordId!==recordId||expected.displayId!==displayId||expected.layerId!==layerId||
       record.typeId!==expected.typeId||!sameValue(record.fields,expected.record.fields)))
     throw Error('已提交节点无法核对，请保留输入。');
+}
+
+function verifyDirectCanvasLink(workspace:Workspace,request:{requestId:string;intent:CanvasLinkIntent}):void{
+  const ids=canvasLinkRequestIds(request.requestId),intent=request.intent;
+  const view=workspace.viewEditors.find(item=>item.view.id===intent.viewId)?.view,inspected=view&&inspectAuthoredDisplay(view);
+  const config=inspected?.status==='authored'?inspected.config:undefined;
+  const source=config?.nodeDisplays.find(node=>node.id===intent.sourceDisplayId),target=config?.nodeDisplays.find(node=>node.id===intent.targetDisplayId);
+  const typeId=intent.selection.kind==='type'?intent.selection.id:ids.typeId;
+  const type=workspace.editor.schema.getRelationType(typeId),relation=workspace.editor.snapshot.relations.get(ids.relationId);
+  const display=config?.relationDisplays.find(item=>item.id===ids.displayId);
+  const branches=source&&target?[{id:ids.sourceBranchId,role:'source',participantId:source.entityId,nodeDisplayId:source.id},
+    {id:ids.targetBranchId,role:'target',participantId:target.entityId,nodeDisplayId:target.id}]:undefined;
+  const preferences=workspace.exchangeState.raw.mailuoEditorPreferences as {defaultCanvasRelationTypeId?:unknown}|undefined;
+  if(!source||!target||source.id===target.id||source.entityId===target.entityId||source.layerId!==target.layerId||!type||!relation||
+    relation.typeId!==typeId||relation.schemaVersion!==type.version||!sameValue(relation.roles,{source:[source.entityId],target:[target.entityId]})||
+    !sameValue(relation.fields,{})||!display||display.relationId!==ids.relationId||display.layerId!==source.layerId||!sameValue(display.branches,branches)||
+    preferences?.defaultCanvasRelationTypeId!==typeId)
+    throw Error('已提交关系无法核对，请保留输入。');
 }
 
 // Comparing JSON never mutates the document. Keep this check synchronous:

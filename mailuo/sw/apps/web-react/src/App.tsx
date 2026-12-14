@@ -2500,12 +2500,18 @@ function App(){
       throw Error('工作区已变化，请保留输入并重新选择两端。');
     return current;
   }
-  async function commitCanvasTyped(current:Workspace,pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'}){
+  async function commitCanvasTyped(current:Workspace,pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'},automatic=false){
     await liveInputs.current.idle();
     if(liveInputs.current.hasUnprocessed(pending.session))throw Error('请先核对并处理已接受的输入。');
-    const preview=await projectService.previewCanvasLink({viewId:pending.viewId,sourceDisplayId:pending.sourceDisplayId,targetDisplayId:pending.targetDisplayId,selection});
-    if(pending.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||pending.generation!==relationChoiceGeneration.current||latestWorkspace.current!==current||current.view.id!==pending.viewId)
-      throw Error('项目或输入已变化，请重新选择两端。');
+    const draftRevision=draftClock.current;
+    const ownsInput=()=>pending.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
+      !projectWriteContext.current.readOnly&&pending.generation===relationChoiceGeneration.current&&latestWorkspace.current===current&&
+      current.view.id===pending.viewId&&modeRef.current==='explore'&&draftClock.current===draftRevision&&
+      !liveInputs.current.hasUnprocessed(pending.session)&&canvasLinkStartRef.current?.nodeDisplayId===pending.sourceDisplayId&&
+      canvasLinkStartRef.current?.recordId===pending.sourceRecordId;
+    if(!ownsInput())throw Error('项目或输入已变化，请重新选择两端。');
+    const preview=await projectService.previewCanvasLink({viewId:pending.viewId,sourceDisplayId:pending.sourceDisplayId,targetDisplayId:pending.targetDisplayId,selection},automatic?{ownsInput}:undefined);
+    if(!ownsInput())throw Error('项目或输入已变化，请重新选择两端。');
     if(preview.requiresDetails){
       if(selection.kind!=='type')throw Error('关系类型尚未准备好');
       setCanvasTypeChoice(undefined);setCanvasLinkCompletion(pending);setCanvasLinkMode(false);setRelationType(selection.id);
@@ -2524,7 +2530,7 @@ function App(){
     const run=Symbol('canvas-link');canvasTypeRun.current=run;canvasTypeBusyRef.current=true;setCanvasTypeBusy(true);
     try{
       const current=await checkCanvasPending(pending,verified);
-      await commitCanvasTyped(current,pending,selection);
+      await commitCanvasTyped(current,pending,selection,verified!==undefined);
     }
     catch(error){if(pending.generation===relationChoiceGeneration.current&&pending.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===pending.viewId)
       setCanvasTypeChoice({pending,selection,error:error instanceof Error?error.message:String(error),...(error instanceof ProjectEditOutcomeError?{outcome:error.outcome}:{})});}
