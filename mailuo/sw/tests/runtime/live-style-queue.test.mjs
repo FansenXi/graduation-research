@@ -128,3 +128,35 @@ test('only the running receipt owns publication, including after retry and durin
   assert.equal(inputs.state(target),'composing');
   assert.equal(inputs.isPublishing(item),false);
 });
+
+test('two same-turn history actions cannot both reserve the same revision',async t=>{
+  const {host,client,service,change,snapshot}=await fixture(t);
+  const plan=await service.previewLiveStyle(change('widthPx',6),'width',()=>true);
+  host.workspace=(await service.commitLiveStyle(plan)).workspace;
+  const gate=Promise.withResolvers(),commit=client.commit,atServer=[];
+  client.commit=async request=>{
+    atServer.push(request);
+    await gate.promise;
+    return commit(request);
+  };
+  const both=Promise.allSettled([service.edit({kind:'undo'}),service.edit({kind:'undo'})]);
+  await new Promise(resolve=>setImmediate(resolve));
+  gate.resolve();
+  const results=await both;
+  assert.equal(atServer.length,1,'only one request may reach the transport');
+  assert.deepEqual(results.map(r=>r.status),['fulfilled','rejected']);
+  host.workspace=results[0].value.workspace;
+  assert.equal((await snapshot()).revision,2);
+  assert.equal(service.historyState().canRedo,true);
+  const redo=await service.edit({kind:'redo'});
+  assert.equal(redo.state.revision,3);
+});
+
+test('a divergent display copy still blocks editing before the first request',async t=>{
+  const {host,client,service}=await fixture(t);
+  let calls=0;
+  client.commit=async()=>{calls++;throw Error('unexpected write');};
+  host.workspace.exchangeState.raw.records[0].fields.name='local change';
+  await assert.rejects(service.edit({kind:'undo'}),/工作区与项目服务不一致/);
+  assert.equal(calls,0);
+});

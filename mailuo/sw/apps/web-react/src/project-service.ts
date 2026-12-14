@@ -3,7 +3,7 @@ import type {HistoryAction} from '../../../packages/workspace-commands/src/index
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
-import {materializeWorkspace,parseWorkspace,selectWorkspaceView,type Workspace} from './workspace.js';
+import {parseWorkspace,selectWorkspaceView,type Workspace} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectPlanResultUnknown,ProjectPlanExpired,type RemoteProjectSnapshot,type RemoteHistoryRequest} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
@@ -419,7 +419,7 @@ export class ProjectService {
       const remote=this.#remote,host=this.#host(),choice=this.choice();
       await this.#waitRemoteInvalidation();
       if(remote.pending||remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
-      if(!host.workspace||host.readOnly||host.workspace.view.id!==viewId||host.selectionKey?.()!==selectionKey||!sameValue(await materializeWorkspace(host.workspace),remote.snapshot.workspace))throw Error('项目或选择已变化，请重新剪切。');
+      if(!host.workspace||host.readOnly||host.workspace.view.id!==viewId||host.selectionKey?.()!==selectionKey||!matchesSnapshot(host.workspace,remote.snapshot))throw Error('项目或选择已变化，请重新剪切。');
       const selection=await remote.client.post<CutClipboardSelection>('mark-cut',{expectedRevision:remote.snapshot.revision,viewId,displayIds});
       if(!this.choiceCurrent(choice)||this.#host().selectionKey?.()!==selectionKey)throw Error('项目或选择已变化，请重新剪切。');
       remote.cut={selection};return selection;
@@ -470,18 +470,18 @@ export class ProjectService {
     const remote=this.#checkpointClient(),result=await remote.client.post<{sessionId:string;name:string}>('checkpoint-restore',{id:preview.id,expectedRevision:preview.revision});
     return {href:`?project-session=${encodeURIComponent(result.sessionId)}`,name:result.name};
   }
-  syncCurrent(key=this.#host().cacheKey):Promise<void>{
-    try{this.#assertEditOutcome();}catch(error){return Promise.reject(error);}
-    const h=this.#host();if(!h.workspace||h.cacheKey!==key)return Promise.reject(Error('工作区已切换，请重新操作'));
-    if(this.#remote){if(this.#remote.pending||this.#remote.pendingPlan)return Promise.reject(new ProjectEditOutcomeError('unknown'));
-      return materializeWorkspace(h.workspace).then(raw=>{if(!sameValue(raw,this.#remote?.snapshot.workspace))throw Error('工作区与项目服务不一致，请保留输入');});}
-    return Promise.reject(Error('项目服务尚未连接'));
+  async syncCurrent(key=this.#host().cacheKey):Promise<void>{
+    this.#assertEditOutcome();
+    const h=this.#host();if(!h.workspace||h.cacheKey!==key)throw Error('工作区已切换，请重新操作');
+    if(!this.#remote)throw Error('项目服务尚未连接');
+    if(this.#remote.pending||this.#remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
+    if(!matchesSnapshot(h.workspace,this.#remote.snapshot))throw Error('工作区与项目服务不一致，请保留输入');
   }
   async activateHistory():Promise<ProjectHistoryState>{
     const host=this.#host(),workspace=host.workspace,key=host.cacheKey;
     if(!workspace||host.readOnly)throw Error('当前工作区不能使用统一操作历史');
     if(this.#remote){
-      if(!sameValue(await materializeWorkspace(workspace),this.#remote.snapshot.workspace))throw Error('工作区与项目服务不一致，请保留输入');
+      if(!matchesSnapshot(workspace,this.#remote.snapshot))throw Error('工作区与项目服务不一致，请保留输入');
       return this.historyState()!;
     }
     throw Error('请连接本机项目服务');
@@ -500,7 +500,7 @@ export class ProjectService {
     if(this.#remote){
       const remote=this.#remote,host=this.#host(),current=host.workspace;
       if(remote.pending||remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
-      if(!current||host.readOnly||this.#editing||!sameValue(await materializeWorkspace(current),remote.snapshot.workspace))throw Error('工作区与项目服务不一致，请保留输入');
+      if(!current||host.readOnly||this.#editing||!matchesSnapshot(current,remote.snapshot))throw Error('工作区与项目服务不一致，请保留输入');
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
       const request={expectedRevision:remote.snapshot.revision,requestId:crypto.randomUUID(),action:structuredClone(action)};
       this.#editing=true;this.#mutation++;
@@ -520,7 +520,7 @@ export class ProjectService {
     if(this.#remote){
       const remote=this.#remote,host=this.#host(),current=host.workspace;
       if(remote.pending||remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
-      if(!current||host.readOnly||!sameValue(await materializeWorkspace(current),remote.snapshot.workspace))throw Error('工作区已变化，请重新预览');
+      if(!current||host.readOnly||!matchesSnapshot(current,remote.snapshot))throw Error('工作区已变化，请重新预览');
       const before=await remote.client.snapshot();
       if(before.revision!==remote.snapshot.revision||!sameValue(before.workspace,remote.snapshot.workspace))throw Error('工作区已变化，请重新预览');
       if(this.#remote!==remote)throw Error('项目会话已变化');
@@ -618,7 +618,7 @@ export class ProjectService {
       if(!file||file.issue||!this.isActive()||remote.snapshot.readOnly)throw Error('无法直接写回原文件，请下载项目副本');
       if(!await permission)throw Error('未获得文件写入权限，请下载项目副本');
       const host=this.#check(choice,true);
-      if(remote.pending||remote.pendingPlan||!host.workspace||!sameValue(await materializeWorkspace(host.workspace),remote.snapshot.workspace))throw Error('项目状态尚未确认，请先检查输入');
+      if(remote.pending||remote.pendingPlan||!host.workspace||!matchesSnapshot(host.workspace,remote.snapshot))throw Error('项目状态尚未确认，请先检查输入');
       const snapshot=remote.snapshot;
       const output=await remote.client.export(snapshot.revision);
       const outputSha=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(output.bytes)))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -650,7 +650,7 @@ export class ProjectService {
   async download(choice:ProjectChoice,filename:string):Promise<void>{
     if(this.#remote){
       const remote=this.#remote,h=this.#check(choice,true);
-      if(remote.pending||remote.pendingPlan||!h.workspace||!sameValue(await materializeWorkspace(h.workspace),remote.snapshot.workspace))throw Error('项目状态尚未确认，请先检查输入');
+      if(remote.pending||remote.pendingPlan||!h.workspace||!matchesSnapshot(h.workspace,remote.snapshot))throw Error('项目状态尚未确认，请先检查输入');
       const snapshot=remote.snapshot;
       const output=await remote.client.export(snapshot.revision);
       this.#check(choice,true);
@@ -680,4 +680,12 @@ export class ProjectService {
   }
   dispose():void{this.#remote=undefined;this.#cutUncertain=false;this.#fileGeneration++;}
 
+}
+
+
+// Comparing JSON never mutates the document. Keep this check synchronous:
+// yielding between checking the write lock and reserving it allows two
+// same-turn history commands to both submit the previous revision.
+function matchesSnapshot(workspace:Workspace,snapshot:RemoteProjectSnapshot):boolean{
+  return sameValue(workspace.exchangeState.raw,snapshot.workspace);
 }

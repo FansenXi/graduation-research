@@ -1843,8 +1843,9 @@ function App(){
     }) as {type:'record.upsert'|'relation.upsert'|'source.upsert';value:{id:string;fields?:Record<string,unknown>;[key:string]:unknown}}|undefined:undefined;
     const draftKind=draftOperation?.type==='record.upsert'?'record':draftOperation?.type==='relation.upsert'?'relation':draftOperation?.type==='source.upsert'?'source':undefined;
     const draftTypeId=draftKind==='record'?typeIdRef.current:draftKind==='relation'?relationTypeRef.current:editingSourceRef.current?.locator??'';
-    const wasNew=draftKind==='record'?!current.editor.snapshot.records.has(draftOperation!.value.id):draftKind==='relation'?!current.editor.snapshot.relations.has(draftOperation!.value.id):false;
-    const oldFields=draftKind==='record'?current.editor.snapshot.records.get(draftOperation!.value.id)?.fields:draftKind==='relation'?current.editor.snapshot.relations.get(draftOperation!.value.id)?.fields:draftKind==='source'?current.editor.snapshot.sources.get(draftOperation!.value.id) as Record<string,unknown>|undefined:undefined;
+    const draftGraph=draftKind?editorData(current).snapshot:undefined;
+    const wasNew=draftKind==='record'?!draftGraph!.records.has(draftOperation!.value.id):draftKind==='relation'?!draftGraph!.relations.has(draftOperation!.value.id):false;
+    const oldFields=draftKind==='record'?draftGraph!.records.get(draftOperation!.value.id)?.fields:draftKind==='relation'?draftGraph!.relations.get(draftOperation!.value.id)?.fields:draftKind==='source'?draftGraph!.sources.get(draftOperation!.value.id) as Record<string,unknown>|undefined:undefined;
     const newFields=draftKind==='source'?draftOperation?.value??{}:draftOperation?.value.fields??{},fieldIds=[...new Set([...Object.keys(oldFields??{}),...Object.keys(newFields)])].filter(id=>!sameValue(oldFields?.[id],newFields[id]));
     writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
     try{
@@ -1857,7 +1858,7 @@ function App(){
       if(comparison&&before){
         // Rebase a comparison only when the history action changed separation decisions alone.
         // All other content changes retain the stale-preview guard and the author's inputs.
-        try{const after=await materializeWorkspace(result.workspace),oldValue=structuredClone(before) as unknown as Record<string,unknown>,newValue=structuredClone(after) as unknown as Record<string,unknown>;
+        try{const after=await materializeWorkspace(result.workspace),oldValue=before as unknown as Record<string,unknown>,newValue=after as unknown as Record<string,unknown>;
           delete oldValue.mailuoRecordSeparation;delete newValue.mailuoRecordSeparation;
           if(latestWorkspace.current===result.workspace&&sameValue(oldValue,newValue)&&sameValue(canvasSelectionRef.current,comparison.items)&&comparison.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){
             const separated=(readRecordSeparation((after as unknown as Record<string,unknown>).mailuoRecordSeparation,new Set(result.workspace.editor.snapshot.records.keys()))??[]).some(pair=>pair.includes(comparison.items[0]!.recordId)&&pair.includes(comparison.items[1]!.recordId));
@@ -1871,7 +1872,7 @@ function App(){
         if(error.originating&&draftOperation&&draftKind&&(!outcomeDraft.current||outcomeDraft.current.session!==editSession))outcomeDraft.current={session:editSession,viewId:current.view.id,kind:draftKind,id:draftOperation.value.id,typeId:draftTypeId,draftRevision,wasNew,fieldIds,groupId:action.kind==='edit'?action.groupId:undefined,input:inputIntent,...(canvasDraft?{canvasDraft}:{})};
         if(error.originating&&action.kind==='edit'&&inputIntent&&['record','relation','source'].includes(inputIntent.target.kind)&&(!outcomeDraft.current||outcomeDraft.current.session!==editSession)){
           const kind=inputIntent.target.kind as 'record'|'relation'|'source',id=inputIntent.target.path[0],field=inputIntent.target.path[1];if(typeof id==='string'&&typeof field==='string'){
-            const entity=kind==='record'?current.editor.snapshot.records.get(id):kind==='relation'?current.editor.snapshot.relations.get(id):undefined;
+            const entity=kind==='record'?editorData(current).snapshot.records.get(id):kind==='relation'?current.editor.snapshot.relations.get(id):undefined;
             outcomeDraft.current={session:editSession,viewId:current.view.id,kind,id,typeId:entity?.typeId??(kind==='source'?editingSourceRef.current?.locator??'':''),draftRevision,wasNew:false,fieldIds:[field],groupId:action.groupId,input:inputIntent};}}
         if(error.originating&&batchGroup&&batchSelection&&batchTargets.length&&(!outcomeBatch.current||outcomeBatch.current.session!==editSession))outcomeBatch.current={session:editSession,viewId:current.view.id,query:batchGroup.query,group:batchGroup,selection:batchSelection,draftRevision,targets:batchTargets,input:inputIntent as LiveInputReceipt<string>|undefined};
         const contextTarget=contextOperation?.document?.context?.id??(inputIntent?.target.kind==='context'?inputIntent.target.path[0]:undefined);
@@ -1943,7 +1944,7 @@ function App(){
         const channel=kind==='record'?invalidRecordValues.current:kind==='relation'?invalidRelationValues.current:invalidSourceValues.current;
         const raw=channel.get(JSON.stringify([session,id,field]));if(raw===undefined)return [];
         if(kind==='source'){if(field==='title'&&!raw.trim())return [];return [{field,present:true,value:raw}];}
-        const entity=kind==='record'?current.editor.snapshot.records.get(id):current.editor.snapshot.relations.get(id);
+        const entity=kind==='record'?editorData(current).snapshot.records.get(id):current.editor.snapshot.relations.get(id);
         const type=entity&&(kind==='record'?current.editor.schema.getRecordType(entity.typeId):current.editor.schema.getRelationType(entity.typeId));
         const definition=type?.fields?.find(item=>item.id===field);if(!definition||definition.required&&!raw.trim())return [];
         try{const value=parseFieldValue(definition,raw);return [{field,present:value!==undefined,value}];}catch{return [];}
@@ -2089,7 +2090,7 @@ function App(){
   },[workspaceCacheKey,workspace?.id,workspace?.exchangeState?.raw.formatVersion,projectReadOnly,historyRetry]);
   function canvasCreationTarget(current:Workspace):CanvasNodeTarget{
     const inspected=inspectAuthoredDisplay(current.view);
-    if(inspected.status==='absent'&&!current.editor.snapshot.records.size&&!current.editor.snapshot.relations.size)return {kind:'initial'};
+    if(inspected.status==='absent'&&!editorData(current).snapshot.records.size&&!editorData(current).snapshot.relations.size)return {kind:'initial'};
     if(inspected.status!=='authored')throw Error('请先在当前视图创建图层。');
     const layer=inspected.config.layers.find(item=>item.id===authoringLayerRef.current);
     if(!layer)throw Error('请先选择当前编辑层。');
@@ -2374,7 +2375,7 @@ function App(){
   async function checkRelationChoice(choice:RelationChoiceState){
     const current=latestWorkspace.current;
     if(!current||current!==choice.workspace||cacheKeyRef.current!==choice.key||draftClock.current!==choice.draftRevision||!choice.canvas&&authoringLayerRef.current!==choice.activeLayerId||relationChoiceGeneration.current!==choice.generation||projectReadOnly||layerWorkspaceMode!=='edit'||
-      !sameValue(await materializeWorkspace(current),choice.baseline))throw Error('工作区或候选关系已变化，请取消后重新选择；输入仍然保留。');
+      !sameValue(current.exchangeState.raw,choice.baseline))throw Error('工作区或候选关系已变化，请取消后重新选择；输入仍然保留。');
     if(latestWorkspace.current!==current||draftClock.current!==choice.draftRevision||!choice.canvas&&authoringLayerRef.current!==choice.activeLayerId||relationChoiceGeneration.current!==choice.generation||cacheKeyRef.current!==choice.key)throw Error('工作区或输入已变化，请取消后重新选择；输入仍然保留。');
     return current;
   }
@@ -2546,7 +2547,7 @@ function App(){
         if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection))throw Error('工作区或选择已变化，请重新预览。');
         setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:false,displayPreview:preview});
       }else{
-        const items=recordIds.map(id=>{const record=current.editor.snapshot.records.get(id);if(!record)throw Error('选中的节点已不存在。');return {id,expectedRevision:record.revision??0};});
+        const items=recordIds.map(id=>{const record=editorData(current).snapshot.records.get(id);if(!record)throw Error('选中的节点已不存在。');return {id,expectedRevision:record.revision??0};});
         const preview=await projectService.previewDeletion('records',{type:'record.delete-linked.batch',items});
         if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection))throw Error('工作区或选择已变化，请重新预览。');
         setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:false,sharedPreview:preview});
@@ -3509,7 +3510,7 @@ function App(){
       const before=inspected.status==='authored'?inspected.config:structuredClone(initial);
       if(action.type==='remove-relation'){
         const display=before.relationDisplays.find(item=>item.id===action.id&&item.relationId===action.relationId);
-        const relation=current.editor.snapshot.relations.get(action.relationId);
+        const relation=editorData(current).snapshot.relations.get(action.relationId);
         if(!display||!relation)throw Error('关系显示已变化，请重新选择。');
         const plan=await projectService.previewDeletion('relation',{type:'relation.display.remove',viewId,displayId:action.id,expectedRelationRevision:relation.revision??0});
         if(!plan.canCommit)throw Error('关联数据中存在无法安全处理的内容，无法移除此显示。');
