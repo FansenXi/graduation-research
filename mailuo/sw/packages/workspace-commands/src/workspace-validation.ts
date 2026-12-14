@@ -56,6 +56,17 @@ export async function digestHistoryParts(parts:readonly (Uint8Array|number)[],le
 // callers still check their descriptors before crossing the JSON boundary.
 const validatedWorkspaces=new Set<string>();
 const maxValidatedWorkspaces=256;
+
+// The reply size check uses JS string length; its SHA-256 uses UTF-8 bytes.
+// Retain neither the document text nor a strong reference to the workspace.
+// One proof per immutable root can survive undo and redo with that same root.
+type WorkspaceFingerprint=Readonly<{sha256:string;length:number}>;
+const fingerprints=new WeakMap<object,WorkspaceFingerprint>();
+export function checkedWorkspaceFingerprint(workspace:object):WorkspaceFingerprint|undefined{
+  if('toJSON' in Object.prototype||'toJSON' in Array.prototype)return;
+  return fingerprints.get(workspace);
+}
+
 export function validateWorkspaceJson(text:string,version:unknown):Promise<void>{
   return validateWorkspace(text,version);
 }
@@ -71,13 +82,16 @@ async function validateWorkspace(text:string,version:unknown,owned?:object):Prom
   const decoder=version==='0.5.1'?'legacy':version==='0.5.3'?'v3':'versioned';
   // Plain batch callers may run without Web Crypto. In that case decode
   // every time. History receipts still always require their own digest.
-  const key=globalThis.crypto?.subtle?decoder+':'+await digest(text):undefined;
-  if(key&&validatedWorkspaces.has(key))return;
-  if(decoder==='legacy')importWorkspaceJson(text,'local.workspace');
-  else if(owned)await validateFrozenWorkspaceV3(owned);
-  else if(decoder==='v3')await validateWorkspaceV3Json(text);
-  else await decodeWorkspaceVersioned(text);
-  if(!key)return;
-  validatedWorkspaces.add(key);
-  if(validatedWorkspaces.size>maxValidatedWorkspaces)validatedWorkspaces.delete(validatedWorkspaces.values().next().value!);
+  const sha256=globalThis.crypto?.subtle?await digest(text):undefined;
+  const key=sha256&&decoder+':'+sha256;
+  if(!key||!validatedWorkspaces.has(key)){
+    if(decoder==='legacy')importWorkspaceJson(text,'local.workspace');
+    else if(owned)await validateFrozenWorkspaceV3(owned);
+    else if(decoder==='v3')await validateWorkspaceV3Json(text);
+    else await decodeWorkspaceVersioned(text);
+    if(!key)return;
+    validatedWorkspaces.add(key);
+    if(validatedWorkspaces.size>maxValidatedWorkspaces)validatedWorkspaces.delete(validatedWorkspaces.values().next().value!);
+  }
+  if(owned&&sha256)fingerprints.set(owned,Object.freeze({sha256,length:text.length}));
 }

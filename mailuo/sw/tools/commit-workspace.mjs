@@ -1,5 +1,10 @@
 import {createHash} from 'node:crypto';
+import {checkedWorkspaceFingerprint} from '../dist/workspace-commands/src/workspace-validation.js';
 import {diffJson} from './history-json-delta.mjs';
+
+export function workspaceDigest(workspace){
+  return checkedWorkspaceFingerprint(workspace)?.sha256??createHash('sha256').update(JSON.stringify(workspace)).digest('hex');
+}
 
 // Only the HTTP response negotiates a representation. The action, persisted
 // receipt, current session and CLI/MCP contracts are independent of it.
@@ -11,12 +16,13 @@ export function committedWorkspace(current,result,format,copyWorkspace=structure
       current.revision+1===next.revision&&result.receipt.committedRevision===next.revision){
     try{
       const changes=diffJson(current.workspace,next.workspace);
-      const text=JSON.stringify(next.workspace);
+      const checked=checkedWorkspaceFingerprint(next.workspace);
+      const text=checked?undefined:JSON.stringify(next.workspace);
       // A large import can have a delta bigger than the workspace itself.
       // Keep the plain reply when there is no useful reduction.
-      if(JSON.stringify(changes).length+160<text.length){
+      if(JSON.stringify(changes).length+160<(checked?.length??text.length)){
         return {workspaceDelta:{version:1,baseRevision:current.revision,changes,
-          sha256:createHash('sha256').update(text).digest('hex')}};
+          sha256:checked?.sha256??createHash('sha256').update(text).digest('hex')}};
       }
     }catch{
       // Publication succeeded. A transport optimization must not turn that

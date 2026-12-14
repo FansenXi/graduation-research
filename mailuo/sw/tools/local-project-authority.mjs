@@ -1,4 +1,4 @@
-import {committedWorkspace} from './commit-workspace.mjs';
+import {committedWorkspace,workspaceDigest} from './commit-workspace.mjs';
 import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
@@ -1390,11 +1390,11 @@ export class LocalProjectAuthority {
           preview={...plan,canCommit:true};
           action=plan.action;
         }else if(mode==='direct-canvas-node'){
-          if(hash(JSON.stringify(current.workspace))!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
           const plan=await planCanvasNodeAction(current,input.intent,canvasNodeRequestIds(input.requestId));
           preview={...plan,canCommit:true};action=plan.action;
         }else if(mode==='direct-canvas-link'){
-          if(hash(JSON.stringify(current.workspace))!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
           const decoded=projectSession(current),view=decoded.views.find(item=>item.id===input.intent.viewId);
           if(!view)throw Error('当前视图已不存在');
           const planned=planDirectCanvasLink(decoded,view,input.intent,current.workspace.mailuoEditorPreferences,input.requestId);
@@ -1405,7 +1405,7 @@ export class LocalProjectAuthority {
           action={kind:'edit',operations:[...planned.graphOperations,{type:'project.preference.canvas-link-type',typeId:relation.value.typeId},
             {type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]};
         }else if(mode==='direct-position-offset'){
-          if(hash(JSON.stringify(current.workspace))!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
+          if(workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)throw Error('操作预览已失效，请重新预览');
           const plan=await planPositionOffset(api,current,input.intent);
           if(!plan.directSafe||plan.unchanged||plan.requiresConfirmation.length)throw Error('移动需要预览或确认，请重新操作。');
           preview={...plan,canCommit:true};action=plan.action;
