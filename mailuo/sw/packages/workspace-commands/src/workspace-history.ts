@@ -451,27 +451,26 @@ export async function inspectCurrentHistoryForCreate(serialized:string):Promise<
 /** Verify that one complete request produces exactly this successor before an atomic host publication. */
 export async function verifyWorkspaceHistoryTransition(currentSerialized:string,nextSerialized:string,request:HistoryRequest,readCheckpoint?:WorkspaceHistoryCheckpointReader,focusOwner?:string):
   Promise<{readonly current:WorkspaceHistoryInspection;readonly next:WorkspaceHistoryInspection}>{
-  requireJsonValue(request,'history request');
+  const requestText=requireJsonValue(request,'history request');
   const saved=clone(request),current=await parse(currentSerialized,true,true,readCheckpoint),next=await parse(nextSerialized,true,true,readCheckpoint);
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
   if(current.receipts.some(item=>item.requestId===saved.requestId))throw Error('history request ID already exists');
   // Bind both exact envelopes and the whole request, including extension
-  // fields and the focus owner. A foreign or concurrent publication simply
+  // fields, opaque JSON key order and the focus owner. A different publication
   // follows the normal path. Checkpoints and copies always resolve afresh.
   const active=publishing?.deref();
   const reusable=active?.edit&&active.base.state===current&&active.next.state===next&&
     active.base.serialized===currentSerialized&&active.next.serialized===nextSerialized&&
-    active.edit.focusOwner===focusOwner&&sameValue(active.edit.request,saved)?active.edit.workspace:undefined;
+    active.edit.focusOwner===focusOwner&&JSON.stringify(active.edit.request)===requestText?active.edit.workspace:undefined;
   const requestDigest=await digest(canonical(saved));
   const applied=await applyAction(current,saved.action,focusOwner,readCheckpoint,reusable);
   applied.state.revision++;
   applied.state.receipts.push({requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
-  requireJsonValue(request,'history request');
-  if(!sameValue(applied.state,next)||!sameValue(request,saved))throw Error('history transition does not match the complete request');
+  if(requireJsonValue(request,'history request')!==requestText||!sameValue(applied.state,next))throw Error('history transition does not match the complete request');
   const [before,after]=await Promise.all([inspection(current,currentSerialized,true),inspection(next,nextSerialized,true)]);
-  if(!sameValue(request,saved))throw Error('history request changed during verification');
+  if(JSON.stringify(request)!==requestText)throw Error('history request changed during verification');
   return {current:before,next:after};
 }
 
