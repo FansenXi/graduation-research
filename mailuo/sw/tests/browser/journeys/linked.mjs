@@ -3,6 +3,28 @@ import assert from 'node:assert/strict';
 export const gravity='用引力解释天体运动',printing='1686 年呈交与印刷决定',halley='埃德蒙·哈雷';
 export const letter='哈雷致牛顿：报告呈交和印刷决定';
 
+// In a zoomed view the HUD counts record centres inside the canvas. Check
+// that number independently from the full scene count after camera motion.
+export async function viewportCount(page,total){
+  // Damped zoom can continue after the cinematic animation ends. Compare
+  // the HUD to live coordinates from the same poll, never to an old sample.
+  const canvas=await page.locator('.spatial-canvas-host canvas:visible').first().elementHandle();
+  const result=await page.waitForFunction(({canvas,total})=>{
+    const debug=window.__spatialDebug;
+    if(debug?.snapshot()?.animating!==false)return false;
+    const nodes=debug.diagnose().nodes.filter(n=>n.kind==='record'&&n.frame?.visible);
+    if(nodes.length!==total)return false;
+    const inside=nodes.filter(({screen:p})=>p.inFront&&p.x>=0&&p.x<canvas.clientWidth&&p.y>=0&&p.y<canvas.clientHeight).length;
+    const status=inside+' 个可见节点'+(inside<total?' / 共 '+total+' 个':'');
+    return inside>0&&document.querySelector('main .canvas-status-count')?.textContent?.trim()===status&&{inside,status};
+  },{canvas,total},{polling:120});
+  const {inside,status}=await result.jsonValue();
+  await result.dispose();
+  await canvas.dispose();
+  console.log(status);
+  return inside;
+}
+
 export function readingMap({page,button}){
   const main=page.getByRole('main');
   const panel=page.getByRole('region',{name:'选中节点操作'});
@@ -34,10 +56,11 @@ export function readingMap({page,button}){
     console.log(name,state,measurement);
     assert.ok(measurement.lines&&!measurement.clipped&&measurement.opacity>.85,'画布标题被裁切或过淡「'+name+'」');
   }
-  async function selected(name,n){
+  async function selected(name,n,checkViewport){
     await heading(name).waitFor();
-    await count(n);
+    if(!checkViewport)await count(n);
     await page.waitForTimeout(1150);
+    if(checkViewport)await checkViewport(n);
     assert.equal(await button('展开名称',panel).isVisible(),false,'右栏未显示完整名称「'+name+'」');
     await fullTitle(name,'selected');
   }

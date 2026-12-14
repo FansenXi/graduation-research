@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readingMap,gravity,printing} from './linked.mjs';
+import {readingMap,viewportCount,gravity,printing} from './linked.mjs';
 
 export async function run(context){
   const {page,button,step,openProject}=context;
@@ -34,14 +34,7 @@ export async function run(context){
   await step('进入聚焦，在引力上核对十个节点',async()=>{
     if(!await heading(gravity).isVisible())await button('向上读').click();
     await heading(gravity).waitFor();await fullTitle(gravity,'selected');
-    const counts=await canvas.evaluate(canvas=>{
-      const nodes=window.__spatialDebug.diagnose().nodes.filter(n=>n.kind==='record'&&n.frame?.visible);
-      const inside=nodes.filter(({screen:p})=>p.inFront&&p.x>=0&&p.x<canvas.clientWidth&&p.y>=0&&p.y<canvas.clientHeight);
-      return [inside.length,nodes.length];
-    });
-    assert.equal(counts[1],52);
-    assert.ok(counts[0]>0&&counts[0]<52);
-    await page.getByText(counts[0]+' 个可见节点 / 共 52 个',{exact:true}).waitFor();
+    assert.ok(await viewportCount(page,52)<52);
     await button('聚焦').click();await selected(gravity,10);
   });
   const details=page.getByRole('region',{name:'关系详情'});
