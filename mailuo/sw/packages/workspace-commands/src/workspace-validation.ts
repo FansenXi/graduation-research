@@ -1,4 +1,5 @@
-import {decodeWorkspaceVersioned,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
+import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
+import {decodeWorkspaceVersioned,validateFrozenWorkspaceV3,validateWorkspaceV3Json,importWorkspaceJson} from '../../package-io/src/index.js';
 
 // Node can hash UTF-8 directly without allocating a second full copy of a
 // session. Small and medium inputs use the built-in implementation; large
@@ -55,13 +56,25 @@ export async function digestHistoryParts(parts:readonly (Uint8Array|number)[],le
 // callers still check their descriptors before crossing the JSON boundary.
 const validatedWorkspaces=new Set<string>();
 const maxValidatedWorkspaces=256;
-export async function validateWorkspaceJson(text:string,version:unknown):Promise<void>{
+export function validateWorkspaceJson(text:string,version:unknown):Promise<void>{
+  return validateWorkspace(text,version);
+}
+
+// Reuse the same byte identity as file validation. The frozen value belongs
+// to the history batch and is always paired with its own encoded bytes.
+export async function validateHistoryWorkspaceV3(value:object):Promise<void>{
+  assertFrozenJsonData(value);
+  await validateWorkspace(JSON.stringify(value),'0.5.3',value);
+}
+
+async function validateWorkspace(text:string,version:unknown,owned?:object):Promise<void>{
   const decoder=version==='0.5.1'?'legacy':version==='0.5.3'?'v3':'versioned';
   // Plain batch callers may run without Web Crypto. In that case decode
   // every time. History receipts still always require their own digest.
   const key=globalThis.crypto?.subtle?decoder+':'+await digest(text):undefined;
   if(key&&validatedWorkspaces.has(key))return;
   if(decoder==='legacy')importWorkspaceJson(text,'local.workspace');
+  else if(owned)await validateFrozenWorkspaceV3(owned);
   else if(decoder==='v3')await validateWorkspaceV3Json(text);
   else await decodeWorkspaceVersioned(text);
   if(!key)return;

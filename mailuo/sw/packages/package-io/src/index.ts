@@ -1,3 +1,4 @@
+import {assertFrozenJsonData} from './json-data.js';
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
@@ -479,6 +480,15 @@ export async function decodeWorkspaceProjectionV3(text:string){
 /** Same V3 domain checks as decodeWorkspaceV3, without creating a new editor. */
 export async function validateWorkspaceV3Json(text:string):Promise<void>{
   await validateParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true,false);
+}
+/**
+ * Validate a private, already-frozen JSON value, without turning the whole
+ * tree into text and parsing it again. File and public command inputs still
+ * go through their own exact-text and capture boundaries.
+ */
+export async function validateFrozenWorkspaceV3(value:unknown):Promise<void>{
+  assertFrozenJsonData(value);
+  await validateParsedWorkspace(value as PortablePackV3,true,false);
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
 export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorkspaceV2|DecodedWorkspaceV3>{

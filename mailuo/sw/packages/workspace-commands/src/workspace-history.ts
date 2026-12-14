@@ -3,7 +3,7 @@ import {createHistoryFootprint} from './history-footprint.js';
 import {historyTextCache} from './history-text-cache.js';
 import {mapDisplayValues,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson} from '../../package-io/src/index.js';
-import {digest,digestHistoryParts,validateWorkspaceJson} from './workspace-validation.js';
+import {digest,digestHistoryParts,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -348,7 +348,12 @@ export function consumeHistoryBatchSource(workspace:unknown,operations:unknown){
   // current state. Only this private invocation can acquire the finalizer.
   return async (value:Workspace)=>{
     const after=shareJson(pending.current,value) as Workspace;
-    await checkSnapshot(after);
+    if(!checkedWorkspaces.has(after)){
+      // The batch inspected every result descriptor before sharing. Freeze
+      // this owned value before the first asynchronous validation step.
+      await validateHistoryWorkspaceV3(freeze(after));
+      checkedWorkspaces.add(after);
+    }
     return after;
   };
 }

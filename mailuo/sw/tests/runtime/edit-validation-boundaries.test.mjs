@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {decodeWorkspaceProjectionV3,decodeWorkspaceV2,decodeWorkspaceV3,decodeWorkspaceVersioned,parseExactJson,validateWorkspaceV3Json} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceProjectionV3,decodeWorkspaceV2,decodeWorkspaceV3,decodeWorkspaceVersioned,parseExactJson,validateWorkspaceV3Json,validateFrozenWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {inspectAuthoredDisplay,ViewEditor} from '../../dist/view-engine/src/index.js';
 import {prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {requireJsonValue} from '../../dist/workspace-commands/src/versioned-batch.js';
 
 const input=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const fresh=()=>({...structuredClone(input),formatVersion:'0.5.3',exchange:{format:'mailuo-exchange',version:1}});
+function freezeData(value){
+  if(value&&typeof value==='object'&&!Object.isFrozen(value)){
+    Object.freeze(value);
+    for(const child of Object.values(value))freezeData(child);
+  }
+  return value;
+}
 const rename=raw=>({type:'record.upsert',value:{...raw.records[0],fields:{name:'校订'}}});
 
 test('compact and formatted JSON paths enforce the same exact key and number rules',()=>{
@@ -22,6 +29,7 @@ test('compact and formatted JSON paths enforce the same exact key and number rul
 
 test('V3 validation and editable decoding check the same metadata, graph, display and references',async()=>{
   assert.equal(await validateWorkspaceV3Json(JSON.stringify(fresh())),undefined);
+  assert.equal(await validateFrozenWorkspaceV3(freezeData(fresh())),undefined);
   for(const [mutate,pattern] of [
     [w=>w.exchange.version=2,/unsupported workspace.exchange/],
     [w=>w.views[0].authoredDisplay.nodeDisplays.push(w.views[0].authoredDisplay.nodeDisplays[0]),/duplicate node display/],
@@ -33,6 +41,7 @@ test('V3 validation and editable decoding check the same metadata, graph, displa
     const w=fresh();mutate(w);
     for(const check of [validateWorkspaceV3Json,decodeWorkspaceV3,decodeWorkspaceVersioned,decodeWorkspaceProjectionV3])
       await assert.rejects(check(JSON.stringify(w)),pattern);
+    await assert.rejects(validateFrozenWorkspaceV3(freezeData(w)),pattern);
   }
 });
 
@@ -136,4 +145,40 @@ test('all parsed-workspace routes reject lossy nested extension text and preserv
       await assert.rejects(decode({toString:()=>compact}),/expected text/);
     }
   }
+});
+
+test('in-memory V3 validation requires a fully frozen plain JSON tree, including opaque data',async()=>{
+  const editable=fresh();
+  Object.freeze(editable);
+  await assert.rejects(validateFrozenWorkspaceV3(editable),/immutable/);
+  let calls=0;
+  const getter=Object.freeze(Object.defineProperty({},'item',{enumerable:true,get(){calls++;return true;}}));
+  class ArraySubclass extends Array {toJSON(){calls++;return [];}}
+  const poisoned=new ArraySubclass(1,2);
+  const cycle={};cycle.self=cycle;
+  for(const extra of [poisoned,getter,cycle,[1,,2],{x:undefined},-0,NaN,{[Symbol()]:2},Object.create(null)]){
+    const w=freezeData({...fresh(),extra});
+    await assert.rejects(validateFrozenWorkspaceV3(w),/immutable|JSON|cycle|missing|symbol/);
+  }
+  assert.equal(calls,0);
+  const nested=JSON.parse('{"__proto__":{"flag":true},"toString":null,"value":[1e-20,"\\ud800","\\udfff"]}');
+  const w=freezeData({...fresh(),extra:[nested,nested]});
+  const before=JSON.stringify(w);
+  await validateFrozenWorkspaceV3(w);
+  await validateFrozenWorkspaceV3(w);
+  assert.equal(JSON.stringify(w),before);
+});
+
+test('a previously validated text never bypasses descriptor checks on an owned history value',async()=>{
+  const {validateHistoryWorkspaceV3}=await import('../../dist/workspace-commands/src/workspace-validation.js');
+  const w=fresh();
+  await validateWorkspaceV3Json(JSON.stringify(w));
+  await validateHistoryWorkspaceV3(freezeData(structuredClone(w)));
+  await assert.rejects(validateHistoryWorkspaceV3(Object.freeze({...w})),/immutable/);
+  let reads=0;
+  const copy={...structuredClone(w)};
+  // Same bytes if the getter were invoked.
+  Object.defineProperty(copy,'id',{get(){reads++;return w.id;},enumerable:true});
+  await assert.rejects(validateHistoryWorkspaceV3(Object.freeze(copy)),/JSON data property/);
+  assert.equal(reads,0);
 });
