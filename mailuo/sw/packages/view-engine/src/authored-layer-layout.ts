@@ -63,7 +63,10 @@ export function planAuthoredLayerLayout(config:AuthoredDisplayConfig,layerId:str
     const {position:_,fixed:__,...rest}=structuredClone(node);
     return rest;
   });
-  return {...structuredClone(config),nodeDisplays,
+  // These two arrays are copied separately below. Clone all other properties,
+  // including extensions that may themselves refer to the original arrays.
+  const remainder={...config,nodeDisplays:[],layers:[]};
+  return {...structuredClone(remainder),nodeDisplays,
     layers:config.layers.map(item=>item.id===layerId?{...structuredClone(item),[AUTHORED_LAYER_LAYOUT_KEY]:mode}:structuredClone(item))};
 }
 
@@ -172,5 +175,9 @@ export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:
     target.points.push(point);
     return {...structuredClone(node),position:point,fixed:true};
   });
-  return {...structuredClone(next),nodeDisplays};
+  // Each node above is already detached. Preserve the original property order
+  // while avoiding a second copy of that entire array. Other extensions still
+  // get their own complete structured clone, including references into `next`.
+  const remainder={...next,nodeDisplays:[]};
+  return {...structuredClone(remainder),nodeDisplays};
 }

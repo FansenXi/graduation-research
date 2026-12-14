@@ -117,12 +117,16 @@ function validateScope(raw:unknown,label:string,kind:'edge'|'node'):void{
   });
 }
 
-/** Exact marker enables validation; unknown values and unknown extension fields remain intact. */
-export function parseAuthoredStyles(value:unknown):AuthoredStylesConfig|undefined{
-  if(!isAuthoredStylesMarker(value))return;
+/** Check only the recognized shape. Unknown values stay opaque. */
+export function checkAuthoredStyles(value:unknown):value is AuthoredStylesConfig{
+  if(!isAuthoredStylesMarker(value))return false;
   if(value.edge!==undefined)validateScope(value.edge,'authoredStyles.edge','edge');
   if(value.node!==undefined)validateScope(value.node,'authoredStyles.node','node');
-  return structuredClone(value) as unknown as AuthoredStylesConfig;
+  return true;
+}
+/** Exact marker enables validation; unknown values and unknown extension fields remain intact. */
+export function parseAuthoredStyles(value:unknown):AuthoredStylesConfig|undefined{
+  return checkAuthoredStyles(value)?structuredClone(value):undefined;
 }
 export function inspectAuthoredStyles(view:ViewDefinition):AuthoredStylesInspection{
   if(!Object.hasOwn(view,AUTHORED_STYLES_KEY))return {status:'absent'};

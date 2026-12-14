@@ -1,7 +1,7 @@
-﻿import type {ViewDefinition,ID} from '../../core-model/src/index.js';
+﻿import type {AuthoredDisplayConfig,ViewDefinition,ID} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
-import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
+import {AUTHORED_STYLES_KEY,checkAuthoredStyles,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
 import {applyNodeDisplayMoves} from './node-display-move.js';
 import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
@@ -52,12 +52,21 @@ export function assertViewEditOperationOrder(operations:readonly ViewOp[]):void{
 }
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
-/** Validate a borrowed view in place. No reference escapes the check. */
-export function validateViewDefinition(view:ViewDefinition):void{
+function validateViewShape(view:ViewDefinition):void{
   if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
   for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
   if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY))checkAuthoredDisplay(view[AUTHORED_DISPLAY_KEY]);
+}
+/** Validate a borrowed view in place. No reference escapes the check. */
+export function validateViewDefinition(view:ViewDefinition):void{
+  validateViewShape(view);
   inspectAuthoredStyles(view);
+}
+// The editor has already cloned this view, so the style inspection's defensive
+// copy would be thrown away. Validate the same recognized shape in place.
+function validateDetachedView(view:ViewDefinition):void{
+  validateViewShape(view);
+  if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
 }
 
 // Only read or replace whole properties on the editor's detached view. Public
@@ -66,11 +75,17 @@ function checkedDisplay(view:ViewDefinition){
   const value=view[AUTHORED_DISPLAY_KEY];
   return Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(value)?value:undefined;
 }
+// Used only after validateDetachedView, or for a previously committed editor
+// snapshot. Those views have already passed the same full shape check.
+function validatedDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
+  const value=view[AUTHORED_DISPLAY_KEY];
+  return Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&isAuthoredDisplayMarker(value)?value as unknown as AuthoredDisplayConfig:undefined;
+}
 /** View edits are not historical record edits; own undo stack and revision clock. */
 export class ViewEditor {
   private current:ViewDefinition;private past:ViewDefinition[]=[];private future:ViewDefinition[]=[];
   readonly history:ViewRevision[]=[];private revision=0;
-  constructor(view:ViewDefinition){this.current=copy(view);validateViewDefinition(this.current);}
+  constructor(view:ViewDefinition){this.current=copy(view);validateDetachedView(this.current);}
   get view(){return copy(this.current);}
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
@@ -145,11 +160,11 @@ export class ViewEditor {
         next[op.key]=copy(op.value);ids.push(op.key);
       }
     }
-    validateViewDefinition(next);
+    validateDetachedView(next);
     const checkDepth=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
     const checkReferences=diagnose&&ops.some(op=>op.type==='layer.visibility.set'||isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY);
     if(checkDepth||checkReferences){
-      const before=checkedDisplay(this.current),after=checkedDisplay(next);
+      const before=validatedDisplay(this.current),after=validatedDisplay(next);
       if(after&&checkDepth){
         if(options.authoredLayerDepth==='v3'){
           const issues=inspectAuthoredLayerDepths(after).issues;
