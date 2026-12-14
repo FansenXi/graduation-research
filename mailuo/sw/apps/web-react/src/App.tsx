@@ -561,6 +561,11 @@ function App(){
     if(!recordDraftTarget)return;
     liveRecordGroup.current={id:crypto.randomUUID(),session:draftSession,recordId:recordDraftTarget.record.id,fieldId:field.id,composing:false};
   }
+  function publishingInput(current:Workspace,input?:LiveInputReceipt){
+    if(!input)return undefined;
+    return ()=>latestWorkspace.current===current&&liveInputs.current.isPublishing(input)&&
+      input.target.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
+  }
   function queueRecordField(field:FieldDefinition,raw:string,discrete=false,retry?:LiveInputReceipt<string>){
     if(!recordDraftTarget)return;
     let group=retry?{id:retry.groupId,session:retry.target.session,recordId:retry.target.path[0] as string,fieldId:field.id,composing:false}:liveRecordGroup.current;
@@ -594,7 +599,7 @@ function App(){
         projectService.requireResolvedEditForRevert([{kind:'record',id:captured.recordId,field:field.id}]);
         if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);
       }else if(!sameValue(ownField(record.fields,field.id),value)){
-        const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'record',id:record.id,typeId:record.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]});
+        const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'record',id:record.id,typeId:record.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]},publishingInput(current,input));
         await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));
         liveInputs.current.markCommitted(input.groupId,true);
       }
@@ -657,7 +662,7 @@ function App(){
       if(unchanged){projectService.requireResolvedEditForRevert(captured.options.flatMap(option=>option.recordIds.map(id=>({kind:'record' as const,id,field:option.field.id}))));if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,captured,input);captured.committed=false;}}
       else if(records.some(record=>!sameValue(record.fields,nextFields(record)))){
         const edits=records.flatMap(record=>[...(updates.get(record.id)??[])].map(([field,value])=>({kind:'record' as const,id:record.id,typeId:record.typeId,field,definition:recordTypes.get(record.typeId)!.fields.find(item=>item.id===field)!,...(listAction?{op:listAction.kind==='add'?'add-source' as const:'remove-source' as const,value:listAction.sourceId}:value===undefined?{op:'remove' as const}:{op:'set' as const,value})})));
-        const plan=await projectService.previewFieldIntent({groupId:historyId,edits});
+        const plan=await projectService.previewFieldIntent({groupId:historyId,edits},publishingInput(current,input));
         await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,captured,input,undefined,()=>projectService.commitFieldIntent(plan));captured.committed=true;
       }
       if(!input||liveInputs.current.settle(input,'applied'))captured.invalid=false;if(input)refreshLiveInputs();setNotice('');
@@ -699,7 +704,7 @@ function App(){
         if(!base)throw Error('节点的当前排布尚未计算完成');
         const delta={x:position.x-base.x,y:position.y-base.y};
         if(delta.x||delta.y){
-          const plan=await projectService.previewPositionOffset({viewId,items:[{node,position:base}],delta,groupId:historyId});
+          const plan=await projectService.previewPositionOffset({viewId,items:[{node,position:base}],delta,groupId:historyId},publishingInput(current,input));
           const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
           await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,intent,()=>projectService.commitPositionOffset(plan,accepted));captured.committed=true;
         }
@@ -748,7 +753,7 @@ function App(){
         const inspected=inspectAuthoredDisplay(view),layer=inspected.status==='authored'?inspected.config.layers.find(item=>item.id===layerId):undefined;
         if(!layer)throw Error('图层已不存在');
         if(layer.name===input.value){projectService.requireResolvedGroupForRevert(historyId);finish(committed);return;}
-        const plan=await projectService.previewLayerAction(viewId,undefined,{type:'rename-layer',id:layer.id,name:input.value},historyId);
+        const plan=await projectService.previewLayerAction(viewId,undefined,{type:'rename-layer',id:layer.id,name:input.value},historyId,publishingInput(current,input));
         if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
         await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitLayerAction(plan));
       }else if(input.target.kind==='style'){
@@ -761,7 +766,7 @@ function App(){
         await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[value.operation]},undefined,undefined,undefined,input,undefined,()=>projectService.commitLiveStyle(plan));
       }else if(input.target.kind==='context-pin'){
         const value=JSON.parse(input.value) as {pin:LiveContextPin;before:unknown};
-        const plan=await projectService.previewContext({kind:'pin',pin:value.pin},historyId,value.before);
+        const plan=await projectService.previewContext({kind:'pin',pin:value.pin},historyId,value.before,publishingInput(current,input));
         if(plan.unchanged){projectService.requireResolvedGroupForRevert(historyId);finish(committed);return;}
         if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
         await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitContext(plan));
@@ -878,7 +883,7 @@ function App(){
         revisionHistory:[...original.context.revisionHistory,{revision:captured.version,author:candidate.context.author,at:captured.at,summary:'编辑研究语境',ops:1}]});
       const encoded=JSON.parse(JSON.stringify(candidate)) as ResearchContextDocument;
       const proposed=contextSaveProposal(current,encoded);
-      const plan=await projectService.previewContext({kind:'save',proposed},historyId);
+      const plan=await projectService.previewContext({kind:'save',proposed},historyId,undefined,publishingInput(current,input));
       if(plan.unchanged){if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
       if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
       await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[{type:'context.upsert',document:encoded,expectedVersion:original.context.version}]},undefined,undefined,undefined,input,undefined,()=>projectService.commitContext(plan));captured.committed=true;if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();
@@ -920,7 +925,7 @@ function App(){
       const errors=schema.validateRelation({...relation,fields:candidateFields},graph.records,{allowIncomplete:true}).errors.filter(error=>error.startsWith(`${field.id}:`));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');
       if(sameValue(value,ownField(base.fields,field.id))){projectService.requireResolvedEditForRevert([{kind:'relation',id:captured.relationId,field:field.id}]);if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);}
       else if(!sameValue(ownField(relation.fields,field.id),value)){
-        const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'relation',id:relation.id,typeId:relation.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]});
+        const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'relation',id:relation.id,typeId:relation.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]},publishingInput(current,input));
         await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));liveInputs.current.markCommitted(input.groupId,true);
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
@@ -1121,7 +1126,7 @@ function App(){
       const initial=String(base[field]??'');
       if(!group.committed&&!sameValue(String(source[field]??''),initial)&&!sameValue(String(source[field]??''),raw))throw Error('输入字段已被修改，请保留输入并检查冲突。');
       if(raw===initial){projectService.requireResolvedEditForRevert([{kind:'source',id:captured.sourceId,field}]);if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);}
-      else if(source[field]!==raw){const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'source',id:source.id,field,op:'set',value:raw}]});await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));liveInputs.current.markCommitted(input.groupId,true);}
+      else if(source[field]!==raw){const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'source',id:source.id,field,op:'set',value:raw}]},publishingInput(current,input));await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));liveInputs.current.markCommitted(input.groupId,true);}
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
     const saved=retry?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);
@@ -3120,7 +3125,7 @@ function App(){
       if(amount===(captured.baselineAmount??0)){projectService.requireResolvedGroupForRevert(historyId);if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,captured,undefined,input);captured.committed=false;captured.signature=undefined;}}
       else{
         const items=nodes.map(node=>({node:node!,position:captured.positions!.get(node!.id)!})),delta=axis==='x'?{x:amount,y:0}:{x:0,y:amount},signature=JSON.stringify([items.map(item=>[item.node.id,item.position]),delta]);
-        if(signature!==captured.signature){const plan=await projectService.previewPositionOffset({viewId:captured.viewId,items,delta,groupId:historyId});
+        if(signature!==captured.signature){const plan=await projectService.previewPositionOffset({viewId:captured.viewId,items,delta,groupId:historyId},publishingInput(current,input));
           const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
           await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,captured,undefined,input,undefined,()=>projectService.commitPositionOffset(plan,accepted));captured.committed=true;captured.signature=signature;}
         else projectService.requireResolvedGroupForRevert(historyId);

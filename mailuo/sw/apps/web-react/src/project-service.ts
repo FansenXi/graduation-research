@@ -134,6 +134,15 @@ export class ProjectService {
     const h=this.#host();
     return this.#workspaceCurrent(choice,h)&&h.draftRevision===choice.draftRevision&&(!requireNoDraft||!h.pendingDraft);
   }
+  // Draft revisions also advance on the next keystroke. Only an active
+  // queued input may finish its own preview through that change. Standalone
+  // previews still require exactly the draft that started the operation.
+  #previewCurrent(choice:ProjectChoice,revision:number,ownsInput?:()=>boolean):boolean {
+    if(!ownsInput)return this.choiceCurrent(choice);
+    const remote=this.#remote,host=this.#host();
+    return !!remote&&remote.snapshot.revision===revision&&!host.readOnly&&!remote.pending&&!remote.pendingPlan&&
+      this.#workspaceCurrent(choice,host)&&ownsInput();
+  }
   #check(choice:ProjectChoice,requireNoDraft=false):ProjectServiceHost {
     if(!this.choiceCurrent(choice,requireNoDraft))throw Error('工作区在准备文件时发生变化，请重试');
     return this.#host();
@@ -236,11 +245,11 @@ export class ProjectService {
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新打开图层编辑。');
     return result;
   }
-  async previewLayerAction(viewId:string,initialPreviewId:string|undefined,action:LayerEditorAction,groupId?:string):Promise<ProjectLayerActionPreview>{
+  async previewLayerAction(viewId:string,initialPreviewId:string|undefined,action:LayerEditorAction,groupId?:string,ownsInput?:()=>boolean):Promise<ProjectLayerActionPreview>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
     const requestId=crypto.randomUUID();
     const preview=await remote.client.post<Omit<ProjectLayerActionPreview,'requestId'>>('preview-layer-action',{expectedRevision:remote.snapshot.revision,requestId,intent:{viewId,...(initialPreviewId?{initialPreviewId}:{}),...(groupId?{groupId}:{}),action}});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新操作。');
+    if(this.#remote!==remote||!this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新操作。');
     return {...preview,requestId};
   }
   async previewSchemaMigration(intent:ProjectSchemaMigrationPreview['intent']):Promise<ProjectSchemaMigrationPreview>{
@@ -276,11 +285,11 @@ export class ProjectService {
   async commitRelationCreation(preview:ProjectRelationCreationPreview){
     return this.#commitRemotePlan('commit-relation-creation',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
-  async previewPositionOffset(intent:ProjectPositionOffsetIntent):Promise<ProjectPositionOffsetPreview>{
+  async previewPositionOffset(intent:ProjectPositionOffsetIntent,ownsInput?:()=>boolean):Promise<ProjectPositionOffsetPreview>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
     const requestId=crypto.randomUUID();
     const preview=await remote.client.post<Omit<ProjectPositionOffsetPreview,'requestId'>>('preview-position-offset',{expectedRevision:remote.snapshot.revision,requestId,intent});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新移动。');
+    if(this.#remote!==remote||!this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新移动。');
     return {...preview,requestId};
   }
   async commitPositionOffset(preview:ProjectPositionOffsetPreview,confirmManualLayout=false){
@@ -330,11 +339,11 @@ export class ProjectService {
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新预览。');
     return {...result,requestId};
   }
-  async previewFieldIntent(intent:FieldIntent):Promise<ProjectFieldIntentPreview>{
+  async previewFieldIntent(intent:FieldIntent,ownsInput?:()=>boolean):Promise<ProjectFieldIntentPreview>{
     const remote=this.#remote,host=this.#host();if(!remote||!host.workspace||host.readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
     const choice=this.choice(),requestId=crypto.randomUUID();
     const result=await remote.client.post<Omit<ProjectFieldIntentPreview,'requestId'>>('preview-field-intent',{intent,requestId,expectedRevision:remote.snapshot.revision});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新操作。');
+    if(this.#remote!==remote||!this.#previewCurrent(choice,result.revision,ownsInput))throw Error('工作区已变化，请重新操作。');
     return {...result,requestId};
   }
   async commitFieldIntent(preview:ProjectFieldIntentPreview):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
@@ -369,12 +378,12 @@ export class ProjectService {
   async commitLiveStyle(preview:Extract<ProjectLiveStylePreview,{unchanged:false}>):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     return this.#commitRemotePlan('commit-live-style',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
-  async previewContext(intent:ContextIntent,groupId?:string,before?:unknown):Promise<ProjectContextPreview>{
+  async previewContext(intent:ContextIntent,groupId?:string,before?:unknown,ownsInput?:()=>boolean):Promise<ProjectContextPreview>{
     const remote=this.#remote,host=this.#host();if(!remote||!host.workspace||host.readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
     const choice=this.choice(),requestId=crypto.randomUUID();
     const result=await remote.client.post<Omit<ProjectContextPreview,'requestId'>>('preview-context',
       {intent,...(groupId?{groupId}:{}),...(before!==undefined?{before}:{}),requestId,expectedRevision:remote.snapshot.revision});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新预览。');
+    if(this.#remote!==remote||!this.#previewCurrent(choice,result.revision,ownsInput))throw Error('工作区已变化，请重新预览。');
     return {...result,requestId};
   }
   async commitContext(preview:ProjectContextPreview):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
