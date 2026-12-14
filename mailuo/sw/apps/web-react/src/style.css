@@ -613,38 +613,62 @@ button.primary:only-child,
 .relation-participants button:hover:not(:disabled) { background:transparent; color:var(--ml-text); }
 
 .relation-draft-fields { min-width:0; margin:0; padding:0; border:0; }
+.relation-endpoints {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  color:var(--ml-text-muted);
+  overflow-wrap:anywhere;
+}
+.relation-endpoints strong { margin-left:3px; color:var(--ml-text); }
 .relation-role {
-  display:flex;
-  flex-direction:column;
-  gap:5px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
   margin:8px 0;
   padding:8px;
   border:1px solid var(--ml-line);
   border-radius:var(--ml-radius);
   background:var(--ml-panel-raised);
 }
-.relation-role h3 { margin:0; font-size:12px; font-weight:600; }
-.relation-role h3 small { margin-left:5px; font-size:10px; font-weight:400; color:var(--ml-text-dim); }
-.relation-role .field { margin-bottom:2px; }
-.relation-role button[aria-pressed="true"] {
+.relation-role-head {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:2px 8px;
+  overflow-wrap:anywhere;
+}
+.relation-role-head span { color:var(--ml-text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.relation-role-head strong { color:var(--ml-text); font-weight:600; }
+.relation-role-pick {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:6px;
+}
+.relation-role-pick .reference-select { min-width:0; display:grid; gap:4px; }
+.relation-role-pick .field,.relation-role-participants .field { margin:0; }
+.relation-role-pick button { font-size:11px; }
+.relation-role-pick button[aria-pressed="true"] {
   color:var(--ml-accent);
   background:var(--ml-accent-bg);
   border-color:var(--ml-accent);
 }
-.relation-role-participants { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3px; }
+.relation-role-participants { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
 .relation-role-participants li {
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
-  justify-content:space-between;
-  gap:8px;
-  min-width:0;
-  font-size:11px;
+  gap:4px 8px;
+  padding:3px 5px 3px 8px;
+  color:var(--ml-text);
+  background:var(--ml-accent-bg);
+  border-radius:var(--ml-radius);
 }
-.relation-role-participants li > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.relation-role-participants .field { flex:1; min-width:0; }
-.relation-role-participants button { flex:none; }
-
-.relation-pick-hint { margin:2px 0 0; }
+.relation-role-participants li > span { overflow-wrap:anywhere; }
+.relation-role-participants .field { grid-column:1/-1; padding-bottom:3px; }
+.relation-role-participants button { grid-area:1/2; margin:0; }
 .relation-save-footer {
   position:sticky;
   bottom:0;
@@ -657,7 +681,7 @@ button.primary:only-child,
   background:var(--ml-panel);
   border-top:1px solid var(--ml-line);
 }
-.relation-save-footer .primary { margin:0; }
+.relation-save-footer .primary { flex:1; min-height:30px; margin:0; }
 .relation-save-footer p { flex-basis:100%; margin:0; font-size:11px; color:var(--ml-danger); }
 
 .relation-field-authoring { margin:8px 0; }

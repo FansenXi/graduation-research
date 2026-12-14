@@ -5423,7 +5423,10 @@ function App(){
         }}/></div>}
       </div>}
       {mode==='relation'&&<div className="form">
-        {canvasLinkCompletion&&<p role="status">已选择起点「{referenceRecordNames.get(canvasLinkCompletion.sourceRecordId)??'未命名节点'}」和终点「{referenceRecordNames.get(canvasLinkCompletion.targetRecordId)??'未命名节点'}」。请将它们加入关系角色并填写必要内容。</p>}
+        {canvasLinkCompletion&&<div className="relation-endpoints" role="status">
+          <span>起点 <strong>{referenceRecordNames.get(canvasLinkCompletion.sourceRecordId)??'未命名节点'}</strong></span>
+          <span>终点 <strong>{referenceRecordNames.get(canvasLinkCompletion.targetRecordId)??'未命名节点'}</strong></span>
+        </div>}
         {!editingRelation&&authoringLayerSelector()}
         <fieldset className="relation-draft-fields" disabled={savingRelation}>
           <ReferenceSelect label="现有关系" value={editingRelation?.id??''} placeholder="新建关系" onChange={showRelation}
@@ -5442,9 +5445,17 @@ function App(){
         {Object.entries(relationDraftType?.roles??{}).map(([role,rule])=>{
           const participants=relRoles[role]??[];
           const title=roleLabel(role,rule.label);
-          const limit=rule.min===rule.max?String(rule.min):rule.max===undefined?`至少 ${rule.min}`:`${rule.min}–${rule.max}`;
+          const count=participants.length,missing=rule.min-count;
+          const limit=rule.min===rule.max?` / ${rule.min}`:
+            !rule.min?(rule.max===undefined?' · 可选':` · 最多 ${rule.max}`):
+            rule.max===undefined?` · 至少 ${rule.min}`:` · 需 ${rule.min}–${rule.max}`;
+          const picking=activeRelationRole===role;
+          const action=count===0?'选择':rule.max===1?'更换':'添加';
           return <section className="relation-role" key={role} aria-label={`${title}参与者`}>
-          <h3>{title} <small>{limit} 个记录</small></h3>
+          <div className="relation-role-head">
+            <h3>{title}</h3>
+            <span role="status" aria-atomic="true">已选 {count}{limit}{missing>0&&<strong> · 缺 {missing}</strong>}</span>
+          </div>
           {participants.length>0&&<ul className="relation-role-participants">{participants.map((id,index)=>{
             const name=referenceRecordNames.get(id)??'找不到原记录';
             const displays=authoredConfig?.nodeDisplays.filter(node=>(canvasLinkCompletion||node.layerId===authoringLayer?.id)&&node.entityId===id)??[];
@@ -5461,13 +5472,15 @@ function App(){
               }}>移除</button>
             </li>;
           })}</ul>}
-          <ReferenceSelect label={`选择${title}记录`} value="" placeholder="选择已有记录"
-            options={fieldReferences['record-reference'].filter(record=>!participants.includes(record.id)&&
-              (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??'')))}
-            onChange={id=>{if(id)addRelationParticipant(role,id);}}/>
-          <button type="button" className="zoom-chip" aria-label={`在画布选择：${title}`} aria-pressed={activeRelationRole===role}
-            onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>在画布选择</button>
-          {activeRelationRole===role&&<p className="help relation-pick-hint">在画布上点选记录，再按 Esc 退出。</p>}
+          <div className="relation-role-pick">
+            <ReferenceSelect compact label={`选择${title}记录`} value=""
+              placeholder={rule.max!==1&&count===rule.max?'已选满':action+title}
+              options={fieldReferences['record-reference'].filter(record=>!participants.includes(record.id)&&
+                (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??'')))}
+              onChange={id=>{if(id)addRelationParticipant(role,id);}}/>
+            <button type="button" aria-label={`在画布选择：${title}`} aria-pressed={picking}
+              onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>{picking?'退出点选 · Esc':'在画布选择'}</button>
+          </div>
           </section>;
         })}
         {chosenRelation?.fields?.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
