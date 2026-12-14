@@ -2,7 +2,7 @@ import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntr
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {editAssertion,synchronizeLegacyEdit} from './semantic-edits.js';
 import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
-import {readFieldSources} from '../../core-model/src/field-sources.js';
+import {isFieldSources,readFieldSources} from '../../core-model/src/field-sources.js';
 import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
@@ -263,13 +263,13 @@ export function stageGraphTransaction(source:WorkingState,operations:readonly Ed
   for(const [id,record] of draft.snapshot.records){
     const previous=source.snapshot.records.get(id),type=finalTypes.getRecordType(record.typeId)!;
     if(record.mailuoFieldSources===undefined)continue;
-    const links=readFieldSources(record.mailuoFieldSources,type.fields);
-    if(!links){
+    const links=record.mailuoFieldSources;
+    if(!isFieldSources(links,type.fields)){
       if(JSON.stringify(record.mailuoFieldSources)!==JSON.stringify(previous?.mailuoFieldSources))throw Error('字段文献关联包含无法识别的数据');
       continue;
     }
     const oldType=previous&&priorTypes.getRecordType(previous.typeId);
-    const old=previous&&oldType?readFieldSources(previous.mailuoFieldSources,oldType.fields):undefined;
+    const old=previous&&oldType&&isFieldSources(previous.mailuoFieldSources,oldType.fields)?previous.mailuoFieldSources:undefined;
     const migration=operations.find(op=>op.type==='schema.migrate'&&op.value.next.id===record.typeId);
     const rename=migration?.type==='schema.migrate'?migration.value.rename??{}:{};
     for(const item of links.fields)for(const sourceId of item.sourceIds){

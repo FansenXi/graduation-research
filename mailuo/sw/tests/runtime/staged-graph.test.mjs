@@ -71,3 +71,18 @@ test('mutable V3 batch input, its result and the change log never share nested c
   assert.deepEqual(result.workspace.relations[0].roles.sender,['person:a']);
   assert.equal(result.workspace.records[0].fields.name,'新姓名');
 });
+
+test('field source checks reject unknown shapes and editable reads stay independent of the metadata',async()=>{
+  const {isFieldSources,readFieldSources}=await import('../../dist/core-model/src/field-sources.js');
+  const fields=input.schema.recordTypes[0].fields,entry={fieldId:'name',sourceIds:['source:letter']};
+  const links={format:'mailuo-field-sources',version:1,fields:[entry]};
+  assert.equal(isFieldSources(links,fields),true);
+  const copy=readFieldSources(links,fields);
+  copy.fields[0].sourceIds.push('added');
+  assert.deepEqual(links.fields[0].sourceIds,['source:letter']);
+  for(const invalid of [null,{...links,future:true},{...links,fields:[entry,entry]},
+    {...links,fields:[{...entry,sourceIds:['a','a']}]},{...links,fields:[{...entry,fieldId:'missing'}]}]){
+    assert.equal(isFieldSources(invalid,fields),false);
+    assert.equal(readFieldSources(invalid,fields),undefined);
+  }
+});

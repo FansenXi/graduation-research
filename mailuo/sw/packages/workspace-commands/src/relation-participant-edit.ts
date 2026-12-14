@@ -1,5 +1,5 @@
 import type {RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,checkAuthoredDisplay,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import type {WorkspaceOperation} from './index.js';
 import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
 import {sameValue} from './value-equality.js';
@@ -92,8 +92,9 @@ export function assertNoNewInvalidRelationBranches(before:unknown,after:unknown,
   const collect=(input:unknown)=>{
     const raw=input as Raw,relations=new Map((raw.relations??[]).map(item=>[item.id,item]));const bad=new Set<string>();
     for(const view of raw.views??[]){
-      const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')continue;
-      for(const display of inspected.config.relationDisplays){
+      const config=view[AUTHORED_DISPLAY_KEY];
+      if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY)||!checkAuthoredDisplay(config))continue;
+      for(const display of config.relationDisplays){
         if(!relationIds.has(display.relationId))continue;
         const relation=relations.get(display.relationId);
         for(const branch of display.branches){

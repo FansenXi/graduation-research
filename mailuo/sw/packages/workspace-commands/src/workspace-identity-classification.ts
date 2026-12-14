@@ -1,4 +1,4 @@
-import {readFieldSources} from '../../core-model/src/field-sources.js';
+import {isFieldSources} from '../../core-model/src/field-sources.js';
 import {readFusionAliases} from './fusion-alias.js';
 import {readRecordSeparation} from './record-separation.js';
 export type IdentityDomain='record'|'relation'|'relation-type'|'source'|'citation'|'view'|'layer'|'node-display'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule'|'other';
@@ -187,14 +187,14 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
   }
   if(p[0]==='records'&&num(p[1])&&p[2]==='mailuoFieldSources'&&p[3]==='fields'&&num(p[4])){
     const record=list(workspace.records)[Number(p[1])],type=list(workspace.schema?.recordTypes).find(x=>x?.id===record?.typeId);
-    if(type&&readFieldSources(record.mailuoFieldSources,type.fields)){
+    if(type&&isFieldSources(record.mailuoFieldSources,type.fields)){
       if(p.length===6&&p[5]==='fieldId'||isKey&&p.length===6&&p[5]==='sourceIds')return value;
       if(!isKey&&p.length===7&&p[5]==='sourceIds'&&num(p[6]))return result('reference','source');
     }
   }
   if(p[0]==='records'&&num(p[1])&&p[2]==='mailuoFieldSources'&&p.length===4&&one(p[3],['format','version','fields'])&&(isKey||p[3]!=='fields')){
     const record=list(workspace.records)[Number(p[1])],type=list(workspace.schema?.recordTypes).find(x=>x?.id===record?.typeId);
-    if(type&&readFieldSources(record.mailuoFieldSources,type.fields))return value;
+    if(type&&isFieldSources(record.mailuoFieldSources,type.fields))return value;
   }
   if(p[0]==='relations'&&num(p[1])&&p[2]==='mailuoRelationCompletion'&&p[3]==='missing'&&num(p[4])&&p.length===6&&p[5]==='role'&&!isKey)return value;
   if(p[0]==='relations'&&num(p[1])&&p[2]==='mailuoRelationCompletion'&&obj(list(workspace.relations)[Number(p[1])]?.mailuoRelationCompletion)&&
