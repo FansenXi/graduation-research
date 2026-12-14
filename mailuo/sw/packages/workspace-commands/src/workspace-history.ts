@@ -134,14 +134,14 @@ function shareJson(base:unknown,next:unknown):unknown{
   return identical?base:result;
 }
 
-async function sessionEnvelope(state:State,compact=false):Promise<Envelope>{
+async function sessionEnvelope(state:State,compact=false,fragments=compact):Promise<Envelope>{
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved);
   const payload=compact?freeze(transformHistoryStacks(saved,true)):saved;
-  const compactParts=compact?canonicalCompact(payload):undefined;
+  const compactParts=fragments?canonicalCompact(payload):undefined;
   const checksum=compactParts?await digestHistoryParts(compactParts.parts,compactParts.length):await digest(canonical(payload));
   return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
 }
@@ -620,8 +620,12 @@ export async function inspectWorkspaceHistorySession(serialized:string,readCheck
 
 /** A new store cannot accept imported receipts as evidence of a local commit. */
 export async function inspectCurrentHistoryForCreate(serialized:string):Promise<WorkspaceHistoryInspection>{
-  const envelope=parseExactJson(serialized,'history session');
-  if(!object(envelope)||envelope.version!==2)throw Error('new history store requires current history format');
+  // parse() checks the full envelope and rejects duplicate keys. Only
+  // noncanonical headers need a separate version probe.
+  if(typeof serialized!=='string'||!serialized.startsWith('{"format":"mailuo-workspace-history-session","version":2,')){
+    const envelope=parseExactJson(serialized,'history session');
+    if(!object(envelope)||envelope.version!==2)throw Error('new history store requires current history format');
+  }
   const state=await parse(serialized,true);
   if(state.receipts.some(item=>!state.untrustedRequestIds?.includes(item.requestId)))throw Error('new history store cannot claim local receipts');
   return inspection(state,serialized);
@@ -724,10 +728,26 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
   const api:WorkspaceHistoryApi={
     async startWorkspaceSession(workspaceId,workspace){
       if(!nonempty(workspaceId))throw Error('invalid workspace identity');
-      const text=requireJsonValue(workspace);await validateWorkspace(workspace,text);
-      const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[],untrustedRequestIds:[]};
+      const {text,captured:initial}=captureJson(workspace,'workspace');
+      const state:State={workspaceId,revision:0,workspace:initial as Workspace,past:[],future:[],receipts:[],untrustedRequestIds:[]};
+      const compact=!!store.compactHistory&&object(initial)&&initial.formatVersion==='0.5.3';
+      if(compact){
+        // Validate the exact private tree the first edit will share. The
+        // genesis envelope stays v2, but its canonical checksum can retain
+        // the same bounded row fragments as subsequent compact commits.
+        await validateHistoryWorkspaceV3(freeze(state).workspace);
+      }else await validateWorkspace(initial,text);
       checkedWorkspaces.add(state.workspace);
-      const serialized=await serialize(state);await store.create(workspaceId,serialized);return makeSession(state,serialized);
+      const serialized=JSON.stringify(await sessionEnvelope(state,false,compact));
+      if(compact&&!('toJSON' in Array.prototype||'toJSON' in Object.prototype)){
+        // The store can inspect these exact bytes through the ordinary weak
+        // capture. No session escapes a failed, incomplete or conflicting create.
+        const session=makeSession(state,serialized);
+        await store.create(workspaceId,serialized);
+        return session;
+      }
+      await store.create(workspaceId,serialized);
+      return makeSession(state,serialized);
     },
     async loadWorkspaceSession(workspaceId,inspection){
       const found=await current(workspaceId,undefined,inspection);

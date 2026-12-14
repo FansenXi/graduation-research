@@ -214,3 +214,26 @@ test('resetting fragment ownership frees the old budget and never substitutes an
   pass.clear();
   assert.equal(run(a),'3');
 });
+
+test('a compact store starts with the same checked v2 bytes and rejects a forged initial document',async()=>{
+  const {inspectCurrentHistoryForCreate}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const input={...fixture,extension:JSON.parse('{"z":["\\ud800","水"],"__proto__":{"kept":true},"12":2,"a":1}')};
+  const a=createWorkspaceHistoryApi(),plain=await a.startWorkspaceSession('initial',input);
+  const store=createInMemoryWorkspaceHistoryStore();store.compactHistory=true;
+  const b=createWorkspaceHistoryApi(store);
+  const copy=structuredClone(input);
+  const started=b.startWorkspaceSession('initial',copy);
+  copy.extension.z.length=0;
+  const compact=await started,text=b.serializeWorkspaceSession(compact),envelope=JSON.parse(text);
+  assert.equal(text,a.serializeWorkspaceSession(plain));
+  assert.equal(envelope.version,2);
+  assert.equal(envelope.checksum,hash(canonical(envelope.state)));
+  assert.equal(JSON.stringify(compact.workspace),JSON.stringify(input));
+  assert.equal((await inspectCurrentHistoryForCreate(text)).revision,0);
+  assert.equal((await inspectCurrentHistoryForCreate(JSON.stringify(envelope,null,2))).revision,0);
+  await assert.rejects(inspectCurrentHistoryForCreate(text.replace('"version":2,','"version":2,"version":3,')),/duplicate JSON key/);
+  await assert.rejects(inspectCurrentHistoryForCreate(text.replace('水','火')),/checksum/);
+  await assert.rejects(inspectCurrentHistoryForCreate(text.replace('"version":2,','"version":3,')),/current history format/);
+  await assert.rejects(b.startWorkspaceSession('initial',{...input,id:'another'}),/already exists/);
+  assert.equal(JSON.stringify((await b.loadWorkspaceSession('initial')).workspace),JSON.stringify(input));
+});
