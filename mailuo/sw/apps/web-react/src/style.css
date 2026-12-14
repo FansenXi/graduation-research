@@ -102,13 +102,14 @@ button {
   border-radius:var(--ml-radius);
   cursor:pointer;
 }
+/* Hover must preserve an active command’s progress indicator. */
 button:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
   border-color:var(--ml-line-strong);
 }
 button:disabled { opacity:.45; cursor:not-allowed; }
-button:active:not(:disabled) { background:var(--ml-panel-hover); }
+button:active:not(:disabled) { background-color:var(--ml-panel-hover); }
 
 button.primary,
 .primary {
@@ -120,7 +121,7 @@ button.primary,
 button.primary:hover:not(:disabled),
 .primary:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
   border-color:var(--ml-accent);
 }
 
@@ -232,7 +233,7 @@ summary:hover { color:var(--ml-text); }
 }
 .zoom-chip:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
   border-color:var(--ml-line-strong);
 }
 .zoom-chip[aria-pressed="true"] {

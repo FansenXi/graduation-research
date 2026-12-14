@@ -245,7 +245,7 @@
 button.authoring-layer-list__visibility:hover:not(:disabled),
 .authoring-layer-list__more:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
 }
 .authoring-layer-list__visibility[aria-pressed="false"] { color:var(--ml-text-dim); }
 .authoring-layer-list__visibility.is-temporary { color:var(--ml-accent); }
