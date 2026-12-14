@@ -50,6 +50,14 @@ export async function run({page,step,button,dir,width}) {
   await step('选择连线',async()=>{
     await button('连线').click();
     await page.getByText('请选择起点。',{exact:true}).waitFor();
+    // Check the actual rendered targets, independently of label collision
+    // avoidance. A warmed empty canvas must not keep its placeholder camera.
+    const points=await page.evaluate(()=>window.__spatialDebug.diagnose().nodes
+      .filter(n=>n.kind==='record'&&n.frame.visible&&n.screen.inFront)
+      .map(n=>({x:n.screen.x,y:n.screen.y})));
+    assert.equal(points.length,2);
+    const [a,b]=points;
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=32,'首批节点在初始视野中应能分开点选');
   });
   const nameBox=name=>page.locator('.spatial-label:visible').filter({hasText:name}).first().boundingBox();
   async function point(name,connected=false){

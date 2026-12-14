@@ -872,8 +872,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     instance.reducedMotion=reducedMotionRef.current;
     instance.setProjection(adapter.projection,adapter);
     renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
+  },[adapter]);
+
+  useEffect(()=>{
     const rigInstance=rigRef.current;
-    if(!rigInstance)return;
+    // A hidden renderer can prepare the GPU, but its empty projection
+    // cannot choose the working scale for the first visible scene.
+    if(!rigInstance||props.dormant||props.projectionPending)return;
     if(fittedRigRef.current!==rigInstance||fittedViewScopeRef.current!==props.viewScopeId){
       fittedRigRef.current=rigInstance;
       if(fittedViewScopeRef.current!==props.viewScopeId){
@@ -899,7 +904,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       };
       applyFrame();
       requestAnimationFrame(()=>{
-        if(!userInteractedRef.current&&fittedViewScopeRef.current===props.viewScopeId&&rigRef.current===rigInstance&&!propsRef.current.readingContext)applyFrame();
+        if(!userInteractedRef.current&&fittedViewScopeRef.current===props.viewScopeId&&rigRef.current===rigInstance&&
+          adapterRef.current===adapter&&!propsRef.current.dormant&&!propsRef.current.projectionPending&&!propsRef.current.readingContext)applyFrame();
       });
       if(propsRef.current.level!==overviewLevelRef.current){
         navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
@@ -910,7 +916,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // The entry animation already targets the research cluster; never start a second camera
     // animation mid-flight (it would add velocity and make 50ms continuity sampling look jumpy).
     if(pendingDetailFocusRef.current)pendingDetailFocusRef.current=null;
-  },[adapter,navigator,overviewLevel,props.viewScopeId]);
+  },[adapter,navigator,overviewLevel,props.viewScopeId,props.dormant,props.projectionPending]);
 
   // A rig can be ready while its new view is still empty. Observe settled
   // additions separately from rig setup, including the first layout with
