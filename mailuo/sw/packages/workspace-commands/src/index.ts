@@ -1,4 +1,4 @@
-import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
+import {WorkspaceEditor,stageGraphTransaction, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {type PortablePackV3,decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
@@ -672,10 +672,10 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
   assertPreservableJson(base);assertPreservableJson(raw,'operations');
   const decoded=await decodeWorkspaceV3(JSON.stringify(base));
   if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
-  return prepareDecodedWorkspaceBatchV3(decoded.raw,raw,options,decoded.editor);
+  return prepareDecodedWorkspaceBatchV3(decoded.raw,raw,options);
 }
 async function prepareDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknown,
-  options:{preview?:boolean},editor?:WorkspaceEditor):Promise<PreparedWorkspace>{
+  options:{preview?:boolean}):Promise<PreparedWorkspace>{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
     (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
@@ -704,7 +704,7 @@ async function prepareDecodedWorkspaceBatchV3(document:PortablePackV3,raw:unknow
   const marker=document.mailuoLocalSnapshot;
   if(!options.preview&&marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
     throw Error('named snapshot must be restored by the browser before editing');
-  const prepared=prepareWorkspaceOperations(document as unknown as Record<string,unknown>,raw,options,transactionInput(document,editor));
+  const prepared=prepareWorkspaceOperations(document as unknown as Record<string,unknown>,raw,options,transactionInput(document));
   if(!prepared.blocked){
     const structuralPreviews:NonNullable<PreparedWorkspace['structuralPreviews']>=[];
     const viewIds=new Set<string>(raw.flatMap(item=>item&&typeof item==='object'&&item.type==='view.edit'&&typeof item.viewId==='string'?[item.viewId]:[]));
@@ -799,16 +799,14 @@ function workspaceViewEditPreview(viewId:string,sources:readonly ViewEditMoveSou
     transitions:plan.transitions,conflicts:plan.conflicts,canCommit:plan.canCommit};
 }
 
-// The source rows belong to this transaction and have already passed the
-// full V3 decoder. View and context operations only read the graph. Construct
-// a separate mutable editor only when this batch also changes the graph.
-type TransactionInput={views:ViewDefinition[];editor:WorkspaceEditor;snapshot?:GraphSnapshot};
-function transactionInput(document:PortablePackV3,editor?:WorkspaceEditor):TransactionInput{
+// V3 sources are detached or recursively frozen, and already decoded.
+// Stage on these indexes, without a second editor or an independent undo log.
+type TransactionInput={views:ViewDefinition[]}&({editor:WorkspaceEditor}|{snapshot:GraphSnapshot;schema:SchemaRegistry});
+function transactionInput(document:PortablePackV3):TransactionInput{
   const index=<T extends {id:string}>(items:T[])=>new Map(items.map(item=>[item.id,item]));
   const snapshot:GraphSnapshot={records:index(document.records),relations:index(document.relations),
     sources:index(document.sources),revision:0};
-  return {views:document.views,snapshot,
-    get editor(){return editor??=new WorkspaceEditor(snapshot,new SchemaRegistry(document.schema),{allowIncompleteRelations:true});}};
+  return {views:document.views,snapshot,get schema(){return new SchemaRegistry(document.schema);}};
 }
 
 function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,options:{preview?:boolean}={},
@@ -816,18 +814,30 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   // The validated document belongs exclusively to this preparation.
   // Graph and view editors replace rows. Only schema publication and
   // semantic display synchronization mutate nested output structures.
-  const workspace=imported?.snapshot?{...input}:structuredClone(input);
+  const workspace=imported&&'snapshot' in imported?{...input}:structuredClone(input);
   const source:TransactionInput=imported??importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const {views}=source;
   const operations=parseWorkspaceOperations(raw);
   const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='view.style.rule.set'&&op.type!=='view.style.rule.remove'&&op.type!=='context.upsert');
-  const before=source.snapshot??source.editor.snapshot;
-  const editor=graphOperations.length?source.editor:undefined;
+  const before='snapshot' in source?source.snapshot:source.editor.snapshot;
   const schemaChanges=graphOperations.some(op=>op.type.startsWith('schema.'));
-  const beforeSchema=schemaChanges?editor!.schema.toJSON():{recordTypes:[],relationTypes:[]};
-  if(editor)executeGraphBatch(editor,graphOperations);
-  const after=editor?editor.snapshot:before;
-  const afterSchema=schemaChanges?editor!.schema.toJSON():beforeSchema;
+  let beforeSchema:ReturnType<SchemaRegistry['toJSON']>={recordTypes:[],relationTypes:[]};
+  let after=before,afterSchema=beforeSchema;
+  if(graphOperations.length){
+    // parseWorkspaceOperations already checked and captured each command.
+    if('editor' in source){
+      if(schemaChanges)beforeSchema=source.editor.schema.toJSON();
+      source.editor.transact(graphOperations);
+      after=source.editor.snapshot;
+      if(schemaChanges)afterSchema=source.editor.schema.toJSON();
+    }else{
+      const schema=source.schema;
+      if(schemaChanges)beforeSchema=schema.toJSON();
+      const {draft}=stageGraphTransaction({snapshot:before,schema},graphOperations,{allowIncompleteRelations:true});
+      after=draft.snapshot;
+      if(schemaChanges)afterSchema=draft.schema.toJSON();
+    }
+  }
   const targets=new Map<string,{kind:GraphKind;id:string}>();
   for(const op of graphOperations){
     if(op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'){
