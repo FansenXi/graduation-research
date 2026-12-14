@@ -158,10 +158,9 @@ interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'selectedRe
   selectedId:string|null;
   hoveredRenderId:string|null;
   viewOffset:{x:number;y:number}|null;
-  onFrame:(dtSeconds:number)=>void;
+  onFrame:(dtSeconds:number,scene:SpatialAdapterResult)=>boolean;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
-  onSceneReady?:()=>void;
 }
 
 /**
@@ -187,7 +186,7 @@ function SceneBridge(props:SceneBridgeProps){
     const dt=Math.min(Math.max(delta||0,0),.1);
     if(rig.updateSerial===seenSerial.current)rig.update(dt);
     seenSerial.current=rig.updateSerial;
-    onFrame(dt);
+    if(props.dormant||!onFrame(dt,props.adapter))return;
     const continuous=state.frameloop==='always'||(!!props.readingContext&&props.runtime.continuing);
     props.runtime.overlays.render(performance.now(),continuous);
   },-800);
@@ -211,7 +210,6 @@ function SceneBridge(props:SceneBridgeProps){
     viewOffset={props.viewOffset}
     onFrameStats={props.onFrameStats}
     onMetrics={props.onMetrics}
-    onReady={props.onSceneReady}
   />;
 }
 
@@ -322,7 +320,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const [viewport,setViewport]=useState<ReadingViewport>();
   const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.displayPick?.layout??props.readingContext,aspect,CAMERA_FOV,viewport),
     [props.adapter,props.readingContext,props.displayPick?.layout,aspect,viewport]);
-  adapterRef.current=adapter;
+  useLayoutEffect(()=>{adapterRef.current=adapter;},[adapter]);
   // Pointer events can arrive between React commits and a WebGL frame.
   // Publish just the newest positions directly to this canvas's runtime.
   useLayoutEffect(()=>{
@@ -1166,18 +1164,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return points;
   },[]);
 
-  const onFrame=useCallback((dtSeconds:number)=>{
-    // GraphScene has already stepped the rig and published the current geometry.
-    publishCanvasFrame(propsRef.current.handleRef);
-    frameCountRef.current++;
-    meterRef.current?.mark(dtSeconds*1000);
+  const onFrame=useCallback((dtSeconds:number,scene:SpatialAdapterResult)=>{
+    // Only a matching frame can publish readiness, update semantic zoom
+    // or retire the marker for an in-flight creation.
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     const instance=runtimeRef.current;
-    if(!rigInstance||!currentAdapter){
-      markReady();
-      return;
-    }
+    if(!rigInstance||!currentAdapter||propsRef.current.dormant||!instance.ownsFrame(scene,currentAdapter))return false;
+    publishCanvasFrame(propsRef.current.handleRef);
+    frameCountRef.current++;
+    meterRef.current?.mark(dtSeconds*1000);
     const cameraState=rigInstance.getState();
     const now=performance.now();
     if(fittedRigRef.current===rigInstance&&currentAdapter.semantic.detailTiers.length>0){
@@ -1197,6 +1193,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       propsRef.current.onStats?.(stats);
     }
     markReady();
+    return true;
   },[markReady,publishSemanticZoom,requestLevel]);
 
   // ------------------------------------------------------------------ scene callbacks
@@ -1725,7 +1722,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           onFrame={onFrame}
           onFrameStats={handleFrameStats}
           onMetrics={handleMetrics}
-          onSceneReady={markReady}
         />}
       </Canvas>
     </CanvasErrorBoundary>}

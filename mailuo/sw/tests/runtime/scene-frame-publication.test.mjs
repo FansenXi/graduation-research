@@ -5,6 +5,22 @@ import {build} from 'esbuild';
 const bundle=await build({entryPoints:['apps/web-react/src/spatial/runtime.ts'],bundle:true,platform:'node',format:'esm',write:false});
 const {SpatialRuntime}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
+test('a delayed empty frame or a superseded label adapter cannot signal readiness for the current scene',()=>{
+  const runtime=new SpatialRuntime(false);
+  const blank={projection:{layers:[],nodes:[]}},first={projection:{layers:[],nodes:[{renderId:'a'}]}};
+  const labels={projection:first.projection,labels:new Map([['a','更名']])};
+  runtime.setProjection(first.projection,first);
+  runtime.publishFrames(blank.projection,new Map());
+  assert.equal(runtime.ownsFrame(blank,first),false);
+  assert.equal(runtime.ownsFrame(first,first),false);
+  runtime.publishFrames(first.projection,new Map([['a',{visible:true}]]));
+  assert.equal(runtime.ownsFrame(first,first),true);
+  assert.equal(runtime.ownsFrame(first,labels),false);
+  assert.equal(runtime.ownsFrame(first,null),false);
+  runtime.reset();
+  assert.equal(runtime.ownsFrame(first,first),false);
+});
+
 test('a smaller projection cannot claim the previous frame by matching just its surviving nodes',()=>{
   const runtime=new SpatialRuntime(false);
   const all={layers:[],nodes:[{renderId:'a'},{renderId:'b'}]};

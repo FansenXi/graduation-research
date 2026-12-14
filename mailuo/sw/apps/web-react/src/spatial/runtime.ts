@@ -76,6 +76,11 @@ export class SpatialRuntime {
   frameSerialFor(projection:SpatialProjection):number|null{
     return this.frameProjection===projection?this.frameSerial:null;
   }
+  // The DOM and WebGL roots commit independently. An earlier scene can
+  // still finish a frame after the host has switched its labels or graph.
+  ownsFrame(scene:SpatialAdapterResult,host:SpatialAdapterResult|null):boolean{
+    return scene===host&&scene.projection===this.frameProjection;
+  }
   firstPublishedAtFor(projection:SpatialProjection):number|null{
     return this.frameProjection===projection?this.firstPublishedAt:null;
   }
