@@ -203,6 +203,26 @@ async function preparePreview(api,current,requestId,action){
     live:new WeakRef({current,prepared})});
 }
 
+function fieldFocus(clientId,intent){
+  const targets=JSON.stringify((intent.edits??[]).map(item=>[item.kind,item.id,item.field]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  return {key:JSON.stringify([clientId,intent.groupId]),targets};
+}
+
+// Both preview and direct submission resolve a focus group against the same
+// verified session, including its original baseline and target set.
+async function planFieldAction(session,clientId,api,current,input){
+  const intent=clone(input.intent);requireJsonValue(intent,'field intent');
+  if(typeof input.requestId!=='string'||!input.requestId.trim()||typeof intent.groupId!=='string'||!intent.groupId.trim())throw Error('字段请求身份无效');
+  let basis=current.workspace;
+  const fieldGroup=fieldFocus(clientId,intent);
+  try{
+    await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:randomUUID(),action:{kind:'edit',groupId:intent.groupId,cancelGroup:true,operations:[]}});
+    if(session.fieldGroups?.get(fieldGroup.key)!==fieldGroup.targets)throw Error('字段焦点目标已变化，请重新输入。');
+    basis=await activeEditBaseline(api.serializeWorkspaceSession(current));
+  }catch(error){if(error?.message!=='history group is no longer current')throw error;}
+  return {intent,action:{kind:'edit',groupId:intent.groupId,operations:planFieldIntent(basis,intent)},fieldGroup};
+}
+
 // Both the interactive preview and a direct visibility change use the
 // authoritative view, including the same position and layer validations.
 async function planLayerAction(session,clientId,current,intent){
@@ -421,7 +441,7 @@ export class LocalProjectAuthority {
     const opening=session.manifest.defaultViewId&&projectOpeningView(session,current.workspace);
     return {projectId:current.workspaceId,name:session.manifest.name, revision:current.revision, workspace:clone(current.workspace),
       ...(opening?{defaultViewId:opening}:{}),
-      canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.readOnly};
+      canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.readOnly,capabilities:{directFieldIntent:true}};
   }
 
   async layerTargets(sessionId,clientId,viewId){
@@ -569,7 +589,7 @@ export class LocalProjectAuthority {
       clearCancelledPinFocus(session,clientId,request.action);if(!result.receipt.replayed)session.fieldGroups?.clear();
       session.previews.clear();return {status:'committed', receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,
         revision:result.session.revision, ...authorityReply(current,result,replyFormat),
-        canUndo:result.session.canUndo, canRedo:result.session.canRedo, readOnly:false};
+        canUndo:result.session.canUndo, canRedo:result.session.canRedo, readOnly:false,capabilities:{directFieldIntent:true}};
     });
   }
 
@@ -740,19 +760,9 @@ export class LocalProjectAuthority {
       if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
-      const intent=clone(input.intent);requireJsonValue(intent,'field intent');
-      if(typeof input.requestId!=='string'||!input.requestId.trim()||typeof intent.groupId!=='string'||!intent.groupId.trim())throw Error('字段请求身份无效');
-      let basis=current.workspace;
-      const targets=JSON.stringify((intent.edits??[]).map(item=>[item.kind,item.id,item.field]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
-      const key=JSON.stringify([clientId,intent.groupId]);
-      try{
-        await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:randomUUID(),action:{kind:'edit',groupId:intent.groupId,cancelGroup:true,operations:[]}});
-        if(session.fieldGroups?.get(key)!==targets)throw Error('字段焦点目标已变化，请重新输入。');
-        basis=await activeEditBaseline(api.serializeWorkspaceSession(current));
-      }catch(error){if(error?.message!=='history group is no longer current')throw error;}
-      const action={kind:'edit',groupId:intent.groupId,operations:planFieldIntent(basis,intent)};
+      const {intent,action,fieldGroup}=await planFieldAction(session,clientId,api,current,input);
       await preparePreview(api,current,input.requestId,action);
-      const previewId=randomUUID();registerPreview(session,previewId,{kind:'field-intent',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,fieldGroup:{key,targets}});
+      const previewId=randomUUID();registerPreview(session,previewId,{kind:'field-intent',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,fieldGroup});
       return {previewId,revision:current.revision,intent};
     });
   }
@@ -1213,10 +1223,10 @@ export class LocalProjectAuthority {
   // Keep the same external digest as an explicit visibility preview + commit.
   // A lost response must replay before inspecting a possibly newer revision.
   async commitLayerVisibility(sessionId,clientId,input,replyFormat){
-    return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',replyFormat,true);
+    return this.#commitPlanned(sessionId,clientId,captureVisibility(input),'layer-action',replyFormat,'visibility');
   }
 
-  async #commitPlanned(sessionId,clientId,input,kind,replyFormat,visibilityOnly=false){
+  async #commitPlanned(sessionId,clientId,input,kind,replyFormat,mode='preview'){
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
@@ -1233,7 +1243,10 @@ export class LocalProjectAuthority {
       if(prior){
         if(prior.digest!==digest)throw Error('history request ID was reused with different content');
         const priorPlan=session.previews.get(input.previewId),current=await this.snapshot(sessionId,clientId);
-        if(kind==='field-intent'&&priorPlan?.fieldGroup&&prior.committedRevision===current.revision){session.fieldGroups??=new Map();session.fieldGroups.set(priorPlan.fieldGroup.key,priorPlan.fieldGroup.targets);}
+        if(kind==='field-intent'&&prior.committedRevision===current.revision){
+          const group=priorPlan?.fieldGroup??(mode==='direct-field'?fieldFocus(clientId,input.intent):undefined);
+          if(group){session.fieldGroups??=new Map();session.fieldGroups.set(group.key,group.targets);}
+        }
         if(kind==='context'&&priorPlan?.pinKey&&prior.committedRevision===current.revision)
           session.pinBaselines.set(priorPlan.pinKey,inspectLiveContextPin(current.workspace,priorPlan.intent.context.pin));
         return {status:'committed',receipt:{requestId:input.requestId,committedRevision:prior.committedRevision,replayed:true},...current};
@@ -1241,7 +1254,7 @@ export class LocalProjectAuthority {
       assertUnrecorded(stored);
       unchangedReceipt(session,input.requestId);
       let preview,captured;
-      if(!visibilityOnly){
+      if(mode==='preview'){
         preview=session.previews.get(input.previewId);
         const matches=kind==='copy'?sameValue(preview?.request,input.request):sameValue(preview?.intent,input.intent);
         captured=preparedActions.get(preview?.action);
@@ -1260,10 +1273,14 @@ export class LocalProjectAuthority {
       let history;
       if(kind!=='cut'){
         let action=preview?.action;
-        if(visibilityOnly){
+        if(mode==='visibility'){
           const plan=await planLayerAction(session,clientId,current,input.intent);
           if(plan.requiresConfirmation.length)throw Error('请先确认图层操作。');
           action=plan.historyAction;
+        }else if(mode==='direct-field'){
+          const plan=await planFieldAction(session,clientId,api,current,input);
+          preview={...plan,canCommit:true};
+          action=plan.action;
         }
         history=live?.prepared;
         if(!history||history.workspaceId!==current.workspaceId||history.baseRevision!==current.revision||
@@ -1292,7 +1309,7 @@ export class LocalProjectAuthority {
       if(kind==='field-intent'&&preview.fieldGroup){session.fieldGroups??=new Map();session.fieldGroups.set(preview.fieldGroup.key,preview.fieldGroup.targets);}
       session.previews.clear();if(kind==='cut')session.cuts.delete(clientId);
       return {status:'committed',receipt:result.receipt,projectId:result.session.workspaceId,name:session.manifest.name,revision:result.session.revision,
-        ...authorityReply(current,result,replyFormat),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false};
+        ...authorityReply(current,result,replyFormat),canUndo:result.session.canUndo,canRedo:result.session.canRedo,readOnly:false,capabilities:{directFieldIntent:true}};
     });
   }
 
@@ -1313,7 +1330,15 @@ export class LocalProjectAuthority {
   async commitLiveStyle(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'live-style',replyFormat);}
 
   async commitContext(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'context',replyFormat);}
-  async commitFieldIntent(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'field-intent',replyFormat);}
+  async commitFieldIntent(sessionId,clientId,input,replyFormat){
+    if(input?.direct===true){
+      const captured=clone(input);
+      if(Object.hasOwn(captured,'previewId'))throw Error('直接字段提交不能同时指定预览');
+      return this.#commitPlanned(sessionId,clientId,captured,'field-intent',replyFormat,'direct-field');
+    }
+    if(typeof input?.previewId!=='string'||!input.previewId.trim())throw Error('操作预览已失效，请重新预览');
+    return this.#commitPlanned(sessionId,clientId,input,'field-intent',replyFormat);
+  }
   async commitSourceAuthoring(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'source-authoring',replyFormat);}
 
   async commitCanvasLink(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'canvas',replyFormat);}
