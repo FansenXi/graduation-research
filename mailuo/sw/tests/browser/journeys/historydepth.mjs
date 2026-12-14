@@ -73,7 +73,7 @@ export async function run(ctx){
     await button('返回工作区首页').click();
     const warning=page.getByRole('dialog',{name:'未保存的修改'});
     await warning.or(recent).first().waitFor();
-    if(await warning.isVisible())await button('继续',warning).click();
+    if(await warning.isVisible())await button('返回首页',warning).click();
     await recent.waitFor();
   });
   await step('重新打开会话，确认仍在第15讲且可以撤销和重做',async()=>{

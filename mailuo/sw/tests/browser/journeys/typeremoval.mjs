@@ -138,7 +138,7 @@ export async function run(ctx){
     await button('返回工作区首页').click();
     const guard=page.getByRole('dialog',{name:'未保存的修改'});
     await guard.or(button('打开项目')).first().waitFor();
-    if(await guard.isVisible())await button('继续',guard).click();
+    if(await guard.isVisible())await button('返回首页',guard).click();
     await button('新建项目').waitFor();
   });
   await openProject(join(dir,'清理完成.mlproj'));

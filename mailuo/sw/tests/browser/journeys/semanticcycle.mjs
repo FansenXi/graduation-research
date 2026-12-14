@@ -35,7 +35,7 @@ export async function run({page,step,button,openProject,dir}){
     await button('返回工作区首页').click();
     const unsaved=dialog('未保存的修改');
     await unsaved.or(button('新建项目')).first().waitFor();
-    if(await unsaved.isVisible())await button('继续',unsaved).click();
+    if(await unsaved.isVisible())await button('返回首页',unsaved).click();
     await button('新建项目').waitFor();
   }
   async function clickLine(workspace){

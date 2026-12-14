@@ -248,7 +248,7 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('返回首页，保留刚才的工作区',async()=>{
     await button('返回工作区首页').click();
-    await button('继续',page.getByRole('dialog',{name:'未保存的修改'})).click();
+    await button('返回首页',page.getByRole('dialog',{name:'未保存的修改'})).click();
     await button('新建项目').waitFor();
   });
   await openProject(join(dir,'添加显示后.mlproj'));

@@ -29,7 +29,7 @@ export async function run({page,step,button,openProject,dir}){
       const next=button('新建项目');
       await warning.or(next).first().waitFor();
       assert.equal(await warning.isVisible(),edited,'仅内容与打开时不同才应提示未保存的修改');
-      if(edited)await button('继续',warning).click();
+      if(edited)await button('返回首页',warning).click();
       await button('新建项目').waitFor();
     });
   }

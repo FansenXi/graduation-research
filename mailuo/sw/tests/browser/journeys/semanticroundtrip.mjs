@@ -149,7 +149,7 @@ export async function run({page,button,openProject,step,dir}){
     await dialog('未保存的修改').getByText(/已请求副本.*未写回/).waitFor();
   });
   await step('确认继续，回到首页',async()=>{
-    await button('继续',dialog('未保存的修改')).click();
+    await button('返回首页',dialog('未保存的修改')).click();
     await button('新建项目').waitFor();
   });
   await openProject(copy);

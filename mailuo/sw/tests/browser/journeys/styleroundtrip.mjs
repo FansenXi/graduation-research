@@ -213,7 +213,7 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('从工作区回到首页',async()=>{
     await button('返回工作区首页').click();
-    await button('继续',page.getByRole('dialog',{name:'未保存的修改'})).click();
+    await button('返回首页',page.getByRole('dialog',{name:'未保存的修改'})).click();
     await button('新建项目').waitFor();
   });
   await openProject(copy);

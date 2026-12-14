@@ -86,7 +86,7 @@ export async function run(ctx){
     await button('返回工作区首页').click();
     const unsaved=page.getByRole('dialog',{name:'未保存的修改'});
     await unsaved.or(button('新建项目')).first().waitFor();
-    if(await unsaved.isVisible())await button('继续',unsaved).click();
+    if(await unsaved.isVisible())await button('返回首页',unsaved).click();
     await button('新建项目').waitFor();
   });
   const letter=fileURLToPath(new URL('../../../../docs/acceptance/evidence/relation-reference-20261123/reference/valid-citation-input.mlproj',import.meta.url));

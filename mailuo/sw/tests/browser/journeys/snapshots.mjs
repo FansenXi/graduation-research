@@ -85,7 +85,7 @@ export async function run({page,step,button,openProject,dir}){
   async function home(){
     await button('返回工作区首页').click();
     await warning.or(recent).first().waitFor();
-    if(await warning.isVisible())await button('继续',warning).click();
+    if(await warning.isVisible())await button('返回首页',warning).click();
     await recent.locator('.project-row__summary').waitFor();
   }
   async function revealHistory(){

@@ -55,6 +55,7 @@ import {applyLiveStyle,desiredLiveStyle,inspectLiveStyle,mergeLiveStyle,type Liv
 import {prepareViewInput,recoverViewInput} from './live-view-input';
 import {inspectLiveContextPin,type LiveContextPin} from './live-context-pin';
 import {LocalCheckpointMenu} from './LocalCheckpointMenu';
+import {ProjectExitDialog,type ProjectDestination} from './ProjectExitDialog';
 import {ProjectFileControls} from './ProjectFileControls';
 import {projectTransferLabel} from './project-copy-state';
 import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
@@ -364,10 +365,8 @@ function App(){
     if(canvasCreateDraftRef.current!==value){canvasCreateDraftRef.current=value;touchEditorDraft();}
     setCanvasCreateDraftValue(value);
   }
-  const [pendingNavigation,setPendingNavigation]=useState<'home'|'new'|'import'>();
+  const [pendingNavigation,setPendingNavigation]=useState<ProjectDestination>();
   const [pendingImportFile,setPendingImportFile]=useState<File>();
-  const cancelNavigation=useRef<HTMLButtonElement>(null);
-  useEffect(()=>{if(pendingNavigation)cancelNavigation.current?.focus();},[pendingNavigation]);
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
   useEffect(()=>{if(!fusionDraftDirty)return;const warn=(event:BeforeUnloadEvent)=>{if(allowNavigation.current)return;event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[fusionDraftDirty]);
   const [savingCitation,setSavingCitation]=useState(false);
@@ -4026,7 +4025,7 @@ function App(){
       allowNavigation.current=true;window.location.assign(window.location.pathname);
     }catch(error){setNotice(`无法确认项目状态。${String(error)}`);}
   }
-  function requestNavigation(action:'home'|'new'|'import',afterLive=false){
+  function requestNavigation(action:ProjectDestination,afterLive=false){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
@@ -4573,12 +4572,9 @@ function App(){
       <button type="button" onClick={()=>void importFile()}>导入副本</button>
       <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
     </section>}
-    {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
-      <p>{historyOutcome?'请先核对上次操作结果，再切换项目。':editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'编辑面板中有尚未生效的内容，继续会放弃它。':requestedCopy||projectFile?.issue?transferLabel:'项目文件尚未保存，当前内容保留在项目服务中。'}</p>
-      {pendingNavigation==='import'&&<p>导入会创建独立项目，原文件不会修改。</p>}
-      <button type="button" disabled={!!historyOutcome} onClick={()=>continueNavigation(pendingNavigation)}>{editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'放弃草稿并继续':'继续'}</button>
-      <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
-    </section>}
+    {pendingNavigation&&<ProjectExitDialog destination={pendingNavigation} project={projectFile} copy={requestedCopy}
+      unresolved={!!historyOutcome} draft={editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty}
+      onConfirm={continueNavigation} onCancel={()=>setPendingNavigation(undefined)}/>}
     {pendingDraftAction&&<section className="project-file-confirm" role="dialog" aria-label="未应用的编辑" onKeyDown={event=>{if(event.key==='Escape')setPendingDraftAction(undefined);}}>
       <p>当前编辑有尚未应用的内容。继续切换会放弃这些内容。</p>
       <button type="button" onClick={()=>{const {action}=pendingDraftAction;setPendingDraftAction(undefined);action();}}>{pendingDraftAction.intent==='close'?'放弃并关闭':'放弃并切换'}</button>
