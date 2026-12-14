@@ -7,14 +7,17 @@ import {chromium} from 'playwright-core';
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const bundle=await build({bundle:true,platform:'browser',write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'},
  plugins:[{name:'observe-composition',setup(api){
-  api.onLoad({filter:/spatial-engine\/src\/authored-spatial\.ts$/},async({path})=>{
+  api.onLoad({filter:/spatial-engine[\\/]src[\\/]authored-spatial\.ts$/},async({path})=>{
    const source=await readFile(path,'utf8');
    const declaration=/export function composePreparedAuthoredSpatial\([^)]*\)\s*:\s*AuthoredSpatialResult\s*\{/g;
    assert.equal(source.match(declaration)?.length,1);
+   return {loader:'ts',contents:source.replace(declaration,'$&globalThis.compositions++;')};
+  });
+  api.onLoad({filter:/spatial-engine[\\/]src[\\/]authored-layout-task\.ts$/},async({path})=>{
+   const source=await readFile(path,'utf8');
    const layout=/const layoutNow=\(\)=>\{/g;
    assert.equal(source.match(layout)?.length,1);
-   return {loader:'ts',contents:source.replace(declaration,'$&globalThis.compositions++;')
-     .replace(layout,'$&globalThis.placements++;')};
+   return {loader:'ts',contents:source.replace(layout,'$&globalThis.placements++;')};
   });
  }}],
  stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
@@ -22,11 +25,14 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   import {createRoot} from 'react-dom/client';
   import {flushSync} from 'react-dom';
   import {useVersionedAuthoredCanvas} from './apps/web-react/src/useAuthoredCanvas.ts';
+  import {planEditDisplayFocus} from './apps/web-react/src/edit-display-focus.ts';
   let current,prior;
   window.samples=[];window.compositions=0;window.placements=0;
   function App(){
+   const {selectedHiddenLayers,editNodeDisplayIdsByLayer}=planEditDisplayFocus(
+     current.workspace.view.authoredDisplay,current.selected?[{recordId:current.selected,nodeDisplayId:current.display}]:[]);
    const {scene,error}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
-     undefined,undefined,current.filter);
+     undefined,selectedHiddenLayers,current.filter??editNodeDisplayIdsByLayer,undefined,new Set());
    React.useLayoutEffect(()=>{
     window.samples.push({ready:!!scene,error,count:scene?.graph.nodes.filter(x=>x.kind==='record').length,
      selected:scene?.projection.nodes.filter(x=>x.state==='selected').map(x=>x.nodeDisplayId),
@@ -45,7 +51,7 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
      data:{editor,snapshot:{records:byId(data.records),relations:byId(data.relations),sources:byId(data.sources)},definitions:data.schema}};
    render();
   };
-  window.choose=(id)=>{current={...current,selected:id};render();};
+  window.choose=(id,display)=>{current={...current,selected:id,display};render();};
   window.filter=(ids)=>{current={...current,filter:ids?new Map([['layer:letters',new Set(ids)]]):undefined};render();};
   window.changeView=()=>{
    const view=structuredClone(current.workspace.view);view.authoredDisplay.layers[1].visible=false;
@@ -70,7 +76,7 @@ test('React selection reuses only the current projection and visibility or scope
   const last=()=>page.evaluate(()=>window.samples.at(-1));
   let sample=await last(),count=sample.compositions;
   assert.equal(sample.count,4);assert.deepEqual(sample.selected,[]);
-  await page.evaluate(()=>window.choose('person:a'));sample=await last();
+  await page.evaluate(()=>window.choose('person:a','node:a:letters'));sample=await last();
   assert.equal(sample.compositions,count);assert.equal(sample.graphShared,true);assert.equal(sample.positionsShared,true);
   assert.deepEqual(sample.selected.sort(),['node:a:letters','node:a:people']);
   await page.evaluate(()=>window.choose('person:b'));sample=await last();
@@ -84,6 +90,16 @@ test('React selection reuses only the current projection and visibility or scope
   await page.evaluate(()=>window.filter(null));sample=await last();assert.equal(sample.compositions,++count);assert.equal(sample.count,4);
   await page.evaluate(()=>window.changeView());sample=await last();
   assert.equal(sample.ready,true);assert.equal(sample.count,2);assert.equal(sample.graphShared,false);assert.equal(sample.compositions,++count);
+  await page.evaluate(()=>window.choose('person:a','node:a:people'));sample=await last();
+  assert.equal(sample.count,3);assert.equal(sample.compositions,++count);
+  assert.deepEqual(sample.selected.sort(),['node:a:letters','node:a:people']);
+  await page.evaluate(()=>window.choose('person:a','node:a:letters'));sample=await last();
+  assert.equal(sample.count,2);assert.equal(sample.compositions,++count);
+  assert.deepEqual(sample.selected,['node:a:letters']);
+  await page.evaluate(()=>window.filter([]));sample=await last();
+  assert.equal(sample.count,0);assert.equal(sample.compositions,++count,'a layer with no allowed displays is still a filter');
+  await page.evaluate(()=>window.filter(null));sample=await last();
+  assert.equal(sample.count,2);assert.equal(sample.compositions,++count);
   assert.equal(sample.placements,1,'visibility alone changed the layout');
   const x=sample.x;
   await page.evaluate(()=>window.moveDisplay());sample=await last();

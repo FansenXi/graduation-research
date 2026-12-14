@@ -2209,8 +2209,8 @@ function App(){
       const plan=await projectService.previewCanvasNode(current.view.id,{target,position:draft.position,name},draft.revision,ownsInput);
       await commitUnifiedHistory(current,{kind:'edit',operations:[]},ownsInput,undefined,undefined,input,undefined,()=>projectService.commitCanvasNode(plan),{kind:'record',id:plan.record.id,typeId:plan.record.typeId,fieldIds:Object.keys(plan.record.fields),wasNew:true});
       if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);setTypeId(plan.typeId);
-      renderId=JSON.stringify(['node-display',current.view.id,plan.displayId]);
-      setSelected(plan.recordId);setSelectedNodeRenderId(renderId);setNotice('已创建节点');};
+      renderId=selectSingleDisplay(current.view.id,plan.recordId,plan.displayId);
+      setNotice('已创建节点');};
     await (input?liveInputs.current.schedule(input,execute):execute());
     return renderId!;
   }
@@ -4581,13 +4581,19 @@ function App(){
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   const topicCanvas=useRef<HTMLElement>(null);
   const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore'}|undefined>(undefined);
+  // Publish the lead and its concrete display together. Otherwise selection
+  // reconciliation would project the new record with the old canvas selection.
+  function selectSingleDisplay(viewId:string,recordId:string,nodeDisplayId:string){
+    const renderId=nodeDisplayRenderId(viewId,nodeDisplayId);
+    const chosen=[{recordId,nodeDisplayId,renderId}];
+    canvasSelectionRef.current=chosen;setCanvasSelection(chosen);latestNodeDisplay.current=nodeDisplayId;
+    setSelected(recordId);setSelectedNodeRenderId(renderId);
+    return renderId;
+  }
   function selectAuthoredDisplay(node:AuthoredViewNodeDisplay,revealMode?:'record'|'explore'){
     if(!ws||!viewScopeId)return;
-    const renderId=nodeDisplayRenderId(ws.view.id,node.id);
-    const chosen=[{recordId:node.entityId,nodeDisplayId:node.id,renderId}];
     setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
-    canvasSelectionRef.current=chosen;setCanvasSelection(chosen);latestNodeDisplay.current=node.id;
-    setSelected(node.entityId);setSelectedNodeRenderId(renderId);
+    const renderId=selectSingleDisplay(ws.view.id,node.entityId,node.id);
     displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode}:undefined;
   }
   // Canvas focus is explicit. A clean record form can release its mode for a

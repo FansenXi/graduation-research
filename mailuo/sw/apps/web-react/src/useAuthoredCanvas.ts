@@ -12,6 +12,18 @@ import type {EditorPanelData} from './editor-panel-data.js';
 
 export type DisplayScope=ReadonlyMap<string,ReadonlySet<string>>;
 
+// A normal selection creates fresh empty sets. They impose no visibility
+// changes. A layer mapped to an empty set, or an explicit empty relation
+// filter within that layer, still suppresses its displays.
+function projectionScope(layers?:ReadonlySet<string>,nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>){
+  return {
+    selectedLayerIds:layers?.size?layers:undefined,
+    sessionNodeDisplayIdsByLayer:nodes?.size?nodes:undefined,
+    relationIds:nodes?.size?relations:undefined,
+    revealedNodeDisplayIds:revealed?.size?revealed:undefined,
+  };
+}
+
 /** Resolve the mask against the same immutable view that is going to be projected.
  * Unlisted layers keep the regular visibility policy. A missing participant is
  * filtered here, never removed from the prepared registry or its diagnostic data. */
@@ -40,9 +52,10 @@ export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
 
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
-  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,schema?:DomainSchema,
-  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>,
+  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,schema?:DomainSchema,
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,
 ){
+  const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<LayoutState>();
   const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
   useEffect(()=>{
@@ -84,8 +97,9 @@ type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
 /** Reuse geometry by layout key. A shared style resolver also requires
  * the same graph, display identities and style inputs in this view. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
-  data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
-  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,revealedNodeDisplayIds?:ReadonlySet<string>){
+  data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>){
+  const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<VersionedLayout>();
   const channel=useRef<CanvasLayoutChannel|undefined>(undefined);
   useEffect(()=>{
