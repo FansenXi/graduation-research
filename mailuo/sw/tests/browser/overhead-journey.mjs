@@ -128,12 +128,28 @@ await runReader(async({page,button,label,panel,frames,step,marker,press,down,zoo
   await down('printing',printing);
   await pair('printing');
 
-  // Click the actual destination marker. A button-only check would miss a
-  // foreground plane swallowing pointer input at the lower endpoint.
-  const landing=frames['resume-printing'].points.find(p=>p.name===halley&&p.title&&p.inside);
-  assert.ok(landing,'画布上找不到哈雷的落点');
-  await step('halley',['click','点下一层的哈雷标记',landing.x,landing.y],
-    ()=>page.mouse.click(landing.x,landing.y));
+  // Select the actual marker at the end of a downward link. A single
+  // click holds the current plane. Double-click to focus the destination.
+  async function visitMarker(key,name){
+    const before=Object.values(frames).at(-1);
+    const landing=before.points.find(p=>p.name===name&&p.title&&p.inside);
+    assert.ok(landing,'画布上找不到落点 '+name);
+    await step(key+'-selection',['click','点选下层标记 '+name,landing.x,landing.y],
+      ()=>page.mouse.click(landing.x,landing.y));
+    const picked=frames[key+'-selection'];
+    assert.equal(picked.selection,name);
+    assert.equal(picked.current,before.current);
+    assert.deepEqual(picked.camera,before.camera);
+    const point=picked.points.find(p=>p.id===landing.id);
+    assert.ok(point?.inside);
+    await step(key+'-center',['dblclick','双击进入下层 '+name,point.x,point.y],
+      ()=>page.mouse.dblclick(point.x,point.y));
+    const next=frames[key+'-center'];
+    assert.equal(next.current,landing.layer);
+    assert.equal(next.selection,name);
+    await press(key,'适配视图','恢复本层的完整取景');
+  }
+  await visitMarker('halley',halley);
   await pair('halley');
   const person=frames['resume-halley'].points.find(p=>p.selected);
   await zoom('descent','向下滚两格，中途停读',person.x,person.y);
@@ -160,7 +176,8 @@ await runReader(async({page,button,label,panel,frames,step,marker,press,down,zoo
   await press('overview-halley',pyramid,'回到四层总览');
   await marker('pyramid-white',white);
   await press('white',overhead,'从白光进入俯视');
-  await marker('prism',prism);
+  // Only an explicit route contributes a segment to the spatial trail.
+  await down('prism',prism);
   await down('newton',newton);
   await step('hover-next',['hover','预看下一步','向下读'],()=>button('向下读').hover());
   await press('details','详情','查看牛顿的其他去向');

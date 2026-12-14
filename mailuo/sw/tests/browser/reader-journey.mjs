@@ -119,11 +119,17 @@ async function openReader(page,url,file,dir,log){
   // Start by opening the text, then close it to compare full-width projections.
   // Locate it from the visible title in the last saved projection.
   async function marker(key,name,first=false){
-    const point=Object.values(frames).at(-1).points.find(p=>p.name===name&&p.title&&p.inside);
+    const before=Object.values(frames).at(-1);
+    const point=before.points.find(p=>p.name===name&&p.title&&p.inside);
     assert.ok(point,'找不到画面上带标题的标记 '+name);
-    await step(first?key+'-reading':key,['click','点标记 '+name,point.x,point.y],()=>page.mouse.click(point.x,point.y));
+    await step(first?key+'-selection':key,['click','点标记 '+name,point.x,point.y],()=>page.mouse.click(point.x,point.y));
     if(first){
-      assert.equal(await button('详情').getAttribute('aria-expanded'),'true','首次点标记应直接读到正文');
+      const picked=frames[key+'-selection'];
+      assert.equal(picked.selection,name);
+      assert.deepEqual(picked.camera,before.camera,'单击应保留镜头');
+      assert.equal(await button('详情').getAttribute('aria-expanded'),'false','单击应保留收起的详情栏');
+      await press(key+'-reading','详情','打开所选节点的正文');
+      assert.equal(await button('详情').getAttribute('aria-expanded'),'true');
       assert.ok(await page.getByRole('region',{name:'记录内容'}).getByRole('heading',{name}).isVisible());
       await press(key,'详情','主动收起详情，恢复完整画布');
     }
