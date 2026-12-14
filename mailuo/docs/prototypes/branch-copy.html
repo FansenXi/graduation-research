@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>脉络 · 多方关系复制</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#86e0cd;--line:#303b46;--quiet:#a5b4c2;--warm:#efc280;--surface:#151c24}
+body{margin:0;color:#e5edf2;background:#0c1116;font:15px/1.5 system-ui,sans-serif}
+header,main{max-width:1190px;width:94%;margin:auto}
+header,.row,footer,.choice,.foot,.subject{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:19px 0;border-bottom:1px solid var(--line)}header strong{color:var(--mint);font-size:19px}
+header span,.muted,.role,small{color:var(--quiet)}small,.role{font-size:13px}header button,.right{margin-left:auto}
+h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:.5px}h2{font-size:16px}h3{font-size:15px;font-weight:600}button,select{color:inherit;font:inherit;font-size:14px;cursor:pointer;background:#1d2732;border:1px solid #3e4c5b;border-radius:7px;padding:8px 13px}
+button:hover:enabled,select:hover{background:#293644;border-color:#687d8d}
+button:disabled{opacity:.43;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible+span{outline:2px solid var(--warm);outline-offset:3px}
+.top{margin:32px 0 21px;justify-content:space-between}
+section{border:1px solid var(--line);border-radius:12px;background:var(--surface);min-width:0;overflow:hidden}
+.layout{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+section>.row,footer{padding:15px 18px;min-height:64px}
+section>.row{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line);min-height:73px}
+.graph{height:clamp(274px,43vh,403px);position:relative;background:radial-gradient(#28323b 0.8px,transparent 1px) 1px 1px/22px 22px,#10161d;isolation:isolate}
+.graph svg{position:absolute;inset:0;z-index:-1;overflow:visible;width:100%;height:100%;pointer-events:none}
+.graph path{stroke:#708693;stroke-width:1.6;fill:none;vector-effect:non-scaling-stroke}
+.graph path.on{stroke:var(--mint)}.graph path.off{stroke-dasharray:5 5}
+.person,.hub{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-align:center}
+.person{background:#1a222d;min-width:clamp(86px,9vw,108px);border:1px solid #526374;border-radius:9px;padding:9px 10px;color:#cedbe3;font-size:16px}
+.person[aria-pressed=true],.person.result{background:#153432;border-color:#67ccbb;color:#defff9}
+.person[aria-pressed=true]:hover{background:#234741}
+.person .mark{display:inline-block;border:1.25px solid #6b7c8e;border-radius:50%;width:16px;height:16px;margin-right:7px;font-size:12px;vertical-align:2px;line-height:14px;font-weight:bold}
+.person[aria-pressed=true] .mark{background:var(--mint);color:#103127;border-color:var(--mint)}
+.person .role{display:block;margin-top:2px;font-size:12px}
+.hub{font-size:14px;line-height:1.55;border-radius:8px;padding:5px 11px;border:1px solid #576775;background:#1b2530;max-width:48%}
+.hub small{display:block;color:var(--warm);font-size:12px}
+.hub.issue{border-color:#a9895d;background:#30291f}
+.empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#9cabb7;font-size:14px}
+.empty i{font-style:normal;font-size:28px;opacity:.75}
+.primary:enabled{color:#092f2a;background:var(--mint);font-weight:600;border-color:var(--mint)}
+.primary:hover:enabled{background:#a4f0df}
+.ghost{border-color:transparent;background:none;color:#bbcbd5}
+kbd{color:inherit;opacity:.74;font:12px system-ui;margin-left:9px}
+#total,#clipboard{color:var(--mint);font-size:13px}#summary{font-size:13px;color:#c0d0db}
+#clipboard{padding-top:14px;min-height:38px}
+dialog{width:min(94vw,518px);max-height:92dvh;overflow:auto;color:inherit;background:#18212b;border:1px solid #435361;border-radius:14px;padding:0;box-shadow:0 22px 65px #0008}
+dialog::backdrop{background:#05090db0}
+dialog h2{font-size:19px;padding:22px 22px 4px}
+#decisions{padding:0 22px 16px}
+.item{padding:15px 0 4px}.item+.item{border-top:1px solid #3b4653;margin-top:14px}
+.subject{gap:7px;margin-bottom:10px}
+.line{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:6px 0}
+.line>span:first-child{min-width:58px;color:var(--quiet);font-size:13px}
+.line>span+span{display:flex;gap:5px;flex-wrap:wrap;flex:1}
+.line b{font-weight:500}.line i{font-style:normal;color:#97adb9;font-size:13px;margin-left:5px}
+.line.out b{color:var(--warm)}
+.foot{padding:14px 18px;border-top:1px solid var(--line);justify-content:flex-end;background:#141c24}
+.foot .ghost{margin-right:auto;padding-inline:4px}
+.effect{margin-top:13px;border-radius:7px;background:#0f1920;color:#b4e5de;font-size:14px;padding:10px 12px}
+.effect strong{display:block;margin-bottom:4px;font-weight:500;color:#9eafb9;font-size:12px}
+.item:has(input[value="skip"]:checked) .effect{opacity:.55;text-decoration:line-through}
+.effect em{color:var(--warm);font-style:normal}
+.choice{margin-top:12px;gap:6px}
+.choice label{flex:1;position:relative;cursor:pointer}
+.choice label span{display:block;font-size:14px;border:1px solid #43515e;text-align:center;border-radius:6px;padding:6px}
+.choice input{position:absolute;opacity:0}
+.choice input:checked+span{border-color:var(--mint);background:#163833;color:var(--mint)}
+@media(max-width:810px){.layout{grid-template-columns:1fr}.graph{height:282px}header{padding:12px 0}.top{margin:17px 0}h1{font-size:20px}footer,section>.row{padding:11px 12px;min-height:52px}#target:has(.empty){height:122px}.foot{padding:13px;gap:6px}.foot button{font-size:13px;padding:8px 9px}}
+@media(max-width:490px){kbd{display:none}.foot .ghost{width:100%;order:5}.foot button:not(.ghost){flex:1}header{font-size:13px}.person{min-width:79px;font-size:14px;padding:7px}.hub{font-size:13px;padding:5px 9px}.hub small{font-size:11px}.line{gap:6px}.graph{height:268px}}
+</style>
+<header><strong>脉络</strong><span>交互原型</span><button id="reset">重置示例</button></header>
+<main>
+<div class="top row"><h1>复制关系</h1><select id="example" aria-label="示例"><option value="letter">三人通信</option><option value="several">多条关系</option><option value="pair">两人通信</option></select></div>
+<div class="layout">
+<section aria-label="原图"><div class="row"><h2>原图</h2><span id="total" role="status"></span><button class="right ghost" id="all">全选</button></div>
+<div class="graph" id="source"></div>
+<footer><button class="primary" id="duplicate" aria-label="复制副本">复制副本<kbd>Ctrl C</kbd></button><button id="refer">复制引用</button></footer>
+</section>
+<section aria-label="目标图层"><div class="row"><h2>目标图层</h2><span id="summary"></span><button class="right ghost" id="undo" disabled>撤销粘贴</button></div>
+<div class="graph" id="target"></div>
+<footer><button id="paste" class="primary" disabled>粘贴</button></footer>
+</section>
+</div><div id="clipboard" role="status"></div>
+</main>
+<dialog id="confirm" aria-labelledby="title"><h2 id="title"></h2><div id="decisions"></div>
+<div class="foot"><button class="ghost" id="cancel" autofocus>取消并补选</button><button id="skip">跳过这条关系</button><button class="primary" id="keep">保留选中部分</button></div>
+</dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const names=['林秋','叶宁','陈冬','陆遥'];
+const mail={name:'通信',roles:[['发信人',[0]],['收件人',[1,2]]]};
+const cases={
+ letter:[mail],
+ pair:[{name:'通信',roles:[['发信人',[0]],['收件人',[1]]]}],
+ several:[mail,{name:'校勘',roles:[['主校',[1]],['校对',[0,3]]]}]
+};
+const participants=rel=>[...new Set(rel.roles.flatMap(([,ids])=>ids))];
+const count=rels=>[...new Set(rels.flatMap(participants))].sort();
+const restrict=(rel,selected)=>({...rel,roles:rel.roles.map(([role,ids])=>[role,ids.filter(id=>selected.includes(id))])});
+const missing=rel=>rel.roles.filter(([,ids])=>!ids.length).map(([role])=>role);
+const modes={duplicate:'副本',refer:'引用'};
+let selection,clipboard,pending,pastes;
+const source=()=>cases[$('example').value];
+const selected=()=>count(source()).filter(id=>selection.has(id));
+function plan(mode){
+ const ids=selected(),complete=[],partial=[];
+ for(const rel of source()){
+  const all=participants(rel),inside=restrict(rel,ids),n=participants(inside).length;
+  if(!n)continue;
+  if(n===all.length)complete.push(rel);
+  else if(all.length>2)partial.push({rel,inside,omitted:all.filter(id=>!ids.includes(id))});
+ }
+ return {mode,ids,complete,partial};
+}
+function renderGraph(host,ids,rels,editing){
+ const two=rels.length===2,points=new Map();
+ const positions=ids.length===4?[[26,16],[74,16],[26,84],[74,84]]:
+  ids.length===3?[[50,15],[25,84],[75,84]]:
+  ids.length===2?[[50,16],[50,84]]: [[50,rels.length?15:50]];
+ ids.forEach((id,i)=>points.set(id,positions[i]));
+ const pos=([x,y])=>'left:'+x+'%;top:'+y+'%';
+ const edges=[],hubs=[];
+ rels.forEach((rel,i)=>{
+  const xy=two?[i?74:26,50]:[50,50];
+  for(const id of participants(rel)){
+   const [x,y]=points.get(id);
+   edges.push('<path class="'+(!editing||selection.has(id)?'on':'off')+'" d="M'+x+' '+y+' L'+xy.join(' ')+'"/>');
+  }
+  const issue=rel.note||'';
+  hubs.push('<div class="hub '+(issue?'issue':'')+'" style="'+pos(xy)+'">'+rel.name+(issue?'<small>'+issue+'</small>':'')+'</div>');
+ });
+ const nodes=ids.map(id=>{
+  const role=rels.length===1?rels[0].roles.find(([,people])=>people.includes(id))?.[0]:null;
+  const person=names[id]+(role?'<span class="role">'+role+'</span>':'');
+  const style='style="'+pos(points.get(id))+'"';
+  if(!editing)return '<div class="person result" '+style+'>'+person+'</div>';
+  const on=selection.has(id);
+  return '<button class="person" '+style+' aria-label="'+names[id]+'" title="'+(role||names[id])+'" data-id="'+id+'" aria-pressed="'+on+'"><span class="mark" aria-hidden="true">'+(on?'✓':'')+'</span>'+person+'</button>';
+ });
+ host.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+edges.join('')+'</svg>'+hubs.join('')+nodes.join('');
+}
+function updateSource(){
+ const ids=count(source());
+ $('total').textContent='已选 '+selection.size+' / '+ids.length;
+ $('all').textContent=selection.size===ids.length?'取消全选':'全选';
+ $('duplicate').disabled=$('refer').disabled=!selection.size;
+ renderGraph($('source'),ids,source(),true);
+}
+function result(){
+ const last=pastes.at(-1);
+ $('undo').disabled=!last;
+ $('summary').textContent=last?modes[last.mode]+' · '+last.ids.length+' 个节点 · '+last.rels.length+' 条关系':'';
+ if(last)renderGraph($('target'),last.ids,last.rels,false);
+ else $('target').innerHTML='<div class="empty"><i aria-hidden="true">◇</i>尚未粘贴</div>';
+}
+function updateClipboard(){
+ $('paste').disabled=!clipboard;
+ $('paste').textContent='粘贴'+(clipboard?modes[clipboard.mode]:'');
+ $('clipboard').textContent=clipboard?'剪贴板 · '+modes[clipboard.mode]+' · '+clipboard.ids.map(i=>names[i]).join('、')+' · '+clipboard.rels.length+' 条关系':'';
+}
+function finish(request,keep){
+ const {mode,ids,complete,partial}=request;
+ const rels=partial.flatMap(({rel,inside},i)=>{
+  if(!keep.has(i))return [];
+  const absent=missing(inside);
+  const note=mode==='refer'?'显示 '+participants(inside).length+' / '+participants(rel).length+' 人':
+    absent.length?'待补'+absent.join('、'):'';
+  return [{...inside,note}];
+ });
+ clipboard={mode,ids,rels:[...complete,...rels]};
+ pending=null;
+ if($('confirm').open)$('confirm').close();
+ updateClipboard();
+}
+function describe(rel,ids){
+ return rel.roles.flatMap(([role,people])=>people.filter(id=>ids.includes(id)).map(id=>'<b>'+names[id]+'<i>'+role+'</i></b>')).join('　');
+}
+function begin(mode){
+ if(!selection.size||$('confirm').open)return;
+ const request=plan(mode);
+ if(!request.partial.length){finish(request,new Set());return;}
+ pending=request;
+ const many=request.partial.length>1;
+ const outside=new Set(request.partial.flatMap(it=>it.omitted));
+ $('title').textContent=many?request.partial.length+' 条关系有未选参与者':outside.size+' 位参与者未选中';
+ $('decisions').innerHTML=request.partial.map(({rel,inside,omitted},i)=>{
+  const label=mode==='refer'?'引用 · 仅显示选中部分，原关系仍有 '+participants(rel).length+' 人':'副本 · 保留 '+participants(inside).length+' 人';
+  const effect=inside.roles.map(([role,people])=>{
+   if(people.length)return people.map(id=>names[id]).join('、');
+   return mode==='refer'?'（'+role+'未显示）':'<em>待补'+role+'</em>';
+  }).join(rel.name==='通信'?'　→　':'　与　');
+  return '<div class="item"><div class="subject"><h3>'+rel.name+'</h3></div>'+
+   '<div class="line"><span>已选</span><span>'+describe(rel,request.ids)+'</span></div>'+
+   '<div class="line out"><span>未选</span><span>'+describe(rel,omitted)+'</span></div>'+
+   '<div class="effect"><strong>'+label+'</strong>'+effect+'</div>'+
+   (many?'<div class="choice" role="group" aria-label="'+rel.name+'">'+
+    '<label><input type="radio" name="item'+i+'" value="keep"><span>保留选中部分</span></label>'+
+    '<label><input type="radio" name="item'+i+'" value="skip"><span>跳过这条关系</span></label></div>':'')+'</div>';
+ }).join('');
+ $('skip').hidden=many;
+ $('keep').textContent=many?'确认复制'+modes[mode]:'保留选中部分';
+ $('keep').disabled=many;
+ $('confirm').showModal();
+}
+function cancel(){
+ const id=pending?.partial[0].omitted[0];pending=null;
+ $('confirm').close();
+ $('source').querySelector('[data-id="'+id+'"]')?.focus();
+}
+function reset(){
+ selection=new Set([0,1]);pending=null;clipboard=null;pastes=[];
+ updateSource();updateClipboard();result();
+}
+$('source').onclick=e=>{
+ const b=e.target.closest('[data-id]');if(!b)return;
+ const id=Number(b.dataset.id);
+ if(selection.has(id))selection.delete(id);else selection.add(id);
+ updateSource();$('source').querySelector('[data-id="'+id+'"]').focus();
+};
+$('all').onclick=()=>{const ids=count(source());selection=new Set(ids.length===selection.size?[]:ids);updateSource()};
+$('example').onchange=reset;
+$('reset').onclick=()=>{$('example').value='letter';reset()};
+$('duplicate').onclick=()=>begin('duplicate');
+$('refer').onclick=()=>begin('refer');
+$('cancel').onclick=cancel;
+$('confirm').oncancel=e=>{e.preventDefault();cancel()};
+$('decisions').onchange=()=>{$('keep').disabled=$('decisions').querySelectorAll('input:checked').length!==pending.partial.length};
+$('keep').onclick=()=>{
+ const chosen=new Set();
+ pending.partial.forEach((item,i)=>{if(pending.partial.length===1||$('decisions').querySelector('input[name="item'+i+'"]:checked')?.value==='keep')chosen.add(i)});
+ finish(pending,chosen);
+};
+$('skip').onclick=()=>finish(pending,new Set());
+$('paste').onclick=()=>{if(clipboard){pastes.push(clipboard);result();$('target').scrollIntoView({block:'nearest'})}};
+$('undo').onclick=()=>{pastes.pop();result()};
+document.addEventListener('keydown',e=>{
+ if($('confirm').open||e.defaultPrevented||e.repeat||e.isComposing||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.target.closest('select,input'))return;
+ const k=e.key.toLowerCase();
+ if(k==='c'&&selection.size&&!window.getSelection().toString()){e.preventDefault();begin('duplicate')}
+ if(k==='v'&&clipboard){e.preventDefault();$('paste').click()}
+});
+reset();
+</script>
+</html>
