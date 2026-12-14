@@ -39,19 +39,39 @@ function checkedRevision(value:number):number{
   if(!Number.isSafeInteger(value)||value<0)throw Error('invalid workspace revision');
   return value;
 }
+// Registry getters return a private copy. Reuse it only within a synchronous
+// validation pass on a fixed schema, never across operations or transactions.
+function validationTypes(schema:SchemaRegistry){
+  function lookup<T>(read:(id:string)=>T|undefined){
+    const types=new Map<string,T>();
+    return (id:string)=>{
+      if(types.has(id))return types.get(id);
+      const type=read(id);
+      if(type)types.set(id,type);
+      return type;
+    };
+  }
+  return {
+    getRecordType:lookup(id=>schema.getRecordType(id)),
+    getRelationType:lookup(id=>schema.getRelationType(id))
+  };
+}
 /** Validate typed field references after record and relation schemas have been validated. */
 export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:SchemaRegistry,options:{skipSources?:boolean}={}):void {
+  checkGraphReferences(snapshot,validationTypes(schema),!!options.skipSources);
+}
+function checkGraphReferences(snapshot:GraphSnapshot,schema:ReturnType<typeof validationTypes>,skipSources:boolean):void{
   for(const record of snapshot.records.values()){
     const type=schema.getRecordType(record.typeId)!;
-    checkFieldReferences(snapshot,'record',record,type.fields,!options.skipSources);
+    checkFieldReferences(snapshot,'record',record,type.fields,!skipSources);
   }
   for(const relation of snapshot.relations.values()){
     const type=schema.getRelationType(relation.typeId)!;
-    checkFieldReferences(snapshot,'relation',relation,type.fields??[],!options.skipSources);
+    checkFieldReferences(snapshot,'relation',relation,type.fields??[],!skipSources);
     for(const semantic of relation.mailuoSemantics?.items??[]){
       const semanticType=schema.getRelationType(semantic.relationTypeId);
       if(!semanticType)throw Error(`relation ${relation.id}: missing semantic relation type ${semantic.relationTypeId}`);
-      if(!options.skipSources){
+      if(!skipSources){
         const issues=sourceReferenceIssues(semantic.fields,semanticType.fields??[],snapshot.sources);
         if(issues.length)throw Error(`relation ${relation.id} semantic ${semantic.id}: ${issues.join('; ')}`);
       }
@@ -72,7 +92,11 @@ export class WorkspaceEditor {
   get canRedo(){return this.future.length>0;}
   transact(operations:EditOperation[]):TransactionResult {
     if(!operations.length)throw Error('empty transaction');
-    const draft:WorkingState={snapshot:cloneSnapshot(this.state.snapshot),schema:new SchemaRegistry(this.state.schema.toJSON())};
+    // Every edit below replaces the entire affected row. Copy the indexes
+    // for rollback and share untouched private rows with the prior revision.
+    const base=this.state.snapshot;
+    const draft:WorkingState={snapshot:{revision:base.revision,records:new Map(base.records),
+      relations:new Map(base.relations),sources:new Map(base.sources)},schema:new SchemaRegistry(this.state.schema.toJSON())};
     const changed:string[]=[];
     for(const op of operations){
       if(op.type==='schema.migrate'){
@@ -102,7 +126,7 @@ export class WorkspaceEditor {
             if(Object.prototype.hasOwnProperty.call(fields,dest))throw Error(`conflicting destination field ${dest}`);
             fields[dest]=value;
           }
-          for(const [key,value] of Object.entries(defaults))if(!Object.prototype.hasOwnProperty.call(fields,key))fields[key]=value;
+          for(const [key,value] of Object.entries(defaults))if(!Object.prototype.hasOwnProperty.call(fields,key))fields[key]=copy(value);
           const updated=copy(old);updated.schemaVersion=next.version;updated.fields=fields;updated.revision=(old.revision??0)+1;
           if(old.mailuoFieldSources!==undefined){
             const links=readFieldSources(old.mailuoFieldSources,current.fields);
@@ -207,6 +231,7 @@ export class WorkspaceEditor {
         throw Error(`duplicate direct relation for endpoint pair: ${owner} and ${relation.id}; fuse semantic claims before editing`);
       if(!owner)endpointOwners.set(key,relation.id);
     }
+    const finalTypes=validationTypes(draft.schema),priorTypes=validationTypes(this.state.schema);
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
     for(const r of draft.snapshot.relations.values()){
@@ -225,7 +250,7 @@ export class WorkspaceEditor {
           if(item.sourceIds!==undefined&&(!Array.isArray(item.sourceIds)||item.sourceIds.some(id=>typeof id!=='string'||!id.trim())||
             new Set(item.sourceIds).size!==item.sourceIds.length||item.sourceIds.some(id=>!draft.snapshot.sources.has(id))))
             throw Error(`relation ${r.id} semantic ${item.id}: invalid or missing source IDs`);
-          const type=draft.schema.getRelationType(item.relationTypeId);
+          const type=finalTypes.getRelationType(item.relationTypeId);
           if(!type||type.version!==item.schemaVersion)throw Error(`relation ${r.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
           const semantic={id:r.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields,mailuoRelationCompletion:item.completion};
           if(relationEndpointUniquenessKey(semantic)!==relationEndpointUniquenessKey(r))
@@ -236,16 +261,16 @@ export class WorkspaceEditor {
         }
       }
     }
-    validateGraphFieldReferences(draft.snapshot,draft.schema,{skipSources:true});
+    checkGraphReferences(draft.snapshot,finalTypes,true);
     for(const [id,record] of draft.snapshot.records){
-      const previous=this.state.snapshot.records.get(id),type=draft.schema.getRecordType(record.typeId)!;
+      const previous=this.state.snapshot.records.get(id),type=finalTypes.getRecordType(record.typeId)!;
       if(record.mailuoFieldSources===undefined)continue;
       const links=readFieldSources(record.mailuoFieldSources,type.fields);
       if(!links){
         if(JSON.stringify(record.mailuoFieldSources)!==JSON.stringify(previous?.mailuoFieldSources))throw Error('字段文献关联包含无法识别的数据');
         continue;
       }
-      const oldType=previous&&this.state.schema.getRecordType(previous.typeId);
+      const oldType=previous&&priorTypes.getRecordType(previous.typeId);
       const old=previous&&oldType?readFieldSources(previous.mailuoFieldSources,oldType.fields):undefined;
       const migration=operations.find(op=>op.type==='schema.migrate'&&op.value.next.id===record.typeId);
       const rename=migration?.type==='schema.migrate'?migration.value.rename??{}:{};
@@ -260,8 +285,8 @@ export class WorkspaceEditor {
       const entries=kind==='record'?draft.snapshot.records:draft.snapshot.relations;
       for(const [id,r] of entries){
         const previous=kind==='record'?this.state.snapshot.records.get(id):this.state.snapshot.relations.get(id);
-        const type=kind==='record'?draft.schema.getRecordType(r.typeId):draft.schema.getRelationType(r.typeId);
-        const oldType=previous&&(kind==='record'?this.state.schema.getRecordType(previous.typeId):this.state.schema.getRelationType(previous.typeId));
+        const type=kind==='record'?finalTypes.getRecordType(r.typeId):finalTypes.getRelationType(r.typeId);
+        const oldType=previous&&(kind==='record'?priorTypes.getRecordType(previous.typeId):priorTypes.getRelationType(previous.typeId));
         const fields=(type?.fields??[]).filter(field=>!!sourceReferenceKind(field)&&(!previous||previous.typeId!==r.typeId||
           oldType?.fields.find(old=>old.id===field.id)?.dataType!==field.dataType||
           JSON.stringify(previous.fields[field.id])!==JSON.stringify(r.fields[field.id])));
@@ -280,7 +305,13 @@ export class WorkspaceEditor {
   checkpoint(){return {snapshot:this.snapshot,schema:this.schema.toJSON(),history:copy(this.history)};}
   /** Full offline session: retained undo/redo states remain restorable after reload. */
   exportSession(){
-    const encode=(s:WorkingState)=>({schema:s.schema.toJSON(),records:[...s.snapshot.records.values()],relations:[...s.snapshot.relations.values()],sources:[...s.snapshot.sources.values()],revision:s.snapshot.revision});
+    // Export each revision independently so editing an exported row cannot
+    // mutate the editor or a different revision in the serialized session.
+    const encode=(s:WorkingState)=>{
+      const snapshot=cloneSnapshot(s.snapshot);
+      return {schema:s.schema.toJSON(),records:[...snapshot.records.values()],relations:[...snapshot.relations.values()],
+        sources:[...snapshot.sources.values()],revision:snapshot.revision};
+    };
     return {format:'mailuo-session',formatVersion:this.options.allowIncompleteRelations?2:1,current:encode(this.state),past:this.past.map(encode),future:this.future.map(encode),history:copy(this.history)};
   }
   static restoreSession(input:ReturnType<WorkspaceEditor['exportSession']>):WorkspaceEditor{

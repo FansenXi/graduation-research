@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {decodeWorkspaceV3,decodeWorkspaceVersioned,parseExactJson,validateWorkspaceV3Json} from '../../dist/package-io/src/index.js';
+import {inspectAuthoredDisplay,ViewEditor} from '../../dist/view-engine/src/index.js';
+import {prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
+import {requireJsonValue} from '../../dist/workspace-commands/src/versioned-batch.js';
+
+const input=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+const fresh=()=>({...structuredClone(input),formatVersion:'0.5.3',exchange:{format:'mailuo-exchange',version:1}});
+const rename=raw=>({type:'record.upsert',value:{...raw.records[0],fields:{name:'校订'}}});
+
+test('compact and formatted JSON paths enforce the same exact key and number rules',()=>{
+  const value=JSON.parse('{"title":"天文","__proto__":{"size":3},"notes":[1e-20,null]}');
+  for(const text of [JSON.stringify(value),JSON.stringify(value)+'\n',JSON.stringify(value,null,2)])
+    assert.deepEqual(parseExactJson(text),value);
+  for(const text of ['{"x":1,"x":1}','{ "k" : 0,"\\u006b":1 }','[{"x":1,"x":2}]\n'])
+    assert.throws(()=>parseExactJson(text),/duplicate JSON key/);
+  for(const token of ['-0','9007199254740993','1e999','0.12345678901234567890'])
+    assert.throws(()=>parseExactJson('{"x":'+token+'}\n'),/cannot be preserved/);
+});
+
+test('V3 validation and editable decoding check the same metadata, graph, display and references',async()=>{
+  assert.equal(await validateWorkspaceV3Json(JSON.stringify(fresh())),undefined);
+  for(const [mutate,pattern] of [
+    [w=>w.exchange.version=2,/unsupported workspace.exchange/],
+    [w=>w.views[0].authoredDisplay.nodeDisplays.push(w.views[0].authoredDisplay.nodeDisplays[0]),/duplicate node display/],
+    [w=>w.views[0].authoredDisplay.layers[0].mailuoLayerDepth={future:true},/invalid authored layer depth/],
+    [w=>w.relations[0].roles.author=['absent'],/dangling ref/],
+    [w=>w.sources=[],/source:letter/],
+    [w=>w.contexts=[{}],/context/i],
+  ]){
+    const w=fresh();mutate(w);
+    for(const check of [validateWorkspaceV3Json,decodeWorkspaceV3,decodeWorkspaceVersioned])
+      await assert.rejects(check(JSON.stringify(w)),pattern);
+  }
+});
+
+test('strict data checks reject hidden and lossy inputs without invoking getters',async()=>{
+  let calls=0;
+  const getter={};Object.defineProperty(getter,'value',{get(){calls++;return 1;},enumerable:true});
+  const cycle={};cycle.self=cycle;
+  const shared={items:[1,2]};
+  assert.equal(requireJsonValue([shared,shared]),JSON.stringify([shared,shared]));
+  for(const val of [getter,cycle,{[Symbol()]:1},Object.create(null),Object.assign([1],{note:2}),[1,,3],Infinity,-0,1n,undefined]){
+    const w=fresh();w.extra=val;
+    await assert.rejects(prepareVersionedWorkspaceBatch(w,[rename(w)]),/JSON|symbol keys|cycle|array properties|missing/);
+  }
+  assert.equal(calls,0);
+  for(const field of ['workspace','operations','options']){
+    const w=fresh(),ops=[rename(w)],options={preview:true};
+    const pending=prepareVersionedWorkspaceBatch(w,ops,options);
+    if(field==='workspace')w.views[1].label='变更';
+    if(field==='operations')ops[0].value.fields.name='变更';
+    if(field==='options')options.preview=false;
+    await assert.rejects(pending,/input changed/);
+  }
+});
+
+test('public snapshots, undo and exported revisions isolate untouched graph rows and migrated defaults',async()=>{
+  const w=fresh(),{raw,editor,views}=await decodeWorkspaceV3(JSON.stringify(w));
+  raw.relations[0].roles.author.length=0;
+  views[0].authoredDisplay.layers[0].name='外部标题';
+  assert.deepEqual(editor.snapshot.relations.get('relation:letter'),w.relations[0]);
+  assert.deepEqual(raw.views,w.views);
+  const first=rename(w);
+  editor.transact([first]);
+  first.value.fields.name='外部修改';
+  const exported=editor.exportSession();
+  exported.current.records[0].fields.name='修改导出内容';
+  exported.current.records[1].fields.name='修改共享记录';
+  exported.current.relations[0].roles.sender.length=0;
+  exported.current.sources[0].title='修改来源';
+  assert.deepEqual(exported.past[0].records,w.records);
+  assert.deepEqual(exported.past[0].relations,w.relations);
+  assert.deepEqual(exported.past[0].sources,w.sources);
+  assert.equal(editor.snapshot.records.get('person:a').fields.name,'校订');
+  assert.equal(editor.undo(),true);
+  assert.deepEqual([...editor.snapshot.records.values()],w.records);
+  assert.deepEqual([...editor.snapshot.relations.values()],w.relations);
+  assert.equal(editor.redo(),true);
+  assert.deepEqual(editor.snapshot.records.get('person:b'),w.records[1]);
+  assert.deepEqual(editor.snapshot.sources.get('source:letter'),w.sources[0]);
+  const before=editor.snapshot;
+  assert.throws(()=>editor.transact([rename(w),{type:'record.delete',id:'person:b'}]),/referenced by relation/);
+  assert.deepEqual(editor.snapshot,before);
+  const old=w.schema.recordTypes[0],defaults={note:{names:['初稿']}};
+  editor.transact([{type:'schema.migrate',value:{next:{...old,version:2,fields:[...old.fields,{id:'note',dataType:'object'}]},defaults}}]);
+  defaults.note.names.length=0;
+  assert.deepEqual(editor.snapshot.records.get('person:b').fields.note.names,['初稿']);
+  assert.equal(editor.undo(),true);assert.deepEqual(editor.snapshot,before);
+});
+
+test('batch view changes retain draft isolation and still run final graph diagnosis',async()=>{
+  const w=fresh(),view=w.views[0],original=structuredClone(w);
+  const inspection=inspectAuthoredDisplay(view);
+  inspection.config.layers.length=0;
+  assert.deepEqual(w,original);
+  const edit=name=>({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'label',value:name}]});
+  const batch=await prepareVersionedWorkspaceBatch(w,[edit('草稿'),rename(w),edit('定稿')]);
+  assert.equal(batch.workspace.views[0].label,'定稿');
+  assert.deepEqual(batch.workspace.views[1],w.views[1]);
+  assert.deepEqual(batch.changes.map(c=>c.kind),['record','view']);
+  batch.changes[1].after.value.authoredDisplay.layers.length=0;
+  assert.deepEqual(batch.workspace.views[0].authoredDisplay,view.authoredDisplay);
+  const broken=structuredClone(view.authoredDisplay);
+  broken.nodeDisplays[1].entityId='missing';
+  const editBroken={...edit(''),operations:[{type:'view.setting',key:'authoredDisplay',value:broken}]};
+  await assert.rejects(prepareVersionedWorkspaceBatch(w,[rename(w),editBroken]),/invalid references/);
+  const {editor}=await decodeWorkspaceV3(JSON.stringify(w));
+  const target=new ViewEditor(view);
+  assert.throws(()=>target.transact(editBroken.operations,editor.snapshot),/invalid references/);
+  assert.deepEqual(target.view,view);
+  assert.deepEqual(w,original);
+});

@@ -345,16 +345,16 @@ function parseStyleOperation(op:Record<string,unknown>,where:string,clear:boolea
 }
 /** Shared by the workspace batch and the CLI: one property set/clear keeps every other style value intact. */
 export function applyViewStyleOperation(editor:ViewEditor,op:ViewStyleSetOperation|ViewStyleClearOperation,graph?:AuthoredDisplayGraph):void{
-  const before=inspectAuthoredStyles(editor.view),clear=op.type==='view.style.clear';
-  const next=applyAuthoredStyleEdit(editor.view,{...(op.kind?{kind:op.kind}:{}),clear,target:op.target,property:op.property,
+  const view=editor.view,before=inspectAuthoredStyles(view),clear=op.type==='view.style.clear';
+  const next=applyAuthoredStyleEdit(view,{...(op.kind?{kind:op.kind}:{}),clear,target:op.target,property:op.property,
     ...(clear?{}:{value:op.value})});
   if(before.status==='authored'&&same(before.config,next))return;
   editor.transact([{type:'view.setting',key:AUTHORED_STYLES_KEY,value:next}],graph);
 }
 /** Selector changes retain the rule's style and use the same view transaction checks. */
 export function applyViewNodeRuleOperation(editor:ViewEditor,op:ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation,graph?:AuthoredDisplayGraph):void{
-  const before=inspectAuthoredStyles(editor.view);
-  const next=applyAuthoredNodeRuleEdit(editor.view,op.type==='view.style.rule.set'
+  const view=editor.view,before=inspectAuthoredStyles(view);
+  const next=applyAuthoredNodeRuleEdit(view,op.type==='view.style.rule.set'
     ?{action:'set',ruleId:op.ruleId,priority:op.priority,match:op.match}
     :{action:'remove',ruleId:op.ruleId});
   if(before.status==='authored'&&same(before.config,next))return;
@@ -565,13 +565,13 @@ async function prepareNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBat
     throw Error('named snapshot must be restored by the browser before editing');
   if(!operation||operation.type!=='record.delete-linked.batch'||Object.keys(operation).some(key=>!['type','items'].includes(key))||
     !Array.isArray(operation.items)||!operation.items.length)throw Error('invalid node deletion batch');
-  const ids=new Set<string>();
+  const ids=new Set<string>(),records=decoded.editor.snapshot.records;
   for(const item of operation.items){
     if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim()||
       Object.keys(item).some(key=>!['id','expectedRevision'].includes(key)))throw Error('invalid node deletion batch item');
     if(ids.has(item.id))throw Error(`duplicate node deletion ${item.id}`);ids.add(item.id);
     if(item.expectedRevision!==undefined&&(!Number.isSafeInteger(item.expectedRevision)||item.expectedRevision<0))throw Error('invalid expected record revision');
-    const record=decoded.editor.snapshot.records.get(item.id);
+    const record=records.get(item.id);
     if(!record)throw Error(`missing record ${item.id}`);
     if(item.expectedRevision!==undefined&&(record.revision??0)!==item.expectedRevision)throw Error('stale record revision');
   }
@@ -805,7 +805,8 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='view.style.rule.set'&&op.type!=='view.style.rule.remove'&&op.type!=='context.upsert');
   const before=editor.snapshot,beforeSchema=editor.schema.toJSON();
   if(graphOperations.length)executeGraphBatch(editor,graphOperations);
-  const after=editor.snapshot,afterSchema=editor.schema.toJSON();
+  const after=graphOperations.length?editor.snapshot:before;
+  const afterSchema=graphOperations.some(op=>op.type.startsWith('schema.'))?editor.schema.toJSON():beforeSchema;
   const targets=new Map<string,{kind:GraphKind;id:string}>();
   for(const op of graphOperations){
     if(op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'){
@@ -846,11 +847,13 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   if(viewOperations.length){
     const implicit=views.length===0;
     const startingViews=workspaceStartingViews(views);
-    const viewEditors=new Map(startingViews.map(view=>[view.id,new ViewEditor(view)]));
-    const touched=new Set<string>();
+    const startingById=new Map(startingViews.map(view=>[view.id,view]));
+    const viewEditors=new Map<string,ViewEditor>();
     for(const op of viewOperations){
-      const target=viewEditors.get(op.viewId);
-      if(!target)throw Error(`view ${op.viewId} not found`);
+      const origin=startingById.get(op.viewId);
+      if(!origin)throw Error(`view ${op.viewId} not found`);
+      const target=viewEditors.get(op.viewId)??new ViewEditor(origin);
+      viewEditors.set(op.viewId,target);
       if(op.type==='view.edit'){
         try{assertViewEditOperationOrder(op.operations);}
         catch(error){
@@ -888,12 +891,11 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       }
       else if(op.type==='view.style.set'||op.type==='view.style.clear')applyViewStyleOperation(target,op,after);
       else applyViewNodeRuleOperation(target,op,after);
-      touched.add(op.viewId);
     }
     const changedViews=new Map<string,ViewDefinition>();
-    for(const id of touched){
-      const previous=startingViews.find(view=>view.id===id)!;
-      const next=viewEditors.get(id)!.view;
+    for(const [id,editor] of viewEditors){
+      const previous=startingById.get(id)!;
+      const next=editor.view;
       if(same(previous,next))continue;
       changedViews.set(id,next);
       changes.push({kind:'view',id,before:implicit?{present:false}:{present:true,value:structuredClone(previous)},
