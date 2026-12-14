@@ -3632,9 +3632,13 @@ function App(){
       }else{
         const plan=await projectService.previewLayerAction(viewId,inspected.status==='absent'?initialLayerPreview?.previewId:undefined,action);
         if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
-        const confirmed=plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false;
-        if(plan.requiresConfirmation.length&&!confirmed)throw Error('已取消启用自动排布。');
-        await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan,confirmed));
+        const discard=plan.requiresConfirmation.length&&action.type==='set-layout'&&action.mode==='auto'
+          ?versionedCanvas.prepareAutomatic(action.id):undefined;
+        try{
+          const confirmed=plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false;
+          if(plan.requiresConfirmation.length&&!confirmed)throw Error('已取消启用自动排布。');
+          await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan,confirmed));
+        }catch(error){discard?.();throw error;}
       }
       const result=inspectAuthoredDisplay(latestWorkspace.current!.view);
       if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');

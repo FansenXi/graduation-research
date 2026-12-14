@@ -6,7 +6,7 @@ import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
 import type {Workspace} from './workspace.js';
-import {CanvasLayoutChannel,canvasLayoutTask} from './canvas-layout-channel.js';
+import {CanvasLayoutChannel,canvasLayoutTask,type PreparedLayout} from './canvas-layout-channel.js';
 import {planCanvas,type CanvasPlan} from './visibility-plan.js';
 import type {EditorPanelData} from './editor-panel-data.js';
 
@@ -96,11 +96,16 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   },[scope]);
   const [failure,setFailure]=useState<{token:object;message:string}>();
   const committed=useRef<(CanvasPlan&{placed:ReusableAuthoredLayout['layout']})|undefined>(undefined);
+  const preview=useRef<{scope:string;token:object;prepared:PreparedLayout}|undefined>(undefined);
   const request=useMemo(()=>{
     if(!scope||!workspace||!data)return;
     try{
       const next=planCanvas(scope,workspace,data,measureAuthoredLayoutLabels,committed.current);
-      if(next)return {next,plan:next.plan,token:{}};
+      if(next){
+        const pending=preview.current;
+        const prepared=pending?.scope===scope&&pending.prepared.key===next.plan.base.layoutKey?pending.prepared:undefined;
+        return {next,plan:next.plan,token:{},prepared};
+      }
     }catch(error){return {error:String(error)};}
   },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
   const plan=request?.plan;
@@ -110,7 +115,7 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   // plan so toggling visibility does not lay out hidden layers again.
   const last=committed.current;
   const cached=plan&&last?.scope===scope&&last?.plan.base.layoutKey===plan.base.layoutKey?last.placed:
-    plan&&previous?.layoutKey===plan.base.layoutKey?previous.layout:undefined;
+    plan&&previous?.layoutKey===plan.base.layoutKey?previous.layout:request?.prepared?.layout;
   // A completely local placement can be published with the edited data.
   // Keep expensive or solver-dependent layout outside the render phase.
   const immediate=useMemo(()=>{
@@ -124,8 +129,17 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   const hit=!!placed;
   // Never publish speculative inputs or a stale async result to a new render.
   useLayoutEffect(()=>{
+    if(preview.current?.token!==request?.token)preview.current=undefined;
     committed.current=placed&&request?.next?{...request.next,placed}:undefined;
   },[placed,request]);
+  function prepareAutomatic(layerId:string){
+    const source=committed.current;
+    if(!source||!scope||source.scope!==scope||source.plan!==request?.plan)return;
+    const prepared=channel.current?.prepareAutomatic(source,layerId);
+    if(!prepared)return;
+    const entry=preview.current={scope,token:request.token,prepared};
+    return ()=>{if(preview.current===entry)preview.current=undefined;};
+  }
   useEffect(()=>{
     if(!scope){
       setLayout(undefined);setFailure(undefined);return;
@@ -135,8 +149,8 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     let active=true;
     // The effect owns scheduling. A superseded scope or revision cannot
     // publish either a layout or an error over the new request.
-    const work=owner&&next?owner.run(plan.base.layoutKey,()=>canvasLayoutTask(next))
-      .then(value=>value||!active?value:plan.layout(previous)):plan.layout(previous);
+    const job=request.prepared?.result??(owner&&next?owner.run(plan.base.layoutKey,()=>canvasLayoutTask(next)):undefined);
+    const work=job?job.then(value=>value||!active?value:plan.layout(previous)):plan.layout(previous);
     void work.then(value=>{
       if(active&&value)setLayout({scope,value:{status:'authored',layoutKey:plan.base.layoutKey,layout:value}});
     },error=>{if(active)setFailure({token:request.token,message:String(error)});});
@@ -158,5 +172,5 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
     [unselectedScene,selectedId]);
   const error=request?.error??immediate?.error??(failure&&failure.token===request?.token?failure.message:undefined);
-  return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous};
+  return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous,prepareAutomatic};
 }

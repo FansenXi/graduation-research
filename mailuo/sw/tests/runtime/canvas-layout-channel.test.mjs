@@ -5,8 +5,8 @@ import {receiveMessageOnPort} from 'node:worker_threads';
 import {readFile} from 'node:fs/promises';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {planAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
-import {solveAuthoredLayout} from '../../dist/spatial-engine/src/authored-layout-task.js';
-import {setAuthoredLayerDepth} from '../../dist/view-engine/src/index.js';
+import {authoredLayoutKey,solveAuthoredLayout} from '../../dist/spatial-engine/src/authored-layout-task.js';
+import {planAuthoredLayerLayout,setAuthoredLayerDepth} from '../../dist/view-engine/src/index.js';
 
 const code=await build({entryPoints:['apps/web-react/src/canvas-layout-channel.ts'],bundle:true,format:'esm',write:false});
 const {CanvasLayoutChannel,canvasLayoutTask}=await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].contents).toString('base64'));
@@ -94,4 +94,46 @@ test('transferred geometry matches the full local layout with hidden displays, h
   assert.deepEqual(actual,expected);
   assert.ok(actual.hubMembers.size>0);
   assert.equal(plan.base.config.nodeDisplays[0].position.opaque,'preserve');
+});
+
+test('idle preparation uses exactly the committed geometry, never mutates a manual view or replaces active work',async t=>{
+  const input=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+  const view=structuredClone(input.views[0]),snapshot=importPack(input).editor.snapshot;
+  const config=view.authoredDisplay,layer=config.layers[0].id;
+  let labels;
+  const makePlan=()=>planAuthoredSpatial({view,snapshot,schema:input.schema,measureLabels:raw=>labels=raw});
+  const plan=makePlan(),canvas={plan,labels},before=structuredClone(plan.base.config);
+  const {channel,read,complete}=fake();
+  t.after(()=>channel.close());
+  const prepared=channel.prepareAutomatic(canvas,layer);
+  assert.equal(channel.prepareAutomatic(canvas,config.layers[1].id),undefined);
+  assert.equal(prepared.layout,undefined);
+  assert.deepEqual(plan.base.config,before);
+  assert.deepEqual(view,input.views[0]);
+  const [{task}]=read();
+  assert.equal(authoredLayoutKey(task),prepared.key);
+  view.authoredDisplay=planAuthoredLayerLayout(config,layer,'auto');
+  const actual=makePlan();
+  assert.equal(actual.base.layoutKey,prepared.key);
+  assert.equal(channel.run(prepared.key,()=>assert.fail('restarted the same calculation')),prepared.result);
+  for(const mutate of [
+    t=>t.viewId+='other',t=>t.unitScale*=2,t=>t.config.layers.reverse(),
+    t=>t.config.layers[0].mailuoLayerDepth={depth:4},
+    t=>t.config.nodeDisplays.at(-1).position.x++,
+    t=>t.config.nodeDisplays[1].mailuoParentDisplayId=t.config.nodeDisplays[0].id,
+    t=>t.graph.edges.pop(),t=>t.labels.nodes.values().next().value.width++,
+    t=>t.labels.edges.set(t.graph.edges[0].renderId,{width:42,height:14,scope:'branch'}),
+  ]){
+    const changed=structuredClone(task);mutate(changed);
+    assert.notEqual(authoredLayoutKey(changed),prepared.key);
+  }
+  complete(0,await solveAuthoredLayout(task));
+  const result=await prepared.result;
+  assert.equal(prepared.layout,result);
+  assert.deepEqual(result,await actual.layout());
+  assert.deepEqual(plan.base.config,before);
+  assert.equal(read().length,1);
+  assert.equal(channel.prepareAutomatic({plan:actual,labels},layer),undefined);
+  channel.close();
+  assert.equal(channel.prepareAutomatic(canvas,layer),undefined);
 });

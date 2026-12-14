@@ -6,7 +6,7 @@ import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,explicitAuthoredL
   checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
-import {solveAuthoredLayout} from './authored-layout-task.js';
+import {authoredLayoutKey,solveAuthoredLayout} from './authored-layout-task.js';
 import {refineAuthoredLayout} from './authored-layout-refinement.js';
 import {resolveAuthoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
@@ -123,17 +123,8 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
   const styles=prepareAuthoredStyles(view,snapshot,{schema:input.schema});
   const resolvedLabels=resolveAuthoredLayoutLabels(full.config.layers,full.projection,snapshot,presentation,styles,input.schema);
   const labelMetrics=input.labelMetrics??(input.measureLabels?input.measureLabels(resolvedLabels):resolvedLabels);
-  // Recompute for topology, position or a changed label footprint; selection,
-  // visibility and the reader's camera do not change the layout.
-  const layoutKey=JSON.stringify([view.id,spatial.unitScale,
-    full.config.layers.map(layer=>{const raw=layer as unknown as Record<string,unknown>;return [layer.id,raw.mailuoLayoutMode,raw.mailuoLayerDepth];}),
-    full.config.nodeDisplays.map(node=>[node.id,node.layerId,node.position,node.mailuoParentDisplayId]),
-    full.projection.nodes.map(node=>node.kind==='record'
-      ?[node.kind,node.renderId,node.nodeDisplayId,node.layerId]
-      :[node.kind,node.renderId,node.displayId,node.layerId,node.memberRenderIds]),
-    full.projection.edges.map(edge=>[edge.renderId,edge.relationId,edge.displayId,edge.source,edge.target]),
-    [...labelMetrics.nodes].map(([id,label])=>[id,label.width,label.height]),
-    [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
+  const task={viewId:view.id,config:full.config,graph:full.projection,unitScale:spatial.unitScale,labels:labelMetrics};
+  const layoutKey=authoredLayoutKey(task);
   const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
   const refine=(raw:AuthoredDisplayLayout)=>refineAuthoredLayout(full.config,full.projection,raw,spatial.unitScale,labelMetrics);
   const layoutNow=()=>{
@@ -147,8 +138,7 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
     return raw&&refine(raw);
   };
   const layout=async(previous?:ReusableAuthoredLayout)=>previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
-    await solveAuthoredLayout({viewId:view.id,config:full.config,graph:full.projection,unitScale:spatial.unitScale,labels:labelMetrics},
-      previous?.status==='authored'?previous.layout:undefined);
+    await solveAuthoredLayout(task,previous?.status==='authored'?previous.layout:undefined);
   return {status:'authored',base,registry:{projection:full.projection,styles},layoutNow,layout};
 }
 

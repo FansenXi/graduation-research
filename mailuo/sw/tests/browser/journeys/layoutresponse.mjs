@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {config,download,load,settle} from '../authoring/files.mjs';
 import {edgeResponse} from './edge-response-probe.mjs';
 
-export async function run(ctx){
+export async function run(ctx,{immediate=false}={}){
   const {page,button,dir,openProject,step}=ctx,measure=edgeResponse(ctx);
   const source=new URL('../../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
   const bytes=await readFile(source),copy=join(dir,'逐层排布.mlproj');
@@ -35,7 +35,7 @@ export async function run(ctx){
   const changed=[];
   for(const layer of layers){
     if(!nodeDisplays.some(n=>n.layerId===layer.id&&n.position))continue;
-    await step('在「'+layer.name+'」的图层设置里勾选自动排布，检查确认窗',async()=>{
+    const ask=async()=>{
       await button('「'+layer.name+'」的更多操作').click();
       await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
       assert.equal(await editor.getByLabel('图层名称',{exact:true}).inputValue(),layer.name);
@@ -45,8 +45,8 @@ export async function run(ctx){
         complete:{kind:'visible',selector:prompt}},()=>toggle.click());
       assert.equal(preview.requests.filter(r=>r.operation.startsWith('commit')).length,0);
       await dialog.waitFor();
-    });
-    await step('确认「'+layer.name+'」自动排布，核对勾选状态和新一帧',async()=>{
+    };
+    const apply=async()=>{
       const confirm=button('启用自动排布',dialog);
       const sample=await measure(confirm,{name:layer.name+' · 确认',event:'click',
         feedback:{kind:'hidden',selector:prompt},feedbackName:'dialog-closed',
@@ -68,7 +68,14 @@ export async function run(ctx){
       const total=nodeDisplays.length;
       assert.equal(await page.locator('.canvas-status-count').innerText(),
         inView+' 个可见节点'+(inView<total?' / 共 '+total+' 个':''));
-    });
+    };
+    if(immediate){
+      // No screenshot or artificial reading interval between the two clicks.
+      await step('勾选「'+layer.name+'」自动排布后立即确认，核对新一帧',async()=>{await ask();await apply();});
+    }else{
+      await step('在「'+layer.name+'」的图层设置里勾选自动排布，检查确认窗',ask);
+      await step('确认「'+layer.name+'」自动排布，核对勾选状态和新一帧',apply);
+    }
   }
   assert.ok(changed.length>=2);
   let all;

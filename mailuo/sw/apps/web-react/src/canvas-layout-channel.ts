@@ -1,5 +1,6 @@
 import type {AuthoredDisplayLayout} from '../../../packages/layout-engine/src/authored-layout.js';
-import type {AuthoredLayoutTask} from '../../../packages/spatial-engine/src/authored-layout-task.js';
+import {authoredLayoutKey,type AuthoredLayoutTask} from '../../../packages/spatial-engine/src/authored-layout-task.js';
+import {planAuthoredLayerLayout} from '../../../packages/view-engine/src/authored-layer-layout.js';
 import type {CanvasPlan} from './visibility-plan.js';
 
 export type LayoutRequest={id:number;task:AuthoredLayoutTask};
@@ -9,14 +10,14 @@ type Pending={id:number;key:string;result:Promise<Outcome>;resolve:(value:Outcom
 
 /** The projection already contains complete hub membership. Drop workspace
  * data, label text, style metadata and opaque extension payloads at the port. */
-export function canvasLayoutTask({plan:{base,registry},labels}:CanvasPlan):AuthoredLayoutTask{
+export function canvasLayoutTask({plan:{base,registry},labels}:CanvasPlan,config=base.config):AuthoredLayoutTask{
   const {nodes,edges}=registry.projection;
-  const layers=base.config.layers.map(layer=>{
+  const layers=config.layers.map(layer=>{
     const {id,name,visible,mailuoLayoutMode}=layer;
     const depth='mailuoLayerDepth' in layer?{mailuoLayerDepth:layer.mailuoLayerDepth}:{};
     return {id,name,visible,mailuoLayoutMode,...depth};
   });
-  const nodeDisplays=base.config.nodeDisplays.map(({id,entityId,layerId,mailuoParentDisplayId,position})=>({
+  const nodeDisplays=config.nodeDisplays.map(({id,entityId,layerId,mailuoParentDisplayId,position})=>({
     id,entityId,layerId,mailuoParentDisplayId,position:position&&{x:position.x,y:position.y},
   }));
   return {viewId:base.view.id,unitScale:base.unitScale,config:{layers,nodeDisplays},graph:{nodes,edges},labels:{
@@ -24,6 +25,8 @@ export function canvasLayoutTask({plan:{base,registry},labels}:CanvasPlan):Autho
     edges:new Map([...labels.edges].map(([id,{width,height,scope}])=>[id,{width,height,scope}])),
   }};
 }
+
+export type PreparedLayout={key:string;result:Promise<Outcome>;layout?:AuthoredDisplayLayout};
 
 /** A single owner per canvas scope. Keep at most one active computation and
  * one waiting input. Only the latest subscriber may publish the answer. */
@@ -35,6 +38,20 @@ export class CanvasLayoutChannel {
   private serial=0;
   private closed=false;
   constructor(private readonly create:()=>Worker){}
+
+  /** While a confirmed preview is on screen, the idle solver can work on
+   * its geometry. The job has no authority to publish a scene or an edit. */
+  prepareAutomatic(canvas:CanvasPlan,layerId:string):PreparedLayout|undefined{
+    if(this.closed||this.active||this.waiting)return;
+    const config=planAuthoredLayerLayout(canvas.plan.base.config,layerId,'auto');
+    const task=canvasLayoutTask(canvas,config),key=authoredLayoutKey(task);
+    if(key===canvas.plan.base.layoutKey)return;
+    const prepared:PreparedLayout={key,result:this.run(key,()=>task)};
+    // A matching committed render consumes the original promise, including
+    // errors. Rejection of an unaccepted preview cannot change the UI.
+    void prepared.result.then(layout=>{prepared.layout=layout;},()=>{});
+    return prepared;
+  }
 
   run(key:string,task:()=>AuthoredLayoutTask):Promise<Outcome>{
     if(this.closed)return Promise.resolve(undefined);
