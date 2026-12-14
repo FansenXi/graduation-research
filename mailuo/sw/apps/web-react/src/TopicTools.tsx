@@ -62,6 +62,8 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
   const busy=!!owner,saving=owner?.control===dialog;
   const ref=useRef<HTMLDialogElement>(null);
   const target=dialog.action==='copy'?undefined:dialog.target;
+  const stale=!recovery&&!!target&&(dialog.revision!==props.revision||nodes.get(target.id)?.entityId!==target.entityId);
+  const alert=stale?'原主题已变化，请返回画布重新选择。':error||recovery?.message;
   const [name,setName]=useState(target?.mailuoParentDisplayId&&dialog.action==='parent'?target.mailuoParentDisplayId:'');
   const [choices,setChoices]=useState<CopyData['decisions']>({});
   const [composing,setComposing]=useState(false);
@@ -77,7 +79,7 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
     dialog.action==='parent'?name!==(target?.mailuoParentDisplayId??''):!!name.trim();
   function confirm(event:FormEvent){
     event.preventDefault();
-    if(busy||composing)return;
+    if(busy||composing||stale)return;
     if(recovery)recover();
     else if(ready)submit(name,choices);
   }
@@ -85,7 +87,7 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
     onCancel={event=>{event.preventDefault();if(!busy)cancel();}}>
     <form onSubmit={confirm}>
       <h2 id="topic-heading">{heading}</h2>
-      {target&&<strong>{props.recordName(target.entityId)}</strong>}
+      {target&&!stale&&<strong>{props.recordName(target.entityId)}</strong>}
       {dialog.action==='copy'?dialog.partial.map(item=>{
         const missing=item.missing.map(({recordId,role})=>props.recordName(recordId)+'（'+props.roleName(item.relationId,role)+'）');
         const keepDisabled=dialog.data.mode==='duplicate'&&item.incomplete&&props.workspace?.formatVersion!=='0.5.3';
@@ -101,19 +103,19 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
             dialog.data.mode==='reference'?<p>仅显示选中分支，仍引用原关系。</p>:
             item.incomplete&&<p>保留后，缺少必需角色的副本会标为“待补”。</p>}
         </fieldset>;
-      }):dialog.action==='parent'?<select aria-label="上级主题" value={name} disabled={busy||!!recovery} onChange={event=>setName(event.target.value)}>
+      }):dialog.action==='parent'?<select aria-label="上级主题" value={name} disabled={busy||stale||!!recovery} onChange={event=>setName(event.target.value)}>
         <option value="">无上级</option>
         {[...nodes.values()].filter(n=>n.layerId===target!.layerId&&!ids.has(n.id)).map(n=>
           <option key={n.id} value={n.id}>{props.recordName(n.entityId)}</option>)}
-      </select>:<input type="text" aria-label="主题名称" placeholder="主题名称" value={name} disabled={busy} readOnly={!!recovery}
+      </select>:<input type="text" aria-label="主题名称" placeholder="主题名称" value={name} disabled={busy} readOnly={stale||!!recovery}
         onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}
         onKeyDown={e=>{if(e.key==='Enter'&&(e.repeat||e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault();}}
         onChange={event=>setName(event.target.value)}/>}
-      {(error||recovery)&&<p role="alert">{error||recovery?.message}</p>}
-      <footer><button type="button" disabled={busy} onClick={cancel}>{recovery?'关闭':dialog.action==='copy'?'取消复制':'取消'}</button>
-        <button className="primary" type="submit" disabled={busy||composing||(recovery?recovery.busy:!ready)}
+      {alert&&<p role="alert">{alert}</p>}
+      <footer><button type="button" disabled={busy} onClick={cancel}>{recovery||stale?'关闭':dialog.action==='copy'?'取消复制':'取消'}</button>
+        {!stale&&<button className="primary" type="submit" disabled={busy||composing||(recovery?recovery.busy:!ready)}
           aria-busy={saving||undefined} data-edit-pending={saving||undefined}>
-          {recovery?(saving?'正在核对…':'重新读取项目'):saving?'正在保存…':dialog.action==='copy'?'确认复制':dialog.action==='parent'?'确定':'添加'}</button></footer>
+          {recovery?(saving?'正在核对…':'重新读取项目'):saving?'正在保存…':dialog.action==='copy'?'确认复制':dialog.action==='parent'?'确定':'添加'}</button>}</footer>
     </form>
   </dialog>;
 }
@@ -150,11 +152,15 @@ export function useTopicTools(props:Props){
       // Keep the draft, never silently reapply it to a changed hierarchy.
       interrupted.current=undefined;
       const next=dialog.action!=='copy'&&result.config?.nodeDisplays.find(n=>n.id===dialog.target.id);
+      const op=pending.op;
+      const parentId=op.type==='topic.edit'&&op.action==='parent'&&op.parentId;
+      const parent=parentId&&result.config?.nodeDisplays.find(n=>n.id===parentId);
       if(dialog.action!=='copy'&&next&&next.entityId===dialog.target.entityId&&
+        (!parentId||parent&&parent.layerId===next.layerId&&parent.entityId===group?.nodes.get(parentId)?.entityId)&&
         next.layerId===dialog.target.layerId&&next.mailuoParentDisplayId===dialog.target.mailuoParentDisplayId){
         setPrompt({...dialog,target:next,revision:result.revision});
         setError('操作未提交。请核对内容后再提交。');
-      }else setError('原主题已变化，请返回画布重新选择。');
+      }
     }finally{release();}
   }
   function open(action:'child'|'sibling'|'parent'){
@@ -267,5 +273,7 @@ export function useTopicTools(props:Props){
     {pasteAction}
   </div>;
   return {tools,pasteAction,shortcut,clear:()=>setClipboard(undefined),
-    prompt:dialog&&group&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group.nodes} ids={group.ids} cancel={close}/>};
+    // A peer can undo or remove the target. The author still owns the
+    // text until they close the dialog, even with no selection left.
+    prompt:dialog&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={group?.ids??new Set()} cancel={close}/>};
 }
