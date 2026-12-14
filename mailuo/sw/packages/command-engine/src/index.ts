@@ -41,7 +41,8 @@ function checkedRevision(value:number):number{
 }
 // Registry getters return a private copy. Reuse it only within a synchronous
 // validation pass on a fixed schema, never across operations or transactions.
-function validationTypes(schema:SchemaRegistry){
+type FieldSchema=Pick<SchemaRegistry,'getRecordType'|'getRelationType'>;
+function validationTypes(schema:FieldSchema){
   function lookup<T>(read:(id:string)=>T|undefined){
     const types=new Map<string,T>();
     return (id:string)=>{
@@ -57,7 +58,7 @@ function validationTypes(schema:SchemaRegistry){
   };
 }
 /** Validate typed field references after record and relation schemas have been validated. */
-export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:SchemaRegistry,options:{skipSources?:boolean}={}):void {
+export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:FieldSchema,options:{skipSources?:boolean}={}):void {
   checkGraphReferences(snapshot,validationTypes(schema),!!options.skipSources);
 }
 function checkGraphReferences(snapshot:GraphSnapshot,schema:ReturnType<typeof validationTypes>,skipSources:boolean):void{

@@ -206,3 +206,20 @@ test('one frozen history pass rechecks changed schema, view, graph references, s
   await assert.rejects(validate(Object.freeze({...base,extra:{mutable:true}})),/immutable/);
   assert.equal(base.records[0].fields.name,input.records[0].fields.name);
 });
+
+test('a history pass resolves the latest validated type version and never reuses another schema with the same IDs',async()=>{
+  const {createFrozenWorkspaceValidatorV3}=await import('../../dist/package-io/src/index.js');
+  const validate=createFrozenWorkspaceValidatorV3(),first=fresh();
+  const type=first.schema.relationTypes[0],latest={...structuredClone(type),version:type.version+1};
+  first.schema.relationTypes.push(latest);
+  first.relations.forEach(r=>r.schemaVersion=latest.version);
+  type.fields.find(field=>field.id==='source_id').dataType='string';
+  const other=structuredClone(first);
+  other.schema.relationTypes.at(-1).fields.find(field=>field.id==='source_id').dataType='string';
+  for(const sample of [first,other])sample.sources=[];
+  for(const sample of [first,other,first]){
+    const control=validateWorkspaceV3Json(JSON.stringify(sample)),check=validate(freezeData(sample));
+    if(sample===first)await Promise.all([assert.rejects(check,/source:letter/),assert.rejects(control,/source:letter/)]);
+    else await Promise.all([control,check]);
+  }
+});

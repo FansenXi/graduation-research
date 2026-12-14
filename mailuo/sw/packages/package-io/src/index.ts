@@ -23,8 +23,20 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
 // registry belongs exclusively to this pass. All graph-dependent rules are
 // still evaluated against each snapshot's own records, relations and sources.
 interface FrozenChecks {
-  registry?:{definition:DomainSchema;value:SchemaRegistry};
+  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof frozenFields>};
   views:WeakSet<ViewDefinition>;
+}
+// Called only after registration has checked every definition and enforced
+// increasing versions. The last definition per ID is active. These lookups
+// never return a mutable value and are confined to this validation pass.
+function frozenFields(schema:DomainSchema){
+  if(!Array.isArray(schema?.recordTypes)||!Array.isArray(schema.relationTypes))return;
+  const records=new Map(schema.recordTypes.map(t=>[t.id,t]));
+  const relations=new Map(schema.relationTypes.map(t=>[t.id,t]));
+  return {
+    getRecordType:(id:string)=>records.get(id),
+    getRelationType:(id:string)=>relations.get(id)
+  };
 }
 function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean,checks?:FrozenChecks){
  if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
@@ -37,7 +49,8 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
  }
  const prior=checks?.registry;
  const schema=prior&&prior.definition===pack.schema?prior.value:new SchemaRegistry(pack.schema);
- if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema};
+ if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema,fields:frozenFields(pack.schema)};
+ const fields=checks?.registry?.fields??schema;
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
@@ -56,7 +69,7 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
        semanticIds.add(item.id);
        if(item.sourceIds!==undefined&&(!Array.isArray(item.sourceIds)||item.sourceIds.some(id=>!snapshot.sources.has(id))||
          new Set(item.sourceIds).size!==item.sourceIds.length))throw Error(`relation ${relation.id} semantic ${item.id}: invalid or missing source IDs`);
-       const type=schema.getRelationType(item.relationTypeId);
+       const type=fields.getRelationType(item.relationTypeId);
        if(!type||type.version!==item.schemaVersion)throw Error(`relation ${relation.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
        const semantic={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields,mailuoRelationCompletion:item.completion};
        const semanticValidation=schema.validateRelation(semantic,snapshot.records,{allowIncomplete});
@@ -550,7 +563,7 @@ async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIn
     }
   }
   const {snapshot,schema}=graph;
-  validateGraphFieldReferences(snapshot,schema);
+  validateGraphFieldReferences(snapshot,checks?.registry?.fields??schema);
   const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
   const contexts=contextCopy?contextCopy.contexts:raw.contexts;
   const contextVersions=contextCopy?contextCopy.contextVersions:raw.contextVersions;
