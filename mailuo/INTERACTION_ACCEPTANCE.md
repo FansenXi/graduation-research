@@ -1,5 +1,15 @@
 # 脉络交互复验 · 2026-12-13
 
+## 2026-12-14 · 编辑响应、历史读写与内存分配
+
+在 `sw` 目录运行 `npm run build:project`。用独立空目录保存截图。示例命令为 `MAILUO_EDGE=/usr/bin/chromium MAILUO_EXPECT_FEEDBACK=1 node tests/browser/journeys/run.mjs editresponse /tmp/mailuo-edit-check 1440`。以下场景将命令中的旅程名替换为对应名称，每次从首页开始。
+
+- `editresponse` 由文件选择器打开牛顿副本，显隐小事件、撤销、重做，再测试延迟回复、重复点击、拒绝和下载。测时只取前六步编辑。检查目录、节点集合及投影序号。以 `visibilityrepair` 破坏回复、`visibilityreplay` 丢弃回包，验证最终只发生一次变更。
+- `topicresponse` 新建观测项目，按 Tab 与 Enter 添加三组共十二个主题。逐项验证新几何、完整标题、画布焦点和一次提交，最后下载核对父子关系。
+- `topiccontinue`、`topicbranch`、`topicmove`、`branchpartial` 覆盖连续编辑、跨层与跨图、折叠、检索、独立复制、引用和多方关系。用 `editfocus`、`pickcenter`、`fieldenter`、`immediatefield`、`linkreach`、`clipboardcycle` 和 1024 宽的 `create` 检查视窗、字段、关系、批量操作和恢复。
+
+记录按钮反馈、响应结束、目标投影首次发布和后续动画帧观察。新增主题另计满足标题完整可见且画布已获得输入焦点的时间。截图在该步测量之后保存。
+
 ## 2026-12-14 · 视图主题、分支复制与性能归因
 
 从首页进入。脚本位于 sw/tests/browser/journeys，使用 run.mjs 传入流程名、独立证据目录和视口宽度。操作通过画布、键盘和可见控件完成，导出文件和只读诊断用于断言。
