@@ -2,7 +2,8 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSna
 import {layoutAuthoredDisplays,layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {topicChildren,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,explicitAuthoredLayerLayoutMode,
+  checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
 import {refineAuthoredLayout} from './authored-layout-refinement.js';
@@ -137,6 +138,38 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
       refine,
     });
   return {status:'authored',base,registry:{projection:full.projection,styles},layoutNow,layout};
+}
+
+type LayerPlacement=Exclude<PreparedAuthoredSpatial,{status:'authored'}>|
+  {status:'authored';unitScale:number;layout:Pick<AuthoredDisplayLayout,'nodePositions'>};
+
+/** A project transaction needs the pre-edit node coordinates to pin the layer
+ * transforms. With every displayed record already positioned on a manual
+ * layer, neither hub placement nor label refinement can change those points.
+ * Preserve the complete solver and refinement for any unconstrained layer. */
+export async function prepareAuthoredLayerPositions(
+  input:Pick<PrepareAuthoredSpatialInput,'view'|'snapshot'|'schema'>):Promise<LayerPlacement>{
+  const {view,snapshot,schema}=input;
+  const config=view[AUTHORED_DISPLAY_KEY];
+  if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(config)&&config.nodeDisplays.every(node=>node.position)){
+    // A legacy layer with saved coordinates is manual unless explicitly automatic.
+    const occupied=new Set(config.nodeDisplays.map(node=>node.layerId));
+    if(config.layers.every(layer=>!occupied.has(layer.id)||explicitAuthoredLayerLayoutMode(layer)!=='auto')){
+      // Project even partially displayed relations. A branch can have a
+      // diagnostic without affecting the validity of the fixed coordinates.
+      const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+      if(full.status!=='authored')return full;
+      const {unitScale}=parseSpatialConfig(view);
+      parseVisuals(view);
+      resolvePresentation(schema,view);
+      if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
+      const raw=layoutWithoutSolver(view.id,full.config,full.projection);
+      if(raw)return {status:'authored',unitScale,layout:{nodePositions:raw.nodePositions}};
+    }
+  }
+  const prepared=await prepareAuthoredSpatial(input);
+  if(prepared.status!=='authored')return prepared;
+  return {status:'authored',unitScale:prepared.unitScale,layout:{nodePositions:prepared.layout.nodePositions}};
 }
 
 /** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */

@@ -37,7 +37,7 @@ import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
 import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
-import {prepareAuthoredSpatial,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
+import {prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
 
 const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -253,7 +253,7 @@ async function planLayerAction(session,clientId,current,intent){
     next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true,mailuoLayoutMode:action.autoLayout===false?'manual':'auto'}]};
   }else if(action.type==='set-layout'){
     if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
-    const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+    const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
     if(prepared.status!=='authored')throw Error('图层排布不可用。');
     next=planAuthoredLayerLayout(lockMissingLayerSpaces(before,prepared,action.id),action.id,action.mode,prepared.layout.nodePositions);
   }else if(action.type==='visibility'){
@@ -387,7 +387,7 @@ async function planCanvasNodeAction(current,intent,createId){
   if(before.status==='authored'&&plan.input.display.kind==='node'){
     const layerId=plan.input.display.layerId,layer=before.config.layers.find(l=>l.id===layerId);
     if(layer&&!Object.hasOwn(layer,'mailuoLayerSpace')&&authoredLayerModeOf(before.config,layerId)==='manual'){
-      const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+      const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
       if(prepared.status!=='authored')throw Error('图层排布不可用。');
       config={...config,layers:lockMissingLayerSpaces(before.config,prepared,layerId).layers};
     }
@@ -897,7 +897,7 @@ export class LocalProjectAuthority {
         [...groups.keys()].some(id=>modes.get(id)!=='manual')||[...positions.values()].some(point=>point==null);
       let prepared;
       if(needsLayout){
-        prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+        prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
         if(prepared.status!=='authored')throw Error('图层排布不可用');
       }else{
         parseSpatialConfig(view);parseVisuals(view);resolvePresentation(decoded.schema.toJSON(),view);
@@ -945,7 +945,7 @@ export class LocalProjectAuthority {
       const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')throw Error('图层不可用');
       const op=intent.operation,move=previewNodeDisplayMove(view,decoded.snapshot,op);
       const layer=inspected.config.layers.find(item=>item.id===op.targetLayerId);if(!layer)throw Error('目标图层不存在');
-      const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+      const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
       if(prepared.status!=='authored')throw Error('图层排布不可用');
       const source=inspected.config.nodeDisplays.find(item=>item.id===op.id),point=source&&prepared.layout.nodePositions.get(source.id);
       if(move.canCommit&&source?.layerId===op.targetLayerId&&point&&point.x===op.x&&point.y===op.y)
@@ -1452,7 +1452,7 @@ export class LocalProjectAuthority {
       const decoded=projectSession(current);
       const targetViewId=intent.targetViewId??intent.selection.viewId,targetView=decoded.views.find(view=>view.id===targetViewId);
       const inspected=targetView&&inspectAuthoredDisplay(targetView);if(!targetView||inspected?.status!=='authored')throw Error('目标图层不可用');
-      const prepared=await prepareAuthoredSpatial({view:targetView,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});if(prepared.status!=='authored')throw Error('目标图层排布不可用');
+      const prepared=await prepareAuthoredLayerPositions({view:targetView,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});if(prepared.status!=='authored')throw Error('目标图层排布不可用');
       const required=[];let config=inspected.config;
       for(const layerId of new Set(intent.targets.map(target=>target.targetLayerId))){
         const layer=config.layers.find(item=>item.id===layerId);if(!layer)throw Error('目标图层已不存在');

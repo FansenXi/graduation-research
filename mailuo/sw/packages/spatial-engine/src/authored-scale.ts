@@ -77,7 +77,7 @@ function median(values:number[]):number|null{
  * Forward map for a layer with transform t and local point p (layout units):
  *   world = [ t.originX + p.x*t.scale,  t.originY - p.y*t.scale,  t.depth ]
  */
-export function deriveAuthoredLayerPlan(config:AuthoredDisplayConfig,layout:AuthoredDisplayLayout,unitScale:number,
+export function deriveAuthoredLayerPlan(config:AuthoredDisplayConfig,layout:Pick<AuthoredDisplayLayout,'nodePositions'>,unitScale:number,
   depthOf?:(layerId:string)=>number|undefined,spaceOf?:(layerId:string)=>AuthoredLayerSpace|undefined):AuthoredLayerPlan{
   if(!Number.isFinite(unitScale)||unitScale<=0)throw Error('unitScale must be positive');
   const pointsByLayer=new Map<string,Position[]>();
