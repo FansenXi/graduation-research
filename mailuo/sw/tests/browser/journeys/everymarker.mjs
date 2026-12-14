@@ -1,21 +1,9 @@
 import assert from 'node:assert/strict';
 
-// Optional visual regression for the Newton sample. Coordinates (CSS pixels) were
-// read from the first unselected full-view screenshot at each desktop size.
-// Do not re-target a click from current app state. That would mask moving markers.
-const map={
-  1024:{
-    columns:{3:[305,472,639],5:[271,372,472,572,673],6:[263,347,430,514,597,681],7:[257,329,400,472,544,615,687]},
-    rows:[[3,132,119],[6,207,195],[5,258,246],[6,333,321],[6,384,372],[6,435,423],[7,510,498],[7,561,549],[6,612,600]],
-  },
-  1440:{
-    columns:{3:[423,684,944],5:[371,528,684,840,996],6:[358,489,619,749,879,1009],7:[349,461,572,684,796,907,1019]},
-    rows:[[3,157,142],[6,246,231],[5,307,293],[6,397,382],[6,457,443],[6,518,504],[7,608,593],[7,669,654],[6,730,715]],
-  }
-};
-
-export async function run({page,step,button,openProject,width}){
-  const {columns,rows}=map[width];
+// Freeze the initial projected centres before the first click. This works
+// with any viewport size and never re-targets a moved marker during a run.
+// The probe only observes rendered geometry. All input is via the mouse.
+export async function run({page,step,button,openProject}){
   const main=page.getByRole('main');
   const inspector=page.getByRole('region',{name:'选中节点操作'});
   const total=main.getByText('52 个可见节点',{exact:true});
@@ -28,8 +16,14 @@ export async function run({page,step,button,openProject,width}){
   const area=await main.locator('canvas:visible').first().boundingBox();
   const toolbar=await button('适配视图').boundingBox();
   const subjects=main.locator('.spatial-label:visible');
-  for(const [n,even,odd] of rows)for(const [i,x] of columns[n].entries()){
-    const y=i%2?odd:even;
+  const initial=await page.evaluate(()=>window.__spatialDebug.diagnose().nodes
+    .filter(n=>n.kind==='record'&&n.frame?.visible&&n.screen?.inFront)
+    .map(n=>({id:n.renderId,x:n.screen.x,y:n.screen.y})));
+  assert.equal(initial.length,52);
+  assert.equal(new Set(initial.map(n=>n.id)).size,initial.length);
+  for(const target of initial){
+    assert.ok(target.x>=0&&target.x<area.width&&target.y>=0&&target.y<area.height);
+    const x=Math.round(area.x+target.x),y=Math.round(area.y+target.y);
     await step('按初始图位置点选 ('+x+', '+y+')',async()=>{
       await page.mouse.move(x,y);
       await page.waitForTimeout(200);
@@ -45,14 +39,21 @@ export async function run({page,step,button,openProject,width}){
         range.selectNodeContents(el.querySelector('.spatial-label-text'));
         const fragments=[...range.getClientRects()];
         const fits=fragments.length>0&&fragments.every(r=>r.left>=left-1&&r.right<=right+1&&r.top>=top-1&&r.bottom<=bottom+1);
-        return {text:el.innerText.trim(),left,top,right,bottom,fits};
+        return {id:el.dataset.renderId,text:el.innerText.trim(),left,top,right,bottom,fits};
       }));
       const name=(await inspector.getByRole('heading').first().innerText({timeout:3000}).catch(()=>'' )).trim();
+      const still=await page.evaluate(initial=>{
+        const frame=new Map(window.__spatialDebug.diagnose().nodes.map(n=>[n.renderId,n]));
+        return initial.every(({id,x,y})=>{
+          const n=frame.get(id);
+          return n?.frame?.visible&&n.screen?.inFront&&Math.hypot(x-n.screen.x,y-n.screen.y)<1;
+        });
+      },initial);
       const s=selected[0];
-      const valid=await total.isVisible()&&name&&!seen.has(name)&&selected.length===1&&s.text===name&&s.fits&&
+      const valid=still&&await total.isVisible()&&name&&!seen.has(name)&&selected.length===1&&s.id===target.id&&s.text===name&&s.fits&&
         s.top>=toolbar.y+toolbar.height&&s.bottom<=area.y+area.height&&s.left>=area.x&&s.right<=area.x+area.width&&
         Math.hypot(Math.max(s.left-x,0,x-s.right),Math.max(s.top-y,0,y-s.bottom))<64;
-      const result={x,y,name,selected,valid:!!valid};
+      const result={x,y,name,still,expected:target.id,selected,valid:!!valid};
       console.log('点选',JSON.stringify(result));
       if(!valid)failures.push(result);
       seen.add(name);
