@@ -39,6 +39,22 @@ export function authoredLayerModeOf(config:AuthoredDisplayConfig,layerId:string)
   return authoredLayerLayoutMode(layer,layerNodes(config,layerId));
 }
 
+function assertReleasable(node:AuthoredViewNodeDisplay){
+  if(node.position&&Object.keys(node.position).some(key=>key!=='x'&&key!=='y'))
+    throw Error(`节点 ${node.id} 的坐标包含额外数据，无法安全启用自动排布`);
+}
+
+/** Consent concerns actual data loss. Stale coordinates on an explicit
+ * auto layer and a fixed-only legacy display both count as authored data. */
+export function automaticLayerConfirmation(config:LayerSettings,layerId:string){
+  const layer=config.layers.find(item=>item.id===layerId);
+  if(!layer)throw Error('图层已不存在');
+  const nodes=layerNodes(config,layerId);
+  authoredLayerLayoutMode(layer,nodes);
+  for(const node of nodes)assertReleasable(node);
+  return nodes.some(node=>node.position!==undefined||node.fixed===true)?[{id:layer.id,name:layer.name}]:[];
+}
+
 /**
  * Plan one authoritative mode change. `positions` is the complete current arrangement for the
  * layer (the actual rendered layout, not a recomputation from a different snapshot). The input is
@@ -70,8 +86,7 @@ export function planAuthoredLayerSettings(config:LayerSettings,layerId:string,mo
       const copy=structuredClone(node);
       return {...copy,position:{...copy.position,x:point.x,y:point.y},fixed:true};
     }
-    if(node.position&&Object.keys(node.position).some(key=>key!=='x'&&key!=='y'))
-      throw Error(`节点 ${node.id} 的坐标包含额外数据，无法安全启用自动排布`);
+    assertReleasable(node);
     const {position:_,fixed:__,...rest}=structuredClone(node);
     return rest;
   });

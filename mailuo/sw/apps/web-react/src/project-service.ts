@@ -281,9 +281,10 @@ export class ProjectService {
   }
   async previewLayerAction(viewId:string,initialPreviewId:string|undefined,action:LayerEditorAction,groupId?:string,ownsInput?:()=>boolean):Promise<ProjectLayerActionPreview>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
-    const requestId=crypto.randomUUID();
-    const preview=await remote.client.post<Omit<ProjectLayerActionPreview,'requestId'>>('preview-layer-action',{expectedRevision:remote.snapshot.revision,requestId,intent:{viewId,...(initialPreviewId?{initialPreviewId}:{}),...(groupId?{groupId}:{}),action}});
-    if(this.#remote!==remote||!this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新操作。');
+    const requestId=crypto.randomUUID(),expectedRevision=remote.snapshot.revision;
+    const preview=await remote.client.post<Omit<ProjectLayerActionPreview,'requestId'>>('preview-layer-action',{expectedRevision,requestId,intent:{viewId,...(initialPreviewId?{initialPreviewId}:{}),...(groupId?{groupId}:{}),action}});
+    if(this.#remote!==remote||preview.revision!==expectedRevision||remote.snapshot.revision!==expectedRevision||
+        !this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新操作。');
     return {...preview,requestId};
   }
   async previewSchemaMigration(intent:ProjectSchemaMigrationPreview['intent']):Promise<ProjectSchemaMigrationPreview>{

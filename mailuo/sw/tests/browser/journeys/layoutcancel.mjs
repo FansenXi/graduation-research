@@ -42,17 +42,20 @@ export async function run(ctx){
     initial=await save('手动');manual=await geometry();
     assert.equal(manual.length,config(initial).nodeDisplays.filter(n=>config(initial).layers.some(l=>l.id===n.layerId&&l.visible)).length);
   });
-  const log={starts:0,commits:[]},gate=Promise.withResolvers();
+  const log={starts:0,commits:[]},gate=Promise.withResolvers(),started=Promise.withResolvers();
   page.on('request',r=>{
     if(new URL(r.url()).pathname.endsWith('/commit-layer-action'))log.commits.push(r.postDataJSON().requestId);
   });
   await page.route('**/assets/canvas-layout.worker-*.js',async route=>{
-    log.starts++;await gate.promise;await route.continue();
+    log.starts++;started.resolve();await gate.promise;await route.continue();
   });
   try{
     await step('让第一层试算停在加载阶段，检查确认前没有提交',async()=>{
-      const loading=page.waitForRequest('**/assets/canvas-layout.worker-*.js');
-      await Promise.all([open(first),loading]);
+      // A worker request may reach the route without a page request event.
+      // Observe the handler that actually owns the pause.
+      const timer=setTimeout(()=>started.reject(Error('试算未启动')),20000);
+      try{await Promise.all([open(first),started.promise]);}
+      finally{clearTimeout(timer);}
       assert.equal(log.commits.length,0);
     });
     await step('取消第一层，核对下载文件和已显示的位置',async()=>{
@@ -66,7 +69,7 @@ export async function run(ctx){
       const [reply]=await Promise.all([page.waitForResponse('**/commit-layer-action'),button('启用自动排布',modal).click()]);
       assert.equal(reply.status(),200);assert.equal(log.commits.length,1);
       gate.resolve();
-      await editor.locator('input[type="checkbox"]:enabled:checked').first().waitFor();
+      await editor.getByRole('checkbox',{name:'自动排布',exact:true,checked:true,disabled:false}).waitFor();
       assert.equal(await box.isChecked(),true);
       await button('关闭编辑面板').click();
       placed=await geometry();assert.notDeepEqual(placed,manual);assert.equal(placed.length,manual.length);
@@ -89,6 +92,7 @@ export async function run(ctx){
     });
   }finally{
     gate.resolve();
+    await page.unrouteAll({behavior:'wait'});
     await writeFile(join(dir,'interruption.json'),JSON.stringify({...log,manual,placed},null,2));
   }
 }

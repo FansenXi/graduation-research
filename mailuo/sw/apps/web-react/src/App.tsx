@@ -69,6 +69,7 @@ import {SPACE_ZOOM_THRESHOLD} from './spatial/interaction/space-zoom';
 import {advanceLayerReading,focusReadingBand,layerReadingBand,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
+import {reviewAutomaticLayer} from './automatic-layer-review';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
 import {liveDisplaySelection,planEditDisplayFocus} from './edit-display-focus';
@@ -89,7 +90,7 @@ import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/s
 import {sharedDirectHit,type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,automaticLayerConfirmation,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {nextReadingRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
@@ -260,10 +261,15 @@ function roleAction(count:number,max?:number){
 function App(){
   const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];auto:boolean;resolve:(confirmed:boolean)=>void}>();
   const manualLayoutPromptRef=useRef<{resolve:(confirmed:boolean)=>void}|undefined>(undefined);
-  function confirmManualLayout(layers:{id:string;name:string}[],auto=false):Promise<boolean>{
+  function confirmManualLayout(layers:{id:string;name:string}[],auto=false,signal?:AbortSignal):Promise<boolean>{
     if(!layers.length)return Promise.resolve(true);
     if(manualLayoutPromptRef.current)return Promise.reject(Error('请先处理当前图层排布确认'));
-    return new Promise(resolve=>{manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),auto,resolve});});
+    return new Promise(resolve=>{
+      signal?.addEventListener('abort',()=>{
+        if(manualLayoutPromptRef.current?.resolve===resolve)finishManualLayoutPrompt(false);
+      },{once:true});
+      manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),auto,resolve});
+    });
   }
   function finishManualLayoutPrompt(confirmed:boolean){const pending=manualLayoutPromptRef.current;manualLayoutPromptRef.current=undefined;setManualLayoutPrompt(undefined);pending?.resolve(confirmed);}
   useEffect(()=>()=>{manualLayoutPromptRef.current?.resolve(false);manualLayoutPromptRef.current=undefined;},[]);
@@ -3630,12 +3636,13 @@ function App(){
       if(action.type==='visibility'&&inspected.status==='authored'){
         await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerVisibility(viewId,action));
       }else{
-        const plan=await projectService.previewLayerAction(viewId,inspected.status==='absent'?initialLayerPreview?.previewId:undefined,action);
-        if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
-        const discard=plan.requiresConfirmation.length&&action.type==='set-layout'&&action.mode==='auto'
-          ?versionedCanvas.prepareAutomatic(action.id):undefined;
+        const [affected]=action.type==='set-layout'&&action.mode==='auto'?automaticLayerConfirmation(before,action.id):[];
+        const discard=affected?versionedCanvas.prepareAutomatic(affected.id):undefined;
         try{
-          const confirmed=plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false;
+          const preview=projectService.previewLayerAction(viewId,inspected.status==='absent'?initialLayerPreview?.previewId:undefined,action);
+          const plan=affected?await reviewAutomaticLayer(viewId,affected,preview,signal=>confirmManualLayout([affected],true,signal)):await preview;
+          if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
+          const confirmed=!!affected||(plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false);
           if(plan.requiresConfirmation.length&&!confirmed)throw Error('已取消启用自动排布。');
           await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan,confirmed));
         }catch(error){discard?.();throw error;}

@@ -22,6 +22,9 @@ function arm(trigger,spec){
       case 'hidden':return els(c.selector).length===0;
       case 'text':return els(c.selector).some(el=>c.exact?el.textContent.trim()===c.text:el.textContent.includes(c.text));
       case 'button':return els('button').some(el=>(el.getAttribute('aria-label')===c.label||el.textContent.trim()===c.label)&&(!c.enabled||!el.disabled));
+      case 'checkbox':return els('input[type="checkbox"]').some(el=>
+        [...el.labels].some(label=>label.textContent.trim()===c.label)&&el.matches(c.disabled?':disabled':':enabled')&&
+        (c.checked===undefined||el.checked===c.checked));
       case 'checked':return trigger instanceof HTMLInputElement&&trigger.checked===c.value&&shown(trigger);
       case 'triggerValue':return (trigger instanceof HTMLInputElement||trigger instanceof HTMLTextAreaElement)&&shown(trigger)&&trigger.value===c.value;
       case 'request':return performance.getEntriesByType('resource').some(r=>r.initiatorType==='fetch'&&

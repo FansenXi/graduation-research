@@ -36,7 +36,7 @@ import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
-import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
+import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,automaticLayerConfirmation,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
 import {planAuthoredSpatial,prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
 import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings} from './project-directory.mjs';
 
@@ -281,13 +281,8 @@ async function planLayerAction(session,clientId,current,intent){
   if(inspected.status==='absent'&&(!initial||initial.kind!=='initial-layer'||initial.clientId!==clientId||initial.revision!==current.revision||initial.viewId!==view.id))throw Error('图层初始预览已失效，请重新打开。');
   const before=inspected.status==='authored'?inspected.config:initial.config,action=intent.action;
   if(!before||!action)throw Error('图层操作无效');
-  const targetLayer=action.type==='set-layout'?before.layers.find(layer=>layer.id===action.id):undefined;
-  const targetNodes=targetLayer?before.nodeDisplays.filter(node=>node.layerId===targetLayer.id):[];
-  // Confirmation is about the state this action actually deletes, not the legacy mode label:
-  // a fixed-only node and a stale position on an explicit auto layer are authored state too.
-  const removesAuthorLayoutState=action.type==='set-layout'&&action.mode==='auto'&&
-    targetNodes.some(node=>node.position!==undefined||node.fixed===true);
-  const requiresConfirmation=removesAuthorLayoutState&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
+  const requiresConfirmation=action.type==='set-layout'&&action.mode==='auto'
+    ?automaticLayerConfirmation(before,action.id):[];
   const plan=edit=>({historyAction:{kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),
     operations:[{type:'view.edit',viewId:view.id,operations:[edit]}]},requiresConfirmation});
   let next;

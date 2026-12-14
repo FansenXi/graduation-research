@@ -1,12 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {authoredLayerLayoutMode,planAuthoredLayerLayout,assignNewManualLayerPositions,ensureAuthoredLayerSpaces,inspectAuthoredLayerSpaces,setAuthoredLayerSpace} from '../../dist/view-engine/src/index.js';
+import {authoredLayerLayoutMode,automaticLayerConfirmation,planAuthoredLayerLayout,assignNewManualLayerPositions,ensureAuthoredLayerSpaces,inspectAuthoredLayerSpaces,setAuthoredLayerSpace} from '../../dist/view-engine/src/index.js';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial,deriveAuthoredLayerPlan} from '../../dist/spatial-engine/src/index.js';
 
 const fixture=async()=>JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const sample=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8')).views[0].authoredDisplay;
+test('automatic confirmation covers exactly the state removed on the chosen layer',()=>{
+ const c=structuredClone(sample),[layer,other]=c.layers;
+ const expected=[{id:layer.id,name:layer.name}];
+ assert.deepEqual(automaticLayerConfirmation(c,layer.id),expected);
+ layer.mailuoLayoutMode='auto';
+ assert.deepEqual(automaticLayerConfirmation(c,layer.id),expected);
+ const mine=c.nodeDisplays.filter(n=>n.layerId===layer.id);
+ for(const n of mine){delete n.position;n.fixed=false;}
+ assert.deepEqual(automaticLayerConfirmation(c,layer.id),[]);
+ mine[0].fixed=true;
+ assert.deepEqual(automaticLayerConfirmation(c,layer.id),expected);
+ mine[0].position={x:1,y:0,extension:'kept'};
+ const before=structuredClone(c);
+ assert.throws(()=>automaticLayerConfirmation(c,layer.id),/额外数据/);
+ assert.deepEqual(automaticLayerConfirmation(c,other.id),[{id:other.id,name:other.name}]);
+ assert.deepEqual(c,before);
+ assert.throws(()=>automaticLayerConfirmation(c,'absent'),/图层已不存在/);
+});
 test('manual transition captures every current display and auto releases only this layer',()=>{
  const original=structuredClone(sample),layer=sample.layers[0].id;
  const points=new Map(sample.nodeDisplays.filter(n=>n.layerId===layer).map((n,i)=>[n.id,{x:100+i*100,y:30}]));

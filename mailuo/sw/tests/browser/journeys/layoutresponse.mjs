@@ -16,7 +16,7 @@ export async function run(ctx,{immediate=false}={}){
   const toggle=editor.getByRole('checkbox',{name:'自动排布',exact:true});
   const dialog=page.getByRole('dialog',{name:'启用自动排布'});
   const prompt='[role="dialog"][aria-label="启用自动排布"]';
-  const control='.authored-layer-editor .layer-editor-group:first-of-type input[type="checkbox"]';
+  const control={kind:'checkbox',label:'自动排布'};
   const saved=async name=>{
     const w=await download(ctx,name);await button('关闭项目文件').click();
     for(const key of ['records','relations','sources'])assert.deepEqual(w[key],original[key]);
@@ -41,7 +41,7 @@ export async function run(ctx,{immediate=false}={}){
       assert.equal(await editor.getByLabel('图层名称',{exact:true}).inputValue(),layer.name);
       assert.equal(await toggle.isChecked(),false);
       const preview=await measure(toggle,{name:layer.name+' · 勾选',event:'click',
-        feedback:{kind:'visible',selector:control+':disabled'},feedbackName:'disabled-control',
+        feedback:{...control,disabled:true},feedbackName:'disabled-control',
         complete:{kind:'visible',selector:prompt}},()=>toggle.click());
       assert.equal(preview.requests.filter(r=>r.operation.startsWith('commit')).length,0);
       await dialog.waitFor();
@@ -50,7 +50,7 @@ export async function run(ctx,{immediate=false}={}){
       const confirm=button('启用自动排布',dialog);
       const sample=await measure(confirm,{name:layer.name+' · 确认',event:'click',
         feedback:{kind:'hidden',selector:prompt},feedbackName:'dialog-closed',
-        complete:{all:[{kind:'visible',selector:control+':checked:enabled'},
+        complete:{all:[{...control,checked:true},
           {kind:'request',operations:['commit-layer-action']},
           {kind:'scene',count:nodeDisplays.length,newFrame:true,newProjection:true}]}},()=>confirm.click());
       assert.equal(sample.requests.filter(r=>r.operation==='commit-layer-action'&&r.status===200).length,1);
