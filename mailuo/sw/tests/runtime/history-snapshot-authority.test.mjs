@@ -89,3 +89,28 @@ test('another tab does not merge a focus and a stale tab cannot replace its edit
  b=await move(second,b,'undo','tab-undo');const current=await first.loadWorkspaceSession('focus-tabs');assert.equal(current.canRedo,true);assert.deepEqual(current.workspace,a.workspace);
  b=await move(second,b,'redo','tab-redo');assert.equal(b.workspace.records[0].fields.name,'乙的一次输入');
 });
+
+test('history receipts may be out of order but must cover exactly 1..revision without duplicate requests',async()=>{
+  const original=JSON.parse(await fixture('history-ordinary-future.json'));
+  assert.equal(original.state.revision,2);
+  const ordered=original.state.receipts;
+  ordered.sort((a,b)=>b.committedRevision-a.committedRevision);
+  assert.deepEqual((await inspectTrustedWorkspaceHistorySession(encode(original))).receipts.map(r=>r.committedRevision),[2,1]);
+  for(const patch of [{committedRevision:0},{committedRevision:1},{committedRevision:3},
+    {committedRevision:1.5},{requestId:ordered[1].requestId},{requestDigest:'f'.repeat(63)}]){
+    const candidate=structuredClone(original);
+    Object.assign(candidate.state.receipts[0],patch);
+    await assert.rejects(inspectTrustedWorkspaceHistorySession(encode(candidate)),/invalid history session receipt/);
+  }
+  const missing=structuredClone(original);missing.state.receipts.pop();
+  await assert.rejects(inspectTrustedWorkspaceHistorySession(encode(missing)),/invalid history session receipts/);
+});
+
+test('a request action must use an actual known string kind and own allowed keys',async()=>{
+  const request={workspaceId:'r',requestId:'req',expectedRevision:0};
+  for(const action of [{kind:['undo']},{kind:'constructor'},{kind:'__proto__'},
+    {kind:'undo',extra:true},JSON.parse('{"kind":"redo","__proto__":{}}')]){
+    await assert.rejects(digestHistoryRequest({...request,action}),/invalid history request action/);
+  }
+  assert.match(await digestHistoryRequest({...request,action:{kind:'undo'}}),/^[a-f0-9]{64}$/);
+});

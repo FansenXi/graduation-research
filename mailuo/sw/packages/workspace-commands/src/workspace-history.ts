@@ -184,14 +184,23 @@ export function diagnoseCheckpointCitationResources(workspace:unknown):{kind:'ci
     return [];
   }catch(error){return [{kind:'citation-resources',message:error instanceof Error?error.message:String(error)}]}
 }
+const actionKeys={
+  edit:['kind','operations','groupId','cancelGroup'],
+  'copy-selection':['kind','plan'],
+  'restore-checkpoint':['kind','checkpointId','checkpointDigest'],
+  undo:['kind'],redo:['kind'],
+};
+const sha256Pattern=/^[a-f0-9]{64}$/;
 function validateAction(value:unknown):asserts value is HistoryAction{
-  if(!object(value)||!['edit','copy-selection','restore-checkpoint','undo','redo'].includes(String(value.kind)))throw Error('invalid history request action');
-  const allowed=value.kind==='edit'?['kind','operations','groupId','cancelGroup']:value.kind==='copy-selection'?['kind','plan']:
-    value.kind==='restore-checkpoint'?['kind','checkpointId','checkpointDigest']:['kind'];
-  if(Object.keys(value).some(key=>!allowed.includes(key))||
-    value.kind==='edit'&&(!Array.isArray(value.operations)||value.groupId!==undefined&&!nonempty(value.groupId)||
+  if(!object(value)||typeof value.kind!=='string'||!Object.hasOwn(actionKeys,value.kind))
+    throw Error('invalid history request action');
+  const allowed=actionKeys[value.kind as keyof typeof actionKeys];
+  for(const key in value){
+    if(Object.hasOwn(value,key)&&!allowed.includes(key))throw Error('invalid history request action');
+  }
+  if(value.kind==='edit'&&(!Array.isArray(value.operations)||value.groupId!==undefined&&!nonempty(value.groupId)||
       value.cancelGroup!==undefined&&(value.cancelGroup!==true||!nonempty(value.groupId)||value.operations.length!==0))||value.kind==='copy-selection'&&!object(value.plan)||
-    value.kind==='restore-checkpoint'&&(!nonempty(value.checkpointId)||typeof value.checkpointDigest!=='string'||!/^[a-f0-9]{64}$/.test(value.checkpointDigest)))
+    value.kind==='restore-checkpoint'&&(!nonempty(value.checkpointId)||typeof value.checkpointDigest!=='string'||!sha256Pattern.test(value.checkpointDigest)))
     throw Error('invalid history request action');
 }
 
@@ -213,12 +222,15 @@ function validateState(value:unknown):asserts value is State{
     !Array.isArray(value.past)||!Array.isArray(value.future)||!Array.isArray(value.receipts))throw Error('invalid history session');
   const state=value as unknown as State;
   if(state.receipts.length!==state.revision)throw Error('invalid history session receipts');
-  const ids=new Set<string>(),revisions=new Set<number>();
-  for(const item of state.receipts){
-    if(!object(item)||!nonempty(item.requestId)||typeof item.requestDigest!=='string'||!/^[a-f0-9]{64}$/.test(item.requestDigest)||
+  // The length is checked first. Revision numbers must cover 1..N once
+  // each, but the serialized receipts can legitimately be out of order.
+  const ids=new Set<string>(),revisions=new Uint8Array(state.receipts.length);
+  for(let i=0;i<state.receipts.length;i++){
+    const item=state.receipts[i]!;
+    if(!object(item)||!nonempty(item.requestId)||typeof item.requestDigest!=='string'||!sha256Pattern.test(item.requestDigest)||
       !safeRevision(item.committedRevision)||item.committedRevision<1||item.committedRevision>state.revision||
-      ids.has(item.requestId)||revisions.has(item.committedRevision))throw Error('invalid history session receipt');
-    ids.add(item.requestId);revisions.add(item.committedRevision);
+      ids.has(item.requestId)||revisions[item.committedRevision-1])throw Error('invalid history session receipt');
+    ids.add(item.requestId);revisions[item.committedRevision-1]=1;
   }
   if(state.untrustedRequestIds!==undefined&&(!Array.isArray(state.untrustedRequestIds)||
     new Set(state.untrustedRequestIds).size!==state.untrustedRequestIds.length||state.untrustedRequestIds.some(id=>!ids.has(id))))
@@ -238,20 +250,24 @@ function validateState(value:unknown):asserts value is State{
     if(entry.displacedFuture!==undefined){
       if(entry.action.kind!=='edit'||!entry.action.groupId||!Array.isArray(entry.displacedFuture))throw Error('invalid grouped history future');
       let cursor=entry.before;
-      for(const future of [...entry.displacedFuture].reverse()){
+      for(let i=entry.displacedFuture.length-1;i>=0;i--){
+        const future=entry.displacedFuture[i]!;
         validateEntry(future,depth+1);if(!sameHistoryWorkspace(cursor,future.before))throw Error('invalid grouped history future baseline');cursor=future.after;
       }
     }
   }
-  for(const entry of [...state.past,...state.future])validateEntry(entry);
+  for(let i=0;i<state.past.length;i++)validateEntry(state.past[i]!);
+  for(let i=0;i<state.future.length;i++)validateEntry(state.future[i]!);
   let cursor:Workspace|undefined;
-  for(const entry of state.past){
+  for(let i=0;i<state.past.length;i++){
+    const entry=state.past[i]!;
     if(cursor&&!sameHistoryWorkspace(cursor,entry.before))throw Error('history entries are not contiguous');
     cursor=entry.after;
   }
   if(cursor&&!sameHistoryWorkspace(cursor,state.workspace))throw Error('history baseline changed');
   cursor=state.workspace;
-  for(const entry of [...state.future].reverse()){
+  for(let i=state.future.length-1;i>=0;i--){
+    const entry=state.future[i]!;
     if(!sameHistoryWorkspace(cursor,entry.before))throw Error('redo history baseline changed');
     cursor=entry.after;
   }
