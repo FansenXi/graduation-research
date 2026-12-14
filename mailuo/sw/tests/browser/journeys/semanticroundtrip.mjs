@@ -146,7 +146,11 @@ export async function run({page,button,openProject,step,dir}){
   });
   await step('点击脉络返回工作区首页，核对未写回提示',async()=>{
     await button('返回工作区首页').click();
-    await dialog('未保存的修改').getByText(/已请求副本.*未写回/).waitFor();
+    const guard=dialog('未保存的修改');
+    await guard.getByText('原文件',{exact:true}).waitFor();
+    await guard.getByText('未写回',{exact:true}).waitFor();
+    await guard.getByText('项目副本',{exact:true}).waitFor();
+    await guard.getByText('已请求下载当前版本',{exact:true}).waitFor();
   });
   await step('确认继续，回到首页',async()=>{
     await button('返回首页',dialog('未保存的修改')).click();
