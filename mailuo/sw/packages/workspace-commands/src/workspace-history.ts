@@ -2,6 +2,7 @@ import {historyPrefixBudget,type HistoryPrefix} from './history-hash-prefix.js';
 import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
+import {createHistoryWindow} from './history-window.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
@@ -70,6 +71,10 @@ const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget-historyPrefixBudg
 const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
 const writeEnvelope=createCompactWriter(retainHistoryWire);
 const packHistory=createPrivateHistoryPacker();
+// Only entries with no authoritative lookup are reusable. An imported
+// history always replays each command even if the exact bytes were seen.
+const verifiedSnapshots=new WeakSet<Entry>();
+const historyWindow=createHistoryWindow(verifiedSnapshots);
 const digestCompact=createPrivateHistoryDigest();
 function canonicalCompact(payload:unknown){
   return encodeCompact(reuse=>{
@@ -138,7 +143,8 @@ async function sessionEnvelope(state:State,{compact=false,fragments=compact,prev
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
-  const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
+  const complete=compact?state:expanded(state);
+  const saved=complete.untrustedRequestIds?complete:{...complete,untrustedRequestIds:[]};
   validateState(saved,previous);
   const payload=compact?frozenPayload(saved):saved;
   if(compact&&saved.untrustedRequestIds&&deeplyFrozen.has(saved.receipts)&&deeplyFrozen.has(saved.untrustedRequestIds))
@@ -305,13 +311,40 @@ let retained:WeakRef<CapturedSession>|undefined;
 // into a new array. No successor points at the old root containers.
 const withinBudget=createHistoryFootprint({exclusiveRootArrays:true});
 const pins=new WeakMap<object,CapturedSession>();
+const pinnedImages=new WeakMap<CapturedSession,WeakRef<Readonly<Envelope>>>();
 const partialBlocks=new WeakMap<object,object>();
-export function pinHistoryForStore(serialized:string,budget:number):object|undefined{
-  const active=publishing?.deref();
-  const capture=[active?.next,active?.base,recent?.deref(),retained?.deref()].find(item=>item?.serialized===serialized);
-  if(capture)return pinCapture(capture,budget,capture===active?.next?active.base.state:undefined);
+export function pinHistoryForStore(serialized:string,budget:number,image?:unknown):object|undefined{
+  const active=publishing?.deref(),resident=retained?.deref();
+  // Saving metadata can keep the exact session and private image. Recheck
+  // their admission with the smaller budget after adding the checkpoint.
+  if(resident?.serialized===serialized){
+    const prior=pinnedImages.get(resident)?.deref();
+    if(prior&&prior===image)return pinCapture(resident,budget,undefined,prior);
+  }
+  const capture=[active?.next,active?.base,recent?.deref(),resident].find(item=>item?.serialized===serialized);
+  if(capture===undefined)return;
+  if(capture===active?.next&&active.compact&&image===active.compact)
+    return pinCapture(capture,budget,active.base.state,active.compact);
+  if(!historyWindow.storage(capture.state.past))return pinCapture(capture,budget,capture===active?.next?active.base.state:undefined);
 }
-function pinCapture(capture:CapturedSession,budget:number,base?:State):object|undefined{
+function pinCapture(capture:CapturedSession,budget:number,base?:State,compact?:Readonly<Envelope>):object|undefined{
+  if(compact){
+    // Only a byte-verified private image can supply older entries. Its
+    // payload is charged by the host, the extra reference slots here.
+    const state=capture.state;
+    const past=historyWindow.trim(state.past,compact.state.past as Workspace[]);
+    if(past!==state.past){
+      const next={...state,past};
+      const known=sessionDigests.get(state);
+      if(known)rememberDigest(next,known);
+      writeEnvelope.share(state,next);
+      capture={...capture,state:next};
+      // Retiring the old entries can release whole workspace versions.
+      // Measure the new window afresh instead of charging both windows.
+      base=undefined;
+    }
+    budget-=historyWindow.storage(past);
+  }
   // A host may flatten the public string. Budget for the extra UTF-16
   // storage even then. The writer itself retains only a weak block index.
   if(!withinBudget(capture.state,budget,base))return;
@@ -326,6 +359,7 @@ function pinCapture(capture:CapturedSession,budget:number,base?:State):object|un
     }
   }
   pins.set(key,capture);
+  if(compact)pinnedImages.set(capture,new WeakRef(compact));
   retained=new WeakRef(capture);
   return key;
 }
@@ -341,7 +375,10 @@ function remember(state:State,serialized:string):CapturedSession{
  */
 export function restoreCompactImageForStore(pin:object,checksum:unknown):Readonly<Envelope>|undefined{
   const capture=pins.get(pin);
-  if(!capture||typeof checksum!=='string'||!/^[a-f0-9]{64}$/.test(checksum)||
+  if(capture)return restoreImage(capture,checksum);
+}
+function restoreImage(capture:CapturedSession,checksum:unknown):Readonly<Envelope>|undefined{
+  if(typeof checksum!=='string'||!/^[a-f0-9]{64}$/.test(checksum)||
     Object.hasOwn(Array.prototype,'toJSON')||Object.hasOwn(Object.prototype,'toJSON'))return;
   const {state,serialized}=capture;
   if(!state.past.length&&!state.future.length)return;
@@ -400,15 +437,16 @@ export function copyCompactWireForStore(serialized:string,target:Uint8Array):boo
   copyHistoryWire(wire.parts,target);
   return true;
 }
-async function parseState(serialized:string):Promise<State>{
+function expanded(state:State):State{
+  const past=historyWindow.expand(state.past);
+  return past===state.past?state:{...state,past};
+}
+async function parseState(serialized:string,local=false):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');
   const active=publishing?.deref();
-  if(active?.base.serialized===serialized)return active.base.state;
-  if(active?.next.serialized===serialized)return active.next.state;
-  const recentCapture=recent?.deref();
-  if(recentCapture?.serialized===serialized)return recentCapture.state;
   const resident=retained?.deref();
-  if(resident?.serialized===serialized)return resident.state;
+  const known=[active?.base,active?.next,local?resident:undefined,recent?.deref(),resident].find(item=>item?.serialized===serialized);
+  if(known)return local?known.state:expanded(known.state);
   const envelope=parseExactJson(serialized,'history session');
   if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2,3].includes(envelope.version as number)||
     typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum)||!object(envelope.state))throw Error('invalid history session envelope');
@@ -420,8 +458,8 @@ async function parseState(serialized:string):Promise<State>{
   if(envelope.version!==1)remember(state,serialized);
   return state;
 }
-async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
-  const state=await parseState(serialized);
+async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader,local=false):Promise<State>{
+  const state=await parseState(serialized,local);
   if(verifyEntries){
     // A compact history can have many distinct versions of a single row.
     // Their exact text already crossed the session checksum boundary.
@@ -446,9 +484,6 @@ async function resolveCheckpoint(workspaceId:string,current:Workspace,action:Ext
   if(await digestHistoryCheckpoint(workspaceId,action.checkpointId,workspace)!==action.checkpointDigest)throw Error('checkpoint digest does not match its authoritative content');
   await validateWorkspace(workspace);return workspace;
 }
-// Only entries with no authoritative lookup are reusable. An imported
-// history always replays each command even if the exact bytes were seen.
-const verifiedSnapshots=new WeakSet<Entry>();
 // Only private JSON snapshots reach this point. Neighbouring history entries
 // share a workspace by identity, including when a compact session is opened.
 const checkedWorkspaces=new WeakSet<Workspace>();
@@ -537,7 +572,7 @@ export async function expandStoredHistory(serialized:string):Promise<string>{
 
 /** Grouped field plans use the verified baseline, not the wire encoding. */
 export async function activeEditBaseline(serialized:string):Promise<Workspace>{
-  const state=await parseState(serialized);
+  const state=await parseState(serialized,true);
   const entry=state.past.at(-1);
   if(!state.activeGroupId||!entry)throw Error('history group is no longer current');
   return clone(entry.before);
@@ -582,6 +617,12 @@ export async function inspectHistoryForStore(serialized:string,readCheckpoint?:W
   return {
     inspection:result,
     pin:(budget:number)=>pinCapture({state,serialized},budget),
+    pinImage(budget:number,checksum:unknown){
+      const capture={state,serialized},image=restoreImage(capture,checksum);
+      if(!image)return;
+      const pin=pinCapture(capture,budget,undefined,image);
+      if(pin)return {pin,image};
+    },
   };
 }
 
@@ -592,7 +633,8 @@ export async function inspectTrustedWorkspaceHistorySession(serialized:string,re
 async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,preparedWorkspace?:Workspace):Promise<{state:State;changes:unknown[]}>{
   // Entries are private snapshots. Only the active tail or the entry moving
   // between stacks may change. Keep the input untouched even if planning fails.
-  const next={...state,past:state.past.slice(),future:state.future.slice()};
+  const pop=action.kind==='undo'||action.kind==='edit'&&!!action.cancelGroup;
+  const next={...state,past:historyWindow.fork(state.past,pop),future:state.future.slice()};
   if(action.kind==='edit'&&action.groupId&&!nonempty(focusOwner))throw Error('history focus owner is missing');
   if(action.kind==='undo'||action.kind==='redo'){
     delete next.activeGroupId;
@@ -680,6 +722,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
 const deeplyFrozen=new WeakSet<object>();
 function frozenPayload(state:State){
   const payload=packHistory(state);
+  payload.past=historyWindow.pack(state.past,payload.past);
   // transformStack allocates both dense lists. Walk them directly so a
   // long history does not allocate another full array via Object.values.
   // Ordinary JSON and extension containers still use the generic traversal.
@@ -747,7 +790,9 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   const known=liveRequest(request);
   const {text:requestText,captured:saved}=known
     ?{text:undefined,captured:known.request}:captureJson(request,'history request');
-  const current=await parse(currentSerialized,true,true,readCheckpoint),next=await parse(nextSerialized,true,true,readCheckpoint);
+  const active=publishing?.deref();
+  const local=!!active&&active.base.serialized===currentSerialized&&active.next.serialized===nextSerialized;
+  const current=await parse(currentSerialized,true,true,readCheckpoint,local),next=await parse(nextSerialized,true,true,readCheckpoint,local);
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
@@ -755,7 +800,6 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   // Bind both exact envelopes and the whole request, including extension
   // fields, opaque JSON key order and the focus owner. A different publication
   // follows the normal path. Checkpoints and copies always resolve afresh.
-  const active=publishing?.deref();
   const reusable=active?.edit&&active.base.state===current&&active.next.state===next&&
     active.base.serialized===currentSerialized&&active.next.serialized===nextSerialized&&
     active.edit.focusOwner===focusOwner&&(active.request===saved||JSON.stringify(active.request)===requestText)
@@ -764,7 +808,8 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   const applied=await applyAction(current,saved.action,focusOwner,readCheckpoint,reusable);
   applied.state.revision++;
   applied.state.receipts=appendReceipt(applied.state.receipts,{requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
-  if((!known&&requireJsonValue(request,'history request')!==requestText)||!sameValue(applied.state,next))throw Error('history transition does not match the complete request');
+  if((!known&&requireJsonValue(request,'history request')!==requestText)||!historyWindow.samePrefix(applied.state.past,next.past)||
+    !sameValue(applied.state,next))throw Error('history transition does not match the complete request');
   const [before,after]=await Promise.all([inspection(current,currentSerialized,true),inspection(next,nextSerialized,true)]);
   if(!known&&JSON.stringify(request)!==requestText)throw Error('history request changed during verification');
   return {current:before,next:after};
@@ -835,7 +880,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
     const reused=hint&&store.reuseRead?.(workspaceId,hint,requestId);
     const stored=reused??await store.read(workspaceId);
     if(!stored)throw Error('history workspace is unavailable');
-    const state=baseline?.serialized===stored.serialized?baseline.state:await parse(stored.serialized);
+    const state=baseline?.serialized===stored.serialized?baseline.state:await parse(stored.serialized,false,false,undefined,!!store.compactHistory);
     if(state.workspaceId!==workspaceId||state.revision!==stored.revision)throw Error('history store returned an invalid session');
     return {state,serialized:stored.serialized,read:reused?hint:stored};
   }
@@ -924,7 +969,8 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         if(replay.status==='request-conflict')throw Error('history request ID was reused with different content');
         if(replay.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(replay.status!=='replayed')throw Error('history request replay is stale');
-        const state=await parse(replay.currentSerialized);
+        const state=replay.currentSerialized===authority.serialized?authority.state:
+          await parse(replay.currentSerialized,false,false,undefined,!!store.compactHistory);
         return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:capturedPreview.requestId,committedRevision:replay.committedRevision,replayed:true}};
       }
       if(supplied.state.revision!==capturedPreview.baseRevision||authority.state.revision!==capturedPreview.baseRevision||
@@ -967,7 +1013,9 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       if(result.status==='request-conflict')throw Error('history request ID was reused with different content');
       if(result.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
       if(!('committedRevision' in result))throw Error('invalid history store response');
-      const state=result.currentSerialized===nextSerialized?successor:await parse(result.currentSerialized);
+      const pinned=compact?retained?.deref():undefined;
+      const state=pinned?.serialized===result.currentSerialized?pinned.state:
+        result.currentSerialized===nextSerialized?successor:await parse(result.currentSerialized);
       return {session:makeSession(state,result.currentSerialized),receipt:{requestId:capturedPreview.requestId,
         committedRevision:result.committedRevision,replayed:result.status==='replayed'}};
     },

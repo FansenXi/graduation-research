@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,restoreCompactImageForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
@@ -86,23 +86,24 @@ const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const receiptBytes=createReceiptByteIndex();
 const measureHistory=createStoreHistoryFootprint(receiptBytes.bytes);
 let latestVerified;
-function remember(root,record,inspection,frame,compactHistory,pin){
+function remember(root,record,inspection,frame,compactHistory,checked){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,anchor:undefined};
   const budget=maxCachedBytes-measureHistory(record,frame.image);
   const latestAnchor=latestVerified?.anchor;
   latestVerified=record.version!==1&&budget>=0?state:undefined;
   if(latestVerified&&compactHistory){
-    state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget);
+    const compact=frame.image?.serialized;
+    const restored=checked&&compact?.version===3?checked.pinImage(budget,compact.checksum):undefined;
+    if(restored){
+      state.capture=restored.pin;
+      state.image={...frame.image,serialized:restored.image};
+    }else state.capture=checked?checked.pin(budget):pinHistoryForStore(record.serialized,budget,compact);
     // Deltas inherit the exact private chain entry. A new snapshot can
     // only originate from a verified cold read or a successful publication.
     const item=frame.chain[0];
     if(state.capture&&anchorCandidate(item.size)){
       const bytes=frame.anchorBytes??(frame.chain.length===1?frame.bytes:undefined);
       state.anchor=latestAnchor?.item===item?latestAnchor:verifiedAnchor(item,bytes);
-    }
-    if(pin&&state.capture&&frame.image?.serialized?.version===3){
-      const restored=restoreCompactImageForStore(state.capture,frame.image.serialized.checksum);
-      if(restored)state.image={...frame.image,serialized:restored};
     }
   }
   return state;
@@ -203,7 +204,8 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   }
   if(!compactHistory&&(record.serialized.startsWith(compactHeader)||envelope?.version===3))
     record={...record,serialized:await expandStoredHistory(record.serialized)};
-  const {inspection,pin}=await inspectHistoryForStore(record.serialized,checkpointReader(record));
+  const checked=await inspectHistoryForStore(record.serialized,checkpointReader(record));
+  const {inspection}=checked;
   if(record.externalReceipts!==undefined&&!Array.isArray(record.externalReceipts))throw Error('invalid external request receipts');
   if(record.externalReceipts?.length){
     // The inspector has already verified that request IDs in the session are
@@ -226,7 +228,7 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   if(listing)return {record,inspection,chain:frame.chain};
   receiptBytes.adopt(record.externalReceipts);
   const image=frame.image??packRecord(frame.record).image;
-  return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,pin);
+  return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,checked);
 }
 async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
   const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined):undefined;

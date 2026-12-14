@@ -145,5 +145,9 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
       last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex,parts:parts&&new WeakRef(parts)}]]);
     return text;
   }
-  return Object.assign(write,{keep});
+  function share(owner:object,next:object){
+    const layout=last.get(owner);
+    if(layout)last.set(next,layout);
+  }
+  return Object.assign(write,{keep,share});
 }

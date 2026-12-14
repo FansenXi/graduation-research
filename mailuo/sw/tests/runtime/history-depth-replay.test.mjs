@@ -9,7 +9,9 @@ import {Worker,parentPort,workerData} from 'node:worker_threads';
 import {createWorkspaceHistoryApi,inspectWorkspaceHistorySession} from '../../dist/workspace-commands/src/index.js';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 
-const workspaceId='depth:session',edits=35;
+const workspaceId='depth:session';
+const editCount=compact=>compact?197:35;
+const edits=editCount(workerData?.compactHistory);
 const groupId='name-field',cancel={kind:'edit',groupId,cancelGroup:true,operations:[]};
 const checkpointRequest={expectedRevision:14,requestId:'save',name:'第一次校订'};
 const initial={
@@ -95,8 +97,8 @@ async function runPhase({directory,phase,previous,compactHistory}){
         assert.equal(checkpoint.revision,n);
       }
       // Saving the checkpoint advances the file sequence but not the edit
-      // revision. Check the two periodic generations and their successors.
-      if([16,17,32,33].includes(n+1)){
+      // revision. Check periodic generations, including an archived prefix.
+      if([16,17,32,33,160,161].includes(n+1)){
         await restart(directory,'read',{checkpoint,snapshot:await inspect()});
         const {record,inspection}=await createNodeWorkspaceHistoryStore(directory).inspect();
         const envelope=JSON.parse(record.serialized);
@@ -120,8 +122,8 @@ async function runPhase({directory,phase,previous,compactHistory}){
       assert.equal(session.canRedo,true);
     }
   }else if(phase==='cancel'){
-    // Start at generation 71. Keep this API's focus owner through generation
-    // 80, including the in-progress group's displaced redo branch.
+    // Keep this API's focus owner through a snapshot, including the
+    // in-progress group's displaced redo branch.
     for(let n=1;n<=10;n++){
       const value={...initial.records[0],fields:{name:'暂存 '+n}};
       await apply('typing:'+n,{kind:'edit',groupId,operations:[{type:'record.upsert',expectedRevision:0,value}]});
@@ -175,7 +177,7 @@ if(workerData?.historyDepth){
   const directory=join(root,'history');
   let previous;
   for(const phase of ['write','undo','cancel','redo','restore','retry'])previous=await restart(directory,phase,previous,compactHistory);
-  assert.equal(previous.snapshot.past,edits+1);
+  assert.equal(previous.snapshot.past,editCount(compactHistory)+1);
   assert.equal(previous.snapshot.future,0);
 });
 
