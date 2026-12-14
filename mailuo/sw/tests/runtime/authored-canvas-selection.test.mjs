@@ -8,9 +8,10 @@ const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-l
 const bundle=await build({bundle:true,platform:'browser',write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'},
  plugins:[{name:'observe-composition',setup(api){
   api.onLoad({filter:/spatial-engine\/src\/authored-spatial\.ts$/},async({path})=>{
-   const source=await readFile(path,'utf8'),needle="  if(prepared.status!=='authored')return prepared;";
-   assert.equal(source.split(needle).length,2);
-   return {loader:'ts',contents:source.replace(needle,"  globalThis.compositions++;\n"+needle)};
+   const source=await readFile(path,'utf8');
+   const declaration=/export function composePreparedAuthoredSpatial\([^)]*\)\s*:\s*AuthoredSpatialResult\s*\{/g;
+   assert.equal(source.match(declaration)?.length,1);
+   return {loader:'ts',contents:source.replace(declaration,'$&globalThis.compositions++;')};
   });
  }}],
  stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
