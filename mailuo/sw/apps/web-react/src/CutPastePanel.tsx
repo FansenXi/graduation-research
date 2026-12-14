@@ -1,5 +1,7 @@
 import './cut-preview.css';
-import {useRef,useState} from 'react';
+import {useState} from 'react';
+import {EditButton,useEditPending} from './EditButton';
+import {createEditActivity} from './edit-activity';
 import {relationMoveConflict} from './move-conflict';
 import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 
@@ -16,14 +18,17 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
   const [keep,setKeep]=useState<ReadonlySet<string>>(()=>new Set());
   const [removeTransitions,setRemoveTransitions]=useState<ReadonlySet<string>>(()=>new Set());
   const [preview,setPreview]=useState<CutPastePreview>(),[needsPreview,setNeedsPreview]=useState(false);
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
+  const [activity]=useState(createEditActivity),[error,setError]=useState('');
+  const busy=useEditPending(activity);
   const [blocked,setBlocked]=useState(false);
   const blockedRelations=new Set(preview?.conflicts.flatMap(issue=>'displayId' in issue?[issue.displayId]:[]));
   const invalidate=()=>{onInvalidate?.();setPreview(undefined);setNeedsPreview(false);setError('');};
   const finite=(value:string)=>value.trim()!==''&&Number.isFinite(Number(value));
   const valid=nodes.length>0&&layers.some(item=>item.id===layer)&&finite(dx)&&finite(dy)&&nodes.every(node=>Number.isFinite(node.x)&&Number.isFinite(node.y));
   async function runPreview(){
-    if(lock.current||!valid)return;lock.current=true;setBusy(true);setError('');
+    if(!valid||blocked)return;
+    const release=activity.acquire();if(!release)return;
+    setError('');
     try{
       const targets=nodes.map(node=>({id:node.id,targetLayerId:layer,x:node.x+Number(dx),y:node.y+Number(dy),
         ...(keep.has(node.id)?{duplicate:'keep-both' as const}:{}),
@@ -32,13 +37,15 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
       if(targets.some(target=>!Number.isFinite(target.x)||!Number.isFinite(target.y)))throw Error('目标位置必须是有限数值。');
       setPreview(await onPreview(targets,[...removeTransitions]));setNeedsPreview(false);
     }catch(failure){setPreview(undefined);setError(failure instanceof Error?failure.message:String(failure));}
-    finally{lock.current=false;setBusy(false);}
+    finally{release();}
   }
   async function confirm(){
-    if(lock.current||!preview?.canCommit||needsPreview)return;lock.current=true;setBusy(true);setError('');
+    if(!preview?.canCommit||needsPreview||blocked)return;
+    const release=activity.acquire();if(!release)return;
+    setError('');
     try{await onConfirm(preview);}catch(failure){const message=failure instanceof Error?failure.message:String(failure);setError(message);
       if(/结果暂时无法确认|已提交，但界面尚未同步/.test(message))setBlocked(true);}
-    finally{lock.current=false;setBusy(false);}
+    finally{release();}
   }
   const routes=preview?.crossView?.transitions??[];
   const chooseRoutes=(ids:string[],checked:boolean)=>{
@@ -61,7 +68,7 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
         <label className="field">水平位移<input type="number" value={dx} onChange={event=>{setDx(event.target.value);invalidate();}}/></label>
         <label className="field">垂直位移<input type="number" value={dy} onChange={event=>{setDy(event.target.value);invalidate();}}/></label>
       </fieldset>
-      <button type="button" disabled={busy||blocked||!valid} onClick={()=>void runPreview()}>预览粘贴</button>
+      <EditButton blockedBy={activity} disabled={blocked||!valid} onAction={runPreview}>预览粘贴</EditButton>
       {preview&&<section aria-label="粘贴预览">
         <p>移动 {nodes.length} 个节点显示，影响 {preview.crossView?.relations.length??preview.relations.length} 条关系显示和 {preview.crossView?.transitions.length??preview.transitions.length} 个层间对应。</p>
         {preview.crossView?.relations.map(item=>{
@@ -99,7 +106,7 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
             <input type="checkbox" disabled={busy||blocked} checked={removeTransitions.has(conflict.transitionId)} onChange={event=>{const checked=event.target.checked;onInvalidate?.();setRemoveTransitions(previous=>{const next=new Set(previous);if(checked)next.add(conflict.transitionId);else next.delete(conflict.transitionId);return next;});setNeedsPreview(true);}}/>移除此对应并继续</label>
           :<p role="alert" key={conflict.id}>{relationMoveConflict(conflict,relationName(conflict.relationId),layers)}</p>)}
         {(!preview.canCommit||needsPreview)&&!blockedRelations.size&&<p>调整选择后再次预览。</p>}
-        <button type="button" className="primary" disabled={busy||blocked||!preview.canCommit||needsPreview} onClick={()=>void confirm()}>确认粘贴</button>
+        <EditButton blockedBy={activity} className="primary" disabled={blocked||!preview.canCommit||needsPreview} onAction={confirm}>确认粘贴</EditButton>
       </section>}
       {error&&<p role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={onCancel}>取消</button>

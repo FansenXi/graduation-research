@@ -6,7 +6,7 @@ import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.j
 import type {TopicEdit} from '../../../packages/workspace-commands/src/topic-edit.js';
 import {analyzeBranchCopy,copiedDisplayId,type BranchCopy} from '../../../packages/workspace-commands/src/branch-copy.js';
 import {GuardedButton,useEditPending} from './EditButton';
-import {createEditActivity,type EditActivity} from './edit-activity';
+import type {EditActivity} from './edit-activity';
 import './topic-tools.css';
 
 type Mode=BranchCopy['mode'];
@@ -16,6 +16,7 @@ type Dialog=({action:'child'|'sibling'|'parent';target:AuthoredViewNodeDisplay}|
   {action:'copy';data:CopyData;partial:PartialLink[]}) & {revision:number;scope:string};
 export type TopicCommand=TopicEdit|BranchCopy;
 interface Props {
+  activity:EditActivity;
   config?:AuthoredDisplayConfig;
   workspace?:Record<string,unknown>;
   scope?:string;
@@ -112,7 +113,7 @@ export function useTopicTools(props:Props){
   const [prompt,setPrompt]=useState<Dialog>();
   // A command locks only its own controls. Do not render the entire
   // workbench and enqueue the old scene while a save is in flight.
-  const [activity]=useState(createEditActivity);
+  const {activity}=props;
   const [error,setError]=useState('');
   const group=useMemo(()=>config&&selection.length?topicSelection(config,selection):undefined,[config,selection]);
   const target=group?.target;

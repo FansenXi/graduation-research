@@ -391,6 +391,9 @@ function App(){
   const [initialLayerPreview,setInitialLayerPreview]=useState<(ProjectInitialLayer&{scope:string})|undefined>();
   const layerEditorOpenRef=useRef(layerEditorOpen);layerEditorOpenRef.current=layerEditorOpen;
   const [layerActivity]=useState(createEditActivity);
+  // A new cut and a branch copy replace each other's clipboard. Keep one
+  // owner through the input queue and the service reply, also for Ctrl+X.
+  const [branchActivity]=useState(createEditActivity);
   const [stylePanelOpen,setStylePanelOpen]=useState(false);
   const [nodeStyleOpen,setNodeStyleOpen]=useState(false);
   useEffect(()=>{if(mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection)setProjectPanelOpen(false);},[mode,layerEditorOpen,stylePanelOpen,nodeStyleOpen,copyPanelOpen,cutPanelOpen,fusionSelection]);
@@ -2666,12 +2669,15 @@ function App(){
     }catch(error){setNotice(`无法复制：${error instanceof Error?error.message:String(error)}`);}
   }
   async function markSelectionForCut(){
-    if(!ws||!authoredConfig||projectReadOnly)return;
-    const selection=structuredClone(canvasSelectionRef.current),session=draftSession,viewId=ws.view.id;
+    if(!ws||!authoredConfig||projectReadOnly||projectPreparing||cutPanelOpen||layerWorkspaceMode==='preview')return;
+    const release=branchActivity.acquire(canvasSelection);
+    if(!release)return;
     try{
+      const selection=structuredClone(canvasSelectionRef.current),session=draftSession,viewId=ws.view.id;
       if(!selection.length)throw Error('请先在画布中选择节点显示。');
       await liveQueue.current;
-      await new Promise(resolve=>setTimeout(resolve,0));
+      await liveInputs.current.idle();
+      if(liveInputs.current.hasUnprocessed(session))throw Error('请先核对并处理已接受的输入。');
       const current=latestWorkspace.current;
       if(!current||current.view.id!==viewId||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||!sameValue(selection,canvasSelectionRef.current))
         throw Error('画布或选择已更新，请重新选择后剪切。');
@@ -2695,9 +2701,10 @@ function App(){
       const first=config.nodeDisplays.find(node=>node.id===nodes[0]!.id)!;
       topicTools.clear();setCutMark({session,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
     }catch(error){setNotice(`无法剪切：${error instanceof Error?error.message:String(error)}`);}
+    finally{release();}
   }
   function openCutPaste(){
-    if(layerWorkspaceMode==='preview'||projectReadOnly||projectPreparing)return;
+    if(layerWorkspaceMode==='preview'||projectReadOnly||projectPreparing||branchActivity.pending())return;
     if(!cutMark||cutMark.session!==draftSession||!projectService.cutSelection()){setNotice('请先剪切节点显示。');return;}
     if(!ws?.view.id||!authoredConfig){setNotice('目标视图没有可编辑图层。');return;}
     cutPreviewView.current=ws.view.id;
@@ -4531,6 +4538,7 @@ function App(){
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const topicTools=useTopicTools({
+    activity:branchActivity,
     scope:viewScopeId,viewId:ws?.view.id,workspace:ws?.exchangeState.raw as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
     enabled:!!ws&&!!authoredConfig&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
@@ -4674,8 +4682,8 @@ function App(){
         onClick={()=>changeMode('explore',false,()=>setPreviewMode(layerWorkspaceMode!=='preview',undefined,
           previewReading?.fromFile?readingSelectedDisplay:undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
 
-      {cutMark&&layerWorkspaceMode==='edit'&&<><button type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</button>
-        <button type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</button></>}
+      {cutMark&&layerWorkspaceMode==='edit'&&<><GuardedButton blockedBy={branchActivity} type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</GuardedButton>
+        <GuardedButton blockedBy={branchActivity} type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</GuardedButton></>}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='view'?queuedRestoreChoice.id:ws?.view.id} disabled={projectReadOnly&&!previewReading||projectPreparing||!!canvasCreateDraft||layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>{setProjectPanelOpen(false);changeWorkspaceView(event.target.value);}}>
           {availableViews.map((view,index)=>{
@@ -5276,7 +5284,7 @@ function App(){
             if(!captureFusionSelection(items,session,viewId)){setNotice('请选择同一图层中两个不同对象的具体显示。');return;}
           })()}>比较并融合</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切选中显示</button>}
+          {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切选中显示</GuardedButton>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
@@ -5314,7 +5322,7 @@ function App(){
       </section>}
           </>:<>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</button>}
+          {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</GuardedButton>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
