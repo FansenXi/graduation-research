@@ -58,7 +58,7 @@ import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {ProjectExitDialog,type ProjectDestination} from './ProjectExitDialog';
 import {ProjectFileControls} from './ProjectFileControls';
 import {projectTransferLabel} from './project-copy-state';
-import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
+import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type FieldIntent,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
 import {ProjectClient,type RemoteProjectSnapshot} from './project-client';
 import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore-conflict';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
@@ -566,6 +566,11 @@ function App(){
     return ()=>latestWorkspace.current===current&&liveInputs.current.isPublishing(input)&&
       input.target.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
   }
+  function publishFieldInput(current:Workspace,input:LiveInputReceipt|undefined,intent:FieldIntent,batch?:SearchBatchGroup){
+    const owner=publishingInput(current,input);
+    return commitUnifiedHistory(current,{kind:'edit',groupId:intent.groupId,operations:[]},owner,
+      undefined,batch,input,undefined,()=>projectService.publishFieldInput(intent,owner));
+  }
   function queueRecordField(field:FieldDefinition,raw:string,discrete=false,retry?:LiveInputReceipt<string>){
     if(!recordDraftTarget)return;
     let group=retry?{id:retry.groupId,session:retry.target.session,recordId:retry.target.path[0] as string,fieldId:field.id,composing:false}:liveRecordGroup.current;
@@ -599,8 +604,7 @@ function App(){
         projectService.requireResolvedEditForRevert([{kind:'record',id:captured.recordId,field:field.id}]);
         if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);
       }else if(!sameValue(ownField(record.fields,field.id),value)){
-        const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'record',id:record.id,typeId:record.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]},publishingInput(current,input));
-        await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));
+        await publishFieldInput(current,input,{groupId:group.historyId,edits:[{kind:'record',id:record.id,typeId:record.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]});
         liveInputs.current.markCommitted(input.groupId,true);
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
@@ -662,8 +666,7 @@ function App(){
       if(unchanged){projectService.requireResolvedEditForRevert(captured.options.flatMap(option=>option.recordIds.map(id=>({kind:'record' as const,id,field:option.field.id}))));if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,captured,input);captured.committed=false;}}
       else if(records.some(record=>!sameValue(record.fields,nextFields(record)))){
         const edits=records.flatMap(record=>[...(updates.get(record.id)??[])].map(([field,value])=>({kind:'record' as const,id:record.id,typeId:record.typeId,field,definition:recordTypes.get(record.typeId)!.fields.find(item=>item.id===field)!,...(listAction?{op:listAction.kind==='add'?'add-source' as const:'remove-source' as const,value:listAction.sourceId}:value===undefined?{op:'remove' as const}:{op:'set' as const,value})})));
-        const plan=await projectService.previewFieldIntent({groupId:historyId,edits},publishingInput(current,input));
-        await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,captured,input,undefined,()=>projectService.commitFieldIntent(plan));captured.committed=true;
+        await publishFieldInput(current,input,{groupId:historyId,edits},captured);captured.committed=true;
       }
       if(!input||liveInputs.current.settle(input,'applied'))captured.invalid=false;if(input)refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
@@ -925,8 +928,7 @@ function App(){
       const errors=schema.validateRelation({...relation,fields:candidateFields},graph.records,{allowIncomplete:true}).errors.filter(error=>error.startsWith(`${field.id}:`));if(errors.length)throw new LiveInputValidationError('输入不符合字段约束。');
       if(sameValue(value,ownField(base.fields,field.id))){projectService.requireResolvedEditForRevert([{kind:'relation',id:captured.relationId,field:field.id}]);if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);}
       else if(!sameValue(ownField(relation.fields,field.id),value)){
-        const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'relation',id:relation.id,typeId:relation.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]},publishingInput(current,input));
-        await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));liveInputs.current.markCommitted(input.groupId,true);
+        await publishFieldInput(current,input,{groupId:group.historyId,edits:[{kind:'relation',id:relation.id,typeId:relation.typeId,field:field.id,definition:field,...(value===undefined?{op:'remove' as const}:{op:'set' as const,value})}]});liveInputs.current.markCommitted(input.groupId,true);
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
@@ -1126,7 +1128,7 @@ function App(){
       const initial=String(base[field]??'');
       if(!group.committed&&!sameValue(String(source[field]??''),initial)&&!sameValue(String(source[field]??''),raw))throw Error('输入字段已被修改，请保留输入并检查冲突。');
       if(raw===initial){projectService.requireResolvedEditForRevert([{kind:'source',id:captured.sourceId,field}]);if(group.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input);liveInputs.current.markCommitted(input.groupId,false);}else liveInputs.current.discardEarlier(input);}
-      else if(source[field]!==raw){const plan=await projectService.previewFieldIntent({groupId:group.historyId,edits:[{kind:'source',id:source.id,field,op:'set',value:raw}]},publishingInput(current,input));await commitUnifiedHistory(current,{kind:'edit',groupId:group.historyId,operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitFieldIntent(plan));liveInputs.current.markCommitted(input.groupId,true);}
+      else if(source[field]!==raw){await publishFieldInput(current,input,{groupId:group.historyId,edits:[{kind:'source',id:source.id,field,op:'set',value:raw}]});liveInputs.current.markCommitted(input.groupId,true);}
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
     const saved=retry?liveInputs.current.schedule(input,execute,report):liveInputs.current.scheduleLatest(input,execute,report);

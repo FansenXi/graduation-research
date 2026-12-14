@@ -1,12 +1,14 @@
 // Confirming an accepted value while preview is in flight must not supersede
 // the preview. Hold a real response so the same race is repeatable on fast CPUs.
 import assert from 'node:assert/strict';
+import {usePreviewProtocol} from './field-protocol.mjs';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {download,settle} from '../authoring/files.mjs';
 import {readingMap} from './linked.mjs';
 
 export async function run(ctx){
+  await usePreviewProtocol(ctx.page);
   const {page,button,dir,step}=ctx;
   const {heading,center,panel,count}=readingMap(ctx);
   const first='周末观星',updated='北山观景台停车场';

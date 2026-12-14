@@ -34,7 +34,7 @@ export async function run(ctx){
     const request=route.request(),body=request.postDataJSON();
     const items=request.url().endsWith('/commit-field-intent')?commits:previews;
     items.push({revision:body.expectedRevision,id:body.requestId,group:body.intent.groupId,
-      value:body.intent.edits[0].value});
+      value:body.intent.edits[0].value,direct:body.direct===true,previewId:body.previewId});
     if(items===commits&&commits.length===1)await gate;
     await route.continue();
   });
@@ -74,7 +74,10 @@ export async function run(ctx){
       console.log('预览',previews.length,'提交',commits.length,'放行至可下载',report.releaseToReadyMs);
       assert.equal(await field.inputValue(),text);
       assert.equal(commits.at(-1).value,text);
-      assert.equal(previews.length,commits.length);
+      const direct=commits[0].direct;
+      if(process.env.MAILUO_REQUIRE_DIRECT_FIELDS==='1')assert.ok(direct,'必须使用协商后的单请求字段提交');
+      assert.equal(previews.length,direct?0:commits.length);
+      assert.ok(commits.every(item=>item.direct===direct&&(direct?item.previewId===undefined:!!item.previewId)));
       assert.equal(new Set(commits.map(item=>item.group)).size,1);
       assert.equal(new Set(commits.map(item=>item.id)).size,commits.length);
       await button('关闭编辑面板').click();await heading(text).waitFor();

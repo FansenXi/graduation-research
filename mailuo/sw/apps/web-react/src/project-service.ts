@@ -86,7 +86,7 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;directFields:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #fileGeneration=0;
    #mutation=0;
    #editing=false;
@@ -162,7 +162,7 @@ export class ProjectService {
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}
     // The service revision can outlive this page. Resuming does not write the
     // source file, so a later revision remains unsaved after a page reload.
-    this.#remote={client,snapshot:structuredClone(snapshot),name};
+    this.#remote={client,snapshot:structuredClone(snapshot),name,directFields:snapshot.capabilities?.directFieldIntent===true};
     const pending=client.pending();
     if(pending){if(pending.path==='commit')this.#remote.pending=pending.request as RemoteHistoryRequest;
       else if(/^commit-[a-z][a-z0-9-]*$/.test(pending.path))this.#remote.pendingPlan={path:pending.path,request:pending.request};
@@ -338,6 +338,20 @@ export class ProjectService {
       {intent:{content},requestId,expectedRevision:remote.snapshot.revision});
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新预览。');
     return {...result,requestId};
+  }
+  /** Accepted field values need no user decision. Only opt in on a
+   * connection that negotiated the operation and still advertises it. */
+  async publishFieldInput(intent:FieldIntent,ownsInput?:()=>boolean){
+    const remote=this.#remote;
+    if(ownsInput&&!ownsInput())throw Error('工作区已变化，请重新操作。');
+    if(ownsInput&&remote?.directFields&&remote.snapshot.capabilities?.directFieldIntent===true){
+      const expectedRevision=remote.snapshot.revision;
+      return this.#commitRemotePlan('commit-field-intent',
+        {expectedRevision,requestId:crypto.randomUUID(),intent,direct:true},expectedRevision);
+    }
+    const preview=await this.previewFieldIntent(intent,ownsInput);
+    if(ownsInput&&!ownsInput())throw Error('工作区已变化，请重新操作。');
+    return this.commitFieldIntent(preview);
   }
   async previewFieldIntent(intent:FieldIntent,ownsInput?:()=>boolean):Promise<ProjectFieldIntentPreview>{
     const remote=this.#remote,host=this.#host();if(!remote||!host.workspace||host.readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
@@ -577,7 +591,8 @@ export class ProjectService {
           if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
           client.acknowledge(plan.path,plan.request);
           remote.client=fresh;remote.snapshot=snapshot;remote.pendingPlan=undefined;
-          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'};
+          return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:plan.path!=='commit-layer-visibility'&&
+            !(plan.path==='commit-field-intent'&&(plan.request as {direct?:boolean}).direct===true)};
         }
         if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
         const later=result.status==='committed'?result.receipt?.committedRevision!==result.revision:result.revision!==(pending?.expectedRevision??(plan!.request as {expectedRevision?:number}).expectedRevision);

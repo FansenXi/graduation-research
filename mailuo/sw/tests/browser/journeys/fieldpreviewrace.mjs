@@ -1,14 +1,16 @@
 // Two-step field API regression. Hold the first preview response after the
 // service has processed E, continue typing, then click away. Screenshots and
 // request evidence are diagnostic; this is not a response-time benchmark.
-// Run against the preview/commit API; capability selection is set by the server.
+// Exercise a session that did not negotiate direct field commits.
 import assert from 'node:assert/strict';
+import {usePreviewProtocol} from './field-protocol.mjs';
 import {join} from 'node:path';
 import {writeFile} from 'node:fs/promises';
 import {config,download,settle} from '../authoring/files.mjs';
 import {readingMap} from './linked.mjs';
 
 export async function run(ctx){
+  await usePreviewProtocol(ctx.page);
   const {page,step,button,dir}=ctx;
   const {center,count,heading,panel}=readingMap(ctx);
   const root='冬季观测',a='行程安排',a1='集合地点',a2='返程路线',b='观测准备',b1='检查器材',b2='整理资料';
