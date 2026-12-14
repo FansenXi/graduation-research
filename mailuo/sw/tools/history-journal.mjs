@@ -64,16 +64,38 @@ function parse(bytes){
 // The checksum covers the stored form. The session digest still verifies
 // the exact result of applying every descendant to the unpacked image.
 const PACKED_VERSION=2,MIN_IMAGE=64*1024,MAX_IMAGE=4*1024*1024;
+// A repeated marker can occur in opaque metadata. Locate the member in the
+// root object while respecting quoted strings, escapes, arrays and objects.
+function rootMember(text,marker){
+  let depth=0,quoted=false,escaped=false;
+  // Large opaque metadata may precede the session. Limit additional
+  // synchronous scanning; the ordinary serializer remains the fallback.
+  const limit=Math.min(text.length,8*1024);
+  for(let i=0;i<limit;i++){
+    const code=text.charCodeAt(i);
+    if(quoted){
+      if(escaped)escaped=false;
+      else if(code===92)escaped=true;
+      else if(code===34)quoted=false;
+    }else if(code===34){
+      if(depth===1&&text.startsWith(marker,i))return i;
+      quoted=true;
+    }else if(code===123||code===91)depth++;
+    else if(code===125||code===93)depth--;
+  }
+  return -1;
+}
 function snapshotImageText(image,serialized){
-  if(serialized===undefined)return JSON.stringify(image);
+  if(serialized===undefined||Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON')||typeof image.toJSON==='function')
+    return JSON.stringify(image);
   // A locally published compact image is the very envelope that produced
   // this exact serialized string. Reuse that text while encoding every other
   // field normally, including unknown metadata and its original key order.
   const skeleton=JSON.stringify({...image,serialized:null});
-  const marker='"serialized":null',index=skeleton.indexOf(marker);
-  // A nested extension can contain the same member. Fall back rather than
-  // guessing which occurrence belongs to the image itself.
-  if(index<0||index!==skeleton.lastIndexOf(marker))return JSON.stringify(image);
+  const marker='"serialized":null';
+  let index=skeleton.indexOf(marker);
+  if(index!==skeleton.lastIndexOf(marker))index=rootMember(skeleton,marker);
+  if(index<0)return JSON.stringify(image);
   return skeleton.slice(0,index)+'"serialized":'+serialized+skeleton.slice(index+marker.length);
 }
 function snapshotFile(common,image,serialized){
