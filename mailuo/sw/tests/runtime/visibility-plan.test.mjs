@@ -75,3 +75,34 @@ test('a new font footprint, renamed layer, new view, different graph or scope ca
   assert.notStrictEqual(planCanvas('here',arbitrary,unknown,measure,prior).plan.registry,prior.plan.registry);
   assert.equal(planCanvas('here',arbitrary,data,measure,initial),undefined);
 });
+
+test('geometry updates keep only the unchanged registry and recompute placement from current coordinates and fonts',async()=>{
+  const {ws,data,initial}=await first();
+  let previous=initial;
+  const before=structuredClone(initial.plan.base);
+  const changes=[
+    d=>{d.nodeDisplays[0].position.x+=170;},
+    d=>{d.nodeDisplays[0].position.y+=90;d.layers[1].visible=false;},
+    d=>{d.layers[0].mailuoLayoutMode='auto';for(const node of d.nodeDisplays)if(node.layerId===d.layers[0].id){delete node.position;delete node.fixed;}},
+    d=>{d.layers[0].mailuoLayoutMode='manual';},
+  ];
+  for(const [index,update] of changes.entries()){
+    const next=await parseProjectWorkspace(changed(update),ws);
+    const metric=labels=>{for(const label of labels.nodes.values())label.width+=index===1?96:0;return labels;};
+    const reused=planCanvas('here',next,data,metric,previous);
+    const fresh=planCanvas('here',next,data,metric);
+    assert.equal(reused.plan.registry===initial.plan.registry,true);
+    assert.equal(reused.plan.base.snapshot===initial.plan.base.snapshot,true);
+    assert.deepEqual(reused.labels,fresh.labels);
+    assert.deepEqual(reused.plan.base,fresh.plan.base);
+    assert.deepEqual(reused.plan.layoutNow(),fresh.plan.layoutNow());
+    const scene=async p=>composePreparedAuthoredSpatial({...p.base,layout:await p.layout()},{useAuthoredLayerDepth:true});
+    assert.deepEqual(await scene(reused.plan),await scene(fresh.plan));
+    next.view.authoredDisplay.layers[0].name='not the committed value';
+    const node=next.view.authoredDisplay.nodeDisplays.find(n=>n.position);
+    if(node)node.position.x+=500;
+    assert.deepEqual(reused.plan.base,fresh.plan.base);
+    previous=reused;
+  }
+  assert.deepEqual(initial.plan.base,before);
+});

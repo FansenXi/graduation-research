@@ -2,12 +2,11 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSna
 import {layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,explicitAuthoredLayerLayoutMode,
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,
   checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
-import {authoredLayoutKey,solveAuthoredLayout} from './authored-layout-task.js';
-import {refineAuthoredLayout} from './authored-layout-refinement.js';
+import {allDisplaysPositioned,bindAuthoredLayout} from './authored-layout-task.js';
 import {resolveAuthoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
@@ -95,18 +94,6 @@ export type AuthoredLayoutPlan=
     layoutNow:()=>AuthoredDisplayLayout|undefined;
     layout:(previous?:ReusableAuthoredLayout)=>Promise<AuthoredDisplayLayout>};
 
-// Fully placed manual layers never need a solver. Legacy coordinates have
-// the same meaning unless the author explicitly chose automatic placement.
-// Empty layers impose no constraints.
-function allDisplaysPositioned(config:AuthoredDisplayConfig){
-  const occupied=new Set<string>();
-  for(const node of config.nodeDisplays){
-    if(!node.position)return false;
-    occupied.add(node.layerId);
-  }
-  return config.layers.every(layer=>!occupied.has(layer.id)||explicitAuthoredLayerLayoutMode(layer)!=='auto');
-}
-
 /** Build the immutable inputs before scheduling layout. A render that already
  * has a matching layout can consume the new data without a pending frame. */
 export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredLayoutPlan{
@@ -124,21 +111,8 @@ export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredL
   const resolvedLabels=resolveAuthoredLayoutLabels(full.config.layers,full.projection,snapshot,presentation,styles,input.schema);
   const labelMetrics=input.labelMetrics??(input.measureLabels?input.measureLabels(resolvedLabels):resolvedLabels);
   const task={viewId:view.id,config:full.config,graph:full.projection,unitScale:spatial.unitScale,labels:labelMetrics};
-  const layoutKey=authoredLayoutKey(task);
+  const {layoutKey,layoutNow,layout}=bindAuthoredLayout(task);
   const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
-  const refine=(raw:AuthoredDisplayLayout)=>refineAuthoredLayout(full.config,full.projection,raw,spatial.unitScale,labelMetrics);
-  const layoutNow=()=>{
-    // Pure trees and fully positioned layers can be published with the
-    // edit. Keep hub placement, edge labels and layer refinement identical.
-    const {layers,nodeDisplays}=full.config;
-    const localTree=layers.length===1&&!full.projection.edges.length&&
-      (nodeDisplays.length<=1||nodeDisplays.some(n=>n.mailuoParentDisplayId));
-    if(!localTree&&!allDisplaysPositioned(full.config))return;
-    const raw=layoutWithoutSolver(view.id,full.config,full.projection);
-    return raw&&refine(raw);
-  };
-  const layout=async(previous?:ReusableAuthoredLayout)=>previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
-    await solveAuthoredLayout(task,previous?.status==='authored'?previous.layout:undefined);
   return {status:'authored',base,registry:{projection:full.projection,styles},layoutNow,layout};
 }
 
