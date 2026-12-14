@@ -77,11 +77,10 @@ function snapshotImageText(image,serialized){
   return skeleton.slice(0,index)+'"serialized":'+serialized+skeleton.slice(index+marker.length);
 }
 function snapshotFile(common,image,serialized){
-  // Compression only needs the image. Avoid building a second full-sized
-  // plain frame unless it will actually be written.
-  const text=snapshotImageText(image,serialized),length=Buffer.byteLength(text);
-  if(length>=MIN_IMAGE&&length<=MAX_IMAGE){
-    const bytes=Buffer.from(text);
+  // Encode the image once. Its buffer supplies both the exact UTF-8 length
+  // and the compression input; the plain fallback uses the same bytes.
+  const bytes=Buffer.from(snapshotImageText(image,serialized));
+  if(bytes.length>=MIN_IMAGE&&bytes.length<=MAX_IMAGE){
     const packed=deflateRawSync(bytes,{level:1});
     if(4*Math.ceil(packed.length/3)+128<bytes.length){
       return file({...common,version:PACKED_VERSION,kind:'snapshot',codec:'deflate-raw',
@@ -89,7 +88,10 @@ function snapshotFile(common,image,serialized){
     }
   }
   const prefix=JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":';
-  return checksummed(Buffer.from(prefix+text+'}'));
+  // The checksum includes the closing brace of the body. The stored frame
+  // replaces it with the checksum member, exactly as checksummed() does.
+  const checksum=createHash('sha256').update(prefix).update(bytes).update('}').digest('hex');
+  return Buffer.concat([Buffer.from(prefix),bytes,Buffer.from(',"checksum":"'+checksum+'"}\n')]);
 }
 function readSnapshot(frame){
   if(frame.version===VERSION)return frame.image;
