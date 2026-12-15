@@ -1,13 +1,19 @@
 import {useRef,useState} from 'react';
 import type {SourceVersionEntity,SourceVersionPage} from '../../../packages/citation-engine/src/index.js';
 import {pageLabel,versionName} from './citation-labels';
+import type {CitationLocator} from '../../../packages/citation-engine/src/index.js';
+import {selectedExcerpt} from './citation-selection';
+import type {SourcePage} from './topic-writing';
 import {isSubmitEnter} from './keyboard-submit';
 
 type PageDraft={id:string;label:string;text:string};
 
-function VersionPages({version,title}:{version:SourceVersionEntity;title:string}){
+type ExtractAction={disabled:boolean;open:(page:SourcePage,selection?:CitationLocator)=>void};
+
+function VersionPages({version,title,extract}:{version:SourceVersionEntity;title:string;extract?:ExtractAction}){
   const [expanded,setExpanded]=useState(false);
   const [selected,setSelected]=useState('');
+  const body=useRef<HTMLParagraphElement>(null);
   const pages=version.pages??[];
   if(!pages.length)return <span>{title} · 未收录正文</span>;
   const index=expanded&&selected?Math.max(0,pages.findIndex(p=>p.pageId===selected)):0;
@@ -19,14 +25,20 @@ function VersionPages({version,title}:{version:SourceVersionEntity;title:string}
         <select data-inspector-navigation aria-label={title+'的页面'} value={page.pageId} onChange={event=>setSelected(event.target.value)}>
           {pages.map((item,i)=><option key={item.pageId} value={item.pageId}>{pageLabel(item.pageId,item.label,i)}</option>)}
         </select>}
-      <p key={page.pageId} className="citation-page">{page.text||'此页未收录正文'}</p>
+      <p ref={body} key={page.pageId} className="citation-page">{page.text||'此页未收录正文'}</p>
+      {extract&&page.text?.trim()&&<button type="button" className="zoom-chip" disabled={extract.disabled}
+        onMouseDown={event=>event.preventDefault()} onClick={()=>{
+          const address={sourceId:version.sourceId,versionId:version.versionId,pageId:page.pageId};
+          const selection=body.current&&selectedExcerpt(body.current,page.text!);
+          extract.open(address,selection?.range?{...address,excerpt:selection.excerpt,range:{...selection.range}}:undefined);
+        }}>从原文提炼主题</button>}
     </>}
   </details>;
 }
 
-export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
+export function SourceVersionEditor({sourceId,versions,saving,onSave,extract}:{
   sourceId:string;versions:readonly SourceVersionEntity[];saving:boolean;
-  onSave:(version:SourceVersionEntity)=>Promise<void>;
+  extract?:ExtractAction;onSave:(version:SourceVersionEntity)=>Promise<void>;
 }){
   const [open,setOpen]=useState(false);
   const [name,setName]=useState('');
@@ -58,7 +70,7 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}finally{inFlight.current=false;}
   }
   return <section className="source-version-editor" aria-label="来源正文版本">
-    {versions.map(version=><VersionPages key={version.versionId} version={version} title={versionName(versions,version.versionId)}/>)}
+    {versions.map(version=><VersionPages extract={extract} key={version.versionId} version={version} title={versionName(versions,version.versionId)}/>)}
     {!open?<button type="button" className="zoom-chip" disabled={saving} onClick={begin}>添加正文版本</button>:
       <fieldset disabled={saving} onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;}} onKeyDownCapture={event=>{const target=event.target;if((target instanceof HTMLInputElement&&target.type==='text'||target instanceof HTMLTextAreaElement)&&isSubmitEnter(event,composing.current,target instanceof HTMLTextAreaElement)){event.preventDefault();event.stopPropagation();void submit();}}}>
         <legend>新正文版本</legend>

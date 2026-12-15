@@ -7,7 +7,9 @@ import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-mode
 import {RecordSourceAction,type CitationActions} from './CitationComposer';
 import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
-function usableUrl(value:unknown):string|undefined{
+type Writer={disabled:boolean;open:(record:RecordEntity,title:string,linked:ReadonlySet<string>)=>void};
+
+export function usableUrl(value:unknown):string|undefined{
   if(typeof value!=='string'||!value.trim())return;
   try{const url=new URL(value.trim());return url.protocol==='https:'||url.protocol==='http:'?url.href:undefined;}catch{return;}
 }
@@ -41,8 +43,8 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,citationActions,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
-  citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;
+export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
+  citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;writer?:Writer;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
@@ -89,20 +91,24 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
           value={summary.value} open={expanded} onExpand={onExpand}/>
       </div>}
     </div>
+    {typeof record.mailuoNote==='string'&&!!record.mailuoNote.trim()&&<div className="record-lead record-note" key={'note-'+record.id}>
+      <h3>主题笔记</h3>
+      <Excerpt as="p" lines={5} label="笔记" value={record.mailuoNote}/>
+    </div>}
     {tools}
     {navigation}
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
     </div>)}
-    <RecordSources key={'sources-'+record.id} {...{record,type,snapshot,citations,citationActions,title,sourceName}}/>
+    <RecordSources key={'sources-'+record.id} {...{record,type,snapshot,citations,citationActions,writer,title,sourceName}}/>
   </section>;
 }
 
 /** In the field editor, field references already have their own inputs.
  * Reuse the reader's source priority and verification actions without repeating them. */
-export function RecordSources({record,type,snapshot,citations,citationActions,title,sourceName,editing=false}:{
+export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,editing=false}:{
   record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;citations?:CitationEvidenceSnapshot;
-  citationActions?:CitationActions;title:string;sourceName:(id:string)=>string;editing?:boolean;
+  citationActions?:CitationActions;writer?:Writer;title:string;sourceName:(id:string)=>string;editing?:boolean;
 }){
   const definitions=type?.fields??[],fieldSources=record.mailuoFieldSources===undefined?undefined:readFieldSources(record.mailuoFieldSources,definitions);
   const recordSources=[...new Set(declaredSourceIds(record.fields,definitions))];
@@ -140,8 +146,10 @@ export function RecordSources({record,type,snapshot,citations,citationActions,ti
     })}</ul>;
   }
   return <>
-    {(!!entries.length||canRead)&&<div className={editing?'record-source-editor':'record-reading__field'}>
+    {(!!entries.length||canRead||writer)&&<div className={editing?'record-source-editor':'record-reading__field'}>
       <div className="record-heading">{!!entries.length&&<h3>{editing?'引文':'来源'}</h3>}
+        {writer&&<button type="button" className="record-edit" disabled={writer.disabled}
+          onClick={()=>writer.open(record,title,linked)}>{typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
         {canRead&&<RecordSourceAction recordId={record.id} title={title} snapshot={citations}
           linked={linked} sourceTitle={sourceName} actions={citationActions}/>}
       </div>
