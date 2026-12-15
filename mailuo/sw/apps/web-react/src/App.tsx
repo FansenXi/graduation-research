@@ -957,6 +957,8 @@ function App(){
     setValues(next);touchEditorDraft();editorDraftDirtyBaseRef.current=changed;syncEditorDraftDirty();setEditorDraftDirty(changed);
   }
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
+  const [relationError,setRelationError]=useState('');
+  const [relationParticipantNotice,setRelationParticipantNotice]=useState('');
   const [authoringLayerId,setAuthoringLayerId]=useState('');
   const [recordCreationLayer,setRecordCreationLayer]=useState<{scope:string;id:string}>();
   const [relationDisplayChoices,setRelationDisplayChoices]=useState<Record<string,string>>({});
@@ -992,6 +994,7 @@ function App(){
     renderParticipantReview(next);
   }
   const [savingRelation,setSavingRelation]=useState(false);
+  const savingRelationRef=useRef(false);
   const [selectedRelationId,setSelectedRelationId]=useState('');
   const [selectedRelationRenderId,setSelectedRelationRenderId]=useState<string>();
   const [relationLineChoices,setRelationLineChoices]=useState<RelationLineHit[]>([]);
@@ -1072,7 +1075,7 @@ function App(){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePendingRef.current){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)changeModeRef.current?.(next,discardDraft,after,true);});return;}
     if(relationChoiceBusyRef.current)return;
-    if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation||
+    if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelationRef.current||
       layerWorkspaceMode==='preview'&&next!=='explore')return;
     invalidateRelationChoice();
     const onlyTrackedPin=modeRef.current==='context'&&!contextContentDirtyRef.current&&liveInputs.current.pending(draftSession).some(item=>item.target.kind==='context-pin'&&item.target.path[1]===(contextDraftTarget??contextId));
@@ -2780,9 +2783,8 @@ function App(){
       return;
     }
     setRelRoles(previous=>({...previous,[role]:rule.max===1?[id]:[...ids,id]}));
-    if(editingRelation)markEditorDraft();
-
-    setNotice(`已为「${roleLabel(role,rule.label)}」选择「${label}」`);
+    markEditorDraft();setRelationError('');setNotice('');
+    setRelationParticipantNotice(`已为「${roleLabel(role,rule.label)}」选择「${label}」`);
   }
   const semanticConfig=authoredConfig?undefined:ws?.view.semanticProjection as SemanticConfig|undefined;
   const authoredSelection=authoredCanvas.scene?.graph.nodes.flatMap(node=>
@@ -3832,8 +3834,7 @@ function App(){
   function loadRelationDraft(relation:RelationEntity|undefined){
     setEditingRelation(relation);
     setParticipantReview(undefined);
-
-
+    setRelationError('');setRelationParticipantNotice('');
     setActiveRelationRole(null);
     setRelRoles(relation?.roles??{});
     const loaded=Object.fromEntries(Object.entries(relation?.fields??{}).map(([key,value])=>[key,fieldText(value)]));
@@ -3845,7 +3846,7 @@ function App(){
   }
   function showRelation(id:string,afterLive=false,discardDraft=false){
     if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))showRelation(id,true,discardDraft);});return;}
-    if(!discardDraft&&editingRelation&&id!==editingRelation.id&&editorDraftDirty){requestDraftAction({kind:'other',session:draftSession},true,'target',()=>showRelation(id,true,true));return;}
+    if(!discardDraft&&id!==(editingRelation?.id??'')&&editorDraftDirtyRef.current){requestDraftAction({kind:'other',session:draftSession},true,'target',()=>showRelation(id,true,true));return;}
     loadRelationDraft(snapshot?.relations.get(id));clearEditorDraft();
   }
   function buildRelationDraft(original?:RelationEntity):RelationEntity{
@@ -3912,7 +3913,9 @@ function App(){
   }
   const createRelation=async()=>{
     if(historyOutcome?.session===draftSession){setNotice(historyOutcome.message);return;}
-    if(!ws||writingWorkspace.current)return;
+    if(!ws||writingWorkspace.current||savingRelationRef.current)return;
+    savingRelationRef.current=true;setSavingRelation(true);
+    setRelationError('');
     const updating=!!editingRelation;
     try{
       const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
@@ -3938,7 +3941,8 @@ function App(){
         if(candidates.length){await offerRelationChoice(ws,layerForCreation(),candidates,{form:{draft,defaultType}});return;}
       }
       await commitNewRelation(ws,draft,defaultType);
-    }catch(error){setNotice(relationFailureMessage(error,updating));}
+    }catch(error){setRelationError(relationFailureMessage(error,updating));}
+    finally{savingRelationRef.current=false;setSavingRelation(false);}
   };
   const existingDraftType=types.find(type=>type.id===schemaTargetId);
   const retainedFieldIds=new Set(recordTypeFields.map(field=>field.id));
@@ -5231,10 +5235,10 @@ function App(){
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
         </div>
         {semanticInspector?<span ref={setSemanticEditHost}/>:<div className="properties-tabs" role="tablist" aria-label="属性视图">
-          <button type="button" role="tab" aria-selected={mode==='explore'&&!layerEditorOpen} onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>查看</button>
-          <button type="button" role="tab" aria-selected={mode!=='explore'||layerEditorOpen} disabled={!layerEditorOpen&&!selectedRecord&&!selectedRelation} onClick={()=>{if(layerEditorOpen)return;if(selectedRelation){showRelation(selectedRelation.id);changeMode('relation');}else editSelected();}}>编辑</button>
+          <button type="button" role="tab" aria-selected={mode==='explore'&&!layerEditorOpen} disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>查看</button>
+          <button type="button" role="tab" aria-selected={mode!=='explore'||layerEditorOpen} disabled={savingRelation||!layerEditorOpen&&!selectedRecord&&!selectedRelation} onClick={()=>{if(layerEditorOpen)return;if(selectedRelation){showRelation(selectedRelation.id);changeMode('relation');}else editSelected();}}>编辑</button>
         </div>}
-        {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
+        {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
       </header>}
       {mode==='explore'&&!layerEditorOpen&&<>
       {!selectedRecord&&!selectedRelation&&mode==='explore'&&layerWorkspaceMode==='edit'&&topicTools.pasteAction}
@@ -5448,6 +5452,7 @@ function App(){
       }} onClose={()=>setLayerEditorOpen(false)}/>}
     {mode!=='explore'&&<section className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={event=>{
       const target=event.target as HTMLElement;
+      if(mode==='relation')setRelationError('');
       if(mode==='context'||mode==='position'||target.closest('[data-live-property]'))return;
       // Page and type pickers only change what is being inspected.
       if(target.closest('[data-inspector-navigation]'))return;
@@ -5666,19 +5671,18 @@ function App(){
           touchEditorDraft();setNotice('实例已导入，可撤销本次导入');
         }}/></div>}
       </div>}
-      {mode==='relation'&&<div className="form">
+      {mode==='relation'&&<div className="form relation-editor">
+        <span className="sr-only" role="status">{relationParticipantNotice}</span>
         {canvasLinkCompletion&&<div className="relation-endpoints" role="status">
           <span>起点 <strong>{referenceRecordNames.get(canvasLinkCompletion.sourceRecordId)??'未命名节点'}</strong></span>
           <span>终点 <strong>{referenceRecordNames.get(canvasLinkCompletion.targetRecordId)??'未命名节点'}</strong></span>
         </div>}
-        {!editingRelation&&authoringLayerSelector()}
-        <fieldset className="relation-draft-fields" disabled={savingRelation}>
+        <fieldset className="relation-draft-fields" disabled={savingRelation} data-inspector-navigation>
           <ReferenceSelect label="现有关系" value={editingRelation?.id??''} placeholder="新建关系" onChange={showRelation}
             options={relationReferences()}/>
         </fieldset>
         {editingRelation&&snapshot?.relations.get(editingRelation.id)?.mailuoSemantics&&directPair(editingRelation)
           ?relationDetails(snapshot.relations.get(editingRelation.id)!):<>
-        {editingRelation&&<p className="help">修改关系内容会同步到引用此关系的显示。</p>}
         <fieldset className="relation-draft-fields" disabled={savingRelation}>
         <label className="field">关系类型<select value={relationType} disabled={!!editingRelation} onChange={e=>{
           setRelationType(e.target.value);
@@ -5686,6 +5690,7 @@ function App(){
           setRelRoles({});
           setRelationValues({});
         }}><option value="">待分类关系</option>{relationTypeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+        {!editingRelation&&!canvasLinkCompletion&&authoringLayerSelector()}
         {Object.entries(relationDraftType?.roles??{}).map(([role,rule])=>{
           const participants=relRoles[role]??[];
           const title=roleLabel(role,rule.label);
@@ -5711,8 +5716,8 @@ function App(){
               </select></label>}
               <button type="button" className="zoom-chip" aria-label={`移除${title}「${name}」`} onClick={()=>{
                 setRelRoles(old=>({...old,[role]:participants.filter((_,position)=>position!==index)}));
-                if(editingRelation)markEditorDraft();
-
+                markEditorDraft();setRelationError('');
+                setRelationParticipantNotice(`已移除${title}「${name}」`);
               }}>移除</button>
             </li>;
           })}</ul>}
@@ -5723,7 +5728,7 @@ function App(){
                 (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??'')))}
               onChange={id=>{if(id)addRelationParticipant(role,id);}}/>
             <button type="button" aria-label={`在画布选择：${title}`} aria-pressed={picking}
-              onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>{picking?'退出点选 · Esc':'在画布选择'}</button>
+              onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>{picking?'结束点选':'画布点选'}</button>
           </div>
           </section>;
         })}
@@ -5736,8 +5741,12 @@ function App(){
             onChange={value=>{if(editingRelation)queueRelationField(f,value,discrete);else{setRelationValues(old=>({...old,[f.id]:value}));}}}/></div>;
         })}
         </fieldset>
-        {(!editingRelation||editorDraftDirty)&&<footer className="relation-save-footer"><EditButton className="primary" disabled={savingRelation||historyOutcome?.session===draftSession}
-          onAction={()=>createRelation()}>{editingRelation?'保存参与者':'建立关系'}</EditButton></footer>}
+        {(!editingRelation||editorDraftDirty)&&<footer className="relation-save-footer">
+          {relationError&&<p role="alert">{relationError}</p>}
+          <button type="button" disabled={savingRelation} onClick={()=>changeMode('explore',false,()=>{loadRelationDraft(undefined);setRelationDisplayChoices({});})}>取消</button>
+          <EditButton className="primary" disabled={savingRelation||historyOutcome?.session===draftSession}
+            onAction={()=>createRelation()}>{editingRelation?'保存参与者':'建立关系'}</EditButton>
+        </footer>}
         </>}
       </div>}
       {mode==='source'&&<div className="form"><label className="field">来源标题<input data-live-property={editingSource?'true':undefined} value={sourceTitle} onKeyDown={event=>createSourceOnEnter(event,'title')} onFocus={()=>beginSourceField('title')} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField('title',e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField('title',e.target.value):setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input data-live-property={editingSource?'true':undefined} value={sourceUri} onKeyDown={event=>createSourceOnEnter(event,editingSource?.locator??'uri')} onFocus={()=>{if(editingSource)beginSourceField(editingSource.locator);}} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField(editingSource.locator,e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField(editingSource.locator,e.target.value):setSourceUri(e.target.value)}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
