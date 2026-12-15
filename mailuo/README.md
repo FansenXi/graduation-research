@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-15 · 连续建图与多窗口编辑
+
+[编辑器功能与交互规范](docs/编辑器功能与交互规范.md)介绍更改上级、锁定记录、管理面板和保存草稿。[决策](DECISIONS.md)记录窗口与显示、记录及项目历史的关系。[交互复验](INTERACTION_ACCEPTANCE.md)和[测试报告](TEST_REPORT.md)分别记录独立试用和自动复验。当前范围见[开发状态](PROJECT_STATUS.md)，模拟输入见[研究资料](RESEARCH_SOURCES.md)。
+
 ## 2026-12-15 · 原文对照、主题写作和提炼
 
 [操作规范](docs/编辑器功能与交互规范.md)介绍从来源和笔记两条路径创建主题、并排查阅与续写。[技术决策](DECISIONS.md)记录笔记与引文的归属、保存范围和云端草稿的设计方向。[项目状态](PROJECT_STATUS.md)、[交互复验](INTERACTION_ACCEPTANCE.md)与[测试报告](TEST_REPORT.md)区分当前实现、试用反馈和自动化验证。[研究资料](RESEARCH_SOURCES.md)说明牛顿原件、模拟材料与试作副本的区别。[后续任务](TASKS.md)列出待验证的创作体验和性能问题。
