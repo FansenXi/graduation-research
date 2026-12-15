@@ -100,3 +100,21 @@ test('reject malformed, ambiguous or unbounded edits without mutating the base o
   assert.deepEqual(base,{one:[1,2],two:2});
   assert.equal({}.deltaPolluted,undefined);
 });
+
+test('an owned delta shares only the base, never inserted values or transport accessors',async()=>{
+  const {applyDetachedJsonDelta}=await import('../../dist/workspace-commands/src/history-json-delta.js');
+  const base={rows:[{id:'a'},{id:'b'}],extra:{kept:1}};
+  const next={rows:[{id:'a'},{id:'b',new:{notes:['changed']}},{id:'c',name:'new'}],extra:base.extra};
+  const changes=diffJson(base,next),result=applyDetachedJsonDelta(base,changes);
+  assert.deepEqual(result,next);
+  assert.strictEqual(result.rows[0],base.rows[0]);
+  assert.strictEqual(result.extra,base.extra);
+  result.rows[1].new.notes[0]='only in result';
+  result.rows[2].name='only in result';
+  assert.deepEqual(applyJsonDelta(base,changes),next);
+  assert.equal(next.rows[1].new.notes[0],'changed');
+  assert.equal(next.rows[2].name,'new');
+  let reads=0;
+  assert.throws(()=>applyDetachedJsonDelta(base,['set',{get x(){reads++;return 1;}}]),/invalid history/);
+  assert.equal(reads,0);
+});

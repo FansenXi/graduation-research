@@ -1,6 +1,8 @@
 import type {DataOrganization, GraphSnapshot, ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {parseResearchContextDocuments, type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {decodeWorkspaceProjectionV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
+import {createFrozenWorkspaceProjectionReaderV3,decodeWorkspaceProjectionV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
+import {captureWorkspaceSnapshot,type CommitWorkspaceText} from './commit-workspace';
+import type {RemoteCommitResult,RemoteProjectSnapshot} from './project-client';
 import {resolvePresentation, type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import {canvasNodeRequestIds,planCanvasNodeIntent,type CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
@@ -11,6 +13,8 @@ import {inspectAuthoredDisplay,type ViewOp} from '../../../packages/view-engine/
 interface GraphProjection {
   readonly snapshot: GraphSnapshot;
   readonly schema: SchemaRegistry;
+  /** Independent lookup maps over immutable rows, only on sealed projections. */
+  panelSnapshot?:()=>GraphSnapshot;
 }
 
 interface ViewProjection {
@@ -123,12 +127,17 @@ export function showWorkspaceStart() {
 
 /** Decode the server's current-format document without retaining a mutable domain editor or browser history. */
 export async function parseWorkspace(text: string): Promise<Workspace> {
-  const decoded = await decodeWorkspaceProjectionV3(text);
+  return workspaceFromProjection(await decodeWorkspaceProjectionV3(text),false);
+}
+
+function workspaceFromProjection(decoded:Awaited<ReturnType<typeof decodeWorkspaceProjectionV3>>,sealed:boolean):Workspace{
   const {snapshot:graph,schema} = decoded;
   const editor: GraphProjection = {
     get snapshot() { return structuredClone(graph); },
     get schema() { return new SchemaRegistry(schema); },
   };
+  if(sealed)editor.panelSnapshot=()=>({revision:graph.revision,records:new Map(graph.records),
+    relations:new Map(graph.relations),sources:new Map(graph.sources)});
   projectionData.set(editor, {snapshot: graph, schema});
   const views = decoded.views.length ? decoded.views : [{id: 'default', positions: {}}];
   const viewEditors = views.map(view => ({view}));
@@ -170,7 +179,10 @@ function sameRows(a:ReadonlyMap<string,unknown>,b:ReadonlyMap<string,unknown>){
  * delta may keep a previous editor if every private graph row is identical,
  * including row order, opaque fields and their key order. */
 export async function parseProjectWorkspace(text:string,prior?:Workspace):Promise<Workspace>{
-  const workspace=await parseWorkspace(text);
+  return publishProjectWorkspace(await parseWorkspace(text),prior);
+}
+
+function publishProjectWorkspace(workspace:Workspace,prior?:Workspace):Workspace{
   const previous=prior?.editor;
   if(previous&&publishedGraphs.get(previous)===workspace.id){
     const before=projectionData.get(previous),after=projectionData.get(workspace.editor)!;
@@ -180,6 +192,28 @@ export async function parseProjectWorkspace(text:string,prior?:Workspace):Promis
   }
   publishedGraphs.set(Object.freeze(workspace.editor),workspace.id);
   return workspace;
+}
+
+/** One session owns one validation pass. Only an immutable transport body
+ * created from the exact verified bytes can share rows across revisions.
+ * Full replies and read repairs retain their ordinary text boundary. */
+export function createProjectWorkspaceReader(){
+  const project=createFrozenWorkspaceProjectionReaderV3();
+  async function read({text,workspace}:{text:string;workspace?:RemoteProjectSnapshot['workspace']},prior?:Workspace){
+    if(!workspace)return parseProjectWorkspace(text,prior);
+    const decoded=await project(workspace);
+    const result=workspaceFromProjection({...decoded,raw:JSON.parse(text)},true);
+    return publishProjectWorkspace(result,prior);
+  }
+  return {
+    async open(source:RemoteProjectSnapshot){
+      const {snapshot,input}=captureWorkspaceSnapshot(source);
+      return {snapshot,workspace:await read(input)};
+    },
+    consume(reply:RemoteCommitResult,body:CommitWorkspaceText,prior?:Workspace){
+      return read(body.consume(reply),prior);
+    }
+  };
 }
 
 export function selectWorkspaceView(workspace: Workspace, id: string): Workspace {

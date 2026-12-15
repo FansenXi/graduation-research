@@ -1,4 +1,5 @@
-import {applyJsonDelta} from '../../../packages/workspace-commands/src/history-json-delta.ts';
+import {applyDetachedJsonDelta,applyJsonDelta} from '../../../packages/workspace-commands/src/history-json-delta.ts';
+import {assertFrozenJsonData,hasFrozenJsonProof} from '../../../packages/core-model/src/json-data.ts';
 import type {RemoteCommitResult,RemoteProjectSnapshot} from './project-client';
 
 interface DeltaReply extends Omit<RemoteCommitResult,'workspace'> {
@@ -39,26 +40,78 @@ export async function workspaceSha256(text:string):Promise<string>{
   return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
 }
 
+type WorkspaceData=RemoteProjectSnapshot['workspace'];
+const digests=new WeakMap<WorkspaceData,string>();
+
+// Only a digest computed from this very same immutable JSON tree can be
+// carried into a subsequent direct edit. Never trust a receipt field alone.
+export function snapshotSha256(snapshot:RemoteProjectSnapshot):Promise<string>{
+  const known=digests.get(snapshot.workspace);
+  return known?Promise.resolve(known):workspaceSha256(JSON.stringify(snapshot.workspace));
+}
+
+// Called only with a private JSON.parse result or a detached delta applied
+// to a previously sealed base. A shallow freeze alone is never a proof.
+function sealWorkspace(data:unknown):WorkspaceData{
+  function seal(value:unknown){
+    if(!value||typeof value!=='object'||hasFrozenJsonProof(value))return;
+    for(const key of Object.keys(value))seal((value as Record<string,unknown>)[key]);
+    Object.freeze(value);
+  }
+  seal(data);
+  assertFrozenJsonData(data);
+  return data as WorkspaceData;
+}
+
+/** Capture the opening revision without freezing the client's input. */
+export function captureWorkspaceSnapshot<T extends RemoteProjectSnapshot>(snapshot:T){
+  const {workspace:original,...metadata}=snapshot;
+  const text=JSON.stringify(original);
+  const workspace=sealWorkspace(JSON.parse(text));
+  return {snapshot:{...structuredClone(metadata),workspace},input:{text,workspace}};
+}
+
 // A single call owns this handoff. Never attach the document text to the
-// long-lived service snapshot. Only a verified delta hands off its bytes.
+// long-lived service snapshot. A full body starts a new immutable base.
+interface Handoff {reply:RemoteCommitResult;workspace:WorkspaceData;text:string;}
+const bodies=new WeakMap<CommitWorkspaceText,Handoff>();
 export class CommitWorkspaceText {
-  #encoded?:{reply:RemoteCommitResult;text:string};
-  capture(reply:RemoteCommitResult,text:string){this.#encoded={reply,text};}
+  readonly mode:'text'|'projection';
+  constructor(mode:'text'|'projection'='text'){this.mode=mode;}
   take(reply:RemoteCommitResult):string{
-    const encoded=this.#encoded;
-    this.#encoded=undefined;
-    return encoded?.reply===reply?encoded.text:JSON.stringify(reply.workspace);
+    return this.consume(reply).text;
+  }
+  consume(reply:RemoteCommitResult):{text:string;workspace?:WorkspaceData}{
+    const body=bodies.get(this);
+    bodies.delete(this);
+    if(body?.reply!==reply)return {text:JSON.stringify(reply.workspace)};
+    const {workspace,text}=body;
+    if(this.mode!=='projection')return {text};
+    if(workspace!==reply.workspace)throw Error('提交后工作区内容发生变化，请重新核对。');
+    return {text,workspace};
   }
 }
 
-async function reconstruct(base:RemoteProjectSnapshot,delta:DeltaReply['workspaceDelta']){
+function captureFull(value:RemoteCommitResult,body?:CommitWorkspaceText):RemoteCommitResult{
+  if(body?.mode!=='projection')return value;
+  const {snapshot,input}=captureWorkspaceSnapshot(value);
+  bodies.set(body,{reply:snapshot,...input});
+  return snapshot;
+}
+
+async function reconstruct(base:RemoteProjectSnapshot,delta:DeltaReply['workspaceDelta'],project:boolean){
   if(!delta||delta.version!==1||delta.baseRevision!==base.revision||
     typeof delta.sha256!=='string'||!/^[a-f0-9]{64}$/.test(delta.sha256))return;
-  const data=applyJsonDelta(base.workspace,delta.changes);
+  const {sha256,changes}=delta;
+  const shared=project&&hasFrozenJsonProof(base.workspace);
+  const data=shared?applyDetachedJsonDelta(base.workspace,changes):applyJsonDelta(base.workspace,changes);
   if(!data||typeof data!=='object'||Array.isArray(data))return;
   const text=JSON.stringify(data);
-  if(await workspaceSha256(text)===delta.sha256)
-    return {workspace:data as RemoteProjectSnapshot['workspace'],text};
+  if(!project)return await workspaceSha256(text)===sha256?{workspace:data as WorkspaceData,text}:undefined;
+  const workspace=sealWorkspace(shared?data:JSON.parse(text));
+  if(await workspaceSha256(text)!==sha256)return;
+  digests.set(workspace,sha256);
+  return {workspace,text};
 }
 
 // The only base is the client's last server snapshot, never an editable UI
@@ -67,7 +120,7 @@ async function reconstruct(base:RemoteProjectSnapshot,delta:DeltaReply['workspac
 export async function readCommitReply(value:RemoteCommitResult|DeltaReply,request:unknown,
   base:RemoteProjectSnapshot|undefined,refresh:()=>Promise<RemoteProjectSnapshot>,
   encoded?:CommitWorkspaceText):Promise<RemoteCommitResult>{
-  if(!('workspaceDelta' in value))return rememberGroup(value,request,base);
+  if(!('workspaceDelta' in value))return rememberGroup(captureFull(value,encoded),request,base);
   const {workspaceDelta,...result}=value;
   const expected=request as {requestId?:string;expectedRevision?:number};
   if(!base||'workspace' in result||result.status!=='committed'||result.projectId!==base.projectId||
@@ -75,10 +128,10 @@ export async function readCommitReply(value:RemoteCommitResult|DeltaReply,reques
     !result.receipt||result.receipt.replayed!==false||result.receipt.requestId!==expected.requestId||
     result.receipt.committedRevision!==result.revision)throw Error('提交回执与本次编辑不符。');
   let verified;
-  try{verified=await reconstruct(base,workspaceDelta);}catch{/* Retrieve a complete, authoritative snapshot below. */}
+  try{verified=await reconstruct(base,workspaceDelta,encoded?.mode==='projection');}catch{/* Retrieve a complete, authoritative snapshot below. */}
   if(verified){
     const reply={...result,workspace:verified.workspace};
-    encoded?.capture(reply,verified.text);
+    if(encoded)bodies.set(encoded,{reply,...verified});
     return rememberGroup(reply,request,base);
   }
   // A failed comparison is a read repair only. Never resubmit the mutation.
@@ -86,5 +139,5 @@ export async function readCommitReply(value:RemoteCommitResult|DeltaReply,reques
   const current=await refresh();
   if(current.projectId!==base.projectId||current.revision!==result.revision)
     throw Error('项目版本已变化，请核对本次提交。');
-  return {...current,status:result.status,receipt:result.receipt};
+  return captureFull({...current,status:result.status,receipt:result.receipt},encoded);
 }

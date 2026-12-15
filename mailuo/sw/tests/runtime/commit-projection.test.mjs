@@ -7,8 +7,9 @@ import {build} from 'esbuild';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const bundle=await build({stdin:{resolveDir:root,loader:'ts',contents:`
-  export {parseWorkspace,materializeWorkspace} from './apps/web-react/src/workspace.ts';
-  export {readCommitReply,CommitWorkspaceText,confirmsEditGroup} from './apps/web-react/src/commit-workspace.ts';
+  export {readPanelData} from './apps/web-react/src/editor-panel-data.ts';
+  export {parseWorkspace,materializeWorkspace,createProjectWorkspaceReader} from './apps/web-react/src/workspace.ts';
+  export {readCommitReply,CommitWorkspaceText,confirmsEditGroup,snapshotSha256} from './apps/web-react/src/commit-workspace.ts';
   export {diffJson} from './packages/workspace-commands/src/history-json-delta.ts';
 `},bundle:true,platform:'node',format:'esm',write:false});
 const api=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
@@ -88,5 +89,110 @@ test('a matching digest does not bypass graph, source, context or exchange valid
     const result=await api.readCommitReply(delta(base,next),request,base,assert.fail,capture);
     await assert.rejects(api.parseWorkspace(capture.take(result)),pattern);
     assert.deepEqual(base.workspace,input);
+  }
+});
+
+test('a service reader detaches mutable inputs and publishes independent maps over fixed, verified rows',async()=>{
+  const source=structuredClone(input),connection={...baseFor(source),capabilities:{directCanvasNode:true}};
+  const reader=api.createProjectWorkspaceReader(),opened=await reader.open(connection);
+  const {snapshot:base,workspace:initial}=opened;
+  source.records[0].fields.name='changed by caller';
+  connection.capabilities.directCanvasNode=false;
+  assert.equal(base.capabilities.directCanvasNode,true);
+  assert.deepEqual(base.workspace,input);
+  assert.deepEqual(initial.exchangeState.raw,input);
+  const original=api.readPanelData(initial.editor);
+  const next=structuredClone(input);
+  next.records[0].fields.name='校时';
+  next.records[0].extension={letter:['独立副本']};
+  const payload=delta(base,next),body=new api.CommitWorkspaceText('projection');
+  const reply=await api.readCommitReply(payload,request,base,assert.fail,body);
+  payload.workspaceDelta.changes.length=0;
+  next.records[0].extension.letter[0]='original changed';
+  assert.equal(reply.workspace.records[0].extension.letter[0],'独立副本');
+  next.records[0].extension.letter[0]='独立副本';
+  const edited=await reader.consume(reply,body,initial);
+  assert.notStrictEqual(edited.editor,initial.editor);
+  const panel=api.readPanelData(edited.editor),again=api.readPanelData(edited.editor);
+  assert.notEqual(panel.snapshot.records,again.snapshot.records);
+  const a=input.records[0].id,b=input.records[1].id;
+  assert.notStrictEqual(original.snapshot.records.get(a),panel.snapshot.records.get(a));
+  assert.strictEqual(original.snapshot.records.get(b),panel.snapshot.records.get(b));
+  assert.throws(()=>{panel.snapshot.records.get(a).extension.letter[0]='tampered';},TypeError);
+  panel.snapshot.records.clear();
+  const draft=edited.editor.snapshot;
+  draft.records.get(a).extension.letter.push('草稿');
+  edited.view.authoredDisplay.layers[0].name='draft layer';
+  edited.contexts[0].context.label='draft context';
+  assert.deepEqual([...again.snapshot.records.values()],next.records);
+  assert.deepEqual(await api.materializeWorkspace(edited),next);
+  edited.exchangeState.raw.records[0].fields.name='local raw change';
+  assert.deepEqual(reply.workspace,next);
+  assert.deepEqual(initial.exchangeState.raw,input);
+});
+
+test('only the exact immutable result reuses its UTF-8 digest and its single-use input',async t=>{
+  const reader=api.createProjectWorkspaceReader(),{snapshot:base,workspace}=await reader.open(baseFor(input));
+  const next=structuredClone(input);
+  next.views[0].authoredDisplay.layers[0].visible=false;
+  next.note=JSON.parse('{"__proto__":"字","b":"🪐","a":1}');
+  const body=new api.CommitWorkspaceText('projection'),payload=delta(base,next);
+  const reply=await api.readCommitReply(payload,request,base,assert.fail,body);
+  const result=await reader.consume(reply,body,workspace);
+  assert.strictEqual(result.editor,workspace.editor);
+  assert.deepEqual(result.exchangeState.raw,next);
+  assert.equal(body.consume(reply).workspace,undefined);
+  const spy=t.mock.method(crypto.subtle,'digest');
+  assert.equal(await api.snapshotSha256(reply),digest(next));
+  assert.equal(spy.mock.callCount(),0);
+  const detached=structuredClone(reply);
+  detached.workspace.note={a:1,b:'🪐'};
+  assert.equal(await api.snapshotSha256(detached),digest(detached.workspace));
+  assert.equal(spy.mock.callCount(),1);
+  const other=new api.CommitWorkspaceText('projection');
+  const replacement=await api.readCommitReply(payload,request,base,assert.fail,other);
+  replacement.workspace=detached.workspace;
+  assert.throws(()=>other.consume(replacement),/工作区内容发生变化/);
+});
+
+test('verified bytes still undergo domain validation and failed reads never authorize the next edit',async()=>{
+  const reader=api.createProjectWorkspaceReader(),{snapshot:base}=await reader.open(baseFor(input));
+  for(const [change,pattern] of [
+    [w=>w.relations[0].roles.writer=['missing'],/dangling ref/],
+    [w=>w.records.splice(0,1),/dangling ref|missing record/],
+    [w=>w.views[0].positions={bad:{x:'not a number',y:0}},/invalid position/],
+    [w=>w.contexts[0].context.focusRecordIds=['missing'],/missing record/],
+    [w=>w.exchange.origin={kind:'workspace',name:'original.json',size:1,sha256:'0'.repeat(64),base64:'YQ=='},/checksum mismatch/]
+  ]){
+    const broken=structuredClone(input);
+    change(broken);
+    const body=new api.CommitWorkspaceText('projection');
+    const reply=await api.readCommitReply(delta(base,broken),request,base,assert.fail,body);
+    await assert.rejects(reader.consume(reply,body),pattern);
+    const good=new api.CommitWorkspaceText('projection');
+    const valid=await api.readCommitReply(delta(base,input),request,base,assert.fail,good);
+    assert.deepEqual((await reader.consume(valid,good)).exchangeState.raw,input);
+  }
+});
+
+test('full replies and damaged deltas restart from fresh owned data without carrying a hash',async t=>{
+  const reader=api.createProjectWorkspaceReader(),{snapshot:base}=await reader.open(baseFor(input));
+  const next=structuredClone(input);
+  next.records[0].fields.name='核对';
+  for(const repair of [false,true]){
+    const body=new api.CommitWorkspaceText('projection'),payload=delta(base,next);
+    const full={...payload,workspace:structuredClone(next)};
+    delete full.workspaceDelta;
+    payload.workspaceDelta.sha256='0'.repeat(64);
+    let reads=0;
+    const reply=await api.readCommitReply(repair?payload:full,request,base,async()=>{reads++;return full;},body);
+    assert.equal(reads,repair?1:0);
+    full.workspace.records[0].fields.name='changed outside';
+    const result=await reader.consume(reply,body);
+    assert.deepEqual(result.exchangeState.raw,next);
+    const spy=t.mock.method(crypto.subtle,'digest');
+    assert.equal(await api.snapshotSha256(reply),digest(next));
+    assert.equal(spy.mock.callCount(),1);
+    spy.mock.restore();
   }
 });

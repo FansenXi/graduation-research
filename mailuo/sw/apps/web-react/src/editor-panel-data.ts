@@ -1,12 +1,11 @@
 import type {AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {Workspace} from './workspace';
 
-// Each published editor owns a new graph and schema. Its public getters
-// deliberately copy their results. Detach once per editor for the read-only
-// panel tree, even when a view changes. Drafts keep their own values.
+// Detach one set of maps per editor for the read-only panel tree. A sealed
+// projection can share its deeply frozen rows. Drafts own their values.
 export function readPanelData(editor:Workspace['editor'],rendered?:EditorPanelData):EditorPanelData{
   if(rendered?.editor===editor)return rendered;
-  const {snapshot,schema}=editor;
+  const snapshot=editor.panelSnapshot?.()??editor.snapshot,schema=editor.schema;
   const definitions=schema.toJSON();
   return {editor,snapshot,schema,definitions,
     recordTypes:new Map(definitions.recordTypes.map(type=>[type.id,type])),

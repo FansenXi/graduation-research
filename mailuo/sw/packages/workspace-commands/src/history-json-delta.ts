@@ -158,8 +158,19 @@ function apply(base:unknown,delta:unknown):unknown {
   }
 }
 
-export function applyJsonDelta(base:unknown,delta:unknown):unknown {
+function checkedDelta(base:unknown,delta:unknown,detach:boolean):unknown {
   validateData(delta,new Set());
   if(array(delta) && delta.length===1 && delta[0]==='same') return base;
-  return apply(base,delta);
+  // Reject accessors and unsupported values before inspecting a transport
+  // payload with structuredClone. Existing base rows remain shared.
+  return apply(base,detach?structuredClone(delta):delta);
+}
+
+export function applyJsonDelta(base:unknown,delta:unknown):unknown {
+  return checkedDelta(base,delta,false);
+}
+
+/** The result can be sealed without freezing any caller-owned delta values. */
+export function applyDetachedJsonDelta(base:unknown,delta:unknown):unknown {
+  return checkedDelta(base,delta,true);
 }
