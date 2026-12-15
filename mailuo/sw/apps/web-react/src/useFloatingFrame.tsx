@@ -8,13 +8,19 @@ type Drag={
 const clamp=(value:number,min:number,max:number)=>Math.min(Math.max(value,min),max);
 const gap=8,bar=44;
 
-function initialFrame(index:number):Frame {
-  const width=clamp(Math.round(window.innerWidth*.3),350,460);
-  const columns=window.innerWidth>=width*2+44?2:1;
-  const row=Math.floor(index/columns);
-  const x=16+(index%columns)*(width+12)+row*24;
-  const y=bar+16+row*38;
-  return {x,y,width,height:clamp(window.innerHeight-y-gap,240,520)};
+type Side='left'|'right'|'editor';
+
+function initialFrame(index:number,side:Side,count:number):Frame {
+  const width=clamp(Math.round(window.innerWidth*.215),300,384);
+  const top=bar+12,available=window.innerHeight-top-gap;
+  // Use the edges first. Only an untouched default position may reflow
+  // when another window joins it. A manual placement belongs to the author.
+  if(side!=='editor')return {x:side==='left'?gap:window.innerWidth-width-gap,
+    y:top,width,height:Math.min(available,610)};
+  const rows=count>1&&available>=608?2:1;
+  const height=Math.min(520,Math.floor((available-gap*(rows-1))/rows));
+  const stack=Math.floor(index/rows);
+  return {x:gap+stack*28,y:top+(index%rows)*(height+gap)+stack*36,width,height};
 }
 
 // Moving preserves size. Resizing anchors the top left, even at the viewport edge.
@@ -32,8 +38,8 @@ function paint(element:HTMLElement,{x,y,width,height}:Frame) {
   element.style.height=height+'px';
 }
 
-export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,index:number,onDock:()=>void,side:'left'|'right'='right') {
-  const saved=useRef<Frame|null>(null);
+export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,index:number,onDock:()=>void,side:Side='editor',count=1) {
+  const saved=useRef<Frame|null>(null),arranged=useRef(false);
   const drag=useRef<Drag|null>(null);
 
   function release() {
@@ -46,10 +52,10 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
 
   function reset() {
     release();
-    saved.current=null;
+    saved.current=null;arranged.current=false;
     if(active&&ref.current){
       ref.current.removeAttribute('data-dock-preview');
-      saved.current=initialFrame(index);
+      saved.current=initialFrame(index,side,count);
       paint(ref.current,fit(saved.current));
     }
   }
@@ -62,10 +68,10 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     const previous=Object.fromEntries(keys.map(key=>[key,element.style[key]]));
     Object.assign(element.style,{position:'fixed',margin:'0',maxWidth:'none',maxHeight:'none'});
     // Keep the preferred geometry across docking and temporary viewport constraints.
-    saved.current??=initialFrame(index);
     const restore=()=>{
       release();
       element.removeAttribute('data-dock-preview');
+      if(!arranged.current)saved.current=initialFrame(index,side,count);
       paint(element,fit(saved.current!));
     };
     const escape=(event:KeyboardEvent)=>{
@@ -84,7 +90,7 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
       element.removeAttribute('data-dock-preview');
       Object.assign(element.style,previous);
     };
-  },[active,ref]);
+  },[active,ref,index,side,count]);
 
   function begin(event:PointerEvent<HTMLElement>,resize:boolean){
     if(!active||drag.current||!event.isPrimary||event.button!==0)return;
@@ -110,7 +116,7 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     }
     release();
     element.removeAttribute('data-dock-preview');
-    if(event.type==='pointerup'&&!dock&&(dx||dy))saved.current=frame;
+    if(event.type==='pointerup'&&!dock&&(dx||dy)){saved.current=frame;arranged.current=true;}
     paint(element,fit(saved.current!));
     if(event.type==='pointerup'&&dock)onDock();
   }

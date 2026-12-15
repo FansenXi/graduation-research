@@ -15,7 +15,7 @@ export function useWorkspacePanel(panel:Panel,front:boolean,raise:()=>void){
   const {handle,grip}=useFloatingFrame(ref,floating,panel.side==='left'?0:1,()=>panel.move('docked'),panel.side);
   const dock=panel.side==='left'?'停靠左侧':'停靠右侧';
   return {
-    panel,
+    panel:{...panel,move:(place:PanelPlace)=>{panel.move(place);if(place==='floating')raise();}},
     props:{ref,'data-placement':panel.place,'data-side':panel.side,style:floating?{zIndex:front?38:21}:undefined,
       onPointerDownCapture:floating?raise:undefined,onFocusCapture:floating?raise:undefined},
     handle:floating&&<div {...handle}>

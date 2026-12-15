@@ -15,7 +15,7 @@ import './pinned-editor.css';
 const Comparison=memo(SourceComparison);
 
 type Props={
-  item:WritingWindow;session:WritingSession;visible:boolean;level:number;blocked:boolean;canCreate:boolean;
+  item:WritingWindow;slot:number;count:number;session:WritingSession;visible:boolean;level:number;blocked:boolean;canCreate:boolean;
   onInputChange:()=>void;onDirty:(dirty:boolean)=>void;onPlace:(placement:Placement)=>void;onRaise:()=>void;
   properties?:(draft:Record<string,string>,change:(key:string,value:string)=>void,prefix:string)=>ReactNode;
   snapshot:CitationEvidenceSnapshot;config?:AuthoredDisplayConfig;
@@ -73,7 +73,7 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
   </section>;
 }
 
-export function WritingDialog({item,visible,level,onInputChange,onDirty,onPlace,onRaise,properties,blocked,canCreate,
+export function WritingDialog({item,slot,count,visible,level,onInputChange,onDirty,onPlace,onRaise,properties,blocked,canCreate,
   session,snapshot,config,sourceTitle,recordName,stale,onClose,onSave,onRecover}:Props){
   const prefix=useId(),pinned=item.placement!=='modal',floating=item.placement==='floating';
   const [showFields,setShowFields]=useState(false);
@@ -83,7 +83,7 @@ export function WritingDialog({item,visible,level,onInputChange,onDirty,onPlace,
   const [material,setMaterial]=useState(false);
   const nameInput=useRef<HTMLInputElement>(null);
   const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLTextAreaElement>(null);
-  const frame=useFloatingFrame(dialog,floating,item.index,()=>onPlace('docked'));
+  const frame=useFloatingFrame(dialog,floating,slot,()=>onPlace('docked'),'editor',count);
   const composing=useRef(false),pending=useRef<WritingEdit|undefined>(undefined);
   const {record,selection}=session;
   const savedNote=typeof record?.mailuoNote==='string'?record.mailuoNote:'';
@@ -193,7 +193,7 @@ export function WritingDialog({item,visible,level,onInputChange,onDirty,onPlace,
       }
       pending.current=undefined;
       setFields({});setBasket([]);setSaved(true);
-    }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+    }catch(problem){setMaterial(false);setError(problem instanceof Error?problem.message:String(problem));}
     finally{setSaving(false);}
   }
   const alert=onRecover?error||'提交结果尚未确认，请先核对。':stale?'项目已变化，请保留草稿并重新打开。':
@@ -228,6 +228,8 @@ export function WritingDialog({item,visible,level,onInputChange,onDirty,onPlace,
         {properties&&!creating&&<button type="button" aria-pressed={detail} onClick={()=>{setShowFields(true);setMaterial(false);}}>属性</button>}
         {showMaterial&&<button type="button" aria-pressed={material} onClick={()=>{setShowFields(false);setMaterial(value=>!value);}}>资料</button>}
       </div>}
+      {pinned&&material&&basket.length>0&&<button type="button" className="primary"
+        onClick={()=>setMaterial(false)}>待保存引文 · {basket.length}</button>}
       {record&&(!pinned||material)&&hasText&&browse&&(session.summary||!!session.linked?.size)&&<button className="zoom-chip" type="button"
         onClick={()=>setBrowse(false)}>主题资料</button>}
       {record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
@@ -235,7 +237,7 @@ export function WritingDialog({item,visible,level,onInputChange,onDirty,onPlace,
         <button type="button" disabled={locked||!canCreate} aria-pressed={creating} aria-label="提炼子主题" title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
           {selectedNote&&!creating?'从选段提炼子主题':'提炼子主题'}</button>
       </div>}
-      {!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')}>锁定编辑对象</button>}
+      {!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')} title="锁定编辑对象">浮窗写作</button>}
       {!pinned&&<button type="button" className="zoom-chip" disabled={locked} onClick={close}>关闭</button>}
     </header>
     <div className="writing-layout" inert={!!confirm}>

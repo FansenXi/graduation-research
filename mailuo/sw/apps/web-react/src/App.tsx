@@ -4710,7 +4710,7 @@ function App(){
     pinned:new Set(editors.pinned.map(item=>item.session.record!.id)),
     open(record:RecordEntity,title:string,pin=false){
       const existing=editors.pinned.find(w=>w.session.record?.id===record.id);
-      if(existing){editors.reveal(existing);return;}
+      if(existing){revealWindow(existing);return;}
       if(writingBlocked||writingWorkspace.current||record.id!==selectedRecordRef.current)return;
       const display=selectedNodeDisplay&&canvasSelection.length<=1?selectedNodeDisplay:undefined;
       editors.open({scope:viewScopeId,viewId:ws.view.id,revision,...writingRecord(record,title),
@@ -4768,8 +4768,15 @@ function App(){
   const replacingPanel=stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection;
   const inspecting=mode!=='explore'||layerEditorOpen||!!selectionDelete||!!deletePrompt||!!pendingDraftAction||
     canvasLinkMode||canvasCreateMode||!!reveal||batchPositionOpen||!!activeRelationRole||!!historyDraftBlocked;
-  const shelfOpen=editors.shelf.length>0&&!previewReading&&!replacingPanel&&!inspecting;
+  const shelfOpen=editors.shelf.length>0&&!previewReading&&!replacingPanel;
+  useLayoutEffect(()=>{
+    if(inspecting)editors.showSelection();
+  },[mode,inspecting]);
   const visibleDock=shelfOpen?editors.current:undefined;
+  function revealWindow(item:WritingWindow){
+    if(item.placement==='docked'&&!shelfOpen)editors.place(item.id,'floating');
+    else editors.reveal(item);
+  }
   const hierarchy=useWorkspacePanel({name:'层级',side:'left',place:previewReading?'docked':hierarchyPlace,
     move:setHierarchyPlace,canHide:true},editors.stack.at(-1)==='hierarchy',()=>editors.raise('hierarchy'));
   const panelPlace=previewReading||replacingPanel||shelfOpen||inspecting&&inspectorPlace==='hidden'?'docked':inspectorPlace;
@@ -4799,7 +4806,7 @@ function App(){
     const type=pinned&&writing.record&&panelData?.recordTypes.get(writing.record.typeId);
     const canCreate=!pinned||writing.scope===viewScopeId&&!!authoredConfig?.nodeDisplays.some(node=>
       node.id===writing.parentId&&node.entityId===writing.record?.id&&node.layerId===writing.layerId);
-    return <WritingDialog key={item.id} item={item} session={writing} stale={stale} blocked={!!writingBlocked} canCreate={canCreate}
+    return <WritingDialog key={item.id} item={item} slot={editors.floating.indexOf(item)} count={editors.floating.length} session={writing} stale={stale} blocked={!!writingBlocked} canCreate={canCreate}
       visible={item.placement==='modal'||item.placement==='floating'||item===visibleDock}
       level={item.id===editors.stack.at(-1)?38:Math.min(37,22+editors.stack.indexOf(item.id))}
       onRaise={()=>editors.raise(item.id)} onPlace={where=>editors.place(item.id,where)}
@@ -5023,7 +5030,7 @@ function App(){
     </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {!previewReading&&<WindowMenu panels={[hierarchy.panel,inspector.panel]} windows={editors.pinned}
-        title={editorTitle} reveal={editors.reveal} reset={resetPanels}/>}
+        title={editorTitle} reveal={revealWindow} reset={resetPanels}/>}
       <button className="hierarchy-switch"  aria-pressed={hierarchyOpen} aria-controls="structure-dock" aria-expanded={hierarchyOpen}
         onClick={()=>previewReading?showReadingDock('hierarchy',!hierarchyOpen):setHierarchyPlace(editorHierarchy?'hidden':'docked')}>层级</button>
       {previewReading&&<button type="button" className="reader-details" aria-expanded={detailsOpen} aria-controls="properties-dock"
@@ -5196,7 +5203,7 @@ function App(){
     </RelationChoiceDialog>}
     <aside {...hierarchy.props} id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {hierarchy.handle}
-      <div className="dock-title"><strong>层级</strong>
+      <div className="dock-title">{hierarchy.panel.place!=='floating'&&<strong>层级</strong>}
         {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor(true)}>新建图层</button>
         <button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor()}>编辑图层</button></>}
       </div>

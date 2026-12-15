@@ -3,7 +3,7 @@ import type {WritingSession} from './topic-writing';
 
 export type Placement='modal'|'floating'|'docked'|'folded';
 export type WritingWindow={
-  id:string;session:WritingSession;placement:Placement;dirty:boolean;index:number;conflict?:boolean;
+  id:string;session:WritingSession;placement:Placement;dirty:boolean;conflict?:boolean;
 };
 
 /** One draft per shared record. Placement changes never replace the editor or
@@ -14,6 +14,7 @@ export function useWritingWindows(){
   const [dock,setDock]=useState<string>();
   const current=windows.find(w=>w.id===dock&&w.placement==='docked');
   const pinned=windows.filter(w=>w.placement!=='modal');
+  const floating=pinned.filter(w=>w.placement==='floating');
   const shelf=pinned.filter(w=>w.placement!=='floating');
   const patch=(id:string,next:Partial<WritingWindow>)=>setWindows(items=>
     items.map(item=>item.id===id?{...item,...next}:item));
@@ -35,10 +36,7 @@ export function useWritingWindows(){
     const existing=session.record&&windows.find(w=>w.session.record?.id===session.record!.id);
     if(existing){reveal(existing);return;}
     const id=crypto.randomUUID();
-    const used=new Set(windows.map(w=>w.index));
-    let index=0;
-    while(used.has(index))index++;
-    const item:WritingWindow={id,index,session,dirty:false,placement:pin?'floating':'modal'};
+    const item:WritingWindow={id,session,dirty:false,placement:pin?'floating':'modal'};
     setWindows(items=>[...items,item]);raise(id);
   }
   function close(id:string){
@@ -47,6 +45,6 @@ export function useWritingWindows(){
     setDock(active=>active===id?undefined:active);
   }
   function clear(){setWindows([]);setStack([]);setDock(undefined);}
-  return {windows,pinned,shelf,current,dirty:windows.some(w=>w.dirty),open,close,place,reveal,raise,
+  return {windows,pinned,floating,shelf,current,dirty:windows.some(w=>w.dirty),open,close,place,reveal,raise,
     stack,patch,clear,showSelection:()=>setDock(undefined)};
 }
