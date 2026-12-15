@@ -167,7 +167,7 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
     onKeyDown={event=>{
       event.stopPropagation();
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'){
-        event.preventDefault();if(!event.nativeEvent.isComposing&&!event.repeat&&!confirm)void save();
+        event.preventDefault();if(!event.nativeEvent.isComposing&&!event.repeat&&!confirm&&!onRecover)void save();
       }
     }}>
     <header className="writing-header" inert={!!confirm}>
@@ -222,7 +222,7 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
         <footer>
           <span>{creating&&!record&&!basket.length?'请先收下选文':record&&!creating?'各图共享':record?'上级 · '+session.title:''}</span>
           <button type="button" className="primary" title="Ctrl / ⌘ + S" disabled={saving||(!ready&&!onRecover)}
-            onClick={()=>void save()}>{onRecover?'重新读取项目':creating?record?'创建子主题':'创建主题':basket.length?textDirty?'保存笔记和引文':'保存引文':'保存笔记'}</button>
+            onClick={()=>void save()}>{onRecover?'重试并核对保存':creating?record?'创建子主题':'创建主题':basket.length?textDirty?'保存笔记和引文':'保存引文':'保存笔记'}</button>
         </footer>
       </section>
     </div>
