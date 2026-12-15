@@ -3197,23 +3197,41 @@ function App(){
     liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report)
       .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid&&batchPositionStillCurrent(captured)&&batchPositionGroup.current?.axis!==axis)setBatchPositionText(axis,'');});
   }
+  function canvasDragTargets(recordId:string,renderId:string){
+    if(!authoredCanvas.scene)throw Error('画布尚未准备完成。');
+    const selectedItems=canvasSelectionRef.current;
+    const selectedDisplay=resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,{recordId,renderId});
+    if(!selectedDisplay)throw Error('按下的节点显示当前不可用。');
+    const hitIndex=selectedItems.findIndex(item=>item.recordId===recordId&&renderIdForSelection(item)===renderId&&
+      (!item.nodeDisplayId||item.nodeDisplayId===selectedDisplay.nodeDisplayId));
+    const selectedHit=hitIndex!==-1;
+    const hit={recordId,renderId,nodeDisplayId:selectedDisplay.nodeDisplayId};
+    const chosenItems=selectedHit?selectedItems.map((item,index)=>index===hitIndex?hit:item):[hit];
+    const chosen=chosenItems.map(item=>{
+      const node=resolveSelectedDisplay(authoredCanvas.scene!.graph.nodes,item);
+      if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
+      return node;
+    });
+    return {chosenItems,chosen};
+  }
+  function canCanvasNodeDrag(recordId:string,renderId:string):boolean{
+    if(canvasMoveMode)return true;
+    if(!authoredConfig)return false;
+    try{
+      const {chosen}=canvasDragTargets(recordId,renderId);
+      return chosen.every(node=>{
+        const display=authoredConfig.nodeDisplays.find(item=>item.id===node.nodeDisplayId);
+        const layer=authoredConfig.layers.find(item=>item.id===display?.layerId);
+        return !!display&&!!layer&&authoredLayerLayoutMode(layer,
+          authoredConfig.nodeDisplays.filter(item=>item.layerId===layer.id))==='manual';
+      });
+    }catch{return false;}
+  }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
-    if(!canvasMoveMode||!ws||!viewScopeId||!authoredCanvas.scene||projectRevision===undefined)return false;
+    if(!ws||!viewScopeId||!authoredCanvas.scene||projectRevision===undefined||!canCanvasNodeDrag(recordId,renderId))return false;
     if(writingWorkspace.current&&!dragQueue.pending)return false;
     try{
-      const selectedItems=canvasSelectionRef.current;
-      const selectedDisplay=resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,{recordId,renderId});
-      if(!selectedDisplay)throw Error('按下的节点显示当前不可用。');
-      const hitIndex=selectedItems.findIndex(item=>item.recordId===recordId&&renderIdForSelection(item)===renderId&&
-        (!item.nodeDisplayId||item.nodeDisplayId===selectedDisplay.nodeDisplayId));
-      const selectedHit=hitIndex!==-1;
-      const hit={recordId,renderId,nodeDisplayId:selectedDisplay.nodeDisplayId};
-      const chosenItems=selectedHit?selectedItems.map((item,index)=>index===hitIndex?hit:item):[hit];
-      const chosen=chosenItems.map(item=>{
-        const node=resolveSelectedDisplay(authoredCanvas.scene!.graph.nodes,item);
-        if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
-        return node;
-      });
+      const {chosenItems,chosen}=canvasDragTargets(recordId,renderId);
       const targets=chosen.map(node=>{
         const position=authoredCanvas.scene!.positions.get(node.renderId);
         if(!position)throw Error('选中节点的位置尚未计算完成。');
@@ -3252,7 +3270,11 @@ function App(){
       return true;
     }).catch(error=>setNotice(editFailureMessage(error,`节点未移动：${error instanceof Error?error.message:String(error)}`)));
   }
-  const canvasNodeDrag:CanvasNodeDrag|undefined=canvasMoveMode?{begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
+  const directCanvasDrag=layerWorkspaceMode==='edit'&&mode==='explore'&&!canvasLinkMode&&!canvasCreateMode&&
+    !projectReadOnly&&!projectPreparing&&!restoreWriting&&!canvasCreateDraft&&!layerEditorOpen&&!stylePanelOpen&&
+    !nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&!reveal;
+  const canvasNodeDrag:CanvasNodeDrag|undefined=canvasMoveMode||directCanvasDrag?{tool:canvasMoveMode?'move':'select',
+    canBegin:canCanvasNodeDrag,begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
   const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
     display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;

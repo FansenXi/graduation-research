@@ -1278,6 +1278,8 @@ button.primary:only-child,
 }
 .spatial-workspace canvas:active { cursor:grabbing; }
 .spatial-canvas-host { position:absolute; inset:0; }
+.spatial-canvas-host[data-node-draggable="true"] canvas { cursor:move; }
+.spatial-canvas-host[data-gesture="node-drag"] canvas { cursor:grabbing; }
 
 .spatial-labels {
   position:absolute;
