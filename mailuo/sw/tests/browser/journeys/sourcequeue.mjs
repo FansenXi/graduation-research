@@ -22,7 +22,8 @@ export async function run(ctx,{lostReply=false,legacy=false}={}){
   if(legacy)await page.route('**/api/sessions',async route=>{
     if(route.request().method()!=='POST')return route.continue();
     const response=await route.fetch(),snapshot=await response.json();
-    delete snapshot.capabilities.directSourceCreation;
+    // A pre-capability service already omits the entire handshake object.
+    delete snapshot.capabilities?.directSourceCreation;
     await route.fulfill({response,json:snapshot});
   });
   await step('从首页新建空项目，在来源面板输入第一条资料',async()=>{
