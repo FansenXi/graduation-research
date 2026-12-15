@@ -53,9 +53,55 @@ async function compressRange(blocks,start,length){
   }
 }
 
+// Uncached text can be the entire image (for example, Base64 data). Feed
+// ASCII slices straight into the lane. Bound non-ASCII slices so even a
+// byte range starting inside a Unicode scalar needs only a small scratch
+// buffer. The four compressors may consume their ranges in any order.
+const maxTextUnits=16*1024;
+function textBlock(text,length,partial){
+  return {length,copy(target,offset,start,end){
+    const count=end-start;
+    if(length===text.length){
+      if(target.write(text.slice(start,end),offset,count,'ascii')!==count)throw Error('incomplete ASCII block');
+    }else if(count===length){
+      if(target.write(text,offset,count,'utf8')!==count)throw Error('incomplete UTF-8 block');
+    }else{
+      partial(text,length,target,offset,start,end);
+    }
+  }};
+}
+function appendText(blocks,text,partial){
+  const bytes=Buffer.byteLength(text);
+  if(text.length<=maxTextUnits||bytes===text.length){
+    blocks.push(textBlock(text,bytes,partial));
+    return;
+  }
+  for(let start=0;start<text.length;){
+    let end=Math.min(start+maxTextUnits,text.length);
+    if(end<text.length&&(text.charCodeAt(end-1)&0xfc00)===0xd800)end--;
+    const chunk=text.slice(start,end);
+    blocks.push(textBlock(chunk,Buffer.byteLength(chunk),partial));
+    start=end;
+  }
+}
+
 export function snapshotBlocks(length,before,parts,after){
   if(!parts||busy||!canPack(length))return;
-  const blocks=[before,...parts.map(part=>typeof part==='string'?Buffer.from(part):part),after];
+  const blocks=[before];
+  // A slice through a multi-byte character cannot use String.slice on
+  // byte offsets. All fills are synchronous; the asynchronous streams own
+  // their own chunks and never receive this scratch allocation.
+  let scratch;
+  function partial(text,length,target,offset,start,end){
+    scratch??=Buffer.allocUnsafe(maxTextUnits*3);
+    if(scratch.write(text,0,length,'utf8')!==length||
+       scratch.copy(target,offset,start,end)!==end-start)throw Error('incomplete UTF-8 range');
+  }
+  for(const part of parts){
+    if(typeof part==='string')appendText(blocks,part,partial);
+    else blocks.push(part);
+  }
+  blocks.push(after);
   if(blocks.reduce((n,block)=>n+block.length,0)!==length)throw Error('incomplete history wire image');
   return {length,blocks};
 }

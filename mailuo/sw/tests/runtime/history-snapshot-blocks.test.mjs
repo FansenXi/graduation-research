@@ -154,6 +154,33 @@ test('streamed ranges tolerate empty blocks, exact boundaries, interrupted copie
   assert.equal(hash(noise),digest);
 });
 
+test('large uncached strings stream without a second full UTF-8 image, even across a split scalar',async()=>{
+  const before=Buffer.from('{"note":"'),after=Buffer.from('"}');
+  for(const text of [
+    '0aBC/+=='.repeat(mib),
+    'a'.repeat(16*1024-1)+'🖋'+'校🪐文'.repeat(mib)+'\ud800',
+    '𠮷'.repeat(2*mib+1)+'甲乙',
+  ]){
+    const raw=Buffer.concat([before,Buffer.from(text),after]);
+    const original=Buffer.from;
+    let allocated=0,packed;
+    try{
+      Buffer.from=function(input,...args){
+        const bytes=original.call(Buffer,input,...args);
+        if(typeof input==='string')allocated+=bytes.length;
+        return bytes;
+      };
+      const blocks=snapshotBlocks(raw.length,before,['',text,''],after);
+      packed=await packSnapshotBlocks({},undefined,blocks,80);
+    }finally{Buffer.from=original;}
+    assert.ok(packed);
+    const {frame,end}=packed;
+    const restored=unpackSnapshotBlocks(JSON.parse(frame.toString('ascii',0,end)+'}'));
+    assert.ok(restored.equals(raw));
+    assert.ok(allocated<64*1024,'encoding allocated '+allocated+' bytes for contiguous copies of string parts');
+  }
+});
+
 test('plain or small snapshots preserve their exact encoding and concurrent publications own their input',async()=>{
   const random=sample(randomBytes(3300000).toString('base64'));
   const plain=writeFrame(random.record,previous,random.inspection);
