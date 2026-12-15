@@ -9,6 +9,7 @@ import {readSamples,responseStats,timingFile} from './response-summary.mjs';
 
 const titles={
   canvaskeys:'重命名和移除显示',projectbranch:'跨项目粘贴分支',branchpartial:'复制部分多方关系',relationpanel:'关系表单与语义草稿',
+  topiccontrast:'主题对比度、移除影响与图片中的长标题',
   editactivity:'日常编辑与画布操作',topicresponse:'连续添加主题',editresponse:'图层显隐和历史',
   formfieldsresponse:'字段编辑与提交',edgetopicresponse:'主题分支操作',edgeorderresponse:'图层排序',
   formparticipantsresponse:'参与者与角色',formlayerresponse:'图层表单与取景',formtypedresponse:'不同类型的字段',

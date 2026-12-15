@@ -1,7 +1,7 @@
 // Compare the rendered ink with the surrounding canvas, including all
 // inherited opacity. CSS color alone misses fading inherited from a wrapper.
 import assert from 'node:assert/strict';
-import {writeFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {settle} from '../authoring/files.mjs';
 import {readingMap} from './linked.mjs';
@@ -66,5 +66,37 @@ export async function run(ctx){
     await page.keyboard.press('Delete');
     const preview=page.getByRole('dialog',{name:'选区删除预览'});
     await preview.getByText('3 个子主题将成为独立主题。').waitFor();
+  });
+  const long='确认目的地与出行预算以及行程日期并提前预订交通和景点门票';
+  await step('新增长标题后取消选择，核对画布中的两行文字',async()=>{
+    await button('取消').click();
+    await page.mouse.click(...await center(root));await heading(root).waitFor();
+    await page.keyboard.press('Tab');
+    const input=page.getByLabel('主题名称',{exact:true});
+    await input.fill(long);await input.press('Enter');await heading(long).waitFor();await settle(page);
+    const scene=await page.locator('[data-spatial-host]').boundingBox();
+    await page.mouse.click(scene.x+45,scene.y+98);await heading(long).waitFor({state:'hidden'});
+    await page.mouse.move(8,80);await settle(page);
+    await readingMap(ctx).fullTitle(long,'visible');
+  });
+  await step('从项目文件导出 PNG，验证末行末字确实出现在图片上',async()=>{
+    const rect=await page.locator('main .spatial-label[data-visible="true"] .spatial-label-text').filter({hasText:long}).evaluate(el=>{
+      const range=document.createRange(),host=el.closest('[data-spatial-host]').getBoundingClientRect();
+      const text=el.firstChild;range.setStart(text,text.length-1);range.setEnd(text,text.length);
+      const b=range.getBoundingClientRect();
+      return {x:b.x-host.x,y:b.y-host.y,width:b.width,height:b.height};
+    });
+    await button('项目文件').click();
+    const [file]=await Promise.all([page.waitForEvent('download'),button('导出画布 PNG').click()]);
+    const path=join(dir,'旅行计划.png');await file.saveAs(path);
+    const data=(await readFile(path)).toString('base64');
+    const ink=await page.evaluate(async({data,rect})=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+      const pixels=ctx.getImageData(rect.x,rect.y,rect.width,rect.height).data;
+      return pixels.filter((v,i)=>i%4===1&&v>95).length;
+    },{data,rect});
+    assert.ok(ink>10,'PNG 中缺少最后一个字');
   });
 }
