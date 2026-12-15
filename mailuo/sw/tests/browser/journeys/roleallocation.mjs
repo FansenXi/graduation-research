@@ -23,8 +23,24 @@ export async function run(ctx){
   let nodes;
   await step('在通信层创建林秋并核对原项目中的两人',async()=>{
     await button('画布建点').click();
-    const box=await page.locator('.spatial-canvas-host canvas:visible').first().boundingBox();
-    await page.mouse.click(box.x+box.width*.73,box.y+box.height*.25);
+    const point=await page.evaluate(()=>{
+      const canvas=document.querySelector('.spatial-canvas-host canvas');
+      const bounds=canvas?.getBoundingClientRect(),api=window.__spatialDebug,scene=api?.diagnose();
+      if(!canvas||!bounds||!scene)return null;
+      const nodes=scene.nodes.filter(n=>n.frame?.visible&&n.screen.inFront);
+      let best=null;
+      for(let y=.3;y<=.8;y+=.1)for(let x=.2;x<=.8;x+=.1){
+        const localX=bounds.width*x,localY=bounds.height*y;
+        const screenX=bounds.left+localX,screenY=bounds.top+localY;
+        const hit=api.hitAt(localX,localY);
+        if(!hit||hit.blocked||hit.renderId||hit.lines.length||document.elementFromPoint(screenX,screenY)!==canvas)continue;
+        const clearance=Math.min(...nodes.map(n=>Math.hypot(n.screen.x-localX,n.screen.y-localY)));
+        if(!best||clearance>best.clearance)best={x:screenX,y:screenY,clearance};
+      }
+      return best;
+    });
+    assert.ok(point&&point.clearance>=50,'应找到远离现有节点和关系的画布空白');
+    await page.mouse.click(point.x,point.y);
     const input=page.getByRole('textbox',{name:'节点名称'});
     await input.fill('林秋');await input.press('Enter');await input.waitFor({state:'hidden'});
     await button('下载副本').waitFor();
