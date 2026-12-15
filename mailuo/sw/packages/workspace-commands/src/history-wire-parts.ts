@@ -13,7 +13,8 @@ export type WireRanges=readonly (string|number)[];
 export function createWireParts(source:string,previous:WireRanges|undefined){
   // Keep room for shared boundaries as a session grows. Stay within the
   // same index budget instead of flattening the whole next publication.
-  const blockSize=source.length>smallBlock*(maxWireParts-maxEdges)?2*smallBlock:smallBlock;
+  let blockSize=smallBlock;
+  while(source.length>blockSize*(maxWireParts-maxEdges))blockSize*=2;
   const parts:string[]=[],pending:string[]=[];
   let size=0,index=0,offset=0;
   // Keep a few boundaries at shared ranges. Without them a tiny change

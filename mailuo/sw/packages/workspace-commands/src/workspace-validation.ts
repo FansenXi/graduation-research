@@ -17,7 +17,7 @@ const nativeCrypto=host?.versions?.node&&typeof host.getBuiltinModule==='functio
 const maxSynchronousHashLength=1024*1024;
 // When native publishing already owns the input in fragments it can hash
 // those bytes in place. Still bound synchronous work for oversized images.
-const maxFragmentBytes=12*1024*1024;
+const maxFragmentBytes=16*1024*1024;
 const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('node:buffer') as {Buffer?:{byteLength(text:string):number}})?.Buffer:undefined;
 // Keep large digests on Web Crypto. The native host can measure and
 // encode its segments directly into one contiguous input without first

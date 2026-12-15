@@ -44,6 +44,18 @@ test('large cold and edited envelopes keep bounded fragments through a change in
   await equalBytes('转'+source.slice(cut)+source.slice(0,cut)+'🪐',parts);
 });
 
+test('the largest indexed wire stream still fits the bounded block table',async()=>{
+  const limit=historyWireLimit();
+  if(!limit)return;
+  const source='x'.repeat(65535)+'𠮷'+'y'.repeat(limit-65537);
+  const builder=createWireParts(source);
+  builder.span(0,source.length);
+  const {parts}=builder.finish(limit);
+  assert.ok(parts?.length<=maxWireParts);
+  assert.equal(parts.join(''),source);
+  assert.deepEqual(await digestHistoryWire(parts),{value:hash(source),bytes:Buffer.byteLength(source)});
+});
+
 test('a partial ordered stream prefers encoded blocks and replays gaps from the exact previous text',async()=>{
   const ascii='a'.repeat(22000),multi='节点𠮷'.repeat(5000),tail='z'.repeat(25000);
   const parts=Object.freeze([ascii,multi,tail]),source=parts.join('');

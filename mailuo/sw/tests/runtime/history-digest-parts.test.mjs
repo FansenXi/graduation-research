@@ -34,6 +34,17 @@ test('fragmented hashing captures bytes before yielding',async()=>{
   }
 });
 
+test('native fragments and the oversized fallback hash the same captured content at the byte limit',async()=>{
+  const limit=16*1024*1024;
+  for(const size of [limit-1,limit,limit+1]){
+    const block=new Uint8Array(size-2).fill(37),parts=[91,block,93];
+    const expected=createHash('sha256').update('[').update(block).update(']').digest('hex');
+    const pending=native(parts,size);
+    block.fill(59);
+    assert.equal(await pending,expected);
+  }
+});
+
 test('a private history can extend and alternate verified SHA prefixes without changing any canonical digest',async()=>{
   const {createPrivateHistoryDigest}=await import('../../dist/workspace-commands/src/workspace-validation.js');
   const local=createPrivateHistoryDigest(),independent=createPrivateHistoryDigest();
