@@ -7,13 +7,13 @@ import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-c
 
 type Node={id:string;name:string;layerName:string;x:number;y:number};
 type Layer={id:string;name:string};
-type Props={nodes:readonly Node[];layers:readonly Layer[];initialLayerId:string;
+type Props={moveUnder?:{name:string;open:()=>void};nodes:readonly Node[];layers:readonly Layer[];initialLayerId:string;
   roleName:(relationId:string,role:string,semanticId?:string)=>string;relationName:(id:string)=>string;recordName:(id:string)=>string;
   onPreview:(targets:readonly CutPasteTarget[],removeTransitions:readonly string[])=>Promise<CutPastePreview>;
   onConfirm:(preview:CutPastePreview)=>Promise<void>;onInvalidate?:()=>void;/** Close the paste plan without discarding the cut mark. */ onCancel:()=>void;};
 
 /** Presentation only: the host owns the session, marked selection and publication. Remount when the mark changes. */
-export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName,recordName,onPreview,onConfirm,onInvalidate,onCancel}:Props){
+export function CutPastePanel({moveUnder,nodes,layers,initialLayerId,roleName,relationName,recordName,onPreview,onConfirm,onInvalidate,onCancel}:Props){
   const [layer,setLayer]=useState(initialLayerId),[dx,setDx]=useState('0'),[dy,setDy]=useState('0');
   const [keep,setKeep]=useState<ReadonlySet<string>>(()=>new Set());
   const [removeTransitions,setRemoveTransitions]=useState<ReadonlySet<string>>(()=>new Set());
@@ -62,6 +62,7 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName
     <div className="form"><p>已选择 {nodes.length} 个节点显示。</p>
       <ul>{nodes.map(node=><li key={node.id}>{node.name} · {node.layerName}</li>)}</ul>
       <fieldset disabled={busy||blocked}>
+        {moveUnder&&<button type="button" className="primary" onClick={()=>{onCancel();moveUnder.open();}}>移到「{moveUnder.name}」下</button>}
         <label className="field">目标图层<select value={layer} onChange={event=>{setLayer(event.target.value);setKeep(new Set());setRemoveTransitions(new Set());invalidate();}}>
           {layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>

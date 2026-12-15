@@ -60,6 +60,7 @@ type Props={
   canUndo:boolean;
   canRedo:boolean;
   initialLayerId?:string;
+  initialRecordId?:string;
   initialDisplay?:AuthoredDisplayConfig;
   focusNewLayerName?:boolean;
   onClose:()=>void;
@@ -76,7 +77,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,positions,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onPositionOtherDraftChange,onUntrackedDraftChange,onDraftInput,outcomePending,inputRevision,canUndo,canRedo,initialLayerId,initialDisplay,focusNewLayerName,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,positions,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onPositionOtherDraftChange,onUntrackedDraftChange,onDraftInput,outcomePending,inputRevision,canUndo,canRedo,initialLayerId,initialRecordId,initialDisplay,focusNewLayerName,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>{const base=inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?(initialDisplay?structuredClone(initialDisplay):initialConfig()):initialConfig();
@@ -85,7 +86,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const [newName,setNewName]=useState('');
   const [newLayerAutoLayout,setNewLayerAutoLayout]=useState(true);
 
-  const [recordId,setRecordId]=useState('');
+  // A search suggestion is navigation. Only an explicit selection is a draft.
+  const [recordChoice,setRecordChoice]=useState<string>();
+  const recordId=recordChoice??initialRecordId??'';
   const [nodeId,setNodeId]=useState('');
   const [x,setX]=useState('');
   const [y,setY]=useState('');
@@ -167,7 +170,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     setMoveY(point?String(point.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
   }
   function selectLayer(id:string){
-    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
+    removalGeneration.current++;setLayerId(id);pickNode(undefined);
+    if(recordChoice!==undefined)setRecordChoice('');
+    setRelationId('');setBindings({});setConfirmRemoval(false);
   }
   function reorderLayer(id:string,index:number){
     setDraft(moveAuthoredLayer(draft,id,index));
@@ -190,7 +195,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   async function addObject(){
     if(!layer||!snapshot.records.has(recordId))return;
     const display={id:newId('node'),entityId:recordId,layerId};
-    try{const result=await perform({type:'add-node',display});pickNode(result.nodeDisplays.find(item=>item.id===display.id));setRecordId('');}catch{/* Preserve the selection. */}
+    try{const result=await perform({type:'add-node',display});pickNode(result.nodeDisplays.find(item=>item.id===display.id));setRecordChoice('');}catch{/* Preserve the selection. */}
   }
   async function removeNode(){
     if(!node)return;
@@ -261,11 +266,12 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     if(!positionFocus.current){const saved=config.nodeDisplays.find(item=>item.id===nodeId);if(saved){const key=positionDraftKey?.(saved),point=nodePoint(saved);setX((key&&positionDrafts?.getAxis(key,'x'))??(point?String(point.x):''));setY((key&&positionDrafts?.getAxis(key,'y'))??(point?String(point.y):''));if(!moveTarget){setMoveX(point?String(point.x):'');setMoveY(point?String(point.y):'');}}}
   },[inspectionSignature,inputRevision,positions]);
   const nodePosition=nodePoint(node);
-  const hasInputDraft=busy||hasChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
+  const hasPendingSelection=!!newName||!!recordChoice||!!relationId||!!moveTarget||transitionDraft;
+  const hasInputDraft=busy||hasChanges||hasPendingSelection||
     !!node&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')||
       moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onDraftChange?.(hasInputDraft);return ()=>onDraftChange?.(false);},[hasInputDraft,onDraftChange]);
-  const hasOtherInputDraft=busy||hasOtherChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
+  const hasOtherInputDraft=busy||hasOtherChanges||hasPendingSelection||
     !!node&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')||
       moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onOtherDraftChange?.(hasOtherInputDraft);return ()=>onOtherDraftChange?.(false);},[hasOtherInputDraft,onOtherDraftChange]);
@@ -274,11 +280,11 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     const next={...item};if(saved.position)next.position=structuredClone(saved.position);else delete next.position;if(saved.fixed!==undefined)next.fixed=saved.fixed;else delete next.fixed;return next;
   })}:draft;
   const selectedPositionPending=!!node&&!!positionDraftKey&&!!positionDrafts?.has(positionDraftKey(node));
-  const hasPositionOtherDraft=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(positionOnly):hasChanges)||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
+  const hasPositionOtherDraft=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(positionOnly):hasChanges)||hasPendingSelection||
     !!node&&!selectedPositionPending&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')||moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onPositionOtherDraftChange?.(hasPositionOtherDraft);return ()=>onPositionOtherDraftChange?.(false);},[hasPositionOtherDraft,onPositionOtherDraftChange]);
   const trackedOnly=inspection.status==='authored'?{...positionOnly,layers:positionOnly.layers.map(item=>{const saved=inspection.config.layers.find(value=>value.id===item.id),key=nameDraftKey?.(item.id);return saved&&key&&nameDrafts?.has(key)?{...item,name:saved.name}:item;})}:positionOnly;
-  const untracked=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(trackedOnly):hasChanges)||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||!!node&&((!selectedPositionPending&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')))||moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
+  const untracked=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(trackedOnly):hasChanges)||hasPendingSelection||!!node&&((!selectedPositionPending&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')))||moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onUntrackedDraftChange?.(untracked);return ()=>onUntrackedDraftChange?.(false);},[untracked,onUntrackedDraftChange]);
   async function previewMove(){
     if(busy)return;
@@ -348,7 +354,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
-            <ReferenceSelect label="引用已有对象" value={recordId} onChange={setRecordId} placeholder="选择对象"
+            {initialRecordId&&recordChoice===undefined&&<p className="help">将此记录显示在「{layer.name}」{layer.visible?'':'（已隐藏）'}。添加显示会沿用原记录。</p>}
+            <ReferenceSelect label="引用已有对象" autoFocus={!!initialRecordId} value={recordId} onChange={setRecordChoice} placeholder="选择对象"
               options={recordOptions}/>
             <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>

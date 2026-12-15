@@ -89,3 +89,7 @@
 .reading-locations button small { display:block; font-size:11px; color:var(--ml-text-muted); }
 .reading-locations summary { cursor:pointer; color:var(--ml-text-muted); font-size:11px; padding:3px 4px; }
 .reading-locations summary:hover { color:var(--ml-accent); }
+.record-heading .record-pin {display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.record-heading .record-pin[aria-pressed=true] {color:var(--ml-accent);background:var(--ml-accent-bg)}
+.record-identity .record-heading .record-excerpt {flex:1;min-width:0}
+.record-identity .record-heading:has(.record-pin) {gap:5px}

@@ -19,7 +19,7 @@ import './topic-tools.css';
 type Mode=BranchCopy['mode'];
 type CopyData=Pick<BranchCopy,'mode'|'displayIds'|'decisions'>;
 type PartialLink=ReturnType<typeof analyzeBranchCopy>['partial'][number];
-type TopicDialogState=({action:'child'|'sibling'|'parent';target:AuthoredViewNodeDisplay}|
+type TopicDialogState=({action:'child'|'sibling'|'parent';cutParentId?:string;target:AuthoredViewNodeDisplay}|
   {action:'copy';data:CopyData;partial:PartialLink[]}) & {revision:number;scope:string};
 type OutlineDialogState={action:'outline';target?:AuthoredViewNodeDisplay;layerId:string;revision:number;scope:string;invalid?:boolean};
 type Dialog=TopicDialogState|OutlineDialogState;
@@ -42,7 +42,8 @@ interface Props {
   relationName:(id:string)=>string;
   roleName:(id:string,role:string)=>string;
   onNotice:(message:string)=>void;
-  onCopy:()=>void;
+  cutSourceId?:string;
+  clearCut:()=>void;
   onCommit:(op:TopicCommand)=>Promise<number>;
   onCommitted:(op:TopicCommand,selectId:string)=>void;
   recovery?:{
@@ -53,7 +54,7 @@ interface Props {
 
 // Descendants belong to concrete occurrences. A second occurrence of the same
 // record, or a neighbour linked by an ordinary relation, stays outside the set.
-function topicSelection(config:AuthoredDisplayConfig,selection:Props['selection']){
+function topicSelection(config:AuthoredDisplayConfig,selection:readonly Pick<CanvasSelectionItem,'recordId'|'nodeDisplayId'>[]){
   const nodes=new Map(config.nodeDisplays.map(n=>[n.id,n])),children=topicChildren(config.nodeDisplays);
   const ids=new Set<string>();
   for(const item of selection){
@@ -77,7 +78,7 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
   const target=dialog.action==='copy'?undefined:dialog.target;
   const stale=!recovery&&!!target&&(dialog.revision!==props.revision||nodes.get(target.id)?.entityId!==target.entityId);
   const alert=stale?'原主题已变化，请返回画布重新选择。':error||recovery?.message;
-  const [name,setName]=useState(target?.mailuoParentDisplayId&&dialog.action==='parent'?target.mailuoParentDisplayId:'');
+  const [name,setName]=useState(dialog.action==='parent'?dialog.cutParentId??target?.mailuoParentDisplayId??'':'');
   const [choices,setChoices]=useState<CopyData['decisions']>({});
   const [composing,setComposing]=useState(false);
   useLayoutEffect(()=>{
@@ -160,6 +161,10 @@ export function useTopicTools(props:Props){
     record&&typeof record==='object'&&typeof record.id==='string'?[(props.recordMatchName??props.recordName)(record.id).trim()]:[]):[]),
     [dialog?.action,workspace,props.recordMatchName,props.recordName]);
   function close(){interrupted.current=undefined;setPrompt(undefined);setError('');}
+  function committed(op:TopicCommand,selectId:string){
+    if(dialog?.action==='parent'&&dialog.cutParentId)props.clearCut();
+    props.onCommitted(op,selectId);
+  }
   async function recover(){
     if(!dialog||!props.recovery||props.recovery.busy)return;
     const release=activity.acquire(dialog);
@@ -170,7 +175,7 @@ export function useTopicTools(props:Props){
       const pending=interrupted.current;
       if(pending?.dialog!==dialog){setError('项目已更新，请返回画布重新选择。');return;}
       if(result.outcome==='committed'){
-        props.onCommitted(pending.op,pending.selectId);
+        committed(pending.op,pending.selectId);
         close();
         return;
       }
@@ -216,7 +221,7 @@ export function useTopicTools(props:Props){
   }
   function remember(data:CopyData){
     if(!scope||!workspace||!viewId)return;
-    props.onCopy();
+    props.clearCut();
     clear();
     setClipboard({...data,scope,revision});close();
     let message=(data.mode==='reference'?'已复制引用':'已复制副本')+' · '+data.displayIds.length+' 个节点';
@@ -247,7 +252,7 @@ export function useTopicTools(props:Props){
     if(error)setError('');
     try{
       const nextRevision=await props.onCommit(op);
-      props.onCommitted(op,selectId);
+      committed(op,selectId);
       // A paste or a newly created destination only adds occurrences and may
       // unfold ancestors. Keep exactly the IDs selected at copy time. Other
       // edits, undo and external revisions still invalidate the clipboard.
@@ -352,18 +357,24 @@ export function useTopicTools(props:Props){
   </span>:clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
     {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
   const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
+  function addActions(transition?:(run:()=>void)=>void){
+    function add(action:'child'|'sibling'){
+      if(transition)transition(()=>open(action));else open(action);
+    }
+    return target&&viewId&&<div className="topic-row">
+      <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>add('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
+      <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>add('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
+    </div>;
+  }
   const tools=group&&viewId&&<div className="topic-actions">
     {target&&<>
-      <div className="topic-row">
-        <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>open('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
-        <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>open('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
-      </div>
+      {addActions()}
       <div className="topic-row">
         <GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>
       </div>
       <div className="topic-row">
         {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
-          title="更改上级主题">{parent?'上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
+          title="更改上级主题">{parent?'更改上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
         {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
           aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
           onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>
@@ -385,11 +396,22 @@ export function useTopicTools(props:Props){
   const outlineStale=!!outline&&!props.recovery&&(!!outline.invalid||outline.revision!==revision||
     (outline.target?!currentTarget||currentTarget.entityId!==outline.target.entityId||currentTarget.layerId!==outline.layerId||
       target?.id!==outline.target.id:!canStartOutline));
-  return {tools,pasteAction,emptyOutlineButton,shortcut,clear,
+  // With a cut the selection is the proposed destination. The branch that
+  // must be excluded from the parent list is still the original occurrence.
+  const source=props.cutSourceId&&group?.nodes.get(props.cutSourceId);
+  const branch=useMemo(()=>source&&config?topicSelection(config,[{recordId:source.entityId,
+    nodeDisplayId:source.id}]):undefined,[source,config]);
+  const moveUnder=source&&branch&&scope&&target&&source.layerId===target.layerId&&
+    !branch.ids.has(target.id)&&source.mailuoParentDisplayId!==target.id?{
+      name:props.recordName(target.entityId),
+      open:()=>{setError('');setPrompt({action:'parent',target:source,cutParentId:target.id,revision,scope});}
+    }:undefined;
+  const excluded=dialog?.action==='parent'&&dialog.cutParentId?branch?.ids:group?.ids;
+  return {tools,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
     prompt:outline?<OutlineDialog control={outline} {...{activity,error,recover,existingNames}} blocked={!enabled} stale={outlineStale}
       recovery={props.recovery} targetName={outline.target&&props.recordName(outline.target.entityId)} cancel={close}
       clearError={()=>setError('')} submit={submitOutline}/>:
-      dialog&&dialog.action!=='outline'&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={group?.ids??new Set()} cancel={close}/>};
+      dialog&&dialog.action!=='outline'&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={excluded??new Set()} cancel={close}/>};
 }
