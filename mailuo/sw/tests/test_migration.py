@@ -17,7 +17,15 @@ class PackTest(unittest.TestCase):
   schema=json.loads((PACK/'schemas/history-types.json').read_text(encoding='utf-8'))
   for item in schema['relationTypes']:
    self.assertEqual(item['roles'],{'source':{'min':1,'max':1},'target':{'min':1,'max':1}})
-   self.assertEqual({f['id']:f['dataType'] for f in item['fields']},{'description':'text','layer':'string','source_ids':'array','status':'string'})
+   self.assertEqual({f['id']:f['dataType'] for f in item['fields']},{'description':'text','layer':'string','source_ids':'source-reference-list','status':'string'})
+ def test_relation_sources_resolve(self):
+  sources={r['id'] for r in self.rows('source')}
+  for rel in self.rows('relation'):
+   with self.subTest(relation=rel['id']):
+    refs=rel['fields']['source_ids']
+    self.assertIsInstance(refs,list)
+    for ref in refs:
+     self.assertIn(ref,sources)
  def test_integrity(self):
   ids={r['id'] for r in self.rows('record')}
   self.assertEqual(ids,set(self.index))
