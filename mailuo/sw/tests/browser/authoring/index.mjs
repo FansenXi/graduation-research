@@ -80,8 +80,9 @@ export async function indexSuite(root){
       const bytes=await readFile(join(path,entry.image));
       if(ok)assert.equal(entry.status,'ok');
       assert.equal(bytes.readUInt32BE(0),0x89504e47);
-      assert.equal(bytes.readUInt32BE(16),report.width);
-      assert.equal(bytes.readUInt32BE(20),report.height);
+      const viewport=entry.viewport??report;
+      assert.equal(bytes.readUInt32BE(16),viewport.width);
+      assert.equal(bytes.readUInt32BE(20),viewport.height);
       steps++;
       const link=prefix+entry.image;
       rows.push('<a class="shot" href="'+link+'"><img loading="lazy" src="'+link+'" alt=""><span>'+entry.image.split('.')[0]+'　'+escape(entry.action)+'</span></a>');
