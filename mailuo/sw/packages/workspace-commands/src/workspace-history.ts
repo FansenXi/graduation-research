@@ -593,7 +593,7 @@ export function checkedHistoryDocumentV3(workspace:Workspace):PortablePackV3|und
 const pendingBatchSources=new WeakMap<object,{source:Workspace;current:Workspace}>();
 // These implementations replace edited rows without mutating shared data.
 // New commands keep the full source capture until their writes are audited.
-const copyOnWriteEdits=new Set(['record.upsert','relation.upsert','source.upsert','topic.edit','branch.copy',
+const copyOnWriteEdits=new Set(['record.upsert','relation.upsert','source.upsert','topic.edit','topic.outline','branch.copy',
   // Semantic synchronization replaces affected views before cleaning their
   // branch styles. It never writes into the session's checked display arrays.
   'relation.semantic.upsert','relation.semantic.remove',

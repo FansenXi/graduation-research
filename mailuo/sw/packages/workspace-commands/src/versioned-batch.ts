@@ -15,6 +15,7 @@ import {topicCommands,viewCollectionCommands} from './registry.js';
 import {applyBranchCopy} from './branch-copy.js';
 import {applyBranchTransfer} from './branch-transfer.js';
 import {applyTopicEdit} from './topic-edit.js';
+import {applyTopicOutline} from './topic-outline.js';
 import {prepareSchemaTypeRemoval,type SchemaTypeRemovalPreview} from './schema-type-removal.js';
 import {previewContextVersionRestore} from './fusion-context.js';
 
@@ -294,7 +295,8 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
       if(!object(op.data)||!object(op.data.workspace))throw Error('跨项目复制数据无效。');
       await validateWorkspaceJson(requireJsonValue(op.data.workspace,'branch transfer source'),'0.5.3');
     }
-    const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):op.type==='branch.transfer'?applyBranchTransfer(workspace,op):applyBranchCopy(workspace,op);
+    const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):op.type==='topic.outline'?applyTopicOutline(workspace,op):
+      op.type==='branch.transfer'?applyBranchTransfer(workspace,op):applyBranchCopy(workspace,op);
     const result={workspace:await checkedOutput(next,workspace.formatVersion),changes:[{kind:op.type,viewId:op.viewId}]};
     validatedOutputs.add(result);
     return result;

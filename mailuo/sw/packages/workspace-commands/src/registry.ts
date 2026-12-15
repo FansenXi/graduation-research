@@ -240,6 +240,10 @@ const topicCommand=operation('topic.edit','Edit the hierarchy of displays in one
   typeId:identifier,parentId,collapsed:{type:'boolean'},
 });
 export const topicCommands={
+  'topic.outline':operation('topic.outline','Create a nested outline as new records and displays in one transaction.',
+    ['viewId','parentId','typeId','layerId','items'],{viewId:identifier,parentId,typeId:{type:'string',pattern:'^[a-zA-Z][\\w.:-]*$'},layerId:identifier,
+      items:{type:'array',minItems:1,items:{type:'object',required:['name','recordId','nodeId','depth'],additionalProperties:false,
+        properties:{name:identifier,recordId:identifier,nodeId:identifier,depth:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER}}}}}),
   'topic.edit':{...topicCommand,input:{...topicCommand.input,oneOf:[
     operation('topic.edit','',['action','name','recordId','nodeId','typeId'],{...topicBase,action:{enum:['child','sibling']},
       name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier}).input,
