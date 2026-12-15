@@ -1,13 +1,14 @@
 import {matchesFileBytes} from './file-digest.mjs';
+import {largeHistorySpace,normalHistorySpace} from '../dist/workspace-commands/src/history-cache-space.js';
 
-const limit=12*1024*1024,quantum=256*1024;
+const quantum=256*1024;
 const writable=new WeakSet();
-export const anchorCandidate=size=>size>=1024*1024&&size<=limit;
+export const anchorCandidate=(size,limit=normalHistorySpace.anchor)=>size>=1024*1024&&size<=Math.min(limit,largeHistorySpace.anchor);
 
 // Only the private store writer allocates reusable storage. A cold file
 // read can be used as a comparison image but never as a writable buffer.
-export function allocateSnapshot(size,previous){
-  if(!anchorCandidate(size))return;
+export function allocateSnapshot(size,previous,limit){
+  if(!anchorCandidate(size,limit))return;
   const capacity=Math.ceil(size/quantum)*quantum;
   const bytes=previous?.take(size,capacity)??Buffer.allocUnsafe(capacity).subarray(0,size);
   writable.add(bytes);
@@ -16,11 +17,11 @@ export function allocateSnapshot(size,previous){
 
 /** One private chain entry owns the exact published image. During a file
  * comparison it remains read-only, including across every awaited read. */
-export function verifiedAnchor(item,bytes){
-  if(!anchorCandidate(item.size)||bytes?.length!==item.size||bytes.buffer.byteLength>limit)return;
+export function verifiedAnchor(item,bytes,limit=normalHistorySpace.anchor){
+  if(!anchorCandidate(item.size,limit)||bytes?.length!==item.size||bytes.buffer.byteLength>Math.min(limit,largeHistorySpace.anchor))return;
   let readers=0;
   return {
-    item,
+    item,capacity:bytes.buffer.byteLength,
     matches(path){
       if(!bytes)return;
       readers++;

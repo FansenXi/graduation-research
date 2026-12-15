@@ -4,7 +4,8 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {activateHistoryCache,compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {historyGraphLimit,largeHistorySpace} from '../dist/workspace-commands/src/history-cache-space.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
@@ -81,14 +82,13 @@ async function sequence(root){
 // Keep the expanded graph ahead of optional wire blocks. One additional
 // on-disk anchor may be kept for an exact byte comparison. The directory
 // and every dependency are still read on each verification.
-const maxCachedBytes=64*1024*1024;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const receiptBytes=createReceiptByteIndex();
 const measureHistory=createStoreHistoryFootprint(receiptBytes.bytes);
 let latestVerified;
 function remember(root,record,inspection,frame,compactHistory,checked){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,anchor:undefined};
-  const budget=maxCachedBytes-measureHistory(record,frame.image);
+  const budget=historyGraphLimit-measureHistory(record,frame.image);
   const latestAnchor=latestVerified?.anchor;
   latestVerified=record.version!==1&&budget>=0?state:undefined;
   if(latestVerified&&compactHistory){
@@ -98,12 +98,16 @@ function remember(root,record,inspection,frame,compactHistory,checked){
       state.capture=restored.pin;
       state.image={...frame.image,serialized:restored.image};
     }else state.capture=checked?checked.pin(budget):pinHistoryForStore(record.serialized,budget,compact);
+  }
+  state.anchorLimit=activateHistoryCache(state.capture);
+  if(state.capture){
     // Deltas inherit the exact private chain entry. A new snapshot can
     // only originate from a verified cold read or a successful publication.
     const item=frame.chain[0];
-    if(state.capture&&anchorCandidate(item.size)){
+    if(anchorCandidate(item.size,state.anchorLimit)){
       const bytes=frame.anchorBytes??(frame.chain.length===1?frame.bytes:undefined);
-      state.anchor=latestAnchor?.item===item?latestAnchor:verifiedAnchor(item,bytes);
+      state.anchor=latestAnchor?.item===item&&latestAnchor.capacity<=state.anchorLimit?
+        latestAnchor:verifiedAnchor(item,bytes,state.anchorLimit);
     }
   }
   return state;
@@ -135,7 +139,7 @@ async function readGeneration(root,number,cached,cachedOnly=false){
   let candidate;
   const read=async n=>{
     const bytes=await readFile(path(n));
-    if(!cachedOnly&&anchorCandidate(bytes.length))candidate={sequence:n,bytes};
+    if(!cachedOnly&&anchorCandidate(bytes.length,largeHistorySpace.anchor))candidate={sequence:n,bytes};
     return bytes;
   };
   const frame=await readFrame(number,read,cached,{
@@ -231,7 +235,7 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,checked);
 }
 async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
-  const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined):undefined;
+  const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined,previous?.anchorLimit):undefined;
   const frame=writeFrame(record,previous,inspection,checkpointEnvelope,allocate);
   const {bytes}=frame;
   const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);

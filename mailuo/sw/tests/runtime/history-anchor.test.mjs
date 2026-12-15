@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {allocateSnapshot,verifiedAnchor} from '../../tools/history-anchor.mjs';
 import {largeFileDigest} from '../../tools/file-digest.mjs';
 import {hashBytes,readFrame,writeFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
+import {canExpandHistoryCache,historyCacheReserve,historyGraphLimit,normalHistorySpace,largeHistorySpace} from '../../dist/workspace-commands/src/history-cache-space.js';
 
 const mib=1024*1024;
 async function scratch(t){
@@ -45,6 +46,24 @@ test('cold, mismatched and oversized snapshots cannot provide writable storage',
   const anchor=verifiedAnchor({size:bounded.length},bounded);
   assert.notEqual(allocateSnapshot(size,anchor).buffer,bounded.buffer);
   assert.equal(allocateSnapshot(bounded.length-7,anchor).buffer,bounded.buffer);
+});
+
+test('larger byte caches use space left after retaining verified history, with the same aggregate limit',()=>{
+  const sum=space=>Object.values(space).reduce((a,b)=>a+b,0);
+  assert.equal(historyGraphLimit+sum(normalHistorySpace),94*mib);
+  assert.equal(historyGraphLimit-historyCacheReserve+sum(largeHistorySpace),94*mib);
+  assert.equal(canExpandHistoryCache(historyGraphLimit,normalHistorySpace.ordered),false);
+  assert.equal(canExpandHistoryCache(historyCacheReserve-1,13*mib),false);
+  assert.equal(canExpandHistoryCache(historyCacheReserve,13*mib),true);
+  const limit=largeHistorySpace.anchor,size=limit-1;
+  assert.equal(allocateSnapshot(size),undefined);
+  assert.equal(allocateSnapshot(limit+1,undefined,2*limit),undefined);
+  const bytes=allocateSnapshot(size,undefined,limit);
+  assert.equal(bytes.buffer.byteLength,limit);
+  assert.equal(verifiedAnchor({size},bytes),undefined);
+  const anchor=verifiedAnchor({size},bytes,limit);
+  assert.equal(anchor.capacity,limit);
+  assert.equal(allocateSnapshot(size-5,anchor,limit).buffer,bytes.buffer);
 });
 
 test('a discarded successor cannot hide replacement of the last published file, even at the same length',async t=>{

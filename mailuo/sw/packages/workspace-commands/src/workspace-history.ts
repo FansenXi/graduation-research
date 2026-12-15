@@ -3,10 +3,11 @@ import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryWindow} from './history-window.js';
+import {canExpandHistoryCache,historyCacheReserve,largeHistorySpace,normalHistorySpace} from './history-cache-space.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,resizeHistoryWireCache,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -67,8 +68,8 @@ function canonical(value:unknown):string{return canonicalChildren(value,canonica
 // tables, the hash checkpoints, byte views and backing buffers. Keep one weak
 // generation of encoded fragments.
 const groupIndexes=historyWireLimit()?new Map(['past','future','receipts'].map(name=>[name,createHistoryGroupIndex()])):undefined;
-const textAllowance=groupIndexes?10*1024*1024-groupIndexBudget-historyPrefixBudget:1024*1024;
-const encodeCompact=historyTextCache<Uint8Array>(textAllowance-offsetBudget);
+const textAllowance=(limit:number)=>(groupIndexes?limit-groupIndexBudget-historyPrefixBudget:1024*1024)-offsetBudget;
+const encodeCompact=historyTextCache<Uint8Array>(textAllowance(normalHistorySpace.canonical));
 const writeEnvelope=createCompactWriter(retainHistoryWire);
 const packHistory=createPrivateHistoryPacker();
 // Only entries with no authoritative lookup are reusable. An imported
@@ -315,6 +316,17 @@ const withinBudget=createHistoryFootprint({
 const pins=new WeakMap<object,CapturedSession>();
 const pinnedImages=new WeakMap<CapturedSession,WeakRef<Readonly<Envelope>>>();
 const partialBlocks=new WeakMap<object,object>();
+const expandedPins=new WeakSet<object>();
+
+/** The store switches all three allowances when replacing its single
+ * verified generation. Stale tokens cannot reclaim that reservation. */
+export function activateHistoryCache(pin?:object){
+  const large=!!pin&&expandedPins.has(pin)&&pins.get(pin)===retained?.deref();
+  const space=large?largeHistorySpace:normalHistorySpace;
+  encodeCompact.resize(textAllowance(space.canonical));
+  resizeHistoryWireCache(large);
+  return space.anchor;
+}
 export function pinHistoryForStore(serialized:string,budget:number,image?:unknown):object|undefined{
   const active=publishing?.deref(),resident=retained?.deref();
   // Saving metadata can keep the exact session and private image. Recheck
@@ -351,9 +363,13 @@ function pinCapture(capture:CapturedSession,budget:number,base?:State,compact?:R
   // storage even then. The writer itself retains only a weak block index.
   if(!withinBudget(capture.state,budget,base))return;
   const key={};
+  let remaining=withinBudget.remaining(capture.state,budget);
+  if(compact&&canExpandHistoryCache(remaining,capture.wire?.bytes??capture.serialized.length)){
+    remaining-=historyCacheReserve;
+    expandedPins.add(key);
+  }
   if(capture.wire){
     const cost=capture.serialized.length*2+128+capture.wire.parts.length*64;
-    const remaining=withinBudget.remaining(capture.state,budget);
     if(cost>remaining){
       const blocks=writeEnvelope.keep(capture.state,remaining);
       if(blocks)partialBlocks.set(key,blocks);

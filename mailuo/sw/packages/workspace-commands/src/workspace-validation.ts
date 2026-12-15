@@ -1,4 +1,5 @@
 import {createHistoryPrefixIndex,type HistoryPrefix} from './history-hash-prefix.js';
+import {largeHistorySpace,normalHistorySpace} from './history-cache-space.js';
 import {tryBackgroundHash,type HashInput} from './history-hash-thread.js';
 import {maxWireParts,type WireRanges} from './history-wire-parts.js';
 import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
@@ -32,10 +33,22 @@ export function historyWireLimit(){
 // value. The frozen parts array already owns the keys. The byte buffers
 // never leave this module or become a substitute for hashing the new order.
 type WireBlocks={encoded:Map<string,Uint8Array>;size:number};
-const wireByteBudget=8*1024*1024;
+let wireByteBudget=normalHistorySpace.ordered;
 let previousParts:WeakRef<readonly string[]>|undefined;
 let fallbackParts:WeakRef<WireRanges>|undefined;
 let previousEncoding=new WeakMap<WireRanges,WireBlocks>();
+
+export function resizeHistoryWireCache(large:boolean){
+  const next=(large?largeHistorySpace:normalHistorySpace).ordered;
+  if(next<wireByteBudget){
+    // A partial index can share buffers with the complete one. Retire both
+    // references together. In-flight hashing still owns its exact input.
+    previousEncoding=new WeakMap();
+    previousParts=undefined;
+    fallbackParts=undefined;
+  }
+  wireByteBudget=next;
+}
 
 /** Retain a subset only when the whole ordered stream exceeds the store's
  * remaining allowance. Prefer blocks that also own a reusable UTF-8 encoding.

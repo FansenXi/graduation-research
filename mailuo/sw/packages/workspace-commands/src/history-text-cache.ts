@@ -29,7 +29,15 @@ export function historyTextCache<T extends string|Uint8Array=string>(budget:numb
   }
   // A reopened document has a different set of private object identities.
   // Release the old weak entries before budgeting its initial encoding.
-  return Object.assign(encodePass,{clear(){previous=new WeakMap<object,T>();available=budget;}});
+  function clear(){previous=new WeakMap<object,T>();available=budget;}
+  function resize(next:number){
+    if(next===budget)return;
+    const used=budget-available;
+    budget=next;
+    if(used>next)clear();
+    else available=next-used;
+  }
+  return Object.assign(encodePass,{clear,resize});
 }
 
 // Completed groups share separators and one backing buffer. Keep just

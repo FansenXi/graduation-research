@@ -322,3 +322,22 @@ test('fixed-size history groups never retain a token for different rows in the s
   const moved=changed.with(0,changed[1]).with(1,changed[0]);
   const after=group(Object.freeze(moved));assert.notEqual(after[0],next[0]);assert.equal(after[1],next[1]);
 });
+
+test('switching the canonical cache allowance preserves fitting groups and releases an oversized generation',async()=>{
+  const {historyTextCache}=await import('../../dist/workspace-commands/src/history-text-cache.js');
+  const cost=64+2,encode=historyTextCache(cost);
+  const a={},b={};
+  let calls=0;
+  const read=(...keys)=>encode(reuse=>keys.map(key=>reuse(key,item=>{calls++;return item===a?'a':'b';})).join(''));
+  assert.equal(read(a),'a');
+  encode.resize(2*cost);
+  assert.equal(read(a,b),'ab');
+  assert.equal(calls,2,'growing the allowance keeps the first row');
+  assert.equal(read(b,a),'ba');
+  assert.equal(calls,2);
+  encode.resize(cost);
+  assert.equal(read(b),'b');
+  assert.equal(calls,3,'shrinking evicts a generation above the new cap');
+  assert.equal(read(b),'b');
+  assert.equal(calls,3);
+});
