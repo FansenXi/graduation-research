@@ -3,8 +3,8 @@ import type {FormEvent,KeyboardEvent} from 'react';
 import './CanvasRenameDialog.css';
 
 /** A single explicit edit: the name is only published after confirmation. */
-export function CanvasRenameDialog({initial,onCommit,onCancel,pendingOutcome,onRecover}:{
-  initial:string;onCommit:(name:string)=>Promise<void>;onCancel:()=>void;pendingOutcome:boolean;
+export function CanvasRenameDialog({initial,occurrences,onCommit,onCancel,pendingOutcome,onRecover}:{
+  initial:string;occurrences:number;onCommit:(name:string)=>Promise<void>;onCancel:()=>void;pendingOutcome:boolean;
   onRecover:()=>Promise<'committed'|'not-committed'|undefined>;
 }){
   const [name,setName]=useState(initial),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -49,7 +49,7 @@ export function CanvasRenameDialog({initial,onCommit,onCancel,pendingOutcome,onR
       onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
       <label>节点名称<input ref={input} value={name} readOnly={pendingOutcome} disabled={busy}
         onChange={event=>setName(event.target.value)} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}/></label>
-      <p>名称会更新此节点的所有显示。</p>
+      {occurrences>1&&<p>这条记录在 {occurrences} 处显示，改名后会同步更新。</p>}
       {error&&<p role="alert">{error}</p>}
       <div>{pendingOutcome?<button ref={recovery} type="button" disabled={busy} onClick={()=>void recover()}>重新读取项目</button>:<>
         <button type="button" disabled={busy} onClick={onCancel}>取消</button>

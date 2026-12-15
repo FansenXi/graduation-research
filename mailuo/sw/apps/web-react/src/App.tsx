@@ -507,7 +507,7 @@ function App(){
   const [selectionDelete,setSelectionDelete]=useState<{mode:'display'|'shared';key:string;session:string;viewId:string;selection:CanvasSelectionItem[];
     displayIds:string[];recordIds:string[];pending:boolean;displayPreview?:ProjectDisplayDeletionPreview;sharedPreview?:ProjectRecordsDeletionPreview;error?:string}>();
   const selectionDeleteBusy=useRef(false);
-  const [canvasRename,setCanvasRename]=useState<{session:string;viewId:string;selection:CanvasSelectionItem[];recordId:string;typeId:string;field:FieldDefinition;original:unknown;initial:string}>();
+  const [canvasRename,setCanvasRename]=useState<{session:string;viewId:string;selection:CanvasSelectionItem[];recordId:string;typeId:string;field:FieldDefinition;original:unknown;initial:string;occurrences:number}>();
   const [removingBranch,setRemovingBranch]=useState<string>();
   const reducedMotion=useReducedMotion();
   const [narrow,setNarrow]=useState<boolean>(()=>typeof window!=='undefined'&&window.innerWidth<720);
@@ -4674,7 +4674,11 @@ function App(){
     if(!field||!['string','text'].includes(field.dataType)||field.validation?.choices){setNotice('当前节点的名称字段不能直接重命名，请在资料中编辑。');return;}
     const original=ownField(record.fields,fieldId);
     if(original!==undefined&&typeof original!=='string'){setNotice('当前节点的名称格式无法直接编辑，请在资料中检查。');return;}
-    setCanvasRename({session:draftSession,viewId:ws.view.id,selection,recordId:record.id,typeId:record.typeId,field:structuredClone(field),original,initial:original??''});
+    let occurrences=0;
+    for(const view of readExchange(ws.exchangeState)?.views??[]){
+      for(const node of readAuthoredDisplay(view)?.nodeDisplays??[])if(node.entityId===record.id)occurrences++;
+    }
+    setCanvasRename({session:draftSession,viewId:ws.view.id,selection,recordId:record.id,occurrences,typeId:record.typeId,field:structuredClone(field),original,initial:original??''});
   }
   async function commitCanvasRename(name:string){
     const draft=canvasRename,current=latestWorkspace.current;
@@ -4736,7 +4740,7 @@ function App(){
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
   const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
-  return <>{canvasRename&&<CanvasRenameDialog initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
+  return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
     {historyOutcome?.session===draftSession&&!topicDialogOpen&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}

@@ -56,6 +56,7 @@ export async function run(ctx){
   });
   await step('F2 打开当前名称，取消不保存',async()=>{
     await page.keyboard.press('F2');await rename.waitFor();
+    assert.ok((await rename.innerText()).includes('在 '+originalDisplays.length+' 处显示'));
     assert.equal(await input.inputValue(),'叶宁');
     assert.deepEqual(await input.evaluate(el=>[el.selectionStart,el.selectionEnd]),[0,'叶宁'.length]);
     await input.fill('临时名称');await page.keyboard.press('Escape');await rename.waitFor({state:'hidden'});
