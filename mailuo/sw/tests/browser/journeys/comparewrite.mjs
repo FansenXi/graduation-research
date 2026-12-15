@@ -195,6 +195,7 @@ export async function run(ctx){
   });
   await step('创建子主题并下载副本，核对两条引用、笔记、父子显示和原项目',async()=>{
     await button('创建子主题',writing).click();
+    await page.getByRole('status').filter({hasText:/^已创建子主题，已保存 2 条引文$/}).waitFor();
     await writing.waitFor({state:'hidden'});
     await hiddenLayer();
     after=await save('对照后提炼');

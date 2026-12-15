@@ -60,6 +60,7 @@ export async function run(ctx){
   });
   await step('创建后选中新主题，不虚构来源或历史关系',async()=>{
     await button('创建子主题',writing).click();
+    await page.getByRole('status').filter({hasText:/^已创建子主题$/}).waitFor();
     await reader.getByRole('heading',{name:child,exact:true}).waitFor();
     branch=await save('观测与预言');
     assert.equal(branch.records.length,written.records.length+1);

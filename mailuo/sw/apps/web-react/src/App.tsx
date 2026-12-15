@@ -4685,7 +4685,8 @@ function App(){
       if(!node)return;
       const group=op.parentId?new Set([nodeDisplayRenderId(op.viewId,op.parentId),nodeDisplayRenderId(op.viewId,op.nodeId)]):undefined;
       changeMode('explore',false,()=>selectAuthoredDisplay(node,'explore',group));
-      setNotice('已创建主题并保留原文出处','confirmation');
+      const result=op.parentId?'已创建子主题':'已创建主题';
+      setNotice(op.quoteCount?result+'，已保存 '+op.quoteCount+' 条引文':result,'confirmation');
     }else if(writing.record){
       const record=workspaceRecord(next,writing.record.id);
       if(record)setWriting({...writing,record,revision:revisionClock.current});

@@ -54,6 +54,7 @@ export async function run(ctx){
   let first,second;
   await step('创建首个主题，下载项目并检查原文的码点位置、页面和来源',async()=>{
     await button('创建主题',writing).click();
+    await page.getByRole('status').filter({hasText:/^已创建主题，已保存 1 条引文$/}).waitFor();
     await reader.getByRole('heading',{name:root,exact:true}).waitFor();
     await reader.getByText(note).waitFor();
     first=await save('首个主题');

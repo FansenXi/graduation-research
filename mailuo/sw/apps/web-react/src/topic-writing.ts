@@ -11,7 +11,7 @@ export interface WritingSession {
   record?:RecordEntity;summary?:string;parentId?:string;title?:string;linked?:ReadonlySet<string>;
   initial?:SourcePage;selection?:CitationLocator;layerId?:string;
 }
-export type WritingEdit={created?:{recordId:string;nodeId:string;parentId:string|null;viewId:string};operations:unknown[]};
+export type WritingEdit={created?:{recordId:string;nodeId:string;parentId:string|null;viewId:string;quoteCount:number};operations:unknown[]};
 
 export function excerptTitle(excerpt:string){
   // Keep the complete first line editable. Visual clipping must never
@@ -41,7 +41,7 @@ export function writingEdit(session:WritingSession,snapshot:CitationEvidenceSnap
     if(!destination.name.trim()||!destination.layerId)throw Error('请填写主题名称并选择图层。');
     const ids={typeId:'record.default.'+crypto.randomUUID(),recordId:'user:'+crypto.randomUUID(),nodeId:'node-display:'+crypto.randomUUID()};
     const common={...ids,viewId:session.viewId,name:destination.name.trim(),...(note.trim()?{note}:{})};
-    const created={...ids,viewId:session.viewId,parentId:destination.parentId};
+    const created={...ids,viewId:session.viewId,parentId:destination.parentId,quoteCount:quotes.length};
     if(!quotes.length){
       // A note is the author's own writing. Never turn it into fabricated source evidence.
       if(!record||!session.parentId||session.parentId!==destination.parentId)throw Error('请先选取原文。');
