@@ -21,14 +21,15 @@ const relationType={
   type:'object',required:['id','version','roles'],
   properties:{id:identifier,version,roles:roleDefinitions,fields:fieldDefinitions},
 };
+const entityProperties={id:identifier,typeId:identifier,schemaVersion:version,fields};
 const record={
   type:'object',required:['id','typeId','schemaVersion','fields'],
-  properties:{id:identifier,typeId:identifier,schemaVersion:version,fields},
+  properties:{...entityProperties,mailuoNote:{type:'string'}},
 };
 const relation={
   ...record,required:[...record.required,'roles'],
   properties:{
-    ...record.properties,
+    ...entityProperties,
     roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}},
   },
 };
@@ -237,8 +238,19 @@ const topicBase={viewId:identifier,displayId:identifier};
 const parentId={anyOf:[identifier,{type:'null'}]};
 const topicCommand=operation('topic.edit','Edit the hierarchy of displays in one authored view.', ['viewId','displayId','action'],{
   ...topicBase,action:{enum:['child','sibling','parent','collapse']},name:identifier,recordId:identifier,nodeId:identifier,
-  typeId:identifier,parentId,collapsed:{type:'boolean'},
+  typeId:identifier,note:{type:'string'},parentId,collapsed:{type:'boolean'},
 });
+export const topicExtractCommand=operation('topic.extract','Create a topic and bind one or more exact source quotations in one transaction.',
+  ['viewId','layerId','parentId','recordId','nodeId','typeId','name','quotes'],{
+    viewId:identifier,layerId:identifier,parentId,recordId:identifier,nodeId:identifier,
+    typeId:{type:'string',pattern:'^[a-zA-Z][\\w.:-]*$'},name:identifier,note:{type:'string'},
+    quotes:{type:'array',minItems:1,items:{type:'object',required:['id','locator'],additionalProperties:false,properties:{
+      id:identifier,locator:{type:'object',required:['sourceId','versionId','pageId','range','excerpt'],properties:{
+        sourceId:identifier,versionId:identifier,pageId:identifier,excerpt:{type:'string',minLength:1},
+        range:{type:'object',required:['start','end'],properties:{start:{type:'integer',minimum:0},end:{type:'integer',minimum:1}}},
+      }},
+    }}},
+  });
 export const topicCommands={
   'topic.outline':operation('topic.outline','Create a nested outline as new records and displays in one transaction.',
     ['viewId','parentId','typeId','layerId','items'],{viewId:identifier,parentId,typeId:{type:'string',pattern:'^[a-zA-Z][\\w.:-]*$'},layerId:identifier,
@@ -246,7 +258,7 @@ export const topicCommands={
         properties:{name:identifier,recordId:identifier,nodeId:identifier,depth:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER}}}}}),
   'topic.edit':{...topicCommand,input:{...topicCommand.input,oneOf:[
     operation('topic.edit','',['action','name','recordId','nodeId','typeId'],{...topicBase,action:{enum:['child','sibling']},
-      name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier}).input,
+      name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier,note:{type:'string'}}).input,
     operation('topic.edit','',['action','parentId'],{...topicBase,action:{const:'parent'},parentId}).input,
     operation('topic.edit','',['action','collapsed'],{...topicBase,action:{const:'collapse'},collapsed:{type:'boolean'}}).input,
   ]}},

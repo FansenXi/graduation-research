@@ -51,6 +51,9 @@ import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
+import {WritingDialog} from './WritingDialog';
+import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
+import type {CitationLocator} from '../../../packages/citation-engine/src/index.js';
 import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
 import {draftNeedsDecision,type EditorDraftIntent,type EditorDraftOwner} from './editor-draft-coordinator';
@@ -391,6 +394,7 @@ function App(){
   const [pendingImportFile,setPendingImportFile]=useState<File>();
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
   useEffect(()=>{if(!fusionDraftDirty)return;const warn=(event:BeforeUnloadEvent)=>{if(allowNavigation.current)return;event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[fusionDraftDirty]);
+  const [writing,setWriting]=useState<WritingSession>();
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=workspace;
   const latestWorkspace=useRef(ws);latestWorkspace.current=ws;
@@ -1921,7 +1925,9 @@ function App(){
       return [{kind:'record' as const,id:op.value.id,fields}];
     }):[];
     const canvasDraft=modeRef.current==='explore'?canvasCreateDraftRef.current:undefined;
-    const draftOperation=action.kind==='edit'?action.operations.find(value=>{
+    // The modal owns its pending note. An underlying record form must not
+    // claim that upsert as a change to one of its fields during recovery.
+    const draftOperation=action.kind==='edit'&&!writing?action.operations.find(value=>{
       if(!value||typeof value!=='object'||!('type' in value)||!('value' in value))return false;
       const op=value as {type:unknown;value?:{id?:unknown}};
       return typeof op.value?.id==='string'&&((modeRef.current==='record'&&(editorDraftDirtyRef.current||recordDraftTargetRef.current?.record.id===op.value.id)||!!canvasDraft)&&op.type==='record.upsert'||
@@ -2159,7 +2165,7 @@ function App(){
       if(!tracked||refreshed.outcome==='committed'){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);}
       setNotice((refreshed.outcome==='committed'?'已确认操作提交':'已确认操作未提交')+(refreshed.previewExpired?'；原预览已失效，请重新预览。':liveInputs.current.pending(session).length?'；正在按顺序处理保留的输入。':'，可以继续操作。'));refreshLiveInputs();
       inputResume.current={session,workspace:refreshed.workspace,original:pending?.input??batch?.input??singlePosition?.input??positionDraft?.input??contextDraft?.input??viewDraft?.input??styleDraft?.input??pinDraft?.input,outcome:refreshed.outcome};
-      return {outcome:refreshed.outcome,revision:revisionClock.current,
+      return {outcome:refreshed.outcome,revision:revisionClock.current,superseded:refreshed.superseded,
         graphEmpty:refreshed.workspace.editor.snapshot.records.size===0&&refreshed.workspace.editor.snapshot.relations.size===0,
         config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
     }catch(error){fail(error instanceof Error?error.message:String(error));}
@@ -4426,7 +4432,7 @@ function App(){
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
   const explicitRecordLayer=recordLayerId?authoredConfig?.layers.find(layer=>layer.id===recordLayerId):undefined;
-  const canRefreshSession=!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
+  const canRefreshSession=!writing&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
     !canvasCreateDraft&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing;
   useSessionRevision(projectService,{
     // Only the original request can resolve a lost reply.
@@ -4466,7 +4472,8 @@ function App(){
       const hits=searchRecordFields(record,types.find(type=>type.id===record.typeId),search,{
         record:id=>referenceRecordNames.get(id)??'找不到原引用',source:id=>referenceSourceNames.get(id)??'找不到原引用'});
       if(hits.length)searchFieldHits.set(record.id,hits);
-      return hits.length>0||(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(needle);
+      return hits.length>0||(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(needle)||
+        typeof record.mailuoNote==='string'&&record.mailuoNote.toLocaleLowerCase().includes(needle);
     }):[];
     return {searchFieldHits,searchMatches};
   },[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
@@ -4648,6 +4655,54 @@ function App(){
     const renderId=selectSingleDisplay(ws.view.id,node.entityId,node.id);
     displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode,group}:undefined;
   }
+  const writingBlocked=layerToolsDisabled||historyDraftBlocked||historyPending||!!livePending||!!pendingDraftAction||
+    !!externalRevision||!!hasBatchPositionDraft||!!savingCitation||!!spatialProjectionPending||canvasCreateMode||canvasMoveMode;
+  const writer=ws&&viewScopeId&&citationActions&&workspaceCitations?.evidence?{
+    disabled:!!writingBlocked,
+    open(record:RecordEntity,title:string,linked:ReadonlySet<string>){
+      if(writingBlocked||writingWorkspace.current||record.id!==selectedRecordRef.current)return;
+      const display=selectedNodeDisplay&&canvasSelection.length<=1?selectedNodeDisplay:undefined;
+      const text=panelData?.recordTypes.get(record.typeId)?.fields.find(f=>f.dataType==='text'&&typeof record.fields[f.id]==='string');
+      const description=record.fields.description??(text&&record.fields[text.id]);
+      setWriting({scope:viewScopeId,viewId:ws.view.id,revision,record,title,linked,summary:typeof description==='string'?description:undefined,
+        parentId:display?.nodeDisplayId,layerId:display?.layerId});
+    },
+  }:undefined;
+  const extract=ws&&viewScopeId&&writer&&(authoredConfig?.layers.length||empty&&!Object.hasOwn(ws.view,AUTHORED_DISPLAY_KEY))?{
+    disabled:!!writingBlocked,
+    open(initial:SourcePage,selection?:CitationLocator){
+      if(writingBlocked||writingWorkspace.current)return;
+      setWriting({scope:viewScopeId,viewId:ws.view.id,revision,initial,selection,
+        layerId:authoringLayer?.id??'layer:'+crypto.randomUUID()});
+    },
+  }:undefined;
+  function finishWriting(edit:WritingEdit){
+    const next=latestWorkspace.current;
+    if(!writing||!next||writing.scope!==workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,next))return;
+    const {created:op}=edit;
+    if(op){
+      setWriting(undefined);
+      const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
+      const node=display?.nodeDisplays.find(n=>n.id===op.nodeId&&n.entityId===op.recordId);
+      if(!node)return;
+      const group=op.parentId?new Set([nodeDisplayRenderId(op.viewId,op.parentId),nodeDisplayRenderId(op.viewId,op.nodeId)]):undefined;
+      changeMode('explore',false,()=>selectAuthoredDisplay(node,'explore',group));
+      const result=op.parentId?'已创建子主题':'已创建主题';
+      setNotice(op.quoteCount?result+'，已保存 '+op.quoteCount+' 条引文':result,'confirmation');
+    }else if(writing.record){
+      const record=workspaceRecord(next,writing.record.id);
+      if(record)setWriting({...writing,record,revision:revisionClock.current});
+    }
+  }
+  async function saveWriting(edit:WritingEdit){
+    if(!ws||!writing||writingBlocked||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current)
+      throw Error('当前编辑尚未完成，请稍后再保存。');
+    const stillCurrent=()=>ws===latestWorkspace.current&&writing.revision===revisionClock.current&&
+      writing.scope===workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,ws)&&
+      (!writing.record||selectedRecordRef.current===writing.record.id);
+    await commitUnifiedHistory(ws,{kind:'edit',operations:edit.operations},stillCurrent);
+    finishWriting(edit);
+  }
   // Canvas focus is explicit. A clean record form can release its mode for a
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
@@ -4804,6 +4859,25 @@ function App(){
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
     {topicTools.prompt}
+    {writing&&writing.scope===viewScopeId&&workspaceCitations?.evidence&&<WritingDialog session={writing}
+      snapshot={workspaceCitations.evidence} sourceTitle={id=>referenceSourceNames.get(id)??'未命名来源'} config={authoredConfig}
+      recordName={id=>referenceRecordNames.get(id)??'未命名记录'} stale={!!externalRevision||revision!==writing.revision}
+      onClose={()=>setWriting(undefined)} onSave={saveWriting}
+      onRecover={historyOutcome?.session===draftSession?async edit=>{
+        const result=await recoverHistoryOutcome(message=>{throw Error(message);});
+        if(result?.outcome!=='committed'){
+          // A failed delivery is safe to retry only if the authoritative project
+          // still equals the exact basis of this draft, including its sources.
+          const next=latestWorkspace.current;
+          if(result&&next&&writing.scope===workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,next)&&
+            sameValue(readExchange(ws?.exchangeState),readExchange(next.exchangeState)))setWriting({...writing,revision:result.revision});
+          return false;
+        }
+        // A replay can return our old receipt together with a newer snapshot.
+        // Keep the draft bound to its original revision so it remains stale.
+        if(result.superseded)return false;
+        finishWriting(edit);return true;
+      }:undefined}/>}
     {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
       <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p><p>{manualLayoutPrompt.layers.join('、')}</p>
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
@@ -5013,7 +5087,7 @@ function App(){
         {searchMatches.map(r=>{
           const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
           const fieldNames=searchFieldHits.get(r.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、');
-          const match=name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())?undefined:fieldNames;
+          const match=name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())?undefined:fieldNames??'主题笔记';
           const displays=searchIndex?.byRecord.get(r.id)??[];
           if(!displays.length||!authoredCanvas.scene){
             const visibility=searchVisibility(r);
@@ -5416,7 +5490,7 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading writer={writer} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
@@ -5727,7 +5801,7 @@ function App(){
         {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}。名称和资料各层共享。</p>:
           recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
         {editedRecord&&snapshot&&citationActions&&workspaceCitations?.evidence&&<RecordSources key={JSON.stringify([draftSession,editedRecord.id])}
-          editing record={editedRecord} type={chosenType} snapshot={snapshot} citations={workspaceCitations.evidence}
+          editing writer={writer} record={editedRecord} type={chosenType} snapshot={snapshot} citations={workspaceCitations.evidence}
           citationActions={citationActions} title={getName(editedRecord,ws?.presentation)||'未命名记录'}
           sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}/>}
         {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
@@ -5864,7 +5938,7 @@ function App(){
             <dt>{({url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt>
             <dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<a href={String(value)} target="_blank" rel="noreferrer">{String(value)}</a>:String(value)}</dd>
           </div>)}</dl>
-          {workspaceCitations?.evidence&&<SourceVersionEditor sourceId={source.id} saving={savingCitation}
+          {workspaceCitations?.evidence&&<SourceVersionEditor extract={extract} sourceId={source.id} saving={savingCitation}
             versions={[...workspaceCitations.evidence.sourceVersions.values()].filter(version=>version.sourceId===source.id)}
             onSave={version=>commitCitation({type:'source.version.upsert',value:version})}/>}
           <details><summary>技术信息</summary><dl><div><dt>来源 ID</dt><dd>{source.id}</dd></div></dl></details>

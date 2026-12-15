@@ -16,6 +16,7 @@ import {applyBranchCopy} from './branch-copy.js';
 import {applyBranchTransfer} from './branch-transfer.js';
 import {applyTopicEdit} from './topic-edit.js';
 import {applyTopicOutline} from './topic-outline.js';
+import {applyTopicExtract} from './topic-extract.js';
 import {prepareSchemaTypeRemoval,type SchemaTypeRemovalPreview} from './schema-type-removal.js';
 import {previewContextVersionRestore} from './fusion-context.js';
 
@@ -94,7 +95,7 @@ function retainUnknownFields(original:any,next:any,known:Set<string>):any{
   return result;
 }
 const recordKeys=new Set(['id','typeId','schemaVersion','fields','roles','revision']);
-const recordKeysWithFieldSources=new Set([...recordKeys,'mailuoFieldSources']);
+const recordKeysWithFieldSources=new Set([...recordKeys].filter(key=>key!=='roles').concat(['mailuoFieldSources','mailuoNote']));
 const typeKeys=new Set(['id','version','label','fields','roles']);
 const fieldKeys=new Set(['id','label','dataType','required','defaultValue','validation','presentation']);
 const validationKeys=new Set(['min','max','minLength','maxLength','choices']);
@@ -177,7 +178,8 @@ function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
       const old:any=maps[key].get(op.value.id);
       op.value={...op.value};
       if(old){
-        if(key==='records'&&!own(op.value,'mailuoFieldSources')&&own(old,'mailuoFieldSources'))op.value.mailuoFieldSources=structuredClone(old.mailuoFieldSources);
+        if(key==='records')for(const extension of ['mailuoFieldSources','mailuoNote'])
+          if(!own(op.value,extension)&&own(old,extension))op.value[extension]=structuredClone(old[extension]);
         op.value=key==='sources'?retainMissing(old,op.value):retainUnknownFields(old,op.value,key==='records'?recordKeysWithFieldSources:recordKeys);
       }
       maps[key].set(op.value.id,op.value);
@@ -286,7 +288,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     await validateWorkspaceJson(requireJsonValue(value),version);
     return value;
   }
-  if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(topicCommands,op.type))){
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&(Object.hasOwn(topicCommands,op.type)||op.type==='topic.extract'))){
     if(!object(workspace)||operations.length!==1)throw Error('主题和分支操作必须单独提交。');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     if(workspaceText!==undefined)await validateWorkspaceJson(workspaceText,workspace.formatVersion);
@@ -296,6 +298,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
       await validateWorkspaceJson(requireJsonValue(op.data.workspace,'branch transfer source'),'0.5.3');
     }
     const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):op.type==='topic.outline'?applyTopicOutline(workspace,op):
+      op.type==='topic.extract'?applyTopicExtract(workspace,op):
       op.type==='branch.transfer'?applyBranchTransfer(workspace,op):applyBranchCopy(workspace,op);
     const result={workspace:await checkedOutput(next,workspace.formatVersion),changes:[{kind:op.type,viewId:op.viewId}]};
     validatedOutputs.add(result);

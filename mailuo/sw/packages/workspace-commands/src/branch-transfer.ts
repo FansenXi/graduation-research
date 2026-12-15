@@ -28,7 +28,8 @@ function withNoOpaqueIdentity(value:unknown,ids:Set<string>):boolean{
 }
 function assertSupportedRows(w:Json){
   for(const r of w.records){
-    keys(r,['id','typeId','schemaVersion','fields','revision','mailuoFieldSources'],'记录');
+    keys(r,['id','typeId','schemaVersion','fields','revision','mailuoFieldSources','mailuoNote'],'记录');
+    if(Object.hasOwn(r,'mailuoNote')&&typeof r.mailuoNote!=='string')throw Error('记录笔记含有无法安全复制的扩展数据。');
   }
   for(const r of w.relations){
     keys(r,['id','typeId','schemaVersion','fields','roles','revision','mailuoRelationCompletion','mailuoSemantics'],'关系');

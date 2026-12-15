@@ -123,6 +123,10 @@ function knownPath(path:string[],isKey:boolean):boolean{
 export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[],isKey:boolean):IdentityOccurrence{
   const p=[...path],num=(s:string|undefined)=>s!==undefined&&/^(0|[1-9]\d*)$/.test(s),one=(s:string|undefined,values:string[])=>!!s&&values.includes(s),value:IdentityOccurrence={kind:'value'},opaque:IdentityOccurrence={kind:'opaque'};
   const result=(kind:'identity'|'reference',domain:IdentityDomain,scope:Partial<IdentityOccurrence>={}):IdentityOccurrence=>({kind,domain,...scope});
+  // A recognized author note is text, even if it happens to equal an ID.
+  // Unknown historical values retain their opaque identity protection.
+  if(p[0]==='records'&&num(p[1])&&p.length===3&&p[2]==='mailuoNote'&&
+    typeof list(workspace.records)[Number(p[1])]?.mailuoNote==='string')return value;
   if(!isKey&&p.length===2&&p[0]==='mailuoEditorPreferences'&&p[1]==='defaultCanvasRelationTypeId'&&
     obj(workspace.mailuoEditorPreferences)&&workspace.mailuoEditorPreferences.format==='mailuo-editor-preferences'&&workspace.mailuoEditorPreferences.version===1&&
     typeof workspace.mailuoEditorPreferences.defaultCanvasRelationTypeId==='string'&&workspace.mailuoEditorPreferences.defaultCanvasRelationTypeId.trim())return result('reference','relation-type');

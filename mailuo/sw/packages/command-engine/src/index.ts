@@ -156,6 +156,14 @@ export function stageGraphTransaction(source:WorkingState,operations:readonly Ed
       if(op.expectedRevision!==undefined&&(old?.revision??0)!==op.expectedRevision)throw Error('stale record revision');
       const value=copy(op.value);value.revision=(old?.revision??0)+1;
       if(old?.mailuoFieldSources!==undefined&&!Object.hasOwn(value,'mailuoFieldSources'))value.mailuoFieldSources=copy(old.mailuoFieldSources);
+      const hasNote=Object.hasOwn(value,'mailuoNote'),oldHasNote=!!old&&Object.hasOwn(old,'mailuoNote');
+      // A non-string value can belong to an older, opaque extension. Retain it
+      // on unrelated edits and never replace it with a newly authored note.
+      if(oldHasNote&&typeof old!.mailuoNote!=='string'&&hasNote&&JSON.stringify(value.mailuoNote)!==JSON.stringify(old!.mailuoNote))
+        throw Error('记录笔记包含无法识别的数据，不能覆盖');
+      if(hasNote&&typeof value.mailuoNote!=='string'&&!(oldHasNote&&JSON.stringify(value.mailuoNote)===JSON.stringify(old!.mailuoNote)))
+        throw Error('记录笔记必须为字符串');
+      if(!hasNote&&oldHasNote)value.mailuoNote=copy(old!.mailuoNote);
       const validation=draft.schema.validateRecord(value);if(!validation.ok)throw Error(validation.errors.join('; '));
       draft.snapshot.records.set(value.id,value);changed.push(value.id);
     }else if(op.type==='record.delete'){

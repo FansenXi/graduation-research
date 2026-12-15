@@ -37,13 +37,27 @@ function checkOperation(op:TopicOutline):void{
  * file publication see one command and validate the complete candidate. */
 export function applyTopicOutline(workspace:Record<string,unknown>,op:TopicOutline):Record<string,unknown>{
   checkOperation(op);
+  return applyOutline(workspace,op,false);
+}
+
+/** Create one extracted topic using the same placement and identity rules as
+ * an outline. Extraction may also create a root in an existing layer. */
+export function applyTopicExtractItem(workspace:Record<string,unknown>,item:{viewId:string;layerId:string;parentId:string|null;
+  typeId:string;recordId:string;nodeId:string;name:string}):Record<string,unknown>{
+  const op:TopicOutline={type:'topic.outline',viewId:item.viewId,layerId:item.layerId,parentId:item.parentId,typeId:item.typeId,
+    items:[{recordId:item.recordId,nodeId:item.nodeId,name:item.name,depth:0}]};
+  checkOperation(op);
+  return applyOutline(workspace,op,true);
+}
+
+function applyOutline(workspace:Record<string,unknown>,op:TopicOutline,allowExistingRoot:boolean):Record<string,unknown>{
   if(workspace.format!=='mailuo-workspace'||typeof workspace.formatVersion!=='string'||!['0.5.1','0.5.2','0.5.3'].includes(workspace.formatVersion))
     throw Error('不支持的工作区版本。');
   const raw=workspace as unknown as PortablePack|PortablePackV2|PortablePackV3;
   const views=workspaceStartingViews(raw.views??[]),view=views.find(item=>item.id===op.viewId);
   if(!view)throw Error('目标视图已不存在。');
   const empty=raw.records.length===0&&raw.relations.length===0;
-  if(op.parentId===null&&!empty)throw Error('请选择当前图层中的父主题。');
+  if(op.parentId===null&&!empty&&!allowExistingRoot)throw Error('请选择当前图层中的父主题。');
 
   let config:AuthoredDisplayConfig,initialLayer=false;
   if(!Object.hasOwn(view,'authoredDisplay')){

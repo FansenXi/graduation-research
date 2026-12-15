@@ -1,5 +1,6 @@
 export {prepareBranchTransfer,type BranchTransfer,type BranchTransferData} from './branch-transfer.js';
 export type {TopicOutline} from './topic-outline.js';
+export type {TopicExtract} from './topic-extract.js';
 import {WorkspaceEditor,stageGraphTransaction, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
@@ -9,7 +10,7 @@ import {synchronizeSemanticViews} from './semantic-display-edits.js';
 import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
-import {topicCommands,viewCollectionCommands} from './registry.js';
+import {topicCommands,topicExtractCommand,viewCollectionCommands} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {checkJsonData} from './json-data.js';
 import {indexWorkspaceGraph} from './workspace-index.js';
@@ -113,7 +114,7 @@ export const workspaceCommandContractVersion=1;
 export const workspaceCommandRegistry={...graphCommandRegistry,...topicCommands,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
   'view.style.clear':viewStyleClearCommand,'view.style.rule.set':viewNodeRuleSetCommand,'view.style.rule.remove':viewNodeRuleRemoveCommand,
   'context.upsert':contextUpsertCommand,'record.delete-linked':nodeDeletionCommand};
-export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.layer.delete':relationLayerDeletionCommand,'relation.layer.restore':relationLayerRestoreCommand,
+export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'topic.extract':topicExtractCommand,'relation.layer.delete':relationLayerDeletionCommand,'relation.layer.restore':relationLayerRestoreCommand,
   'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
   'schema.type.remove':schemaTypeRemovalCommand,

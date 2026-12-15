@@ -179,6 +179,8 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
   const records=workspace.records as RecordEntity[],recordTypes=new Map(schema.recordTypes.map(t=>[t.id,t]));
   const originals=records.filter(r=>recordIds.has(r.id));
   if(originals.length!==recordIds.size)throw Error('所选节点的记录已不存在。');
+  if(duplicate&&originals.some(record=>Object.hasOwn(record,'mailuoNote')&&typeof record.mailuoNote!=='string'))
+    throw Error('记录笔记含有无法安全复制的扩展数据。');
   const newRecords=duplicate?originals.map(record=>{
     const copy=structuredClone(record);
     copy.id=recordIds.get(record.id)!;

@@ -6,7 +6,7 @@ import {indexWorkspaceIdentityOccurrences} from './deletion-opaque-references.js
 import {mayContainIdentity} from './identity-reservations.js';
 import {planQuickRecord} from './default-authoring.js';
 
-type NewTopic={action:'child'|'sibling';name:string;recordId:string;nodeId:string;typeId:string};
+type NewTopic={action:'child'|'sibling';name:string;recordId:string;nodeId:string;typeId:string;note?:string};
 export type TopicEdit={type:'topic.edit';viewId:string;displayId:string}&(
   NewTopic|{action:'collapse';collapsed:boolean}|{action:'parent';parentId:string|null}
 );
@@ -19,6 +19,10 @@ function checkOperation(op:TopicEdit){
     case 'child':case 'sibling':
       keys.push('name','nodeId','recordId','typeId');
       if(!id(op.name)||!id(op.nodeId)||!id(op.recordId)||!id(op.typeId)||!/^[a-zA-Z][\w.:-]*$/.test(op.typeId))throw Error('请填写主题名称和有效标识。');
+      if(Object.hasOwn(op,'note')){
+        keys.push('note');
+        if(typeof op.note!=='string')throw Error('主题笔记必须是文本。');
+      }
       break;
     case 'collapse':
       keys.push('collapsed');
@@ -80,7 +84,7 @@ export function applyTopicEdit(workspace:Record<string,unknown>,op:TopicEdit):Re
       }
       const {record,definition}=planQuickRecord(schema.recordTypes,op.recordId,op.name,()=>op.typeId);
       if(definition)schema={...schema,recordTypes:[...schema.recordTypes,definition]};
-      records=[...records,{...record,revision:1}];
+      records=[...records,{...record,revision:1,...(op.note?{mailuoNote:op.note}:{})}];
       const position=initialTopicPosition(config,anchor,op.action);
       const display:Display={id:op.nodeId,entityId:op.recordId,layerId:anchor.layerId,
         ...(parentId?{mailuoParentDisplayId:parentId}:{}),...(position?{position,fixed:true}:{})};
