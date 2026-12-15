@@ -802,7 +802,9 @@ test('manual to auto preview requires confirmation and rejected commits change n
 test('stored spaces avoid solving an unrelated automatic layer for layout, move and cut previews',async t=>{
   const calls=t.mock.method(layeredLayout,'layout');
   const sample=await fixture(config=>{
-    config.relationDisplays=[];
+    // The automatic layer must need a solver. An empty edge set uses the
+    // independent component grid, so it cannot detect an unnecessary solve.
+    config.relationDisplays=config.relationDisplays.filter(d=>d.layerId==='layer:people');
     for(const [i,layer] of config.layers.entries()){
       layer.mailuoLayerSpace={format:'mailuo-authored-layer-space',version:1,scale:.01+i,originX:5*i,originY:20};
       layer.mailuoLayoutMode=i?'auto':'manual';
