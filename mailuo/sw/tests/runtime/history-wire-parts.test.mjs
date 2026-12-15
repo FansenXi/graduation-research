@@ -6,6 +6,43 @@ import {createWireParts,maxWireParts} from '../../dist/workspace-commands/src/hi
 import {digestHistoryWire,historyWireLimit,retainHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 
+test('a local edit never forces serialization of an entire long stack when rows outgrow the offset table',()=>{
+  const all=Array.from({length:65540},(_,i)=>Object.freeze({i,name:'词条🪐'+i}));
+  const frozen=n=>Object.freeze(all.slice(0,n));
+  const write=createCompactWriter();
+  let base={state:{},serialized:''};
+  const send=(past,receipts,future)=>{
+    const state=Object.freeze({past,receipts,future,workspace:Object.freeze({name:'资料',records:frozen(21)})});
+    const envelope={version:3,state,checksum:'hex'};
+    const expected=JSON.stringify(envelope),stringify=JSON.stringify;
+    let whole=0,encoded=0,serialized;
+    try{
+      JSON.stringify=(value,...args)=>{
+        if(value===past||value===future||value===receipts)whole++;
+        else if(value&&typeof value==='object'&&'i' in value)encoded++;
+        return stringify(value,...args);
+      };
+      serialized=write(envelope,state,base);
+    }finally{JSON.stringify=stringify;}
+    assert.equal(hash(serialized),hash(expected));
+    assert.equal(whole,0);
+    base={state,serialized};
+    return encoded;
+  };
+  for(const n of [8192,8193,16330,16331,16384,16385,32733,32768,32769,65537,16330]){
+    const past=frozen(n),receipts=frozen(n+1),future=frozen(17);
+    send(past,receipts,future);
+    for(const k of [0,n>>>1,n-1]){
+      const changed=Object.freeze(past.with(k,Object.freeze({i:k,name:'改过的名字\\\n"𠮷'})));
+      const edits=send(changed,receipts,future);
+      assert.ok(edits>0&&edits<=64,'only re-encode the affected blocks and partial tails');
+    }
+    const swapped=Object.freeze([...past.slice(1),past[0]]);
+    send(swapped,receipts,future);
+    send(frozen(n-1),frozen(n+2),Object.freeze([...future,past.at(-1)]));
+  }
+});
+
 async function equalBytes(expected,parts){
   assert.ok(Object.isFrozen(parts));
   assert.equal(parts.join(''),expected);

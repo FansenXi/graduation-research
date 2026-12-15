@@ -3,12 +3,24 @@ import {createWireParts,type WireRanges} from './history-wire-parts.js';
 // two offset tables that can coexist while preparing a new publication.
 export const offsetBudget=256*1024;
 const bytesPerPass=offsetBudget/2;
-type Index={rows:WeakRef<readonly unknown[]>;ends:Uint32Array};
+type Index={rows:WeakRef<readonly unknown[]>;ends:Uint32Array;stride:number};
 type WorkspaceIndex={value:WeakRef<object>;positions:Uint32Array};
 type Layout={text:string;parts?:WeakRef<readonly string[]>;fallback?:WeakRef<WireRanges>;arrays:Map<string,Index>;workspace?:WorkspaceIndex};
 // Include the table's map entry, weak reference and key, in addition to its
 // backing buffer. Both the predecessor and successor are live for one pass.
 const indexCost=(key:string,length:number)=>128+2*key.length+length*Uint32Array.BYTES_PER_ELEMENT;
+// Leave room for all three history arrays and the current workspace. An
+// offset can describe more than one row: an edit then re-encodes at most
+// that group instead of discarding the index for a whole stack.
+const slotsPerArray=Math.floor(bytesPerPass/(4*Uint32Array.BYTES_PER_ELEMENT));
+function rowLayout(key:string,n:number,previous?:Index){
+  // Coarser boundaries always coincide with existing boundaries. Preserve
+  // them on undo so alternating lengths never force a full rebuild.
+  let stride=previous?.stride??1;
+  while(n>slotsPerArray*stride)stride*=2;
+  const size=Math.ceil(n/stride)+1;
+  return {stride,size,cost:indexCost(key,size)};
+}
 const hasToJSON=(value:object)=>typeof (value as {toJSON?:unknown}).toJSON==='function';
 type Envelope={version:number;state:object};
 
@@ -41,7 +53,7 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
     let reserved=0;
     for(const [key,value] of Object.entries(envelope.state)){
       if((key==='past'||key==='future'||key==='receipts')&&Array.isArray(value)&&Object.isFrozen(value)){
-        const cost=indexCost(key,value.length+1);
+        const {cost}=rowLayout(key,value.length,prior?.arrays.get(key));
         if(cost<=bytesPerPass-reserved)reserved+=cost;
       }
     }
@@ -61,30 +73,42 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
       else append(base.serialized.slice(start,end));
     }
     function rows(key:string,values:readonly unknown[],workspace=false){
-      const cost=indexCost(key,values.length+1);
+      const previous=prior?.arrays.get(key);
+      const {cost,stride,size}=rowLayout(key,values.length,previous);
       if(!workspace&&cost<=reserved)reserved-=cost;
       if(hasToJSON(values)||cost>available-(workspace?reserved:0)){append(JSON.stringify(values));return;}
-      const previous=prior?.arrays.get(key);
       const old=previous?.rows.deref();
-      const ends=new Uint32Array(values.length+1);
+      const ends=new Uint32Array(size);
       available-=cost;
-      arrays.set(key,{rows:new WeakRef(values),ends});
+      arrays.set(key,{rows:new WeakRef(values),ends,stride});
       append('[');
       ends[0]=length;
+      let slot=0;
+      const sameGroup=(i:number)=>{
+        if(!previous||!old)return false;
+        const end=Math.min(i+stride,values.length);
+        // A shorter tail may end inside a group of the old array. There
+        // is no offset at that point, even when every remaining row matches.
+        if(end>old.length||end!==old.length&&end%previous.stride)return false;
+        for(;i<end;i++)if(values[i]!==old[i]||!Object.isFrozen(values[i]))return false;
+        return true;
+      };
       for(let i=0;i<values.length;){
         if(i)append(',');
         // A shared run already includes its interior commas. Translate
         // its offsets and copy one span from the exact prior envelope.
-        if(previous&&old&&i<old.length&&values[i]===old[i]&&Object.isFrozen(values[i])){
-          const start=previous.ends[i],shift=length-start;
+        if(previous&&sameGroup(i)){
+          const start=previous.ends[i/previous.stride],shift=length-start;
           do{
-            i++;
-            ends[i]=previous.ends[i]+shift;
-          }while(i<values.length&&i<old.length&&values[i]===old[i]&&Object.isFrozen(values[i]));
-          span(start,previous.ends[i]-1);
+            i=Math.min(i+stride,values.length);
+            ends[++slot]=previous.ends[Math.ceil(i/previous.stride)]+shift;
+          }while(i<values.length&&sameGroup(i));
+          span(start,ends[slot]-shift-1);
         }else{
-          append(JSON.stringify(values[i]));
-          ends[++i]=length+1;
+          const end=Math.min(i+stride,values.length);
+          append(JSON.stringify(values[i++]));
+          while(i<end){append(',');append(JSON.stringify(values[i++]));}
+          ends[++slot]=length+1;
         }
       }
       append(']');
