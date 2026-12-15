@@ -36,3 +36,5 @@
 .project-file-state > strong { color:var(--ml-text); }
 .workbench .project-file-panel .project-file-controls .project-file-actions { display:grid; grid-template-columns:1fr 1fr; }
 .workbench .project-file-panel .project-file-controls button:disabled { color:var(--ml-text-muted); }
+
+.project-file-versions .project-save-mode { display:block; color:var(--ml-accent); }
