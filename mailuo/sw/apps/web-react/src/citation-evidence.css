@@ -48,3 +48,7 @@
 .record-reading__sources .citation-evidence .citation-page mark {background:var(--ml-accent-bg);color:var(--ml-accent)}
 .record-reading__sources .citation-evidence summary {color:var(--ml-accent)}
 .record-reading__sources .citation-evidence .citation-page {margin:6px 0;max-height:28vh;overflow:auto}
+.record-source-editor .record-heading {display:flex;gap:8px;align-items:center;justify-content:space-between}
+.record-source-editor .record-heading h3 {margin:0;font-size:12px}
+.record-source-editor .record-edit {color:var(--ml-accent);font-size:12px}
+.record-source-editor .record-reading__sources {margin-top:8px}

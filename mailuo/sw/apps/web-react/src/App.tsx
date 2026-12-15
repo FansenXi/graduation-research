@@ -45,7 +45,7 @@ import {ReadingConnection} from './ReadingConnection';
 import {ReadingObservations} from './ReadingObservations';
 import {openingReadingLayer} from './reading-entry';
 import {useReadingInspection} from './useReadingInspection';
-import {RecordReading} from './RecordReading';
+import {RecordReading,RecordSources} from './RecordReading';
 import {ReadingDestinations} from './ReadingDestinations';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
@@ -5721,6 +5721,10 @@ function App(){
       {mode==='record'&&<div className="form">
         {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}。名称和资料各层共享。</p>:
           recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
+        {editedRecord&&snapshot&&citationActions&&workspaceCitations?.evidence&&<RecordSources key={JSON.stringify([draftSession,editedRecord.id])}
+          editing record={editedRecord} type={chosenType} snapshot={snapshot} citations={workspaceCitations.evidence}
+          citationActions={citationActions} title={getName(editedRecord,ws?.presentation)||'未命名记录'}
+          sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}/>}
         {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
           const currentRecord=editedRecord;
