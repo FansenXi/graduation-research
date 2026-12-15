@@ -15,6 +15,15 @@ export function allocateSnapshot(size,previous,limit){
   return bytes;
 }
 
+// A compressed image can occupy just the prefix of its original storage.
+// Pass ownership to that exact slice, never to every view of the buffer.
+export function snapshotPrefix(bytes,length){
+  if(bytes.length===length)return bytes;
+  const prefix=bytes.subarray(0,length);
+  if(writable.delete(bytes))writable.add(prefix);
+  return prefix;
+}
+
 /** One private chain entry owns the exact published image. During a file
  * comparison it remains read-only, including across every awaited read. */
 export function verifiedAnchor(item,bytes,limit=normalHistorySpace.anchor){

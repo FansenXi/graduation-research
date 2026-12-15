@@ -6,7 +6,7 @@ import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js'
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
 import {activateHistoryCache,compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {historyGraphLimit,largeHistorySpace} from '../dist/workspace-commands/src/history-cache-space.js';
-import {compactHeader,createStoreHistoryFootprint,packRecord,readFrame,writeFrame} from './history-journal.mjs';
+import {compactHeader,createStoreHistoryFootprint,packRecord,prepareStoreFrame,readFrame,writeFrame} from './history-journal.mjs';
 import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
 import {largeFileDigest} from './file-digest.mjs';
@@ -236,7 +236,8 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
 }
 async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
   const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined,previous?.anchorLimit):undefined;
-  const frame=writeFrame(record,previous,inspection,checkpointEnvelope,allocate);
+  const frame=compactHistory?await prepareStoreFrame(record,previous,inspection,checkpointEnvelope,allocate):
+    writeFrame(record,previous,inspection,checkpointEnvelope);
   const {bytes}=frame;
   const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
   if(warning)console.error(warning);
