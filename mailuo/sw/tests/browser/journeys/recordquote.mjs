@@ -41,7 +41,8 @@ export async function run(ctx){
     const group=page.getByRole('region',{name:'「'+layer+'」的节点和关系'});
     if(!await group.isVisible())await button('展开「'+layer+'」的内容').click();
     await group.getByRole('button',{name:/^汉弗莱的回忆信/}).first().click();
-    await reader.getByRole('heading',{name:title,exact:true}).waitFor();
+    await reader.getByRole('heading',{name:/^汉弗莱的回忆信/}).waitFor();
+    assert.equal(await reader.locator('h2').count(),1);
   }
   async function save(name){
     const w=await download(ctx,name);

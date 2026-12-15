@@ -11,7 +11,8 @@ export function liveDisplaySelection(config:Pick<AuthoredDisplayConfig,'nodeDisp
 }
 
 /** A layer opened for editing is complete. Incidental selection only brings the specific
- * displays into the session, including a route landing or a pending link endpoint. */
+ * displays into the session. A selected topic retains its own tree, even if
+ * it was reached by search. Links and navigation do not define hierarchy. */
 export function planEditDisplayFocus(
   config:Pick<AuthoredDisplayConfig,'layers'|'nodeDisplays'>|undefined,
   selection:readonly CanvasSelectionItem[],
@@ -34,6 +35,31 @@ export function planEditDisplayFocus(
       const ids=editNodeDisplayIdsByLayer.get(node.layerId)??new Set<string>();
       ids.add(node.id);
       editNodeDisplayIdsByLayer.set(node.layerId,ids);
+    }
+  }
+  // Build the component only for a single topic on a partially shown layer.
+  // Keep this separate from selection: fold visibility still uses just the
+  // selected path, never all these neighbours as forced search hits.
+  const subject=selection.length===1&&selection[0]?.nodeDisplayId;
+  if(config&&subject&&editNodeDisplayIdsByLayer.size){
+    const active=config.nodeDisplays.find(n=>n.id===subject&&n.entityId===selection[0]?.recordId);
+    const scope=active&&editNodeDisplayIdsByLayer.get(active.layerId);
+    if(active&&scope){
+      const parents=new Map<string,string>(),children=new Map<string,string[]>();
+      for(const node of config.nodeDisplays){
+        if(node.layerId!==active.layerId||!node.mailuoParentDisplayId)continue;
+        const parent=node.mailuoParentDisplayId;
+        parents.set(node.id,parent);
+        const group=children.get(parent);
+        if(group)group.push(node.id);else children.set(parent,[node.id]);
+      }
+      const tree=new Set([subject]);
+      for(const id of tree){
+        const parent=parents.get(id);
+        if(parent)tree.add(parent);
+        for(const child of children.get(id)??[])tree.add(child);
+        scope.add(id);
+      }
     }
   }
   return {selectedHiddenLayers,editNodeDisplayIdsByLayer};

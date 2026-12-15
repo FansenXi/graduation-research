@@ -15,6 +15,7 @@ export async function run(ctx){
   const edit=page.getByRole('dialog',{name:'摘引原文'});
   await openProject('newton',{read:true});
   await step('读者搜索汉弗莱，点开回忆信并查看正文',async()=>{
+    await button('层级').click();
     await page.getByLabel('搜索知识对象').fill('汉弗莱');
     await page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^汉弗莱的回忆信/}).first().click();
     await reader.getByRole('heading',{name:title}).waitFor();
@@ -54,5 +55,42 @@ export async function run(ctx){
     assert.deepEqual(current.fields,{...record.fields,name:title+'（试作）'});
     assert.deepEqual(current.mailuoFieldSources,record.mailuoFieldSources);
     for(const key of ['sources','sourceVersions','relations','contexts','views'])assert.deepEqual(saved[key],original[key],key);
+  });
+  const titles=['回忆的内容','手稿誊写','送印之前','其他工作','史料核对','成信时间'];
+  const main=page.getByRole('main');
+  await step('在临时显示的回忆信下粘贴六项提纲',async()=>{
+    await button('关闭项目文件').click();
+    await button('关闭编辑面板').click();
+    await button('添加大纲').click();
+    const dialog=page.getByRole('dialog',{name:'添加大纲'});
+    const input=dialog.getByLabel('大纲内容');
+    await input.fill(titles.map((title,i)=>'  '.repeat([0,1,2,1,0,1][i])+title).join('\n'));
+    await input.press('Control+a');await input.press('Control+x');await input.press('Control+v');
+    await button('添加',dialog).click();
+    await reader.getByRole('heading',{name:titles[0],exact:true}).waitFor();
+    await main.getByText(/(?:^10 个可见节点|共 10 个)$/).waitFor();
+  });
+  await step('当前视野能看到整组新主题，临时图层没有被永久打开',async()=>{
+    const surface=await main.locator('canvas:visible').first().boundingBox();
+    for(const name of [title,...titles]){
+      const marker=main.locator('.spatial-label').filter({hasText:name}).first();
+      await marker.waitFor();
+      const rect=await marker.boundingBox();
+      assert.ok(rect&&rect.x>=surface.x&&rect.y>=surface.y&&rect.x+rect.width<=surface.x+surface.width&&
+        rect.y+rect.height<=surface.y+surface.height,name+' 应在画布内');
+    }
+    const w=await download(ctx,'回忆信与提纲');
+    assert.deepEqual(w.views[0].authoredDisplay.layers,original.views[0].authoredDisplay.layers);
+    assert.deepEqual(w.records.slice(-6).map(r=>r.fields.name),titles);
+    assert.equal(w.citations.at(-1).status,'verified');
+    await button('关闭项目文件').click();
+  });
+  await step('折叠只收起当前子树，展开恢复整组',async()=>{
+    await page.getByRole('button',{name:/^折叠分支/}).click();
+    await main.getByText(/(?:^7 个可见节点|共 7 个)$/).waitFor();
+    await main.locator('.spatial-label').filter({hasText:titles[2]}).waitFor({state:'hidden'});
+    await page.getByRole('button',{name:/^展开分支/}).click();
+    await main.locator('.spatial-label').filter({hasText:titles[2]}).waitFor();
+    await main.getByText(/(?:^10 个可见节点|共 10 个)$/).waitFor();
   });
 }

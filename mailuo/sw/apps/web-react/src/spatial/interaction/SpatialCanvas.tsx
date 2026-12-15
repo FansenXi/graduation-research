@@ -1583,11 +1583,24 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       return !!scene&&!propsRef.current.projectionPending&&instance.frameSerialFor(scene.projection)!==null&&
         instance.frames.get(renderId)?.visible===true;
     },
-    revealDisplayInView:renderId=>{
+    revealDisplayInView:(renderId,group)=>{
       const camera=rigRef.current,scene=adapterRef.current;
       if(!camera||!scene?.authoredLayers||propsRef.current.projectionPending||propsRef.current.readingContext)return false;
       const node=scene.projection.nodes.find(n=>n.kind==='record'&&n.renderId===renderId);
       if(!node||!scene.projection.layers.some(layer=>layer.id===node.layerId&&layer.weightTarget>0))return false;
+      // A paste can add several branches below one existing display. Frame
+      // that work, leaving the rest of the map and the camera angle alone.
+      if(group&&group.size>1){
+        const points=scene.projection.nodes.filter(n=>n.kind==='record'&&n.layerId===node.layerId&&group.has(n.renderId)).map(n=>n.position);
+        if(points.length!==group.size)return false;
+        let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+        for(const [x,y] of points){
+          left=Math.min(left,x);right=Math.max(right,x);
+          bottom=Math.min(bottom,y);top=Math.max(top,y);
+        }
+        const centre:Vec3=[(left+right)/2,(bottom+top)/2,node.position[2]];
+        camera.focusNode(centre,{duration:0,frame:points,margin:80});
+      }
       const label=scene.labels.get(renderId)?.label??'';
       const margin=selectedTitleMargin(label,!!node.topic&&!node.topic.parentRenderId,camera.getVisibleViewport().width);
       camera.revealOutside(node.position,controlRects(camera.element,false),margin);

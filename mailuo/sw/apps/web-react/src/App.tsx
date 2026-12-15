@@ -2925,7 +2925,10 @@ function App(){
     }
     if(!node){setFocusContextRenderIds(undefined);return true;}
     focusLayerForTarget(node.layerId);
-    if(fromSearch&&previewReading.scope==='all')spatial.fitMacro();
+    if(fromSearch){
+      showReadingDock('details',true);
+      if(previewReading.scope==='all')spatial.fitMacro();
+    }
     return true;
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,departure?:SpatialCameraSnapshot){
@@ -4629,7 +4632,7 @@ function App(){
   const literature=useMemo(()=>!chosenType||editedRecord?.mailuoFieldSources===undefined?emptyFieldSources():
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   const topicCanvas=useRef<HTMLElement>(null);
-  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore'}|undefined>(undefined);
+  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore';group?:ReadonlySet<string>}|undefined>(undefined);
   // Publish the lead and its concrete display together. Otherwise selection
   // reconciliation would project the new record with the old canvas selection.
   function selectSingleDisplay(viewId:string,recordId:string,nodeDisplayId:string){
@@ -4639,11 +4642,11 @@ function App(){
     setSelected(recordId);setSelectedNodeRenderId(renderId);
     return renderId;
   }
-  function selectAuthoredDisplay(node:AuthoredViewNodeDisplay,revealMode?:'record'|'explore'){
+  function selectAuthoredDisplay(node:AuthoredViewNodeDisplay,revealMode?:'record'|'explore',group?:ReadonlySet<string>){
     if(!ws||!viewScopeId)return;
     setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
     const renderId=selectSingleDisplay(ws.view.id,node.entityId,node.id);
-    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode}:undefined;
+    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode,group}:undefined;
   }
   // Canvas focus is explicit. A clean record form can release its mode for a
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
@@ -4673,7 +4676,9 @@ function App(){
         const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
         const node=display?.nodeDisplays.find(n=>n.id===displayId);
         if(node&&sameValue(canvasSelectionRef.current,canvasSelection)){
-          selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined);
+          const group=op.type==='topic.outline'&&op.parentId?new Set([nodeDisplayRenderId(op.viewId,op.parentId),
+            ...op.items.map(item=>nodeDisplayRenderId(op.viewId,item.nodeId))]):undefined;
+          selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined,group);
           if(op.type==='branch.transfer')setNotice('已粘贴跨项目副本','confirmation');
           else if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
@@ -4729,7 +4734,7 @@ function App(){
     // Wait for the new occurrence in this view. Never fit the whole map just
     // because one newly created display is beyond the current viewport.
     if(topicDialogOpen||historyPending||projectPreparing||spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
-    if(!spatialControls.current?.revealDisplayInView(request.renderId))return;
+    if(!spatialControls.current?.revealDisplayInView(request.renderId,request.group))return;
     displayReveal.current=undefined;
     if(request.mode!=='explore')return;
     const canvas=topicCanvas.current?.querySelector('canvas');

@@ -94,7 +94,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
     </div>)}
-    <RecordSources key={identity} {...{record,type,snapshot,citations,citationActions,title,sourceName}}/>
+    <RecordSources key={'sources-'+record.id} {...{record,type,snapshot,citations,citationActions,title,sourceName}}/>
   </section>;
 }
 

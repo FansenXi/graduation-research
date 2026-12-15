@@ -240,7 +240,7 @@ export interface SpatialHandle {
   capturePng():Promise<Blob>;
   hasDisplayFrame(renderId:string):boolean;
   /** Return false until the requested occurrence is in the installed editing projection. */
-  revealDisplayInView(renderId:string):boolean;
+  revealDisplayInView(renderId:string,group?:ReadonlySet<string>):boolean;
   focus(recordId:string):void;
   /** Temporary search navigation and cross-layer route landings use the real adapter and preserve the caller's
    *  camera snapshot. `framingRenderIds` are real connected displays of a neighbouring author layer that must
