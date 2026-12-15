@@ -1,4 +1,4 @@
-// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data|camera|manage|response]
+// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data|camera|manage|basics|response]
 import {indexSuite} from './index.mjs';
 // Each step starts at Home on a new loopback server. Inputs crossing a process
 // boundary are always real .mlproj downloads, never generated workspace JSON.
@@ -34,6 +34,7 @@ for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('n
 add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研究专题'});
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
+for(const name of ['canvaskeys','projectbranch','branchpartial','relationpanel'])add('basics',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 add('edit','participantlock');
 add('edit','participantlegacy','participantlock',{env:{MAILUO_LEGACY_PARTICIPANTS:'1'}});
@@ -66,7 +67,7 @@ for(const name of [
 
 const [, ,output,group='all']=process.argv;
 const queue=scenarios.filter(s=>group==='all'||s.group===group);
-if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit, data, camera, manage or response');
+if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit, data, camera, manage, basics or response');
 const root=resolve(output);
 await mkdir(root);
 const status={group,scenarios:[]};
