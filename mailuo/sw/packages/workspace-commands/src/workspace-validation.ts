@@ -146,6 +146,24 @@ export function copyHistoryWire(parts:readonly string[],target:Uint8Array){
   if(offset!==output.byteLength)throw Error('history wire length mismatch');
 }
 
+// Give a snapshot writer immutable text or a bounded copy operation. A
+// background compression must keep its own exact inputs even when another
+// publication replaces the byte index. Never hand out a cached byte view.
+export function snapshotWireParts(parts:readonly string[]){
+  const encoded=previousEncoding.get(parts)?.encoded;
+  return parts.map(text=>{
+    const block=encoded?.get(text);
+    if(!block)return text;
+    return Object.freeze({
+      length:block.length,
+      copy(target:Uint8Array,offset:number,start:number,end:number){
+        const output=new Uint8Array(target.buffer,target.byteOffset,target.byteLength);
+        output.set(block.subarray(start,end),offset);
+      },
+    });
+  });
+}
+
 function hashWireInput(input:HashInput){
   const hash=nativeCrypto!.createHash('sha256');
   for(let i=0;i<input.length;i++)hash.update(input[i]!);

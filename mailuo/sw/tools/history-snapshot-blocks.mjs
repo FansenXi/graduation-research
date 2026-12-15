@@ -1,7 +1,8 @@
 // Storage format 3. Compress four equal byte ranges independently on the
 // native pool. A UTF-8 scalar can straddle two ranges: decode only after
 // reassembling the original byte sequence.
-import {brotliCompress,brotliDecompressSync,constants} from 'node:zlib';
+import {brotliCompress,brotliDecompressSync,constants,createBrotliCompress} from 'node:zlib';
+import {finished} from 'node:stream/promises';
 import {promisify} from 'node:util';
 
 export const BLOCK_VERSION=3;
@@ -13,6 +14,52 @@ const compress=promisify(brotliCompress);
 const options={chunkSize:256*1024,params:{[constants.BROTLI_PARAM_QUALITY]:0}};
 let busy=false;
 
+// A lane owns just one input chunk. The write callback releases its bytes
+// before the next fill, including on backpressure. Bound the output even if
+// a particular range is incompressible.
+async function compressRange(blocks,start,length){
+  const chunk=Buffer.allocUnsafe(Math.min(length,options.chunkSize));
+  const stream=createBrotliCompress(options),output=[];
+  const done=finished(stream,{cleanup:true});
+  void done.catch(()=>{});
+  let total=0;
+  stream.on('data',data=>{
+    total+=data.length;
+    if(total>length+1024)stream.destroy(Error('incompressible history block'));
+    else output.push(data);
+  });
+  try{
+    let i=0;
+    while(start>=blocks[i].length)start-=blocks[i++].length;
+    for(let left=length;left;){
+      const count=Math.min(left,chunk.length);
+      let offset=0;
+      while(offset<count){
+        const block=blocks[i],n=Math.min(block.length-start,count-offset);
+        block.copy(chunk,offset,start,start+n);
+        offset+=n;start+=n;
+        if(start===block.length){i++;start=0;}
+      }
+      left-=count;
+      const data=chunk.subarray(0,count);
+      if(left)await new Promise((resolve,reject)=>stream.write(data,e=>e?reject(e):resolve()));
+      else stream.end(data);
+    }
+    await done;
+    return output.length===1?output[0]:Buffer.concat(output,total);
+  }finally{
+    stream.destroy();
+    await done.catch(()=>{});
+  }
+}
+
+export function snapshotBlocks(length,before,parts,after){
+  if(!parts||busy||!canPack(length))return;
+  const blocks=[before,...parts.map(part=>typeof part==='string'?Buffer.from(part):part),after];
+  if(blocks.reduce((n,block)=>n+block.length,0)!==length)throw Error('incomplete history wire image');
+  return {length,blocks};
+}
+
 // Only one group can own native compression buffers at a time. Another
 // store can proceed with the plain image. Even a failed group must
 // drain all its readers before the original allocation can be reused.
@@ -23,6 +70,7 @@ export async function packSnapshotBlocks(common,frame,image,trailerLength,alloca
   try{
     const size=Math.ceil(rawLength/count);
     const results=await Promise.allSettled(Array.from({length:count},async(_,i)=>{
+      if(image.blocks)return compressRange(image.blocks,i*size,Math.min(size,rawLength-i*size));
       const input=image.subarray(i*size,(i+1)*size);
       return compress(input,{...options,maxOutputLength:input.length+1024});
     }));
@@ -30,12 +78,12 @@ export async function packSnapshotBlocks(common,frame,image,trailerLength,alloca
     const header=JSON.stringify({...common,version:BLOCK_VERSION,kind:'snapshot',codec,rawLength}).slice(0,-1)+',"data":["';
     const dataLength=results.reduce((n,r)=>n+encodedLength(r.value.length),0);
     const length=Buffer.byteLength(header)+dataLength+3*(count-1)+2;
-    if(length+trailerLength>=frame.length)return;
+    if(length+trailerLength>=(frame?.length??rawLength))return;
 
     // An oversized plain image may be too large to retain. When only the
     // compressed image fits, encode straight into the store's smaller
     // allocation. Otherwise reuse the original prefix.
-    frame=allocate?.(length+trailerLength)??frame;
+    frame=allocate?.(length+trailerLength)??frame??Buffer.allocUnsafe(length+trailerLength);
     let end=frame.write(header);
     for(let i=0;i<count;i++){
       if(i)end+=frame.write('","',end);

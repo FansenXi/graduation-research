@@ -8,7 +8,7 @@ import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} 
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
 import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,primeHistoryWire,
-  reopenedWireBytes,resizeHistoryWireCache,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+  reopenedWireBytes,resizeHistoryWireCache,retainHistoryWire,snapshotWireParts,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -467,6 +467,10 @@ function publicationWire(serialized:string){
 }
 export function compactWireBytesForStore(serialized:string):number|undefined{
   return publicationWire(serialized)?.bytes;
+}
+export function compactWirePartsForStore(serialized:string){
+  const wire=publicationWire(serialized);
+  if(wire)return snapshotWireParts(wire.parts);
 }
 export function copyCompactWireForStore(serialized:string,target:Uint8Array):boolean{
   const wire=publicationWire(serialized);

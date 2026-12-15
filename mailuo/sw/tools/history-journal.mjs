@@ -2,12 +2,12 @@
 // extension key order. Default store handles expose the public v2 session.
 import {createHash} from 'node:crypto';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
-import {compactImageForStore,compactWireBytesForStore,copyCompactWireForStore} from '../dist/workspace-commands/src/workspace-history.js';
+import {compactImageForStore,compactWireBytesForStore,compactWirePartsForStore,copyCompactWireForStore} from '../dist/workspace-commands/src/workspace-history.js';
 import {parseExactJson} from '../dist/package-io/src/index.js';
 import {transformHistoryStacks} from '../dist/workspace-commands/src/history-stacks.js';
 import {diffJson,applyJsonDelta} from './history-json-delta.mjs';
 import {snapshotPrefix} from './history-anchor.mjs';
-import {BLOCK_VERSION,packSnapshotBlocks,singleBlockLimit,unpackSnapshotBlocks} from './history-snapshot-blocks.mjs';
+import {BLOCK_VERSION,packSnapshotBlocks,singleBlockLimit,snapshotBlocks,unpackSnapshotBlocks} from './history-snapshot-blocks.mjs';
 
 export const SNAPSHOT_INTERVAL=16;
 export const compactHeader='{"format":"mailuo-workspace-history-session","version":3,';
@@ -134,9 +134,7 @@ function snapshotParts(image,serialized){
   return {before:skeleton.slice(0,index)+'"serialized":',after:skeleton.slice(index+marker.length)};
 }
 const trailerLength=Buffer.byteLength(',"checksum":""}\n')+64;
-function snapshotSource(common,image,serialized,allocate){
-  // Lay out the image once, in its final position. The compression path
-  // consumes only the image span; a plain snapshot needs no second copy.
+function snapshotSource(common,image,serialized,allocate,stream){
   const header=Buffer.from(JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":');
   const parts=snapshotParts(image,serialized);
   const before=Buffer.from(parts?.before??''),after=Buffer.from(parts?.after??'');
@@ -146,13 +144,21 @@ function snapshotSource(common,image,serialized,allocate){
   const bodyLength=end+after.length;
   const total=bodyLength+trailerLength;
   const owned=bodyLength-header.length>singleBlockLimit?allocate?.(total):undefined;
-  const frame=owned??Buffer.allocUnsafe(total);
-  header.copy(frame);
-  before.copy(frame,header.length);
-  if(wireBytes===undefined||!copyCompactWireForStore(text,frame.subarray(start,end))){
-    if(frame.write(text,start,length)!==length)throw Error('incomplete snapshot image');
+  function materialize(){
+    const frame=owned??Buffer.allocUnsafe(total);
+    header.copy(frame);
+    before.copy(frame,header.length);
+    if(wireBytes===undefined||!copyCompactWireForStore(text,frame.subarray(start,end))){
+      if(frame.write(text,start,length)!==length)throw Error('incomplete snapshot image');
+    }
+    after.copy(frame,end);
+    return frame;
   }
-  after.copy(frame,end);
+  if(stream&&!owned&&wireBytes&&bodyLength-header.length>singleBlockLimit){
+    const bytes=snapshotBlocks(bodyLength-header.length,before,compactWirePartsForStore(text),after);
+    if(bytes)return {common,bytes,bodyLength,allocate,materialize};
+  }
+  const frame=materialize();
   return {common,frame,bodyLength,bytes:frame.subarray(header.length,bodyLength),allocate:owned?undefined:allocate};
 }
 function snapshotFile({common,frame,bodyLength,bytes}){
@@ -192,7 +198,7 @@ function readSnapshot(frame){
 // checkpoint or a migration is already a self-contained anchor.
 // A checkpoint can supply the already verified envelope of the unchanged
 // compact session. Publish it as a self-contained snapshot with no parents.
-function planFrame(record,previous,inspection,checkpointEnvelope,allocate){
+function planFrame(record,previous,inspection,checkpointEnvelope,allocate,stream=false){
   const {sequence}=record;
   const compact=inspection&&(checkpointEnvelope??compactImageForStore(record.serialized));
   const packed=compact?{image:{...record,serialized:compact}}:inspection?packRecord(record):{};
@@ -205,7 +211,7 @@ function planFrame(record,previous,inspection,checkpointEnvelope,allocate){
   }
   const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
   if(checkpointEnvelope||sequence%SNAPSHOT_INTERVAL===0||!previous?.image)
-    return {source:snapshotSource(common,packed.image,compact?record.serialized:undefined,allocate),finish};
+    return {source:snapshotSource(common,packed.image,compact?record.serialized:undefined,allocate,stream),finish};
   const delta=diffJson(previous.image,packed.image);
   const bytes=file({...common,kind:'delta',parent:previous.chain.at(-1).digest,delta});
   return {ready:finish({bytes},previous.chain)};
@@ -219,11 +225,11 @@ export function writeFrame(record,previous,inspection,checkpointEnvelope,allocat
 // Only the compact Node store opts in to asynchronous snapshot encoding.
 // The synchronous writer and older standalone tools keep their byte format.
 export async function prepareStoreFrame(record,previous,inspection,checkpointEnvelope,allocate){
-  const {ready,source,finish}=planFrame(record,previous,inspection,checkpointEnvelope,allocate);
+  const {ready,source,finish}=planFrame(record,previous,inspection,checkpointEnvelope,allocate,true);
   if(ready)return ready;
   if(source.bytes.length<=singleBlockLimit)return finish(snapshotFile(source));
   const packed=await packSnapshotBlocks(source.common,source.frame,source.bytes,trailerLength,source.allocate);
-  return finish(sealSnapshot(packed?.frame??source.frame,packed?.end??source.bodyLength));
+  return finish(sealSnapshot(packed?.frame??source.frame??source.materialize(),packed?.end??source.bodyLength));
 }
 
 // Pin a single directory listing. Verify every byte dependency even when

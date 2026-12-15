@@ -11,7 +11,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {allocateSnapshot,verifiedAnchor} from '../../tools/history-anchor.mjs';
-import {packSnapshotBlocks,unpackSnapshotBlocks} from '../../tools/history-snapshot-blocks.mjs';
+import {packSnapshotBlocks,snapshotBlocks,unpackSnapshotBlocks} from '../../tools/history-snapshot-blocks.mjs';
 import {prepareStoreFrame,readFrame,writeFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 
@@ -136,6 +136,22 @@ test('a failed compression drains all readers, leaves the plain image intact and
   assert.equal(finished,3);
   assert.equal(hash(raw),originalDigest);
   assert.ok(await pack({},raw,raw,80));
+});
+
+test('streamed ranges tolerate empty blocks, exact boundaries, interrupted copies and high entropy',async()=>{
+  const a=Buffer.alloc(mib+17,225),b=Buffer.alloc(mib+17,127);
+  const data=Buffer.concat([a,b,a,b]);
+  const make=parts=>snapshotBlocks(data.length,Buffer.alloc(0),parts,Buffer.alloc(0));
+  assert.throws(()=>make([a,b]),/incomplete/);
+  const copyFailure={length:a.length,copy(){throw Error('copy failed');}};
+  assert.equal(await packSnapshotBlocks({},undefined,make([a,copyFailure,a,b]),80),undefined);
+  const source=make([a,Buffer.alloc(0),b,a.subarray(0,7),a.subarray(7),b]);
+  const {frame,end}=await packSnapshotBlocks({},undefined,source,80);
+  assert.ok(unpackSnapshotBlocks(JSON.parse(frame.toString('ascii',0,end)+'}')).equals(data));
+  const noise=randomBytes(data.length);
+  const digest=hash(noise);
+  assert.equal(await packSnapshotBlocks({},undefined,make([noise]),80),undefined);
+  assert.equal(hash(noise),digest);
 });
 
 test('plain or small snapshots preserve their exact encoding and concurrent publications own their input',async()=>{

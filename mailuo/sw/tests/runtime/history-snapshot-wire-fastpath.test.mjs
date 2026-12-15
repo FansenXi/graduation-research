@@ -4,8 +4,8 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {createInMemoryWorkspaceHistoryStore,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
-import {compactImageForStore,copyCompactWireForStore} from '../../dist/workspace-commands/src/workspace-history.js';
-import {readFrame,SNAPSHOT_INTERVAL,writeFrame} from '../../tools/history-journal.mjs';
+import {compactImageForStore,compactWirePartsForStore,copyCompactWireForStore} from '../../dist/workspace-commands/src/workspace-history.js';
+import {prepareStoreFrame,readFrame,SNAPSHOT_INTERVAL,writeFrame} from '../../tools/history-journal.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -55,6 +55,26 @@ for(const size of ['small','compressed','above maximum'])test(`snapshot preserve
       assert.equal(decoded.version,size==='compressed'?2:1);
       assert.equal(frame.chain.at(-1).digest,hash(expected));
       if(decoded.version===2)assert.deepEqual(inflateRawSync(Buffer.from(decoded.data,'base64')),raw);
+      if(size==='above maximum'){
+        assert.equal(compactWirePartsForStore(input.nextSerialized+' '),undefined);
+        const blocks=compactWirePartsForStore(input.nextSerialized);
+        assert.ok(blocks.every(block=>typeof block==='string'||!ArrayBuffer.isView(block)&&Object.isFrozen(block)));
+        const cached=blocks.find(block=>typeof block!=='string');
+        if(process.getBuiltinModule){
+          assert.ok(cached);
+          // A destination with a custom setter cannot capture a private
+          // cached view, or change the input of a concurrent compression.
+          const output=Buffer.alloc(cached.length);
+          output.set=()=>assert.fail('caller obtained a cache reference');
+          cached.copy(output,0,0,output.length);
+          output.fill(0);
+        }
+        const stored=await prepareStoreFrame(record,previous,{digest});
+        assert.equal(JSON.parse(stored.bytes).version,3);
+        assert.equal(stored.chain[0].digest,hash(stored.bytes));
+        assert.ok(stored.bytes.buffer.byteLength<raw.byteLength);
+        assert.deepEqual((await readFrame(SNAPSHOT_INTERVAL,async()=>stored.bytes)).record,record);
+      }
       const reopened=await readFrame(SNAPSHOT_INTERVAL,async()=>frame.bytes);
       assert.equal(reopened.record.serialized,input.nextSerialized);
       assert.deepEqual(reopened.record.unknownBefore,opaque);
@@ -71,4 +91,5 @@ for(const size of ['small','compressed','above maximum'])test(`snapshot preserve
   assert.equal(checked,2);
   const serialized=api.serializeWorkspaceSession(result.session);
   assert.equal(copyCompactWireForStore(serialized,Buffer.alloc(Buffer.byteLength(serialized))),false);
+  assert.equal(compactWirePartsForStore(serialized),undefined);
 });
