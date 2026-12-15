@@ -1925,7 +1925,9 @@ function App(){
       return [{kind:'record' as const,id:op.value.id,fields}];
     }):[];
     const canvasDraft=modeRef.current==='explore'?canvasCreateDraftRef.current:undefined;
-    const draftOperation=action.kind==='edit'?action.operations.find(value=>{
+    // The modal owns its pending note. An underlying record form must not
+    // claim that upsert as a change to one of its fields during recovery.
+    const draftOperation=action.kind==='edit'&&!writing?action.operations.find(value=>{
       if(!value||typeof value!=='object'||!('type' in value)||!('value' in value))return false;
       const op=value as {type:unknown;value?:{id?:unknown}};
       return typeof op.value?.id==='string'&&((modeRef.current==='record'&&(editorDraftDirtyRef.current||recordDraftTargetRef.current?.record.id===op.value.id)||!!canvasDraft)&&op.type==='record.upsert'||
@@ -2163,7 +2165,7 @@ function App(){
       if(!tracked||refreshed.outcome==='committed'){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);}
       setNotice((refreshed.outcome==='committed'?'已确认操作提交':'已确认操作未提交')+(refreshed.previewExpired?'；原预览已失效，请重新预览。':liveInputs.current.pending(session).length?'；正在按顺序处理保留的输入。':'，可以继续操作。'));refreshLiveInputs();
       inputResume.current={session,workspace:refreshed.workspace,original:pending?.input??batch?.input??singlePosition?.input??positionDraft?.input??contextDraft?.input??viewDraft?.input??styleDraft?.input??pinDraft?.input,outcome:refreshed.outcome};
-      return {outcome:refreshed.outcome,revision:revisionClock.current,
+      return {outcome:refreshed.outcome,revision:revisionClock.current,superseded:refreshed.superseded,
         graphEmpty:refreshed.workspace.editor.snapshot.records.size===0&&refreshed.workspace.editor.snapshot.relations.size===0,
         config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
     }catch(error){fail(error instanceof Error?error.message:String(error));}
@@ -4871,6 +4873,9 @@ function App(){
             sameValue(readExchange(ws?.exchangeState),readExchange(next.exchangeState)))setWriting({...writing,revision:result.revision});
           return false;
         }
+        // A replay can return our old receipt together with a newer snapshot.
+        // Keep the draft bound to its original revision so it remains stale.
+        if(result.superseded)return false;
         finishWriting(edit);return true;
       }:undefined}/>}
     {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>

@@ -789,7 +789,7 @@ export class ProjectService {
     throw Error('项目服务尚未连接');
   }
   /** Resolve only this host's interrupted request while preserving the caller's unchanged draft. */
-  async recoverEditOutcome(canAdopt:()=>boolean,targets:readonly RecoveryTarget[]=[],activeBlockedSourceFields:readonly {id:string;field:string;desired?:DesiredField}[]=[],activeBlockedEntities:readonly {kind:'record'|'relation';id:string;fields:readonly string[];desired?:readonly DesiredField[]}[]=[]):Promise<{state:ProjectHistoryState;workspace:Workspace;outcome:'committed'|'not-committed';focusContinues:boolean;previewExpired?:boolean}>{
+  async recoverEditOutcome(canAdopt:()=>boolean,targets:readonly RecoveryTarget[]=[],activeBlockedSourceFields:readonly {id:string;field:string;desired?:DesiredField}[]=[],activeBlockedEntities:readonly {kind:'record'|'relation';id:string;fields:readonly string[];desired?:readonly DesiredField[]}[]=[]):Promise<{state:ProjectHistoryState;workspace:Workspace;outcome:'committed'|'not-committed';focusContinues:boolean;previewExpired?:boolean;superseded?:boolean}>{
     if(this.#remote){
       const remote=this.#remote,current=this.#host().workspace,pending=remote.pending,plan=remote.pendingPlan,client=remote.client;
       if(!current||this.#editing||!pending&&!plan||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
@@ -848,7 +848,8 @@ export class ProjectService {
         client.acknowledge(pending?'commit':plan!.path,pending??plan!.request);
         remote.client=fresh;remote.snapshot=captured.snapshot;remote.pending=undefined;remote.pendingPlan=undefined;
         if(plan?.path==='commit-cut'){remote.cut=undefined;this.#cutUncertain=false;this.#cutUncertainOwner=undefined;}
-        return {state:this.historyState()!,workspace,outcome:result.status==='committed'?'committed':'not-committed',focusContinues};
+        return {state:this.historyState()!,workspace,outcome:result.status==='committed'?'committed':'not-committed',focusContinues,
+          ...(later&&result.status==='committed'?{superseded:true}:{})};
       }finally{this.#editing=false;}
     }
     throw Error('项目服务尚未连接');
