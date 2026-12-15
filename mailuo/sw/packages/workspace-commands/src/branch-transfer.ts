@@ -43,6 +43,11 @@ function assertSupportedRows(w:Json){
     for(const b of d.branches)keys(b,['id','role','participantId','nodeDisplayId','semanticId'],'关系分支');}
 }
 
+function assertOpaqueFields(fields:Record<string,unknown>,type:{fields?:readonly {id:string;dataType:string}[]},ids:Set<string>){
+  for(const [name,value] of Object.entries(fields)){const field=type.fields?.find(f=>f.id===name);
+    if((!field||['array','object'].includes(field.dataType))&&withNoOpaqueIdentity(value,ids))throw Error('字段包含无法安全迁移的对象引用。');}
+}
+
 function assertStyle(style:unknown,kind:'node'|'edge'){
   keys(style,kind==='node'?['shape','fill','stroke','labels']:['line','widthPx','color','lightness','opacity','name','direction','roleLabels'],'样式');
   if(kind==='edge'&&object(style.widthPx))keys(style.widthPx,['fieldId','domain','rangePx','fallback'],'线宽样式');
@@ -169,10 +174,11 @@ export function prepareBranchTransfer(workspace:Record<string,unknown>,viewId:st
   // be remapped safely; reject them rather than preserving a stale live link.
   for(const source of bundle.sources){const {id:_,...rest}=source;if(withNoOpaqueIdentity(rest,oldIds))throw Error('来源包含无法安全迁移的对象引用。');}
   for(const version of bundle.sourceVersions){const {sourceId:_,versionId:__,...rest}=version;if(withNoOpaqueIdentity(rest,oldIds))throw Error('来源版本包含无法安全迁移的对象引用。');}
+  for(const type of [...recordTypes,...relationTypes])if(withNoOpaqueIdentity(type,oldIds))throw Error('类型定义包含无法安全迁移的对象引用。');
   for(const row of [...bundle.records,...bundle.relations]){
     const type=(row.roles?relationTypes:recordTypes).find((t:any)=>t.id===row.typeId)!;
-    for(const [name,value] of Object.entries(row.fields)){const field=type.fields?.find((f:any)=>f.id===name);
-      if((!field||['array','object'].includes(field.dataType))&&withNoOpaqueIdentity(value,oldIds))throw Error('字段包含无法安全迁移的对象引用。');}
+    assertOpaqueFields(row.fields,type,oldIds);
+    for(const semantic of row.mailuoSemantics?.items??[])assertOpaqueFields(semantic.fields,relationTypes.find(t=>t.id===semantic.relationTypeId)!,oldIds);
   }
   return {format:'mailuo-branch-transfer',version:1,workspace:bundle,displayIds:[...displayIds]};
 }
@@ -199,10 +205,11 @@ function assertBundleScope(bundle:Json,displayIds:readonly string[]){
   const localIds=new Set<string>([...bundle.records,...bundle.relations,...bundle.sources].map((row:Json)=>row.id));
   for(const source of bundle.sources){const {id:_,...rest}=source;if(withNoOpaqueIdentity(rest,localIds))throw Error('来源包含无法安全迁移的对象引用。');}
   for(const version of bundle.sourceVersions){const {sourceId:_,versionId:__,...rest}=version;if(withNoOpaqueIdentity(rest,localIds))throw Error('来源版本包含无法安全迁移的对象引用。');}
+  for(const type of [...bundle.schema.recordTypes,...bundle.schema.relationTypes])if(withNoOpaqueIdentity(type,localIds))throw Error('类型定义包含无法安全迁移的对象引用。');
   for(const row of [...bundle.records,...bundle.relations]){
     const type=(row.roles?bundle.schema.relationTypes:bundle.schema.recordTypes).find((t:Json)=>t.id===row.typeId);
-    for(const [name,value] of Object.entries(row.fields)){const field=type?.fields?.find((f:Json)=>f.id===name);
-      if((!field||['array','object'].includes(field.dataType))&&withNoOpaqueIdentity(value,localIds))throw Error('字段包含无法安全迁移的对象引用。');}
+    assertOpaqueFields(row.fields,type,localIds);
+    for(const semantic of row.mailuoSemantics?.items??[])assertOpaqueFields(semantic.fields,bundle.schema.relationTypes.find((t:Json)=>t.id===semantic.relationTypeId),localIds);
   }
   if(bundle.sources.length!==usedSources.size||bundle.sources.some((s:Json)=>!usedSources.has(s.id))||
     bundle.sourceVersions.length!==versions.size||bundle.sourceVersions.some((v:Json)=>!versions.has(JSON.stringify([v.sourceId,v.versionId]))))
