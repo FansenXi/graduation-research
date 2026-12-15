@@ -105,6 +105,25 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace,compact?:Pi
   return findTitleBox(label,space)??findTitleBox(nameOnly,space);
 }
 
+/** A non-selected topic in the edited layer may use two lines when it fits.
+ * Keep a little spare width for mixed glyphs and word-breaking at line ends. */
+export function editingTopicTitleWidth(options:{authored:boolean;reading:boolean;topic:boolean;active:boolean;
+  layerId:string;currentLayerId:string|undefined;fullWidth:number;singleWidth:number;maxWidth:number;fontSize:number}):number|undefined{
+  const {authored,reading,topic,active,layerId,currentLayerId,fullWidth,singleWidth,maxWidth,fontSize}=options;
+  if(!authored||reading||!topic||active||layerId!==currentLayerId||fullWidth<=singleWidth)return;
+  const width=Math.max(singleWidth,Math.ceil(fullWidth/2)+10+2*fontSize);
+  return width<=maxWidth?width:undefined;
+}
+
+/** Try the full title without covering markers, then use its original compact
+ * placement in a crowded view. Other label placement priorities stay unchanged. */
+export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,compact:Pick<LabelRect,'width'|'height'>){
+  const full=findTitleBox({...label,active:false},space);
+  if(full)return {rect:full,wrapped:true};
+  const short=findTitleBox({...label,...compact},space);
+  return short?{rect:short,wrapped:false}:undefined;
+}
+
 /** Leave room for the hover ring before the pointer arrives. */
 export function markerLabelGap(radius:number){
   return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+4);
