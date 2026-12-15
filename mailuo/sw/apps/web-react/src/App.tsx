@@ -3850,6 +3850,7 @@ function App(){
       setValues({});setRecordDraftTarget(undefined);clearEditorDraft();setNotice('已创建节点');
     }catch(error){setNotice(error instanceof ProjectEditOutcomeError?error.message:`节点未创建：${error instanceof Error?error.message:String(error)}`);}
   };
+  const firstNodeName=useRef<HTMLInputElement>(null);
   const createRecordButton=useRef<HTMLButtonElement>(null);
   const createSourceButton=useRef<HTMLButtonElement>(null);
   function createRecordOnEnter(event:ReactKeyboardEvent<HTMLElement>){
@@ -4639,7 +4640,7 @@ function App(){
   const literature=useMemo(()=>!chosenType||editedRecord?.mailuoFieldSources===undefined?emptyFieldSources():
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   const topicCanvas=useRef<HTMLElement>(null);
-  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore';group?:ReadonlySet<string>}|undefined>(undefined);
+  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore';focusCanvas:boolean;group?:ReadonlySet<string>}|undefined>(undefined);
   // Publish the lead and its concrete display together. Otherwise selection
   // reconciliation would project the new record with the old canvas selection.
   function selectSingleDisplay(viewId:string,recordId:string,nodeDisplayId:string){
@@ -4653,7 +4654,8 @@ function App(){
     if(!ws||!viewScopeId)return;
     setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
     const renderId=selectSingleDisplay(ws.view.id,node.entityId,node.id);
-    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode,group}:undefined;
+    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode,group,
+      focusCanvas:revealMode==='explore'||empty&&!types.length}:undefined;
   }
   const writingBlocked=layerToolsDisabled||historyDraftBlocked||historyPending||!!livePending||!!pendingDraftAction||
     !!externalRevision||!!hasBatchPositionDraft||!!savingCitation||!!spatialProjectionPending||canvasCreateMode||canvasMoveMode;
@@ -4706,6 +4708,7 @@ function App(){
   // Canvas focus is explicit. A clean record form can release its mode for a
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
+  const leaveRecordForTopic=mode==='record'?(run:()=>void)=>changeMode('explore',false,run):undefined;
   const topicTools=useTopicTools({
     activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,activeRevealId:wholeEditingLayerId,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
@@ -4793,7 +4796,9 @@ function App(){
     if(topicDialogOpen||historyPending||projectPreparing||spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
     if(!spatialControls.current?.revealDisplayInView(request.renderId,request.group))return;
     displayReveal.current=undefined;
-    if(request.mode!=='explore')return;
+    // The first name input unmounts on commit. Leave any newer focus
+    // (for example a field clicked while the canvas was loading) alone.
+    if(!request.focusCanvas||request.mode==='record'&&document.activeElement!==document.body)return;
     const canvas=topicCanvas.current?.querySelector('canvas');
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
@@ -4855,7 +4860,7 @@ function App(){
         if(editShortcut==='rename'&&canvasSelectionRef.current.length===1){event.preventDefault();openCanvasRename();return;}
         if(editShortcut==='remove'){event.preventDefault();void previewSelectionDelete('display');return;}
       }
-      if(topicTools.shortcut(event,mode==='record'?run=>changeMode('explore',false,run):undefined))return;
+      if(topicTools.shortcut(event,leaveRecordForTopic))return;
       if(mode!=='explore'||!(event.ctrlKey||event.metaKey))return;
       if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
@@ -5371,7 +5376,7 @@ function App(){
         {<div className="empty-workspace-actions">
           {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
-          <button className="primary" disabled={projectReadOnly} onClick={()=>changeMode('record')}>{types.length>0?'创建首条记录':'新建节点'}</button>
+          <button className="primary" disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>{types.length>0?'创建首条记录':'新建节点'}</button>
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
@@ -5800,6 +5805,7 @@ function App(){
         }}/>}
       </div>}
       {mode==='record'&&<div className="form">
+        {recordDraftTarget&&selectedNodeDisplay&&snapshot?.records.size===1&&!projectReadOnly&&topicTools.addActions(leaveRecordForTopic)}
         {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}。名称和资料各层共享。</p>:
           recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
         {editedRecord&&snapshot&&citationActions&&workspaceCitations?.evidence&&<RecordSources key={JSON.stringify([draftSession,editedRecord.id])}
@@ -5818,7 +5824,7 @@ function App(){
             onChange={value=>recordDraftTarget?queueRecordField(f,value,discrete):changeRecordValues({...values,[f.id]:value})}/>
             {currentRecord&&(literature?<FieldLiterature key={literatureKey} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly} title={literatureDrafts[literatureKey]??''} confirmedTitle={confirmedLiterature[literatureKey]} outcomePending={historyOutcome?.session===draftSession} onTitleChange={value=>{if(confirmedLiterature[literatureKey]!==undefined&&value!==confirmedLiterature[literatureKey])setConfirmedLiterature(previous=>{const next={...previous};delete next[literatureKey];return next;});changeLiteratureDraft(literatureKey,value);}} onRequestClose={close=>{requestDraftAction({kind:'record',session:draftSession,recordId:currentRecord.id},!!literatureDrafts[literatureKey]?.trim(),'close',()=>{changeLiteratureDraft(literatureKey,'');close();});}} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
           </div>;
-        }):<label className="field">名称<input value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
+        }):<label className="field">名称<input ref={firstNodeName} autoFocus={empty&&!types.length} value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
         {!recordDraftTarget&&<EditButton className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!(explicitRecordLayer?.visible||recordLayerId===revealedEditingLayer)} ref={createRecordButton} onAction={createRecord}>创建新记录</EditButton>}
         {recordDraftTarget&&selectedRecord&&!semanticConfig&&selectedNodeDisplay&&<p className="help">下方坐标仅影响「{layerName(selectedNodeDisplay.layerId)}」中的此处显示。</p>}
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}

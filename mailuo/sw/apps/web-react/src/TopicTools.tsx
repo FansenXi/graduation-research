@@ -357,12 +357,18 @@ export function useTopicTools(props:Props){
   </span>:clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
     {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
   const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
+  function addActions(transition?:(run:()=>void)=>void){
+    function add(action:'child'|'sibling'){
+      if(transition)transition(()=>open(action));else open(action);
+    }
+    return target&&viewId&&<div className="topic-row">
+      <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>add('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
+      <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>add('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
+    </div>;
+  }
   const tools=group&&viewId&&<div className="topic-actions">
     {target&&<>
-      <div className="topic-row">
-        <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>open('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
-        <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>open('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
-      </div>
+      {addActions()}
       <div className="topic-row">
         <GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>
       </div>
@@ -401,7 +407,7 @@ export function useTopicTools(props:Props){
       open:()=>{setError('');setPrompt({action:'parent',target:source,cutParentId:target.id,revision,scope});}
     }:undefined;
   const excluded=dialog?.action==='parent'&&dialog.cutParentId?branch?.ids:group?.ids;
-  return {tools,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,
+  return {tools,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
     prompt:outline?<OutlineDialog control={outline} {...{activity,error,recover,existingNames}} blocked={!enabled} stale={outlineStale}
