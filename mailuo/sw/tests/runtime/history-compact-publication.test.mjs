@@ -288,6 +288,7 @@ test('a compact store starts with the same checked v2 bytes and rejects a forged
 });
 
 test('canonical stack groups survive complete and partial undo runs, reordering and a new redo branch',async()=>{
+  const {rowsPerGroup}=await import('../../dist/workspace-commands/src/history-text-cache.js');
   const store=createInMemoryWorkspaceHistoryStore();store.compactHistory=true;
   const api=createWorkspaceHistoryApi(store),workspaceId='stack-group-boundaries';
   let session=await api.startWorkspaceSession(workspaceId,fixture);
@@ -310,8 +311,10 @@ test('canonical stack groups survive complete and partial undo runs, reordering 
     value.fields.name=name;
     await commit({kind:'edit',operations:[{type:'record.upsert',expectedRevision:value.revision??0,value}]});
   };
-  for(let i=1;i<=65;i++)await rename('第'+i+'章「𠮷😀」');
-  for(let i=0;i<34;i++)await commit({kind:'undo'});
+  // Cross a full group on both stacks and keep a partial prefix when
+  // the redo branch is discarded. Recheck every serialized state above.
+  for(let i=1;i<=rowsPerGroup+31;i++)await rename('第'+i+'章「𠮷😀」');
+  for(let i=0;i<rowsPerGroup;i++)await commit({kind:'undo'});
   assert.equal(session.workspace.records[0].fields.name,'第31章「𠮷😀」');
   for(let i=0;i<2;i++)await commit({kind:'redo'});
   await rename('新分支');assert.equal(session.canRedo,false);

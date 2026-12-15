@@ -44,8 +44,10 @@ export function historyTextCache<T extends string|Uint8Array=string>(budget:numb
 // the previous index for each fixed stack. It must not own any row, or
 // leave the bytes reachable after the corresponding array is collected.
 // Cover long stacks without allocating a larger identity table or a
-// canonical hash checkpoint for every receipt.
-export const rowsPerGroup=64;
+// canonical hash checkpoint for every receipt. A power-of-two group of
+// 128 covers 32,768 rows within the same index. Rows beyond the index
+// and the last incomplete group still use individual byte views.
+export const rowsPerGroup=128;
 // At most three stacks, two passes and 256 identities per stack.
 // Allow 64 bytes per identity and reserve the remainder for the tables.
 const maxGroups=256;
