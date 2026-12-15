@@ -134,13 +134,22 @@ function snapshotParts(image,serialized){
   return {before:skeleton.slice(0,index)+'"serialized":',after:skeleton.slice(index+marker.length)};
 }
 const trailerLength=Buffer.byteLength(',"checksum":""}\n')+64;
-function snapshotSource(common,image,serialized,allocate,stream){
-  const header=Buffer.from(JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":');
+function snapshotContent(image,serialized){
   const parts=snapshotParts(image,serialized);
   const before=Buffer.from(parts?.before??''),after=Buffer.from(parts?.after??'');
   const text=parts?serialized:JSON.stringify(image);
   const wireBytes=parts&&compactWireBytesForStore(serialized);
-  const length=wireBytes??Buffer.byteLength(text),start=header.length+before.length,end=start+length;
+  return {before,after,text,wireBytes,length:wireBytes??Buffer.byteLength(text)};
+}
+function streamContent({before,after,length,text,wireBytes}){
+  const size=before.length+length+after.length;
+  if(wireBytes&&size>singleBlockLimit)
+    return snapshotBlocks(size,before,compactWirePartsForStore(text),after);
+}
+function snapshotSource(common,content,allocate,stream){
+  const {before,after,length,text,wireBytes}=content;
+  const header=Buffer.from(JSON.stringify({...common,kind:'snapshot'}).slice(0,-1)+',"image":');
+  const start=header.length+before.length,end=start+length;
   const bodyLength=end+after.length;
   const total=bodyLength+trailerLength;
   const owned=bodyLength-header.length>singleBlockLimit?allocate?.(total):undefined;
@@ -154,8 +163,8 @@ function snapshotSource(common,image,serialized,allocate,stream){
     after.copy(frame,end);
     return frame;
   }
-  if(stream&&!owned&&wireBytes&&bodyLength-header.length>singleBlockLimit){
-    const bytes=snapshotBlocks(bodyLength-header.length,before,compactWirePartsForStore(text),after);
+  if(stream&&!owned){
+    const bytes=streamContent(content);
     if(bytes)return {common,bytes,bodyLength,allocate,materialize};
   }
   const frame=materialize();
@@ -194,6 +203,13 @@ function readSnapshot(frame){
   return parse(buffer);
 }
 
+function frameHeader(sequence,inspection){
+  return {format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
+}
+function completeFrame(sequence,packed,{bytes,digest},parents=[]){
+  const chain=[...parents,{sequence,digest:digest??hashBytes(bytes),size:bytes.byteLength}];
+  return {...packed,bytes,chain};
+}
 // File number, not document revision, defines the snapshot period. A named
 // checkpoint or a migration is already a self-contained anchor.
 // A checkpoint can supply the already verified envelope of the unchanged
@@ -202,16 +218,15 @@ function planFrame(record,previous,inspection,checkpointEnvelope,allocate,stream
   const {sequence}=record;
   const compact=inspection&&(checkpointEnvelope??compactImageForStore(record.serialized));
   const packed=compact?{image:{...record,serialized:compact}}:inspection?packRecord(record):{};
-  function finish({bytes,digest},parents=[]){
-    const chain=[...parents,{sequence,digest:digest??hashBytes(bytes),size:bytes.byteLength}];
-    return {...packed,bytes,chain};
-  }
+  const finish=(result,parents)=>completeFrame(sequence,packed,result,parents);
   if(!packed.image||!previous&&!checkpointEnvelope){
     return {ready:finish({bytes:encode(record)})};
   }
-  const common={format:FORMAT,version:VERSION,sequence,sessionDigest:inspection.digest};
-  if(checkpointEnvelope||sequence%SNAPSHOT_INTERVAL===0||!previous?.image)
-    return {source:snapshotSource(common,packed.image,compact?record.serialized:undefined,allocate,stream),finish};
+  const common=frameHeader(sequence,inspection);
+  if(checkpointEnvelope||sequence%SNAPSHOT_INTERVAL===0||!previous?.image){
+    const content=snapshotContent(packed.image,compact?record.serialized:undefined);
+    return {source:snapshotSource(common,content,allocate,stream),finish};
+  }
   const delta=diffJson(previous.image,packed.image);
   const bytes=file({...common,kind:'delta',parent:previous.chain.at(-1).digest,delta});
   return {ready:finish({bytes},previous.chain)};
@@ -230,6 +245,33 @@ export async function prepareStoreFrame(record,previous,inspection,checkpointEnv
   if(source.bytes.length<=singleBlockLimit)return finish(snapshotFile(source));
   const packed=await packSnapshotBlocks(source.common,source.frame,source.bytes,trailerLength,source.allocate);
   return finish(sealSnapshot(packed?.frame??source.frame??source.materialize(),packed?.end??source.bodyLength));
+}
+
+// Only a live, privately encoded successor supplies both the frozen image
+// and the exact wire blocks. Start with those immutable bytes while the
+// authority finishes checking the transition and its ordered digest.
+// The result is a self-contained frame, never a publication or a cache pin.
+export async function prepareLiveSnapshot(record,verified,allocate){
+  const {sequence,serialized}=record;
+  if(sequence%SNAPSHOT_INTERVAL!==0||!(compactWireBytesForStore(serialized)>singleBlockLimit))return;
+  const compact=compactImageForStore(serialized);
+  if(!compact)return;
+  const image={...record,serialized:compact};
+  const content=snapshotContent(image,serialized);
+  const blocks=streamContent(content);
+  if(!blocks)return;
+  const header=async()=>{
+    const inspection=await verified;
+    if(inspection)return frameHeader(sequence,inspection);
+  };
+  const packed=await packSnapshotBlocks(header,undefined,blocks,trailerLength,allocate);
+  if(packed)return completeFrame(sequence,{image},sealSnapshot(packed.frame,packed.end));
+  // Incompressible data or an interrupted lane follows the same verified
+  // plain-image path as the ordinary writer, without retrying compression.
+  const common=await header();
+  if(!common)return;
+  const {frame,bodyLength}=snapshotSource(common,content,allocate,false);
+  return completeFrame(sequence,{image},sealSnapshot(frame,bodyLength));
 }
 
 // Pin a single directory listing. Verify every byte dependency even when

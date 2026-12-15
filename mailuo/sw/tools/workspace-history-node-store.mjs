@@ -6,7 +6,7 @@ import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js'
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
 import {activateHistoryCache,compactWireBytesForStore,expandStoredHistory,findHistoryReceipt,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {historyGraphLimit,largeHistorySpace} from '../dist/workspace-commands/src/history-cache-space.js';
-import {compactHeader,createStoreHistoryFootprint,packRecord,prepareStoreFrame,readFrame,writeFrame} from './history-journal.mjs';
+import {compactHeader,createStoreHistoryFootprint,packRecord,prepareLiveSnapshot,prepareStoreFrame,readFrame,SNAPSHOT_INTERVAL,writeFrame} from './history-journal.mjs';
 import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
 import {CHECKPOINT_VERSION,checkpointEntries,checkpointWorkspace,withCheckpoint} from './history-checkpoint-codec.mjs';
 import {largeFileDigest} from './file-digest.mjs';
@@ -234,18 +234,55 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   const image=prepared?{...record,serialized:prepared.image}:frame.image??packRecord(frame.record).image;
   return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,prepared?.pin??checked.pin);
 }
-async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
-  const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined,previous?.anchorLimit):undefined;
-  const frame=compactHistory?await prepareStoreFrame(record,previous,inspection,checkpointEnvelope,allocate):
-    writeFrame(record,previous,inspection,checkpointEnvelope);
+function allocator(previous){
+  return size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined,previous?.anchorLimit);
+}
+async function append(root,record,inspection,previous,compactHistory,{checkpointEnvelope,prepared,unchanged}={}){
+  const frame=prepared??(compactHistory?await prepareStoreFrame(record,previous,inspection,checkpointEnvelope,allocator(previous)):
+    writeFrame(record,previous,inspection,checkpointEnvelope));
   const {bytes}=frame;
-  const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
+  const warning=await publishNewFile(join(root,filename(record.sequence)),bytes,unchanged);
   if(warning)console.error(warning);
   // Only a successfully published, verified transition may prime the next
   // read. Older envelopes must still pass through genesis migration above.
   if(inspection&&(compactHistory&&compactWireBytesForStore(record.serialized)!==undefined||
       record.serialized.startsWith(currentHeader)||compactHistory&&record.serialized.startsWith(compactHeader)))
     remember(root,record,inspection,frame,compactHistory);
+}
+function successor(record,saved,revision){
+  const next={...migrateMetadata(record),sequence:record.sequence+1,serialized:saved.nextSerialized};
+  if(!safe(next.sequence))throw Error('history generation limit reached');
+  if(saved.external)next.externalReceipts=receiptBytes.append(record.externalReceipts,
+    {...saved.external,committedRevision:revision});
+  return next;
+}
+
+async function verifyPublication(previous,saved,compactHistory,unchanged){
+  const {record}=previous;
+  // Extra fields on external requests can change shape in JSON. Preserve
+  // them on disk and have the next read validate their encoding.
+  const known=!saved.external||Object.keys(saved.external).every(key=>key==='requestId'||key==='digest');
+  const periodic=(record.sequence+1)%SNAPSHOT_INTERVAL===0;
+  const live=compactHistory&&periodic&&known&&previous.image&&isPublishingHistoryRequest(saved.request);
+  const candidate=live?successor(record,saved,saved.expectedRevision+1):undefined;
+  const checking=verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
+  if(!candidate){
+    const {next:inspection}=await checking;
+    const next=successor(record,saved,inspection.revision);
+    const verified=known&&inspection.workspace.id===next.documentId?inspection:undefined;
+    return {next,verified,revision:inspection.revision};
+  }
+  const verified=checking.then(({next})=>{
+    unchanged();
+    if(next.revision!==saved.expectedRevision+1)throw Error('history revision mismatch');
+    return next.workspace.id===candidate.documentId?next:undefined;
+  });
+  // Drain both tasks on errors. Only verified frames can reach append().
+  // The caller checks the original request again after compression.
+  const [proof,frame]=await Promise.allSettled([verified,prepareLiveSnapshot(candidate,verified,allocator(previous))]);
+  if(proof.status==='rejected')throw proof.reason;
+  if(frame.status==='rejected')throw frame.reason;
+  return {next:candidate,verified:proof.value,revision:saved.expectedRevision+1,prepared:frame.value};
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
 
@@ -366,18 +403,10 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
           return {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized};
         }
         if(inspection.revision!==saved.expectedRevision||inspection.digest!==saved.expectedDigest)return {status:'stale',currentSerialized:record.serialized};
-        const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
+        const {next,verified,revision,prepared}=await verifyPublication(previous,saved,compactHistory,unchanged);
         unchanged();
-        const next={...migrateMetadata(record),sequence:record.sequence+1,serialized:saved.nextSerialized,
-          ...(saved.external?{externalReceipts:receiptBytes.append(record.externalReceipts,
-            {...saved.external,committedRevision:checked.next.revision})}:{})};
-        if(!safe(next.sequence))throw Error('history generation limit reached');
-        // Unknown extensions on external requests may change shape in JSON.
-        // Preserve them on disk and have the next read validate their encoding.
-        const knownReceipt=!saved.external||Object.keys(saved.external).every(key=>key==='requestId'||key==='digest');
-        const verified=knownReceipt&&checked.next.workspace.id===next.documentId?checked.next:undefined;
         attempted=true;
-        try{await append(root,next,verified,previous,compactHistory);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
+        try{await append(root,next,verified,previous,compactHistory,{prepared,unchanged});return {status:'committed',committedRevision:revision,currentSerialized:saved.nextSerialized}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
@@ -442,7 +471,7 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         if(expanded)next.serialized=JSON.stringify(image.serialized);
         const envelope=next.version===CHECKPOINT_VERSION&&compactHistory&&image?.serialized.version===3&&
           record.serialized.startsWith(compactHeader)?image.serialized:undefined;
-        try{await append(root,next,expanded?undefined:inspection,undefined,compactHistory,envelope);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
+        try{await append(root,next,expanded?undefined:inspection,undefined,compactHistory,{checkpointEnvelope:envelope});return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },

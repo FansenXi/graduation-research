@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {createInMemoryWorkspaceHistoryStore,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {compactImageForStore,compactWirePartsForStore,copyCompactWireForStore} from '../../dist/workspace-commands/src/workspace-history.js';
-import {prepareStoreFrame,readFrame,SNAPSHOT_INTERVAL,writeFrame} from '../../tools/history-journal.mjs';
+import {prepareLiveSnapshot,prepareStoreFrame,readFrame,SNAPSHOT_INTERVAL,writeFrame} from '../../tools/history-journal.mjs';
+import {snapshotBlocks} from '../../tools/history-snapshot-blocks.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -74,6 +75,32 @@ for(const size of ['small','compressed','above maximum'])test(`snapshot preserve
         assert.equal(stored.chain[0].digest,hash(stored.bytes));
         assert.ok(stored.bytes.buffer.byteLength<raw.byteLength);
         assert.deepEqual((await readFrame(SNAPSHOT_INTERVAL,async()=>stored.bytes)).record,record);
+        const gate=Promise.withResolvers();
+        let allocated=0;
+        const allocate=n=>{allocated++;return Buffer.alloc(n);};
+        const pending=prepareLiveSnapshot(record,gate.promise,allocate);
+        // A second compression cannot start while the four lanes are
+        // owned. No header, anchor or checksum may precede the proof.
+        const available=()=>snapshotBlocks(raw.length,Buffer.alloc(0),[raw],Buffer.alloc(0));
+        assert.equal(available(),undefined);
+        assert.equal(allocated,0);
+        gate.resolve({digest});
+        const staged=await pending;
+        assert.equal(allocated,1);
+        assert.deepEqual(staged.bytes,stored.bytes);
+        assert.deepEqual(staged.chain,stored.chain);
+        assert.ok(available());
+        const invalid=Promise.withResolvers();
+        const aborted=prepareLiveSnapshot(record,invalid.promise,allocate);
+        invalid.reject(Error('transition rejected'));
+        const [,stage]=await Promise.allSettled([invalid.promise,aborted]);
+        assert.equal(stage.status,'rejected');
+        assert.match(stage.reason.message,/transition rejected/);
+        assert.equal(allocated,1);
+        assert.ok(available());
+        assert.equal(await prepareLiveSnapshot({...record,sequence:record.sequence+1},Promise.resolve({digest}),allocate),undefined);
+        assert.equal(await prepareLiveSnapshot(record,Promise.resolve(undefined),allocate),undefined);
+        assert.equal(allocated,1);
       }
       const reopened=await readFrame(SNAPSHOT_INTERVAL,async()=>frame.bytes);
       assert.equal(reopened.record.serialized,input.nextSerialized);

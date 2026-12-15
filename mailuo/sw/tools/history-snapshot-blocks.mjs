@@ -111,6 +111,9 @@ export function snapshotBlocks(length,before,parts,after){
 // Only one group can own native compression buffers at a time. Another
 // store can proceed with the plain image. Even a failed group must
 // drain all its readers before the original allocation can be reused.
+// A local edit can supply the header after validation. The Brotli inputs
+// contain only the image. No output allocation is taken from a previous
+// generation until that validation succeeds.
 export async function packSnapshotBlocks(common,frame,image,trailerLength,allocate){
   const rawLength=image.length;
   if(busy||!canPack(rawLength))return;
@@ -123,7 +126,9 @@ export async function packSnapshotBlocks(common,frame,image,trailerLength,alloca
       return compress(input,{...options,maxOutputLength:input.length+1024});
     }));
     if(results.some(r=>r.status==='rejected'))return;
-    const header=JSON.stringify({...common,version:BLOCK_VERSION,kind:'snapshot',codec,rawLength}).slice(0,-1)+',"data":["';
+    const fields=typeof common==='function'?await common():common;
+    if(!fields)return;
+    const header=JSON.stringify({...fields,version:BLOCK_VERSION,kind:'snapshot',codec,rawLength}).slice(0,-1)+',"data":["';
     const dataLength=results.reduce((n,r)=>n+encodedLength(r.value.length),0);
     const length=Buffer.byteLength(header)+dataLength+3*(count-1)+2;
     if(length+trailerLength>=(frame?.length??rawLength))return;
