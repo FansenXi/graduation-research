@@ -297,6 +297,8 @@ export interface CanvasBlankCreation {
   onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number},project?:()=>{x:number;y:number}|null)=>void;
 }
 export interface CanvasNodeDrag {
+  tool:'select'|'move';
+  canBegin:(recordId:string,renderId:string)=>boolean;
   begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;
   move:(point:{x:number;y:number})=>void;
   end:(commit:boolean)=>void;

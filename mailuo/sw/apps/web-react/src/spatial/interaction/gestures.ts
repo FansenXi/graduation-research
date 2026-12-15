@@ -25,7 +25,9 @@ export interface GestureCallbacks {
   orbit:(dx:number,dy:number)=>void;
   /** Called whenever a new interaction starts; cancels cinematic camera moves. */
   interrupt:()=>void;
-  /** Return true only when the pointer starts on an editable node. */
+  /** Probe the pointer-down without changing selection or starting a transaction. */
+  prepareNodeDrag?:(point:GesturePoint,pointerType:string,modifiers:{additive:boolean})=>boolean;
+  /** Start the prepared drag only after the movement threshold is crossed. */
   beginNodeDrag?:(point:GesturePoint,pointerType:string,modifiers:{additive:boolean})=>boolean;
   moveNodeDrag?:(point:GesturePoint)=>void;
   endNodeDrag?:(commit:boolean)=>void;
@@ -88,7 +90,8 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   let lastTapAt=0,lastTapX=0,lastTapY=0;
   let suppressClicksUntil=0;
   let pinchDistance=0,pinchMidX=0,pinchMidY=0;
-  let dragCandidate=false,dragActive=false;
+  let dragCandidate=false,dragActive=false,dragAttempted=false;
+  let dragStart:GesturePoint={x:0,y:0},dragPointerType='',dragModifiers={additive:false};
   const previousTouchAction=dom.style.touchAction;
   const previousUserSelect=dom.style.userSelect;
   // Kept for callers that need to know whether pointer input is paused (e.g. while a modal is open).
@@ -105,8 +108,8 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
 
   function resetInteraction():void{
     lastTapAt=0;
-    if(dragCandidate)callbacks.endNodeDrag?.(false);
-    dragCandidate=false;dragActive=false;
+    if(dragActive)callbacks.endNodeDrag?.(false);
+    dragCandidate=false;dragActive=false;dragAttempted=false;
     pointers.clear();
     primaryPointer=null;
     pinchDistance=0;
@@ -159,14 +162,17 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       startedAt=event.timeStamp||now();
       movedDistance=0;
       const orbit=event.button===2||(event.button===0&&event.shiftKey);
-      dragCandidate=!orbit&&event.button===0&&callbacks.beginNodeDrag?.(localPoint(event.clientX,event.clientY),event.pointerType,{additive:event.ctrlKey||event.metaKey})===true;
-      dragActive=false;
+      dragStart=localPoint(event.clientX,event.clientY);dragPointerType=event.pointerType;
+      dragModifiers={additive:event.ctrlKey||event.metaKey};
+      dragCandidate=!orbit&&event.button===0&&callbacks.prepareNodeDrag?.(dragStart,dragPointerType,dragModifiers)===true;
+      dragActive=false;dragAttempted=false;
       setMode(dragCandidate?'node-drag':orbit?'orbit':'pan');
       callbacks.interrupt();
       return;
     }
     if(pointers.size===2){
-      if(dragCandidate){callbacks.endNodeDrag?.(false);dragCandidate=false;dragActive=false;}
+      if(dragActive)callbacks.endNodeDrag?.(false);
+      dragCandidate=false;dragActive=false;dragAttempted=false;
       const [first,second]=[...pointers.values()];
       pinchDistance=Math.hypot(second.x-first.x,second.y-first.y);
       pinchMidX=(first.x+second.x)/2;
@@ -210,7 +216,10 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     lastY=event.clientY;
     movedDistance=Math.max(movedDistance,Math.hypot(event.clientX-startX,event.clientY-startY));
     if(dragCandidate){
-      if(movedDistance>CLICK_MOVE_THRESHOLD){dragActive=true;callbacks.moveNodeDrag?.(localPoint(event.clientX,event.clientY));}
+      if(movedDistance>CLICK_MOVE_THRESHOLD){
+        if(!dragAttempted){dragAttempted=true;dragActive=callbacks.beginNodeDrag?.(dragStart,dragPointerType,dragModifiers)===true;}
+        if(dragActive)callbacks.moveNodeDrag?.(localPoint(event.clientX,event.clientY));
+      }
       return;
     }
     if(dx===0&&dy===0)return;
@@ -248,10 +257,14 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     primaryPointer=null;
     setMode('idle');
     if(dragCandidate&&wasPrimary){
-      const commit=allowTap&&(dragActive||dragDistance>CLICK_MOVE_THRESHOLD);
+      if(allowTap&&!dragAttempted&&dragDistance>CLICK_MOVE_THRESHOLD){
+        dragAttempted=true;dragActive=callbacks.beginNodeDrag?.(dragStart,dragPointerType,dragModifiers)===true;
+      }
+      const commit=allowTap&&dragActive&&dragDistance>CLICK_MOVE_THRESHOLD;
       if(commit&&(event.clientX!==lastX||event.clientY!==lastY))
         callbacks.moveNodeDrag?.(localPoint(event.clientX,event.clientY));
-      callbacks.endNodeDrag?.(commit);dragCandidate=false;dragActive=false;
+      if(dragActive)callbacks.endNodeDrag?.(commit);
+      dragCandidate=false;dragActive=false;dragAttempted=false;
       if(commit){lastTapAt=0;suppressClicks();return;}
     }
     const isTap=allowTap&&event.button===0&&wasPrimary&&!wasGesture&&dragDistance<=CLICK_MOVE_THRESHOLD&&gestureDuration<=CLICK_MAX_MS;
