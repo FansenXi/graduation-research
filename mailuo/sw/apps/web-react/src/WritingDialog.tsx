@@ -136,7 +136,8 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
       if(basket.some(item=>old.has(citationLocatorKey(item)))){setError('选文中包含当前主题已有的引文，请先移除重复项。');return;}
     }
     const input=editor.current;
-    const idea=next&&input?savedNote.slice(input.selectionStart,input.selectionEnd):'';
+    // Selection offsets refer to the textarea's LF-normalized value, even for CRLF notes.
+    const idea=next&&input?input.value.slice(input.selectionStart,input.selectionEnd):'';
     setSelectedNote(false);setCreating(next);setNote(next?idea:savedNote);setName(next?excerptTitle(idea||basket[0]?.excerpt||''):'');
     setError('');setSaved(false);
     if(next)dialog.current?.querySelector('.writing-sheet')?.scrollTo(0,0);
