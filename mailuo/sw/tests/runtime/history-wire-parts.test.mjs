@@ -3,8 +3,43 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createCompactWriter} from '../../dist/workspace-commands/src/history-wire.js';
 import {createWireParts,maxWireParts} from '../../dist/workspace-commands/src/history-wire-parts.js';
-import {digestHistoryWire,historyWireLimit,retainHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
+import {digestHistoryWire,historyWireLimit,resizeHistoryWireCache,retainHistoryWire,snapshotWireParts} from '../../dist/workspace-commands/src/workspace-validation.js';
+import {normalHistorySpace} from '../../dist/workspace-commands/src/history-cache-space.js';
 const hash=text=>createHash('sha256').update(text).digest('hex');
+
+test('a bounded byte cache remembers the exact length of unencoded blocks but never trusts their positions',async()=>{
+  if(!historyWireLimit())return;
+  const parts=Object.freeze(Array.from({length:40},(_,n)=>n+'前章🪐'.repeat(12000)));
+  const updated=Object.freeze([parts.at(-1),'a'.repeat(parts[3].length),...parts.slice(1,-1).reverse()]);
+  const measure=Buffer.byteLength;
+  try{
+    resizeHistoryWireCache(1024*1024);
+    await equalBytes(parts.join(''),parts);
+    const blocks=snapshotWireParts(parts);
+    const plain=blocks.filter(block=>typeof block.text==='string');
+    assert.ok(plain.length>0);
+    assert.ok(blocks.some(block=>typeof block.copy==='function'));
+    for(const part of plain){
+      assert.ok(Object.isFrozen(part));
+      assert.equal(part.length,measure(part.text));
+    }
+    const seen=new Set(plain.map(block=>block.text));
+    const scans=[];
+    Buffer.byteLength=function(value,...args){
+      if(seen.has(value))scans.push(value);
+      return measure.call(this,value,...args);
+    };
+    const changed=await digestHistoryWire(updated);
+    assert.equal(changed.value,hash(updated.join('')));
+    assert.equal(changed.bytes,measure(updated.join('')));
+    assert.equal(scans.length,0);
+    assert.equal(snapshotWireParts(updated)[1].length,updated[1].length);
+    assert.ok(snapshotWireParts(parts).every(block=>typeof block==='string'));
+  }finally{
+    Buffer.byteLength=measure;
+    resizeHistoryWireCache(normalHistorySpace.ordered);
+  }
+});
 
 test('a local edit never forces serialization of an entire long stack when rows outgrow the offset table',()=>{
   const all=Array.from({length:65540},(_,i)=>Object.freeze({i,name:'词条🪐'+i}));

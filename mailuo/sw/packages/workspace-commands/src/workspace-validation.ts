@@ -36,7 +36,12 @@ export function historyWireLimit(){
 // can take longer than SHA-256. Keep one weak generation by exact string
 // value. The frozen parts array already owns the keys. The byte buffers
 // never leave this module or become a substitute for hashing the new order.
-type WireBlocks={encoded:Map<string,Uint8Array>;size:number};
+// The byte budget can run out before the end of a long document. Even
+// then the measured length of an immutable string is reusable. Reserve
+// space for both indexes while changing generations. Only the frozen
+// parts own the strings. A partial retained index drops these keys.
+const lengthIndexReserve=2*maxWireParts*128;
+type WireBlocks={encoded:Map<string,Uint8Array>;lengths?:Map<string,number>;size:number};
 let wireByteBudget=normalHistorySpace.ordered;
 let previousParts:WeakRef<readonly string[]>|undefined;
 let fallbackParts:WeakRef<WireRanges>|undefined;
@@ -89,16 +94,18 @@ function wireInput(parts:readonly string[],byteLength:(text:string)=>number,shar
   const prior=remember?(previousParts?.deref()??fallbackParts?.deref()):undefined;
   const known=prior&&previousEncoding.get(prior);
   const encoded=new Map<string,Uint8Array>(),input:(string|Uint8Array)[]=[];
+  const lengths=remember&&wireByteBudget>=lengthIndexReserve?new Map<string,number>():undefined;
   // Reserve space for the entire previous pass while issuing new buffers.
   // The worker can still own the previous bytes even after a concurrent
   // session has advanced the weak cache. Reuse hits but do not add another
   // generation of private byte buffers until the worker releases its input.
-  let free=tryBackgroundHash.busy()?0:wireByteBudget-(known?.size??0),size=0,bytes=0;
+  const allowance=wireByteBudget-(lengths?lengthIndexReserve:0);
+  let free=tryBackgroundHash.busy()?0:allowance-(known?.size??0),size=0,bytes=0;
   const encoder=new TextEncoder();
   for(let i=0;i<parts.length;i++){
     const text=parts[i]!;
     let block=encoded.get(text)??known?.encoded.get(text);
-    const length=block?.byteLength??byteLength(text);
+    const length=block?.byteLength??known?.lengths?.get(text)??byteLength(text);
     if(remember&&length!==text.length&&length>=1024&&length+256<=free&&
         (!block||share&&!(block.buffer instanceof SharedArrayBuffer))){
       let data:Uint8Array;
@@ -119,13 +126,14 @@ function wireInput(parts:readonly string[],byteLength:(text:string)=>number,shar
       encoded.set(text,block);
       size+=block.buffer.byteLength+256;
     }
+    if(!block&&text.length>=1024)lengths?.set(text,length);
     input.push(block??text);
     bytes+=length;
   }
   if(remember){
     previousParts=new WeakRef(parts);
     fallbackParts=undefined;
-    previousEncoding=new WeakMap([[parts,{encoded,size}]]);
+    previousEncoding=new WeakMap([[parts,{encoded,lengths,size}]]);
   }
   return {input,bytes};
 }
@@ -153,10 +161,13 @@ export function copyHistoryWire(parts:readonly string[],target:Uint8Array){
 // background compression must keep its own exact inputs even when another
 // publication replaces the byte index. Never hand out a cached byte view.
 export function snapshotWireParts(parts:readonly string[]){
-  const encoded=previousEncoding.get(parts)?.encoded;
+  const cache=previousEncoding.get(parts);
   return parts.map(text=>{
-    const block=encoded?.get(text);
-    if(!block)return text;
+    const block=cache?.encoded.get(text);
+    if(!block){
+      const length=cache?.lengths?.get(text);
+      return length===undefined?text:Object.freeze({text,length});
+    }
     return Object.freeze({
       length:block.length,
       copy(target:Uint8Array,offset:number,start:number,end:number){

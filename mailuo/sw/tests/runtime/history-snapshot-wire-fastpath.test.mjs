@@ -59,7 +59,7 @@ for(const size of ['small','compressed','above maximum'])test(`snapshot preserve
         assert.equal(compactWirePartsForStore(input.nextSerialized+' '),undefined);
         const blocks=compactWirePartsForStore(input.nextSerialized);
         assert.ok(blocks.every(block=>typeof block==='string'||!ArrayBuffer.isView(block)&&Object.isFrozen(block)));
-        const cached=blocks.find(block=>typeof block!=='string');
+        const cached=blocks.find(block=>typeof block.copy==='function');
         if(process.getBuiltinModule){
           assert.ok(cached);
           // A destination with a custom setter cannot capture a private

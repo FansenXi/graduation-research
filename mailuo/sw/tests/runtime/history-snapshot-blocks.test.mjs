@@ -154,6 +154,28 @@ test('streamed ranges tolerate empty blocks, exact boundaries, interrupted copie
   assert.equal(hash(noise),digest);
 });
 
+test('previously measured Unicode blocks can straddle compression lanes without another size scan',async()=>{
+  const before=Buffer.from('['),after=Buffer.from(']'),unit='甲乙𠮷😀𠮷';
+  const text=unit.repeat(8192),length=Buffer.byteLength(text);
+  assert.equal(text.length,64*1024);
+  const parts=Array.from({length:41},()=>Object.freeze({text,length}));
+  const raw=Buffer.from('['+text.repeat(parts.length)+']');
+  const measure=Buffer.byteLength;
+  let source;
+  try{
+    Buffer.byteLength=function(value,...args){
+      if(value===text)assert.fail('immutable block was measured again');
+      return measure.call(this,value,...args);
+    };
+    source=snapshotBlocks(raw.length,before,parts,after);
+  }finally{
+    Buffer.byteLength=measure;
+  }
+  const {frame,end}=await packSnapshotBlocks({},undefined,source,80);
+  assert.deepEqual(unpackSnapshotBlocks(JSON.parse(frame.toString('ascii',0,end)+'}')),raw);
+  assert.throws(()=>snapshotBlocks(raw.length+1,before,parts,after),/incomplete/);
+});
+
 test('large uncached strings stream without a second full UTF-8 image, even across a split scalar',async()=>{
   const before=Buffer.from('{"note":"'),after=Buffer.from('"}');
   for(const text of [

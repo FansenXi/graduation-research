@@ -57,7 +57,9 @@ async function compressRange(blocks,start,length){
 // ASCII slices straight into the lane. Bound non-ASCII slices so even a
 // byte range starting inside a Unicode scalar needs only a small scratch
 // buffer. The four compressors may consume their ranges in any order.
-const maxTextUnits=16*1024;
+// Most ordered fragments fit in a single 64 Ki code-unit block. Share
+// one bounded scratch area across all four lanes for split scalars.
+const maxTextUnits=64*1024;
 function textBlock(text,length,partial){
   return {length,copy(target,offset,start,end){
     const count=end-start;
@@ -70,8 +72,7 @@ function textBlock(text,length,partial){
     }
   }};
 }
-function appendText(blocks,text,partial){
-  const bytes=Buffer.byteLength(text);
+function appendText(blocks,text,partial,bytes=Buffer.byteLength(text)){
   if(text.length<=maxTextUnits||bytes===text.length){
     blocks.push(textBlock(text,bytes,partial));
     return;
@@ -99,7 +100,8 @@ export function snapshotBlocks(length,before,parts,after){
   }
   for(const part of parts){
     if(typeof part==='string')appendText(blocks,part,partial);
-    else blocks.push(part);
+    else if(typeof part.copy==='function')blocks.push(part);
+    else appendText(blocks,part.text,partial,part.length);
   }
   blocks.push(after);
   if(blocks.reduce((n,block)=>n+block.length,0)!==length)throw Error('incomplete history wire image');
