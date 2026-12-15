@@ -3239,20 +3239,16 @@ function App(){
     return {chosenItems,chosen};
   }
   function canCanvasNodeDrag(recordId:string,renderId:string):boolean{
-    if(canvasMoveMode)return true;
-    if(!authoredConfig)return false;
+    // Both tools preview the current positions. Only a released move can
+    // request permission to convert an automatic layer to manual layout.
+    const positions=authoredCanvas.scene?.positions;
+    if(!positions||!viewScopeId||projectRevision===undefined||writingWorkspace.current&&!dragQueue.pending)return false;
     try{
-      const {chosen}=canvasDragTargets(recordId,renderId);
-      return chosen.every(node=>{
-        const display=authoredConfig.nodeDisplays.find(item=>item.id===node.nodeDisplayId);
-        const layer=authoredConfig.layers.find(item=>item.id===display?.layerId);
-        return !!display&&!!layer&&authoredLayerLayoutMode(layer,
-          authoredConfig.nodeDisplays.filter(item=>item.layerId===layer.id))==='manual';
-      });
+      return canvasDragTargets(recordId,renderId).chosen.every(node=>positions.has(node.renderId));
     }catch{return false;}
   }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
-    if(!ws||!viewScopeId||!authoredCanvas.scene||projectRevision===undefined||!canCanvasNodeDrag(recordId,renderId))return false;
+    if(!ws||!viewScopeId||!authoredCanvas.scene||projectRevision===undefined)return false;
     if(writingWorkspace.current&&!dragQueue.pending)return false;
     try{
       const {chosenItems,chosen}=canvasDragTargets(recordId,renderId);
@@ -3265,7 +3261,7 @@ function App(){
       canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
       const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
       return true;
-    }catch(error){setNotice(`不能移动：${error instanceof Error?error.message:String(error)}`);return true;}
+    }catch(error){setNotice(`不能移动：${error instanceof Error?error.message:String(error)}`);return false;}
   }
   function previewCanvasNodeDrag(point:Point){
     try{dragQueue.move(point);}
@@ -3294,10 +3290,10 @@ function App(){
       return true;
     }).catch(error=>setNotice(editFailureMessage(error,`节点未移动：${error instanceof Error?error.message:String(error)}`)));
   }
-  const directCanvasDrag=layerWorkspaceMode==='edit'&&mode==='explore'&&!canvasLinkMode&&!canvasCreateMode&&
+  const canvasDragEnabled=!!authoredConfig&&layerWorkspaceMode==='edit'&&mode==='explore'&&!canvasLinkMode&&!canvasCreateMode&&
     !projectReadOnly&&!projectPreparing&&!restoreWriting&&!canvasCreateDraft&&!layerEditorOpen&&!stylePanelOpen&&
     !nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&!reveal;
-  const canvasNodeDrag:CanvasNodeDrag|undefined=canvasMoveMode||directCanvasDrag?{tool:canvasMoveMode?'move':'select',
+  const canvasNodeDrag:CanvasNodeDrag|undefined=canvasDragEnabled?{tool:canvasMoveMode?'move':'select',
     canBegin:canCanvasNodeDrag,begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
   const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>

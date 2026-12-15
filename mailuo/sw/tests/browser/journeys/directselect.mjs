@@ -107,12 +107,20 @@ export async function run(ctx){
     await editor.getByRole('checkbox',{name:'自动排布',checked:true,disabled:false}).waitFor({timeout:30000});await button('关闭编辑面板').click();
     auto=await save('自动排布');assert.equal(config(auto).layers.find(l=>l.id==='layer:letters').mailuoLayoutMode,'auto');
   });
-  await step('自动层选择模式拖动不改排布',async()=>{
+  await step('自动排布时拖动节点等待确认，取消后仍可从空白处平移',async()=>{
     await settle(page);const a=await point(ids[0]);await page.mouse.move(a.x,a.y);
-    assert.notEqual(await canvas.evaluate(el=>getComputedStyle(el).cursor),'move');
-    const before=await camera();await drag(a,55,35);await settle(page);
-    const after=await camera();assert.ok(Math.hypot(...after.map((v,i)=>v-before[i]))>.01);
-    assert.equal(await page.getByRole('dialog',{name:'切换为手动排布'}).isVisible(),false);
+    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'move');
+    const before=await camera();await drag(a,55,35);
+    const dialog=page.getByRole('dialog',{name:'切换为手动排布'});
+    await dialog.waitFor({timeout:30000});
+    assert.deepEqual(await camera(),before,'自动排布时拖动节点也不应平移');
+    await button('取消',dialog).click();await status('已取消移动');await settle(page);
+    const restored=await point(ids[0]);
+    assert.ok(Math.hypot(restored.x-a.x,restored.y-a.y)<3,'取消后节点应回到原位');
+    const box=await canvas.boundingBox();
+    await drag({x:box.x+box.width*.8,y:box.y+box.height*.85},50,30);await settle(page);
+    const after=await camera();assert.ok(Math.hypot(...after.map((v,i)=>v-before[i]))>.01,'空白拖动应平移画布');
+    assert.equal(await dialog.isVisible(),false);
     assert.deepEqual(await save('自动层选择拖动'),auto);
   });
   let movedAuto;
