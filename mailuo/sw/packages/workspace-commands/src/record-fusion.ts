@@ -120,7 +120,9 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   const type=decoded.editor.schema.getRecordType(op.targetTypeId??keep.typeId);
   if(!type)throw Error('选择的目标类型已不存在。');
   if(crossType&&(!op.targetTypeId||!op.fieldMappings))block('field-mapping','请为不同类型的字段明确选择对应关系。');
-  if(!only(remove as unknown as Json,['id','typeId','schemaVersion','fields','revision','mailuoFieldSources']))block('record-extension','被融合对象含无法安全处理的扩展。',remove.id);
+  if(!only(remove as unknown as Json,['id','typeId','schemaVersion','fields','revision','mailuoFieldSources','mailuoNote']))block('record-extension','被融合对象含无法安全处理的扩展。',remove.id);
+  for(const record of [keep,remove])if(Object.hasOwn(record,'mailuoNote')&&typeof record.mailuoNote!=='string')
+    block('record-extension','记录笔记包含无法安全处理的扩展数据。',record.id);
   const fieldIds=new Set(type.fields.map(f=>f.id));
   if(Object.keys(op.fields).some(k=>!fieldIds.has(k))||Object.keys(op.fieldSourceRemovals??{}).some(k=>!fieldIds.has(k)))block('field-mapping','字段选择包含未声明字段。');
   const fieldSources=(r:Json):Map<string,string[]>=>{
@@ -161,6 +163,10 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
     if(sourceIds.length)fieldEntries.push({fieldId:f.id,sourceIds});
   }
   const merged={...copy(keep),typeId:type.id,schemaVersion:type.version,fields:copy(op.fields)} as Json;
+  const keepNote=keep.mailuoNote,removeNote=remove.mailuoNote;
+  if(typeof keepNote==='string'&&typeof removeNote==='string')
+    merged.mailuoNote=keepNote&&removeNote&&keepNote!==removeNote?`${keepNote}\n\n${removeNote}`:keepNote||removeNote;
+  else if(removeNote!==undefined&&typeof removeNote==='string')merged.mailuoNote=removeNote;
   if((keep as unknown as Json).mailuoFieldSources!==undefined||(remove as unknown as Json).mailuoFieldSources!==undefined||fieldEntries.length)merged.mailuoFieldSources={format:'mailuo-field-sources',version:1,fields:fieldEntries};
   const graphOps:Json[]=[{type:'record.upsert',value:merged,expectedRevision:keep.revision??0}];
   const owners=[...[...graph.records.values()].map(owner=>({owner,isRelation:false})),...[...graph.relations.values()].map(owner=>({owner,isRelation:true}))];

@@ -21,14 +21,15 @@ const relationType={
   type:'object',required:['id','version','roles'],
   properties:{id:identifier,version,roles:roleDefinitions,fields:fieldDefinitions},
 };
+const entityProperties={id:identifier,typeId:identifier,schemaVersion:version,fields};
 const record={
   type:'object',required:['id','typeId','schemaVersion','fields'],
-  properties:{id:identifier,typeId:identifier,schemaVersion:version,fields},
+  properties:{...entityProperties,mailuoNote:{type:'string'}},
 };
 const relation={
   ...record,required:[...record.required,'roles'],
   properties:{
-    ...record.properties,
+    ...entityProperties,
     roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}},
   },
 };
