@@ -216,7 +216,16 @@ test('only an admitted local history with an exactly reproduced predecessor supp
   await edit({kind:'undo'},'undo-1');
   const text=api.serializeWorkspaceSession(state),image=JSON.parse(text);
   assert.equal(image.version,3);
-  const {pin}=await inspectHistoryForStore(text);
+  // Evict the in-process read hint. An exported generation has just the
+  // session string, with no journal image or separate checksum field.
+  await api.startWorkspaceSession('another-session',fixture);
+  const {pin,prepareImage}=await inspectHistoryForStore(text);
+  assert.equal(prepareImage('0'.repeat(64)),undefined);
+  const prepared=prepareImage();
+  assert.equal(JSON.stringify(prepared.image),text);
+  assert.ok(Object.isFrozen(prepared.image.state.past[0]));
+  assert.equal(prepared.pin(0),undefined);
+  assert.ok(prepared.pin(32*1024*1024));
   assert.equal(pin(0),undefined);
   const key=pin(32*1024*1024);assert.ok(key);
   assert.equal(restore({},image.checksum),undefined);
@@ -230,7 +239,9 @@ test('only an admitted local history with an exactly reproduced predecessor supp
   // A different representation can have a valid canonical checksum. It
   // still must not be used as the source of byte offsets.
   const pretty=JSON.stringify(image,null,2);
-  const other=(await inspectHistoryForStore(pretty)).pin(32*1024*1024);
+  const checked=await inspectHistoryForStore(pretty);
+  assert.equal(checked.prepareImage(),undefined);
+  const other=checked.pin(32*1024*1024);
   assert.ok(other);assert.equal(restore(other,image.checksum),undefined);
   await edit({kind:'redo'},'redo-1');
   assert.equal(state.workspace.records[0].fields.name,'名称1');

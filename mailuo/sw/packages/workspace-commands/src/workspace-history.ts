@@ -480,7 +480,8 @@ function expanded(state:State):State{
   const past=historyWindow.expand(state.past);
   return past===state.past?state:{...state,past};
 }
-async function parseState(serialized:string,local=false):Promise<State>{
+interface ReadProof {compactChecksum?:string;}
+async function parseState(serialized:string,local=false,proof?:ReadProof):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');
   const active=publishing?.deref();
   const resident=retained?.deref();
@@ -494,6 +495,7 @@ async function parseState(serialized:string,local=false):Promise<State>{
   validateState(state);
   if(envelope.version!==1&&!Array.isArray(state.untrustedRequestIds))throw Error('missing history receipt provenance');
   await checkSnapshot(state.workspace);
+  if(proof&&envelope.version===3)proof.compactChecksum=envelope.checksum;
   if(envelope.version!==1)remember(state,serialized);
   return state;
 }
@@ -654,16 +656,18 @@ export function activeEditBaselineForSession(api:WorkspaceHistoryApi,session:Wor
 // capture alive until this particular read has checked its record and budget.
 // A global "last read" hint may already have been replaced or collected.
 export async function inspectHistoryForStore(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader){
-  const state=await parse(serialized,true,true,readCheckpoint);
+  const proof:ReadProof={};
+  const state=await checkedEntries(await parseState(serialized,false,proof),true,readCheckpoint);
   const result=await inspection(state,serialized,true);
   return {
     inspection:result,
     pin:(budget:number)=>pinCapture({state,serialized},budget),
-    pinImage(budget:number,checksum:unknown){
+    // A plain exported record has no separate journal image. Use the
+    // already verified checksum only to reconstruct the candidate, then
+    // require its full ordered encoding to equal the original string.
+    prepareImage(checksum:unknown=proof.compactChecksum){
       const capture={state,serialized},image=restoreImage(capture,checksum,true);
-      if(!image)return;
-      const pin=pinCapture(capture,budget,undefined,image,true);
-      if(pin)return {pin,image};
+      if(image)return {image,pin:(budget:number)=>pinCapture(capture,budget,undefined,image,true)};
     },
   };
 }

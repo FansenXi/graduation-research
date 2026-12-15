@@ -86,18 +86,13 @@ const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const receiptBytes=createReceiptByteIndex();
 const measureHistory=createStoreHistoryFootprint(receiptBytes.bytes);
 let latestVerified;
-function remember(root,record,inspection,frame,compactHistory,checked){
+function remember(root,record,inspection,frame,compactHistory,pin){
   const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,anchor:undefined};
   const budget=historyGraphLimit-measureHistory(record,frame.image);
   const latestAnchor=latestVerified?.anchor;
   latestVerified=record.version!==1&&budget>=0?state:undefined;
   if(latestVerified&&compactHistory){
-    const compact=frame.image?.serialized;
-    const restored=checked&&compact?.version===3?checked.pinImage(budget,compact.checksum):undefined;
-    if(restored){
-      state.capture=restored.pin;
-      state.image={...frame.image,serialized:restored.image};
-    }else state.capture=checked?checked.pin(budget):pinHistoryForStore(record.serialized,budget,compact);
+    state.capture=pin?pin(budget):pinHistoryForStore(record.serialized,budget,frame.image?.serialized);
   }
   state.anchorLimit=activateHistoryCache(state.capture);
   if(state.capture){
@@ -231,8 +226,13 @@ async function readLatest(root,compactHistory,{allowMigration=true,listing=false
   // Never evict an editing session just to enumerate projects.
   if(listing)return {record,inspection,chain:frame.chain};
   receiptBytes.adopt(record.externalReceipts);
-  const image=frame.image??packRecord(frame.record).image;
-  return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,checked);
+  // An indexed v3 record charges at least two copies of its wire bytes.
+  // Rebuild it only if it could fit, and avoid parsing an exported session
+  // a second time just to discard its object graph on a successful rebuild.
+  const prepared=compactHistory&&record.serialized.length<=historyGraphLimit/2&&record.serialized.startsWith(compactHeader)?
+    checked.prepareImage(frame.image?.serialized?.checksum):undefined;
+  const image=prepared?{...record,serialized:prepared.image}:frame.image??packRecord(frame.record).image;
+  return remember(root,record,inspection,{chain:frame.chain,image,anchorBytes:frame.anchorBytes},compactHistory,prepared?.pin??checked.pin);
 }
 async function append(root,record,inspection,previous,compactHistory,checkpointEnvelope){
   const allocate=compactHistory?size=>allocateSnapshot(size,previous===latestVerified?previous?.anchor:undefined,previous?.anchorLimit):undefined;
