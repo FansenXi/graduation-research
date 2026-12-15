@@ -264,7 +264,9 @@ export async function prepareLiveSnapshot(record,verified,allocate){
     const inspection=await verified;
     if(inspection)return frameHeader(sequence,inspection);
   };
-  const packed=await packSnapshotBlocks(header,undefined,blocks,trailerLength,allocate);
+  const cancel=new AbortController();
+  void verified.then(inspection=>{if(!inspection)cancel.abort();},()=>cancel.abort());
+  const packed=await packSnapshotBlocks(header,undefined,blocks,trailerLength,allocate,cancel.signal);
   if(packed)return completeFrame(sequence,{image},sealSnapshot(packed.frame,packed.end));
   // Incompressible data or an interrupted lane follows the same verified
   // plain-image path as the ordinary writer, without retrying compression.

@@ -3,6 +3,7 @@
 // reassembling the original byte sequence.
 import {brotliCompress,brotliDecompressSync,constants,createBrotliCompress} from 'node:zlib';
 import {finished} from 'node:stream/promises';
+import {addAbortSignal} from 'node:stream';
 import {promisify} from 'node:util';
 
 export const BLOCK_VERSION=3;
@@ -12,16 +13,21 @@ const canPack=size=>Number.isSafeInteger(size)&&size>singleBlockLimit&&size<=max
 const encodedLength=size=>4*Math.ceil(size/3);
 const compress=promisify(brotliCompress);
 const options={chunkSize:256*1024,params:{[constants.BROTLI_PARAM_QUALITY]:0}};
-let busy=false;
+let busy=false,waitingBytes=0;
+const available=size=>!busy&&canPack(size)&&size<=maxBytes-waitingBytes;
 
 // A lane owns just one input chunk. The write callback releases its bytes
 // before the next fill, including on backpressure. Bound the output even if
 // a particular range is incompressible.
-async function compressRange(blocks,start,length){
+async function compressRange(blocks,start,length,signal){
   const chunk=Buffer.allocUnsafe(Math.min(length,options.chunkSize));
   const stream=createBrotliCompress(options),output=[];
   const done=finished(stream,{cleanup:true});
-  void done.catch(()=>{});
+  // On abort a codec can close without calling the current write callback.
+  // Each lane owns its input until close and never lends that memory out.
+  let rejectWrite;
+  void done.catch(error=>rejectWrite?.(error));
+  if(signal)addAbortSignal(signal,stream);
   let total=0;
   stream.on('data',data=>{
     total+=data.length;
@@ -42,8 +48,13 @@ async function compressRange(blocks,start,length){
       }
       left-=count;
       const data=chunk.subarray(0,count);
-      if(left)await new Promise((resolve,reject)=>stream.write(data,e=>e?reject(e):resolve()));
-      else stream.end(data);
+      if(left){
+        await new Promise((resolve,reject)=>{
+          rejectWrite=reject;
+          stream.write(data,error=>error?reject(error):resolve());
+        });
+        rejectWrite=undefined;
+      }else stream.end(data);
     }
     await done;
     return output.length===1?output[0]:Buffer.concat(output,total);
@@ -87,7 +98,7 @@ function appendText(blocks,text,partial,bytes=Buffer.byteLength(text)){
 }
 
 export function snapshotBlocks(length,before,parts,after){
-  if(!parts||busy||!canPack(length))return;
+  if(!parts||!available(length))return;
   const blocks=[before];
   // A slice through a multi-byte character cannot use String.slice on
   // byte offsets. All fills are synchronous; the asynchronous streams own
@@ -114,18 +125,27 @@ export function snapshotBlocks(length,before,parts,after){
 // A local edit can supply the header after validation. The Brotli inputs
 // contain only the image. No output allocation is taken from a previous
 // generation until that validation succeeds.
-export async function packSnapshotBlocks(common,frame,image,trailerLength,allocate){
+export async function packSnapshotBlocks(common,frame,image,trailerLength,allocate,signal){
   const rawLength=image.length;
-  if(busy||!canPack(rawLength))return;
+  if(!available(rawLength)||signal?.aborted)return;
   busy=true;
+  let waiting=false;
   try{
     const size=Math.ceil(rawLength/count);
     const results=await Promise.allSettled(Array.from({length:count},async(_,i)=>{
-      if(image.blocks)return compressRange(image.blocks,i*size,Math.min(size,rawLength-i*size));
+      if(image.blocks)return compressRange(image.blocks,i*size,Math.min(size,rawLength-i*size),signal);
       const input=image.subarray(i*size,(i+1)*size);
       return compress(input,{...options,maxOutputLength:input.length+1024});
     }));
-    if(results.some(r=>r.status==='rejected'))return;
+    if(signal?.aborted||results.some(r=>r.status==='rejected'))return;
+    // One completed group can wait for its proof without occupying the
+    // compression lanes. Reserve actual backing stores, including slack.
+    // A second group keeps the lanes until it finishes or aborts.
+    if(typeof common==='function'&&!waitingBytes){
+      waitingBytes=results.reduce((n,r)=>n+r.value.buffer.byteLength,0);
+      waiting=true;
+      busy=false;
+    }
     const fields=typeof common==='function'?await common():common;
     if(!fields)return;
     const header=JSON.stringify({...fields,version:BLOCK_VERSION,kind:'snapshot',codec,rawLength}).slice(0,-1)+',"data":["';
@@ -145,7 +165,10 @@ export async function packSnapshotBlocks(common,frame,image,trailerLength,alloca
     end+=frame.write('"]',end);
     if(end!==length)throw Error('incomplete history snapshot blocks');
     return {frame,end};
-  }finally{busy=false;}
+  }finally{
+    if(waiting)waitingBytes=0;
+    else busy=false;
+  }
 }
 
 function check(valid){if(!valid)throw Error('history journal checksum or chain mismatch');}

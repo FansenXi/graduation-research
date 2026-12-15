@@ -5,6 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import zlib from 'node:zlib';
 import {syncBuiltinESMExports} from 'node:module';
+import {Transform} from 'node:stream';
 import {brotliCompressSync,brotliDecompressSync,constants} from 'node:zlib';
 import {cp,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -136,6 +137,56 @@ test('a failed compression drains all readers, leaves the plain image intact and
   assert.equal(finished,3);
   assert.equal(hash(raw),originalDigest);
   assert.ok(await pack({},raw,raw,80));
+});
+
+test('waiting for one snapshot proof leaves room for another document without unbounded admission',async()=>{
+  const raw=Buffer.alloc(4*mib+4096,95);
+  const ready=Promise.withResolvers(),proof=Promise.withResolvers();
+  const first=packSnapshotBlocks(()=>{ready.resolve();return proof.promise;},undefined,raw,80);
+  await ready.promise;
+  const other=sample('B'.repeat(raw.length));
+  try{
+    const second=await prepare(other);
+    assert.equal(JSON.parse(second.bytes).version,3);
+    assert.deepEqual((await unpack(second.bytes)).record,other.record);
+    // The still pending result counts against the same native output budget.
+    assert.equal(snapshotBlocks(32*mib,Buffer.alloc(0),[{length:32*mib,copy(){}}],Buffer.alloc(0)),undefined);
+  }finally{
+    proof.resolve({sequence:1});
+    const {frame,end}=await first;
+    assert.deepEqual(unpackSnapshotBlocks(JSON.parse(frame.toString('ascii',0,end)+'}')),raw);
+  }
+  assert.ok(snapshotBlocks(32*mib,Buffer.alloc(0),[{length:32*mib,copy(){}}],Buffer.alloc(0)));
+});
+
+test('aborting rejected snapshot input settles even if a codec withholds its write callback',async()=>{
+  const raw=Buffer.alloc(4*mib+8,121),gates=[],streams=[];
+  const descriptor=Object.getOwnPropertyDescriptor(zlib,'createBrotliCompress');
+  const abort=new AbortController();
+  const data=()=>snapshotBlocks(raw.length,Buffer.alloc(0),[raw],Buffer.alloc(0));
+  let pending;
+  try{
+    Object.defineProperty(zlib,'createBrotliCompress',{...descriptor,value(){
+      const stream=new Transform({transform(chunk,encoding,done){gates.push(done);}});
+      streams.push(stream);
+      return stream;
+    }});
+    syncBuiltinESMExports();
+    pending=packSnapshotBlocks(()=>assert.fail('cancelled proof reached header'),undefined,data(),80,undefined,abort.signal);
+    assert.equal(gates.length,4);
+    abort.abort();
+    const result=await Promise.race([pending,new Promise(resolve=>setImmediate(()=>resolve('waiting')))]);
+    assert.equal(result,undefined);
+    assert.ok(streams.every(s=>s.destroyed));
+    assert.ok(data());
+  }finally{
+    Object.defineProperty(zlib,'createBrotliCompress',descriptor);
+    syncBuiltinESMExports();
+    for(const stream of streams)stream.destroy();
+    for(const release of gates)release(Error('released for cleanup'));
+    await pending;
+  }
+  assert.ok(await packSnapshotBlocks({},undefined,data(),80));
 });
 
 test('streamed ranges tolerate empty blocks, exact boundaries, interrupted copies and high entropy',async()=>{
