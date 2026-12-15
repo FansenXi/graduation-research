@@ -20,6 +20,32 @@ class TestWorker extends EventEmitter {
   async terminate(){this.closed=true;return 0;}
 }
 
+test('preparing a worker for a reopened session sends no bytes or work and keeps the idle deadline',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const workers=[];
+  const run=createHistoryHashThread(()=>{const worker=new TestWorker();workers.push(worker);return worker;},20,100);
+  run.warm();run.warm();
+  assert.equal(workers.length,1);
+  const worker=workers[0];
+  worker.emit('message','ready');
+  run.warm();
+  assert.equal(worker.active,false);
+  assert.deepEqual(worker.jobs,[]);
+  t.mock.timers.tick(101);
+  assert.ok(worker.closed);
+  run.warm();
+  assert.equal(workers.length,2);
+  const next=workers[1];
+  next.emit('message','ready');
+  const request=run(['fresh']);
+  run.warm();
+  assert.equal(next.jobs.length,1);
+  next.emit('message',{id:next.jobs[0].id,value:hash('fresh')});
+  assert.equal(await request,hash('fresh'));
+  t.mock.timers.tick(101);
+  assert.ok(next.closed);
+});
+
 test('busy workers never queue another session and a retired worker cannot complete a newer job',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const workers=[];

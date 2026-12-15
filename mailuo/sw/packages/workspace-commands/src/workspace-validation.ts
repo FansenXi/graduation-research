@@ -152,6 +152,22 @@ function hashWireInput(input:HashInput){
 // Scheduling is private to compact publications. For small streams the
 // cost of sharing the input outweighed the reduction in disk wait time.
 const backgroundWireUnits=2*1024*1024;
+export function reopenedWireBytes(text:string){
+  if(!nativeBuffer||text.length<backgroundWireUnits||text.length>historyWireLimit())return;
+  const bytes=nativeBuffer.byteLength(text);
+  if(bytes<=maxFragmentBytes)return bytes;
+}
+
+// The reader already compared the entire local encoding with the stored
+// session. Prepare the private byte blocks once, without dispatching a hash
+// or placing any document content in an idle worker.
+export function primeHistoryWire(parts:readonly string[]){
+  if(!nativeBuffer||!historyWireLimit()||!Object.isFrozen(parts)||parts.length>maxWireParts)return;
+  const share=typeof SharedArrayBuffer==='function';
+  if(share)tryBackgroundHash.warm();
+  wireInput(parts,nativeBuffer.byteLength,share);
+}
+
 export async function prepareHistoryWire(parts:readonly string[],units:number){
   if(!nativeBuffer||!nativeCrypto||!historyWireLimit()){
     const data=new TextEncoder().encode(parts.join(''));

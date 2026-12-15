@@ -46,9 +46,9 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
       }
     }
     const chunks:string[]=[];
-    // Only the native host can hash a segmented publication directly.
-    // Reopening a stored session must still compare the complete original.
-    const output=stream&&expected===undefined&&base.serialized.length<=stream.limit&&
+    // A cold verification can build the same block boundaries while
+    // re-encoding. Installation still requires full equality below.
+    const output=stream&&base.serialized.length<=stream.limit&&
       !Object.hasOwn(Object.prototype,'toJSON')&&!Object.hasOwn(Array.prototype,'toJSON')
       ?createWireParts(base.serialized,prior?.parts?.deref()??prior?.fallback?.deref()):undefined;
     let length=0;
@@ -138,11 +138,12 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
     }
     fields(envelope,true);
     const {text,parts}=output&&stream?output.finish(stream.limit):{text:chunks.join(''),parts:undefined};
-    if(stream)stream.parts=parts;
     // A verified store can rebuild an index after reopening. Keep the
     // store-owned string only when this local encoding is byte-for-byte equal.
-    if(expected===undefined||expected===text)
+    if(expected===undefined||expected===text){
+      if(stream)stream.parts=parts;
       last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex,parts:parts&&new WeakRef(parts)}]]);
+    }
     return text;
   }
   function share(owner:object,next:object){

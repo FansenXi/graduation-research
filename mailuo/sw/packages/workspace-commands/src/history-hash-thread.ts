@@ -58,13 +58,14 @@ export function createHistoryHashThread(open:()=>HashWorker,deadlineMs=500,idleM
     });
     idle(active);
   }
-  return (parts:HashInput):Promise<string|undefined>|undefined=>{
+  function warm(){
+    if(current||disabled)return;
+    try{start();}catch{disabled=true;}
+  }
+  function tryHash(parts:HashInput):Promise<string|undefined>|undefined{
     if(disabled)return;
     const active=current;
-    if(!active){
-      try{start();}catch{disabled=true;}
-      return;
-    }
+    if(!active){warm();return;}
     if(!active.ready||active.pending)return;
     const id=++sequence;
     return new Promise(resolve=>{
@@ -76,7 +77,8 @@ export function createHistoryHashThread(open:()=>HashWorker,deadlineMs=500,idleM
         active.worker.postMessage({id,parts});
       }catch{close(active,true);}
     });
-  };
+  }
+  return Object.assign(tryHash,{warm});
 }
 
 type Host={execArgv?:string[];versions?:{node?:string};getBuiltinModule?:(name:string)=>unknown};

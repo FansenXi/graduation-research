@@ -168,6 +168,19 @@ test('tiny and over-budget publications keep the full text path',()=>{
   }
 });
 
+test('reopened wire fragments become available only for an exact ordered predecessor',async()=>{
+  const writer=createCompactWriter();
+  const rows=Object.freeze(Array.from({length:48},(_,i)=>Object.freeze({i,name:'字𠮷'.repeat(420)})));
+  const owner={},envelope={version:3,state:Object.freeze({past:rows})};
+  const expected=JSON.stringify(envelope),base={state:owner,serialized:expected};
+  const stream={limit:1024*1024};
+  assert.equal(writer(envelope,owner,base,expected,stream),expected);
+  await equalBytes(expected,stream.parts);
+  const wrong=expected.replace('字','文');
+  assert.equal(writer(envelope,{},base,wrong,stream),expected);
+  assert.equal(stream.parts,undefined);
+});
+
 test('large native and Web Crypto digests agree with the complete ordered UTF-8 input',async()=>{
   const builtin=process.getBuiltinModule;
   let fallback;

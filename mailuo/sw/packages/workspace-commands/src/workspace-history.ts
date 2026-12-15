@@ -7,7 +7,8 @@ import {canExpandHistoryCache,historyCacheReserve,largeHistorySpace,normalHistor
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,resizeHistoryWireCache,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
+import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,primeHistoryWire,
+  reopenedWireBytes,resizeHistoryWireCache,retainHistoryWire,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -23,6 +24,7 @@ interface StoredReceipt {requestId:string;requestDigest:string;committedRevision
 interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];untrustedRequestIds?:string[];activeGroupId?:string;activeGroupOwner?:string;}
 interface Envelope {format:'mailuo-workspace-history-session';version:2|3;state:State|Record<string,unknown>;checksum:string;}
 interface CapturedSession {state:State;serialized:string;wire?:{parts:readonly string[];bytes:number};}
+interface WireStream {limit:number;parts?:readonly string[];}
 interface CapturedPlan {base:CapturedSession;request:HistoryRequest;requestDigest:string;edit?:State;}
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -139,6 +141,10 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
 // Only an internally validated, deeply frozen list can prove its prefix on
 // the next publication. Bind its provenance as well as its receipt entries.
 const verifiedReceipts=new WeakMap<StoredReceipt[],string[]>();
+function rememberReceiptPrefix(state:State){
+  if(state.untrustedRequestIds&&deeplyFrozen.has(state.receipts)&&deeplyFrozen.has(state.untrustedRequestIds))
+    verifiedReceipts.set(state.receipts,state.untrustedRequestIds);
+}
 interface EnvelopeOptions {compact?:boolean;fragments?:boolean;previous?:StoredReceipt[];}
 async function sessionEnvelope(state:State,{compact=false,fragments=compact,previous}:EnvelopeOptions={}):Promise<Envelope>{
   // This is a private state assembled from checked JSON snapshots and
@@ -148,8 +154,7 @@ async function sessionEnvelope(state:State,{compact=false,fragments=compact,prev
   const saved=complete.untrustedRequestIds?complete:{...complete,untrustedRequestIds:[]};
   validateState(saved,previous);
   const payload=compact?frozenPayload(saved):saved;
-  if(compact&&saved.untrustedRequestIds&&deeplyFrozen.has(saved.receipts)&&deeplyFrozen.has(saved.untrustedRequestIds))
-    verifiedReceipts.set(saved.receipts,saved.untrustedRequestIds);
+  if(compact)rememberReceiptPrefix(saved);
   const compactParts=fragments?canonicalCompact(payload):undefined;
   const checksum=compactParts?await digestCompact(compactParts.parts,compactParts.length,compactParts.prefix):await digest(canonical(payload));
   return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
@@ -322,6 +327,9 @@ const expandedPins=new WeakSet<object>();
  * verified generation. Stale tokens cannot reclaim that reservation. */
 export function activateHistoryCache(pin?:object){
   const large=!!pin&&expandedPins.has(pin)&&pins.get(pin)===retained?.deref();
+  return configureByteCaches(large);
+}
+function configureByteCaches(large:boolean){
   const space=large?largeHistorySpace:normalHistorySpace;
   encodeCompact.resize(textAllowance(space.canonical));
   resizeHistoryWireCache(large);
@@ -341,7 +349,7 @@ export function pinHistoryForStore(serialized:string,budget:number,image?:unknow
     return pinCapture(capture,budget,active.base.state,active.compact);
   if(!historyWindow.storage(capture.state.past))return pinCapture(capture,budget,capture===active?.next?active.base.state:undefined);
 }
-function pinCapture(capture:CapturedSession,budget:number,base?:State,compact?:Readonly<Envelope>):object|undefined{
+function pinCapture(capture:CapturedSession,budget:number,base?:State,compact?:Readonly<Envelope>,reopened=false):object|undefined{
   if(compact){
     // Only a byte-verified private image can supply older entries. Its
     // payload is charged by the host, the extra reference slots here.
@@ -368,6 +376,14 @@ function pinCapture(capture:CapturedSession,budget:number,base?:State,compact?:R
     remaining-=historyCacheReserve;
     expandedPins.add(key);
   }
+  if(reopened&&compact){
+    // Prepare only a byte-identical, admitted image. The first edit can
+    // reuse its receipt proof and both encodings under the same allowance.
+    configureByteCaches(expandedPins.has(key));
+    if(capture.wire)primeHistoryWire(capture.wire.parts);
+    encodeCompact.clear();
+    canonicalCompact(compact.state);
+  }
   if(capture.wire){
     const cost=capture.serialized.length*2+128+capture.wire.parts.length*64;
     if(cost>remaining){
@@ -393,18 +409,23 @@ function remember(state:State,serialized:string):CapturedSession{
  */
 export function restoreCompactImageForStore(pin:object,checksum:unknown):Readonly<Envelope>|undefined{
   const capture=pins.get(pin);
-  if(capture)return restoreImage(capture,checksum);
+  if(!capture)return;
+  const image=restoreImage(capture,checksum);
+  if(image){encodeCompact.clear();canonicalCompact(image.state);}
+  return image;
 }
-function restoreImage(capture:CapturedSession,checksum:unknown):Readonly<Envelope>|undefined{
+function restoreImage(capture:CapturedSession,checksum:unknown,reopened=false):Readonly<Envelope>|undefined{
   if(typeof checksum!=='string'||!/^[a-f0-9]{64}$/.test(checksum)||
     Object.hasOwn(Array.prototype,'toJSON')||Object.hasOwn(Object.prototype,'toJSON'))return;
   const {state,serialized}=capture;
   if(!state.past.length&&!state.future.length)return;
   const payload=frozenPayload(state);
   const envelope:Envelope={format:'mailuo-workspace-history-session',version:3,state:payload,checksum};
-  if(writeEnvelope(envelope,state,capture,serialized)!==serialized)return;
-  encodeCompact.clear();
-  canonicalCompact(payload);
+  const bytes=reopened?reopenedWireBytes(serialized):undefined;
+  const stream:WireStream|undefined=bytes?{limit:historyWireLimit()}:undefined;
+  if(writeEnvelope(envelope,state,capture,serialized,stream)!==serialized)return;
+  if(stream?.parts&&bytes)capture.wire={parts:stream.parts,bytes};
+  rememberReceiptPrefix(state);
   return Object.freeze(envelope);
 }
 
@@ -639,9 +660,9 @@ export async function inspectHistoryForStore(serialized:string,readCheckpoint?:W
     inspection:result,
     pin:(budget:number)=>pinCapture({state,serialized},budget),
     pinImage(budget:number,checksum:unknown){
-      const capture={state,serialized},image=restoreImage(capture,checksum);
+      const capture={state,serialized},image=restoreImage(capture,checksum,true);
       if(!image)return;
-      const pin=pinCapture(capture,budget,undefined,image);
+      const pin=pinCapture(capture,budget,undefined,image,true);
       if(pin)return {pin,image};
     },
   };
@@ -1010,7 +1031,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision},compact)};
       const envelope=await sessionEnvelope(successor,{compact,previous:plan.base.state.receipts});
       const limit=envelope.version===3?historyWireLimit():0;
-      const stream:{limit:number;parts?:readonly string[]}|undefined=limit?{limit}:undefined;
+      const stream:WireStream|undefined=limit?{limit}:undefined;
       const nextSerialized=writeEnvelope(envelope,successor,plan.base,undefined,stream);
       const next:CapturedSession={state:successor,serialized:nextSerialized};
       if(stream?.parts){
