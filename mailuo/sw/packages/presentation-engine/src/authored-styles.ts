@@ -2,6 +2,7 @@ import type {AuthoredDirection,AuthoredEdgeStyle,AuthoredLabelSpec,AuthoredLabel
   AuthoredStyleMatch,AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {authoredStyleTargetKey,inspectAuthoredStyleTargets,inspectAuthoredStyles,
   type AuthoredDisplayGraph,type AuthoredDisplayIssue,type AuthoredStyleIssue,type AuthoredStyleTarget} from '../../view-engine/src/index.js';
+import {captureStyleGraph} from './style-graph.js';
 
 export interface AuthoredStyleSource {
   level:'view'|'layer'|'rule'|'display'|'branch';id?:string;displayId?:string;
@@ -104,9 +105,9 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const viewId=captureName(view.id);
   const inspection=inspectAuthoredStyles(view);
   if(inspection.status!=='authored')return inspection;
-  const snapshot:AuthoredDisplayGraph={records:structuredClone(graph.records),relations:structuredClone(graph.relations)};
   const styles=inspection.config;
-  const {displays,nodes,targetIssues,issues}=inspectAuthoredStyleTargets(view,styles,snapshot);
+  const {displays,nodes,targetIssues,issues}=inspectAuthoredStyleTargets(view,styles,graph);
+  const snapshot=captureStyleGraph(styles,graph,nodes.values(),displays.values());
   const knownTargets=styleTargets(styles),invalidated=new Map<string,AuthoredStyleTarget>();
   for(const target of options.invalidatedTargets??[]){
     const key=authoredStyleTargetKey(target),known=knownTargets.get(key);
@@ -153,8 +154,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     if(target.branchId!==undefined&&!branch)return {status:'missing-branch'};
     const entity=snapshot.relations.get(display.relationId);
     if(!entity)return {status:'missing-relation'};
-    const semantic=branch?.semanticId?entity.mailuoSemantics?.items.find(item=>item.id===branch.semanticId):undefined;
-    const relation=semantic?{typeId:semantic.relationTypeId,roles:semantic.roles,fields:semantic.fields}:entity;
+    const relation=branch?.semanticId?entity.semantics?.get(branch.semanticId)??entity:entity;
     const invalid=targetIssues.filter(issue=>(issue.kind==='relation-display'&&issue.displayId===display.id)||
       (branch&&issue.kind==='branch'&&issue.displayId===display.id&&issue.branchId===branch.id));
     if(invalid.length)return {status:'invalid-target',issues:structuredClone(invalid)};
@@ -187,7 +187,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
       if(branch&&!stale({scope:'edge-branch',displayId:display.id,branchId:branch.id}))
         apply(override?.branches?.find(item=>item.branchId===branch.id)?.style,{level:'branch',id:branch.id,displayId:display.id});
     }
-    const direction=resolveDirection(style.direction,relation.roles,snapshot.records,branch?.role);
+    const direction=resolveDirection(style.direction,relation.roles,snapshot.participants,branch?.role);
     const effectiveColor=style.color===undefined?undefined:style.lightness===undefined?style.color:colorAtLightness(style.color,style.lightness);
     return {status:'resolved',viewId,displayId:display.id,...(branch?{branchId:branch.id,role:branch.role,participantId:branch.participantId}:{}),
       layerId:display.layerId,relationId:display.relationId,style,sources,effectiveColor,direction};
@@ -291,7 +291,7 @@ function styleTargets(styles:AuthoredStylesConfig):Map<string,AuthoredStyleTarge
   return targets;
 }
 
-function resolveDirection(direction:AuthoredDirection|undefined,roles:Record<string,string[]>,records:ReadonlyMap<string,unknown>,
+function resolveDirection(direction:AuthoredDirection|undefined,roles:Record<string,string[]>,records:Pick<ReadonlySet<string>,'has'>,
   branchRole:string|undefined):DirectionResolution{
   if(direction===undefined)return {status:'unset'};
   if(direction==='none')return {status:'none'};

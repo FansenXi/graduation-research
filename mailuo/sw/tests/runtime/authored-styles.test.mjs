@@ -57,6 +57,41 @@ const ready=(input=view,snapshot=graph,options)=>{
 };
 const edge=(resolver,displayId='display:letter:letters',branchId='sender')=>resolver.resolveEdge({displayId,branchId});
 
+test('style preparation isolates live fields and direction roles without copying the two complete entity maps',()=>{
+  const input=clone(view),snapshot=clone(graph);
+  const record=snapshot.records.get('person:a'),relation=snapshot.relations.get('relation:letter');
+  record.fields.measure={unit:'kg',value:14};
+  Object.defineProperty(record.fields,'__proto__',{value:false,enumerable:true,writable:true});
+  input.authoredStyles.node.rules.push({id:'mark',priority:2,match:{field:{fieldId:'__proto__',equals:false}},
+    style:{fill:'#117766',labels:{selected:{fields:[{fieldId:'measure'}]}}}});
+  input.authoredStyles.edge.displays[0].branches[0].style.widthPx={
+    fieldId:'weight',domain:[0,5],rangePx:[1,6],fallback:2};
+  relation.fields.weight=3;
+  const schema={recordTypes:[{id:record.typeId,fields:[{id:'measure',dataType:'quantity'}]}]};
+  let full=0,prepared;
+  globalThis.structuredClone=(value,options)=>{
+    if(value===snapshot.records||value===snapshot.relations)full++;
+    return clone(value,options);
+  };
+  try{prepared=ready(input,snapshot,{schema});}finally{globalThis.structuredClone=clone;}
+  record.fields.measure.value=100;
+  record.fields.__proto__=true;
+  relation.fields.weight=0;
+  relation.roles.sender.length=0;
+  snapshot.records.delete('person:b');
+  snapshot.relations.clear();
+  const node=prepared.resolveNode({nodeDisplayId:'node:b:letters',stage:'selected'});
+  assert.equal(node.status,'resolved');
+  const selected=prepared.resolveNode({nodeDisplayId:'node:a:people',stage:'selected'});
+  assert.equal(selected.label.text,'14 kg');
+  assert.equal(selected.style.fill,'#117766');
+  const sender=edge(prepared);
+  assert.equal(sender.style.widthPx,4);
+  assert.deepEqual(sender.direction.from,['person:a']);
+  assert.deepEqual(sender.direction.to,['person:b']);
+  assert.equal(full,0);
+});
+
 test('standalone style example applies to the two-layer fixture',async()=>{
   const example=JSON.parse(await readFile(new URL('../fixtures/authored-styles-example.json',import.meta.url),'utf8'));
   const editor=new ViewEditor(view);executeViewBatch(editor,setting(example),graph);
