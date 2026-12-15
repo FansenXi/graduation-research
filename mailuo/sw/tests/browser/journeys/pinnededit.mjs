@@ -42,15 +42,16 @@ export async function run(ctx){
     await button('新建项目').click();
     await button('从大纲建图').click();
     const dialog=page.getByRole('dialog',{name:'添加大纲',exact:true});
-    await dialog.getByLabel('大纲内容',{exact:true}).fill([root,'  '+first,'  '+second].join('\n'));
+    // The first child is laid out on the right, clear of the floating editor.
+    await dialog.getByLabel('大纲内容',{exact:true}).fill([root,'  '+second,'  '+first].join('\n'));
     await button('添加',dialog).click();
     await heading(root).waitFor({timeout:30000});
     await button('适配视图').click();
     await count(3);
     expected=await exported('编辑前');
     const {records}=expected.workspace;
-    assert.deepEqual(records.map(r=>r.fields.name),[root,first,second]);
-    [,recordA,recordB]=records;
+    assert.deepEqual(records.map(r=>r.fields.name),[root,second,first]);
+    [,recordB,recordA]=records;
     assert.notEqual(recordA.id,recordB.id);
   });
   await step('在画布上选择观测地点，锁定后写笔记，收起并再次显示时保留同一份草稿',async()=>{
