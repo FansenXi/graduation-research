@@ -23,7 +23,7 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 // The seed names one paste transaction. Bound the source component so
 // repeatedly copying a copy cannot grow identities or semantic aliases.
 // This suffix selects a candidate only. Never rely on its uniqueness.
-function identity(kind:string,seed:string,id:string){
+export function copyIdentity(kind:string,seed:string,id:string){
   let a=0x811c9dc5,b=0x811c9dc5;
   for(let i=0;i<id.length;i++){
     a=Math.imul(a^id.charCodeAt(i),16777619);
@@ -31,7 +31,7 @@ function identity(kind:string,seed:string,id:string){
   }
   return `copy:${kind}:${seed.length}:${seed}:${(a>>>0).toString(36)}-${(b>>>0).toString(36)}`;
 }
-export function copiedDisplayId(seed:string,id:string):string{return identity('node-display',seed,id);}
+export function copiedDisplayId(seed:string,id:string):string{return copyIdentity('node-display',seed,id);}
 
 function selection(workspace:Record<string,unknown>,viewId:string,displayIds:readonly string[]){
   if(workspace.format!=='mailuo-workspace'||!['0.5.1','0.5.2','0.5.3'].includes(String(workspace.formatVersion)))
@@ -163,7 +163,7 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
   const index=mayContainIdentity(workspace,text=>text.includes(marker))?indexWorkspaceIdentityOccurrences(workspace):undefined;
   const allocated=new Set<string>();
   function allocate(domain:'node-display'|'record'|'relation'|'relation-display'|'transition'|'citation'|'branch',source:string,displayId?:string){
-    const id=identity(domain,seed,source);
+    const id=copyIdentity(domain,seed,source);
     const global=domain==='record'||domain==='relation'||domain==='citation';
     const key=displayId?JSON.stringify([displayId,id]):id;
     if(allocated.has(key)||index?.has(id,{domain,viewId:global?undefined:viewId,displayId}))
