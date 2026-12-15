@@ -20,6 +20,55 @@ class TestWorker extends EventEmitter {
   async terminate(){this.closed=true;return 0;}
 }
 
+test('an ordered digest can start before the checksum, with one owner and one exact suffix',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const worker=new TestWorker(),run=createHistoryHashThread(()=>worker,20,100);
+  run.warm();worker.emit('message','ready');
+  const prefix=run.begin(['left']);
+  assert.ok(prefix);
+  assert.equal(run(['other']),undefined);
+  assert.equal(run.begin(['other']),undefined);
+  const first=worker.jobs[0];
+  assert.deepEqual(first,{id:first.id,phase:'prefix',parts:['left']});
+  const result=prefix.finish('right');
+  assert.deepEqual(worker.jobs[1],{id:first.id,phase:'suffix',parts:['right']});
+  assert.throws(()=>prefix.finish('different'));
+  worker.emit('message',{id:first.id,phase:'suffix',value:hash('leftright')});
+  assert.equal(await result,hash('leftright'));
+  const second=run(['next']);
+  assert.ok(second);
+  prefix.cancel();
+  worker.emit('message',{id:worker.jobs[2].id,value:hash('next')});
+  assert.equal(await second,hash('next'));
+  t.mock.timers.tick(101);
+  assert.ok(worker.closed);
+});
+
+test('an unfinished digest cannot accept a prefix reply, survive a timeout, or write to another worker',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const failure of ['early','exit','timeout','send','cancel']){
+    const workers=[];
+    const run=createHistoryHashThread(()=>{const w=new TestWorker();workers.push(w);return w;},20,100);
+    run.warm();
+    const worker=workers[0];worker.emit('message','ready');
+    const job=run.begin(['header']);
+    if(failure==='early')worker.emit('message',{id:worker.jobs[0].id,value:hash('header')});
+    if(failure==='exit')worker.emit('exit',1);
+    if(failure==='timeout')t.mock.timers.tick(21);
+    if(failure==='send')worker.postMessage=()=>{throw Error('suffix unavailable');};
+    if(failure==='cancel'){
+      job.cancel();run.warm();
+      assert.equal(workers.length,2);
+      workers[1].emit('message','ready');
+      assert.throws(()=>job.finish('stale'));
+      assert.equal(workers[1].jobs.length,0);
+      t.mock.timers.tick(101);
+    }else assert.equal(await job.finish('tail'),undefined);
+    assert.ok(worker.closed);
+    assert.equal(worker.jobs.length,1);
+  }
+});
+
 test('preparing a worker for a reopened session sends no bytes or work and keeps the idle deadline',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const workers=[];

@@ -1,7 +1,7 @@
 // Keep the Node adapter optional. Browser hosts and runtimes without the
 // native modules never open a worker or receive a shared buffer.
 export type HashInput=readonly (string|Uint8Array)[];
-export interface HashMessage {id:number;parts:HashInput;}
+export interface HashMessage {id:number;parts:HashInput;phase?:'prefix'|'suffix';}
 interface HashWorker {
   postMessage(message:HashMessage):void;
   on(event:string,listener:(value:unknown)=>void):void;
@@ -14,7 +14,7 @@ interface Active {
   worker:HashWorker;
   ready:boolean;
   timer?:ReturnType<typeof setTimeout>;
-  pending?:{id:number;resolve:(result:string|undefined)=>void};
+  pending?:{id:number;phase?:HashMessage['phase'];resolve:(result:string|undefined)=>void};
 }
 
 // At most one in-flight hash, with no backlog of old sessions. While the
@@ -48,8 +48,9 @@ export function createHistoryHashThread(open:()=>HashWorker,deadlineMs=500,idleM
     worker.on('message',message=>{
       if(current!==active)return;
       if(!active.ready&&message==='ready'){active.ready=true;return;}
-      const job=active.pending,reply=message as {id?:unknown;value?:unknown}|null;
-      if(!job||reply?.id!==job.id||typeof reply.value!=='string'||!/^[0-9a-f]{64}$/.test(reply.value)){
+      const job=active.pending,reply=message as {id?:unknown;value?:unknown;phase?:unknown}|null;
+      if(!job||job.phase==='prefix'||reply?.id!==job.id||reply.phase!==job.phase||
+         typeof reply.value!=='string'||!/^[0-9a-f]{64}$/.test(reply.value)){
         failed();return;
       }
       active.pending=undefined;
@@ -62,23 +63,53 @@ export function createHistoryHashThread(open:()=>HashWorker,deadlineMs=500,idleM
     if(current||disabled)return;
     try{start();}catch{disabled=true;}
   }
-  function tryHash(parts:HashInput):Promise<string|undefined>|undefined{
+  function dispatch(parts:HashInput,prefix:boolean){
     if(disabled)return;
     const active=current;
     if(!active){warm();return;}
     if(!active.ready||active.pending)return;
     const id=++sequence;
-    return new Promise(resolve=>{
-      active.pending={id,resolve};
+    const result=new Promise<string|undefined>(resolve=>{
+      active.pending={id,phase:prefix?'prefix':undefined,resolve};
       clearTimeout(active.timer);
       active.timer=setTimeout(()=>close(active,true),deadlineMs);
       try{
         active.worker.ref();
-        active.worker.postMessage({id,parts});
+        active.worker.postMessage(prefix?{id,parts,phase:'prefix'}:{id,parts});
       }catch{close(active,true);}
     });
+    return {id,active,result};
   }
-  return Object.assign(tryHash,{warm});
+  function tryHash(parts:HashInput){
+    return dispatch(parts,false)?.result;
+  }
+  // The ordered envelope ends with the canonical checksum. Start reading
+  // the preceding bytes while that checksum is computed. A prefix has no
+  // usable digest, and its deadline covers both messages together.
+  function begin(parts:HashInput){
+    const job=dispatch(parts,true);
+    if(!job)return;
+    const {active,id,result}=job;
+    let ended=false;
+    return {
+      finish(suffix:string){
+        if(ended)throw Error('history digest already closed');
+        ended=true;
+        if(current===active&&active.pending?.id===id){
+          active.pending.phase='suffix';
+          try{active.worker.postMessage({id,parts:[suffix],phase:'suffix'});}
+          catch{close(active,true);}
+        }
+        return result;
+      },
+      cancel(){
+        if(ended)return;
+        ended=true;
+        if(current===active&&active.pending?.id===id)close(active,false);
+      },
+    };
+  }
+  return Object.assign(tryHash,{warm,begin});
 }
 
 type Host={execArgv?:string[];versions?:{node?:string};getBuiltinModule?:(name:string)=>unknown};
