@@ -47,6 +47,32 @@ test('layout label readers share full style precedence, fallback and target diag
  assert.equal(invalid.resolveEdge(target).status,'invalid-target');assert.equal(invalid.layoutEdgeLabel(target),undefined);
 });
 
+test('unresolved layout and paint share private diagnostics, inspector reads stay independent',()=>{
+ const x=input(),node=x.view.authoredDisplay.nodeDisplays.find(n=>n.id==='node:a:letters');
+ node.layerId='missing';
+ const edge={displayId:'display:letter:letters',branchId:'sender'};
+ const target={nodeDisplayId:node.id,stage:'overview'},resolver=prepared(x);
+ node.layerId='layer:letters';
+ const clone=globalThis.structuredClone;
+ let copies=0;
+ globalThis.structuredClone=(value,options)=>{copies++;return clone(value,options);};
+ try{
+  assert.equal(resolver.layoutEdgeLabel(edge),undefined);
+  assert.equal(resolver.nodePaint(target),undefined);
+  assert.equal(resolver.edgePaint(edge),undefined);
+  assert.equal(resolver.layoutNodeLabel(target),undefined);
+ }finally{globalThis.structuredClone=clone;}
+ const first=resolver.resolveEdge(edge);
+ assert.equal(first.status,'invalid-target');
+ const original=structuredClone(first);
+ assert.ok(original.issues.some(issue=>issue.reason==='node-layer-missing'));
+ first.issues[0].reason='tampered';
+ first.issues.length=0;
+ assert.deepEqual(resolver.resolveEdge(edge),original);
+ assert.equal(resolver.resolveNode(target).issues[0].reason,'layer-missing');
+ assert.equal(copies,0);
+});
+
 test('layout label output is detached and a fresh resolver observes edits',()=>{
  const x=input(),resolver=prepared(x),node={nodeDisplayId:'node:a:letters',stage:'overview'},edge={displayId:'display:letter:letters',branchId:'sender'};
  const original=resolver.layoutNodeLabel(node),edgeOriginal=resolver.layoutEdgeLabel(edge);

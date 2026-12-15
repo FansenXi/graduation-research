@@ -97,6 +97,22 @@ function captureName<T extends string>(value:T):T{
   return typeof value==='string'?value:structuredClone(value);
 }
 
+// Diagnostics contain detached scalar bindings. Keep one private list per
+// display in diagnostic order. Only inspector reads expose issue objects.
+function groupTargetIssues(issues:AuthoredDisplayIssue[]){
+  const nodes=new Map<string,AuthoredDisplayIssue[]>(),edges=new Map<string,AuthoredDisplayIssue[]>();
+  for(const issue of issues){
+    if(issue.kind==='transition')continue;
+    const node=issue.kind==='node-display';
+    const index=node?nodes:edges,id=node?issue.nodeDisplayId:issue.displayId;
+    if(id===undefined)continue;
+    const list=index.get(id);
+    if(list)list.push(issue);
+    else index.set(id,[issue]);
+  }
+  return {nodes,edges};
+}
+
 /** Parse and index once when view/graph changes; cache each target and return isolated results. */
 export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayGraph,
   options:AuthoredStylePreparationOptions={}):PreparedAuthoredStyles{
@@ -107,6 +123,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   if(inspection.status!=='authored')return inspection;
   const styles=inspection.config;
   const {displays,nodes,targetIssues,issues}=captureAuthoredStyleTargets(view,styles,graph);
+  const diagnostics=groupTargetIssues(targetIssues);
   const snapshot=captureStyleGraph(styles,graph,nodes.values(),displays.values());
   const knownTargets=styleTargets(styles),invalidated=new Map<string,AuthoredStyleTarget>();
   for(const target of options.invalidatedTargets??[]){
@@ -155,9 +172,9 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     const entity=snapshot.relations.get(display.relationId);
     if(!entity)return {status:'missing-relation'};
     const relation=branch?.semanticId?entity.semantics?.get(branch.semanticId)??entity:entity;
-    const invalid=targetIssues.filter(issue=>(issue.kind==='relation-display'&&issue.displayId===display.id)||
-      (branch&&issue.kind==='branch'&&issue.displayId===display.id&&issue.branchId===branch.id));
-    if(invalid.length)return {status:'invalid-target',issues:structuredClone(invalid)};
+    const invalid=diagnostics.edges.get(display.id)?.filter(issue=>issue.kind==='relation-display'||
+      (branch&&issue.branchId===branch.id));
+    if(invalid?.length)return {status:'invalid-target',issues:invalid};
     const style:ResolvedEdgeStyle={},sources:Partial<Record<EdgeStyleProperty,AuthoredStyleSource>>={};
     const apply=(candidate:AuthoredEdgeStyle|undefined,source:AuthoredStyleSource)=>{
       if(!candidate)return;
@@ -251,8 +268,8 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     if(!node)return {status:'missing-node-display'};
     const record=snapshot.records.get(node.entityId);
     if(!record)return {status:'missing-record'};
-    const invalid=targetIssues.filter(issue=>issue.kind==='node-display'&&issue.nodeDisplayId===node.id);
-    if(invalid.length)return {status:'invalid-target',issues:structuredClone(invalid)};
+    const invalid=diagnostics.nodes.get(node.id);
+    if(invalid)return {status:'invalid-target',issues:invalid};
     const style:AuthoredNodeStyle={},sources:Partial<Record<NodeStyleProperty,AuthoredStyleSource>>={};
     const apply=(candidate:AuthoredNodeStyle|undefined,source:AuthoredStyleSource)=>{
       if(!candidate)return;
