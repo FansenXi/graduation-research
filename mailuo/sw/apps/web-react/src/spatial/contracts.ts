@@ -236,6 +236,8 @@ export interface SpatialRuntimeSnapshot {
 }
 
 export interface SpatialHandle {
+  /** Copy the current scene and its visible text into a PNG without moving the camera. */
+  capturePng():Promise<Blob>;
   hasDisplayFrame(renderId:string):boolean;
   /** Return false until the requested occurrence is in the installed editing projection. */
   revealDisplayInView(renderId:string):boolean;

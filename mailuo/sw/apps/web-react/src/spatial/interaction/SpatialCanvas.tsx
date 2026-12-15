@@ -6,7 +6,7 @@ import {Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
-import type {WebGLRenderer} from 'three';
+import type {Camera,Scene,WebGLRenderer} from 'three';
 import {distanceForSemanticZoom} from '../../../../../packages/spatial-engine/src/index.js';
 import type {Bounds3,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {
@@ -44,6 +44,7 @@ import {focusReadingAdapter,READING_DISTANCE,READING_PITCH} from '../reading-lay
 import {readingOrbitLimits,readingStop,type ReadingViewport} from '../pyramid.js';
 import {layeredReading,spatialReading,type LayeredScope} from '../../preview-reading.js';
 import {resolveScreenAnchor} from '../anchor.js';
+import {captureCanvasPng} from '../canvas-png.js';
 
 const CAMERA_FOV=40;
 const CAMERA_NEAR=.1;
@@ -254,6 +255,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const [rig,setRig]=useState<CameraRig|null>(null);
   const rigRef=useRef<CameraRig|null>(null);
   const glRef=useRef<WebGLRenderer|null>(null);
+  const renderSceneRef=useRef<{scene:Scene;camera:Camera}|null>(null);
   const detachContextEvents=useRef<(()=>void)|undefined>(undefined);
   const gesturesRef=useRef<GestureHandle|null>(null);
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
@@ -1209,10 +1211,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   useEffect(()=>()=>detachContextEvents.current?.(),[]);
-  const handleOnCreated=useCallback((state:{gl:WebGLRenderer;invalidate:()=>void})=>{
+  const handleOnCreated=useCallback((state:{gl:WebGLRenderer;scene:Scene;camera:Camera;invalidate:()=>void})=>{
     detachContextEvents.current?.();
     const gl=state.gl;
     glRef.current=gl;
+    renderSceneRef.current={scene:state.scene,camera:state.camera};
     runtimeRef.current.requestFrame=state.invalidate;
     const canvas=gl.domElement;
     canvas.dataset.spatialCanvas='1';
@@ -1229,7 +1232,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     detachContextEvents.current=()=>{
       canvas.removeEventListener('webglcontextlost',onLost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      if(glRef.current===gl){glRef.current=null;runtimeRef.current.requestFrame=()=>{};}
+      if(glRef.current===gl){glRef.current=null;renderSceneRef.current=null;runtimeRef.current.requestFrame=()=>{};}
       detachContextEvents.current=undefined;
     };
   },[reportFallback]);
@@ -1555,6 +1558,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
   const handle=useMemo<SpatialHandle>(()=>({
+    capturePng:()=>{
+      const host=containerRef.current,gl=glRef.current,scene=renderSceneRef.current;
+      if(!host||!gl||!scene||propsRef.current.projectionPending||(!readyRef.current&&!propsRef.current.dormant)||gl.getContext().isContextLost())
+        return Promise.reject(Error('画布尚未准备好'));
+      return captureCanvasPng(host,gl.domElement,()=>gl.render(scene.scene,scene.camera));
+    },
     hasDisplayFrame:renderId=>{
       const scene=adapterRef.current,instance=runtimeRef.current;
       return !!scene&&!propsRef.current.projectionPending&&instance.frameSerialFor(scene.projection)!==null&&

@@ -28,6 +28,7 @@ import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './p
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 import {createDragQueue} from './spatial/drag-queue.js';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
+import {downloadCanvasPng} from './spatial/canvas-png';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
 import {InstanceImportPanel} from './InstanceImportPanel';
@@ -4783,6 +4784,13 @@ function App(){
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+      <button type="button" disabled={!ws||empty||!spatialReady||spatialProjectionPending} onClick={()=>{
+        const canvas=spatialControls.current;
+        if(!canvas){setNotice('画布尚未准备好，请稍后重试');return;}
+        void canvas.capturePng().then(blob=>downloadCanvasPng(blob,projectFile?.name??'未命名项目'))
+          .catch(error=>setNotice(`导出画布失败：${error instanceof Error?error.message:String(error)}`));
+        setProjectPanelOpen(false);
+      }}>导出画布 PNG</button>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>
