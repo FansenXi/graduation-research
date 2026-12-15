@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {readFile,writeFile} from 'node:fs/promises';
 import {inspectLayer} from '../authoring/geometry.mjs';
+import {checkCanvasCount} from './canvas-count.mjs';
 import {decodeProject} from '../../../dist/project-files/src/index.js';
 
 export async function run({page,button,dir,step,openProject}){
@@ -143,6 +144,10 @@ export async function run({page,button,dir,step,openProject}){
     assert.equal(changed.id,blank.id);
     blank=changed;
     await page.mouse.move(5,5);
+    // Saving can finish while the previous, stationary camera still shows
+    // the first node. Wait for a frame of the new projection before checking
+    // the initial fit. The separate geometry assertion still checks both IDs.
+    await checkCanvasCount(page,nodes.length);
     await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
     const frame=await inspectLayer(page,{...before,views:[blank,other]},blank.authoredDisplay.layers[0].name);
     await writeFile(join(dir,'新视图初次布局.json'),JSON.stringify(frame,null,2));
