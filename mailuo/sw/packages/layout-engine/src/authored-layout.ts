@@ -1,6 +1,7 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-model/src/index.js';
 import type {Position} from './index.js';
 import {layoutTopicForest} from './topic-layout.js';
+import {placeIndependentComponents} from './component-grid.js';
 import {placeAuthoredHubs} from './authored-hubs.js';
 import type {LayoutConstraint} from './local-layout.js';
 import {authoredLayerLayoutMode} from '../../view-engine/src/authored-layer-layout.js';
@@ -128,10 +129,8 @@ function* layoutSteps(viewId:string,config:LayoutSettings,
     const constraints:FixedConstraint[]=layerRecords.flatMap(node=>constrained(node)&&node.position
       ?[{kind:'fixed' as const,id:nodeKeys.get(node.id)!,position:{x:node.position.x,y:node.position.y}}]:[]);
     constraints.sort((left,right)=>left.id<right.id?-1:left.id>right.id?1:0);
-    // The sole unconstrained node is its own bounding-box centre. Give it
-    // the same origin as ELK without loading the solver during first creation.
-    if(nodes.length===1&&!edges.length&&!constraints.length){
-      positions.set(nodes[0]!,{x:0,y:tree?.size?treeBottom+120:0});
+    if(!edges.length&&!constraints.length){
+      placeIndependentComponents(nodes,positions,tree?.size?treeBottom+120:undefined);
       continue;
     }
     const problem:LayerProblem={nodes,edges,constraints,allowOverlappingFixed:true};

@@ -53,12 +53,12 @@ export function bindAuthoredLayout(task:AuthoredLayoutTask){
   const layoutKey=authoredLayoutKey(task);
   const refine=(raw:AuthoredDisplayLayout)=>refineAuthoredLayout(config,graph,raw,unitScale,labels);
   const layoutNow=()=>{
-    // Pure trees and fully positioned layers can be published with the
-    // edit. Keep hub placement, edge labels and layer refinement identical.
+    // A small grid fits in the edit render. Caption refinement for large
+    // sets of unlinked notes still belongs on the layout worker.
     const {layers,nodeDisplays}=config;
-    const localTree=layers.length===1&&!graph.edges.length&&
-      (nodeDisplays.length<=1||nodeDisplays.some(n=>n.mailuoParentDisplayId));
-    if(!localTree&&!allDisplaysPositioned(config))return;
+    const local=layers.length===1&&!graph.edges.length&&
+      (nodeDisplays.length<=12||nodeDisplays.some(n=>n.mailuoParentDisplayId));
+    if(!local&&!allDisplaysPositioned(config))return;
     const raw=layoutWithoutSolver(viewId,config,graph);
     return raw&&refine(raw);
   };

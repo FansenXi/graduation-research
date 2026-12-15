@@ -1,6 +1,7 @@
 import bundledElk from 'elkjs/lib/elk.bundled.js';
 import type {ELK,ElkNode} from 'elkjs/lib/elk-api.js';
 import type {Position} from './index.js';
+import {boxWidth,boxHeight,componentAspect,componentSpacing} from './component-grid.js';
 
 export type LayoutConstraint=
   | {kind:'fixed';id:string;position:Position}
@@ -64,12 +65,13 @@ export const layeredLayout:LocalLayoutAdapter={
     const elk=new Elk();
     const result=await elk.layout<ElkNode & {children:ElkNode[]}>({id:'local',layoutOptions:{
       'elk.algorithm':'layered','elk.direction':'RIGHT','elk.layered.feedbackEdges':'true',
+      'elk.aspectRatio':String(componentAspect),'elk.spacing.componentComponent':String(componentSpacing),
       'elk.spacing.nodeNode':'24','elk.layered.spacing.nodeNodeBetweenLayers':'44',
-    },children:nodes.map(id=>({id,width:72,height:44})),edges:links.map((edge,index)=>({id:'edge-'+index,sources:[edge.source],targets:[edge.target]}))});
+    },children:nodes.map(id=>({id,width:boxWidth,height:boxHeight})),edges:links.map((edge,index)=>({id:'edge-'+index,sources:[edge.source],targets:[edge.target]}))});
     const positions=Object.fromEntries((result.children??[]).map(node=>[
-      node.id,fixed.get(node.id)??{x:center.x+(node.x??0)+36-(result.width??0)/2,y:center.y+(node.y??0)+22-(result.height??0)/2},
+      node.id,fixed.get(node.id)??{x:center.x+(node.x??0)+boxWidth/2-(result.width??0)/2,y:center.y+(node.y??0)+boxHeight/2-(result.height??0)/2},
     ]));
-    const overlaps=(first:Position,second:Position)=>Math.abs(first.x-second.x)<72&&Math.abs(first.y-second.y)<44;
+    const overlaps=(first:Position,second:Position)=>Math.abs(first.x-second.x)<boxWidth&&Math.abs(first.y-second.y)<boxHeight;
 
 /** Proper segment crossing; shared endpoints and collinear touching do not count as a crossing. */
 function segmentsCross(a:Position,b:Position,c:Position,d:Position):boolean{

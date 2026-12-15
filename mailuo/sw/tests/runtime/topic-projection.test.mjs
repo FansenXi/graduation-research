@@ -152,7 +152,13 @@ test('growing a tree reuses its independent automatic component before applying 
     assert.deepEqual(root.layout.nodePositions.get('ride'),reference.positions.ride);
     const tree=await prepareAuthoredSpatial(input);
     assert.equal(calls,0);
-    config.nodeDisplays.push(item('note',undefined,'ride'),item('note2',undefined,'rest'));
+    // Keep an actual solver problem below the tree. Unlinked notes alone
+    // now use exact grid placement and have no solver result to reuse.
+    for(const id of ['note','note2']){
+      config.nodeDisplays.push(item(id));
+      input.snapshot.records.set(id,{id,typeId:'item',schemaVersion:1,fields:{name:id}});
+    }
+    relation(input,'annotation',['note','note2']);
     const base=await prepareAuthoredSpatial({...input,reuseLayoutFrom:tree});
     assert.equal(calls,1);
     const originalY=base.layout.nodePositions.get('note').y;
@@ -186,6 +192,9 @@ test('local tree placement matches the complete layout and never evaluates a sol
     mixed.config.nodeDisplays.push(item(id));
     mixed.snapshot.records.set(id,{id,typeId:'item',schemaVersion:1,fields:{name:id}});
   }
+  const grid=planAuthoredSpatial(mixed);
+  assert.deepEqual(grid.layoutNow(),await grid.layout());
+  relation(mixed,'annotation',['free1','free2']);
   assert.equal(planAuthoredSpatial(mixed).layoutNow(),undefined);
   relation(input,'wire',['tires','meet']);
   assert.equal(planAuthoredSpatial(input).layoutNow(),undefined);
