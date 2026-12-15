@@ -323,6 +323,42 @@ test('a warm chain checks all files with bounded concurrency and drains reads be
   assert.equal(active,0);
 });
 
+test('short deltas can finish while the anchor is pending, without exceeding the read limit',async()=>{
+  const values=Array.from({length:SNAPSHOT_INTERVAL},(_,i)=>Buffer.from('generation '+i));
+  const chain=values.map((v,sequence)=>({sequence,digest:createHash('sha256').update(v).digest('hex')}));
+  const tip=chain.length-1,cached={record:{sequence:tip},chain};
+  const block=Promise.withResolvers(),seen=new Set();
+  let active=0,peak=0;
+  const pending=readFrame(tip,async n=>{
+    assert.ok(!seen.has(n));seen.add(n);active++;peak=Math.max(active,peak);
+    if(n===0)await block.promise;
+    active--;return values[n];
+  },cached);
+  await new Promise(resolve=>setImmediate(resolve));
+  const scheduled=seen.size,waiting=active;
+  block.resolve();
+  assert.equal(await pending,cached);
+  assert.equal(scheduled,chain.length);
+  assert.equal(waiting,1);assert.ok(peak<=4);assert.equal(active,0);
+});
+
+test('out-of-order read failures drain the pending anchor and preserve chain-order diagnostics',async()=>{
+  const tip=7,bytes=Buffer.from('generation'),digest=createHash('sha256').update(bytes).digest('hex');
+  const chain=Array.from({length:tip+1},(_,sequence)=>({sequence,digest}));
+  const block=Promise.withResolvers(),cached={record:{sequence:tip},chain};
+  let settled=false;
+  const error=Error('anchor unreadable');
+  const pending=readFrame(tip,async n=>{
+    if(n===0){await block.promise;throw error;}
+    if(n===2)throw Error('later failure');
+    return bytes;
+  },cached).then(()=>assert.fail('unexpected success'),reason=>{settled=true;return reason;});
+  await new Promise(resolve=>setImmediate(resolve));
+  const early=settled;block.resolve();
+  assert.equal(await pending,error);
+  assert.equal(early,false);
+});
+
 test('a compressed anchor can be reopened without earlier files and rejects malformed or oversized packed data',async t=>{
   const dir=await temporary(t),store=open(dir),api=createWorkspaceHistoryApi(store);
   const extra=JSON.parse('{"__proto__":{"keep":"扩展"},"z":123,"first":false}');

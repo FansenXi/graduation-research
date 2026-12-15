@@ -251,15 +251,23 @@ export async function readFrame(sequence,read,cached,{cachedOnly=false,verifyLar
       return hashBytes(bytes)===item.digest;
     };
     if(await matches(current)){
-      // Drain each batch even if a parent was removed or damaged.
+      // The first parent is usually a much larger snapshot. A finished
+      // delta frees its slot immediately, even while that scan is running.
+      // Stop assigning work on failure, drain all outstanding reads, then
+      // report the earliest failed generation in chain order.
       const parents=cached.chain.slice(0,-1);
-      for(let i=0;i<parents.length;i+=4){
-        const batch=await Promise.allSettled(parents.slice(i,i+4).map(matches));
-        for(const item of batch){
-          if(item.status==='rejected')throw item.reason;
-          check(item.value);
+      let next=0,failure;
+      async function verifyParents(){
+        while(!failure&&next<parents.length){
+          const index=next++;
+          try{check(await matches(parents[index]));}
+          catch(error){
+            if(!failure||index<failure.index)failure={index,error};
+          }
         }
       }
+      if(parents.length)await Promise.all(Array.from({length:Math.min(parents.length,4)},verifyParents));
+      if(failure)throw failure.error;
       return cached;
     }
   }
