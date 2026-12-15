@@ -306,7 +306,7 @@ function App(){
   const activeBatchRef=useRef(activeBatch);activeBatchRef.current=activeBatch;
   const searchBatchGroup=useRef<SearchBatchGroup|undefined>(undefined);
   const invalidSearchBatchValues=useRef(new EntityInputChannel(liveInputs.current,'batch-field'));
-  const [cutMark,setCutMark]=useState<{session:string;viewId:string;initialLayerId:string;nodes:{id:string;name:string;layerName:string;x:number;y:number}[]}>();
+  const [cutMark,setCutMark]=useState<{session:string;revision:number;viewId:string;initialLayerId:string;nodes:{id:string;name:string;layerName:string;x:number;y:number}[]}>();
   const [cutPanelOpen,setCutPanelOpen]=useState(false);
   const cutPreviewView=useRef<string|undefined>(undefined);
   const cutPreviewSelection=useRef<CanvasSelectionItem[]|undefined>(undefined);
@@ -2748,7 +2748,7 @@ function App(){
       if(new Set(nodes.map(node=>node.id)).size!==nodes.length)throw Error('选区中存在重复显示，请重新选择。');
       await projectService.markCut(viewId,nodes.map(node=>node.id),JSON.stringify(selection));
       const first=config.nodeDisplays.find(node=>node.id===nodes[0]!.id)!;
-      topicTools.clear();setCutMark({session,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
+      topicTools.clear();setCutMark({session,revision,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
     }catch(error){setNotice(`无法剪切：${error instanceof Error?error.message:String(error)}`);}
     finally{release();}
   }
@@ -4715,7 +4715,9 @@ function App(){
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
     recordMatchName:id=>getName(snapshot?.records.get(id),ws?.presentation)||'未命名记录',
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
-    onCopy:()=>{if(cutMark){projectService.cancelCut();setCutMark(undefined);}},
+    cutSourceId:cutMark?.session===draftSession&&cutMark.revision===revision&&cutMark.viewId===ws?.view.id&&
+      cutMark.nodes.length===1?cutMark.nodes[0].id:undefined,
+    clearCut:()=>{if(cutMark){projectService.cancelCut();setCutMark(undefined);}},
     recovery:historyOutcome?.session===draftSession?{busy:livePending,message:historyOutcome.message,run:recoverHistoryOutcome}:undefined,
     onCommit:async op=>{
       if(!ws||layerActivity.pending()||writingWorkspace.current)throw Error('请等待当前编辑完成。');
@@ -5989,7 +5991,7 @@ function App(){
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}
       relationName={relationName} onPreview={previewLayerCopy} onApply={applyLayerCopy} onClose={()=>{copyPlanRef.current=undefined;setCopyDisplayIds(undefined);}}/>}
     {layerWorkspaceMode==='edit'&&cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&<CutPastePanel
-      key={JSON.stringify([cutMark.session,ws.view.id,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes}
+      key={JSON.stringify([cutMark.session,ws.view.id,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes} moveUnder={topicTools.moveUnder}
       layers={authoredConfig.layers.map(layer=>({id:layer.id,name:layer.name}))} initialLayerId={ws.view.id===cutMark.viewId?cutMark.initialLayerId:authoringLayer?.id??authoredConfig.layers[0]?.id??''}
       roleName={canvasRoleName} relationName={relationName} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       onInvalidate={()=>{projectService.cancelCutPreview();cutPreviewSelection.current=undefined;}}

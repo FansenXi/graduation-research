@@ -96,6 +96,33 @@ export async function run(ctx){
   });
   await step('一次撤销恢复原来两组安排',()=>checkHistory('撤销',original));
   await step('一次重做恢复新安排',()=>checkHistory('重做',moved));
+  await step('剪切准备分支，选中其子节点时不能移到子节点下',async()=>{
+    await chooseMarker(moved,prep);
+    await page.keyboard.press('Control+x');
+    await button('粘贴已剪切节点').waitFor();
+    await chooseMarker(moved,meet);await page.keyboard.press('Control+v');
+    await button('关闭粘贴面板').waitFor();
+    assert.equal(await button('移到「'+meet+'」下').count(),0);
+    await button('关闭粘贴面板').click();
+  });
+  await step('在途中停靠下粘贴准备分支，取消时保留剪切，再确认',async()=>{
+    await chooseMarker(moved,stop);
+    for(const confirm of [false,true]){
+      await button('粘贴已剪切节点').click();
+      await button('移到「'+stop+'」下').click();
+      const parent=change.getByRole('combobox',{name:'上级主题'});
+      assert.equal(await parent.locator('option:checked').innerText(),stop);
+      assert.ok(!(await parent.locator('option').allTextContents()).includes(meet));
+      await button(confirm?'确定':'取消',change).click();
+      await change.waitFor({state:'hidden'});
+    }
+    await button('粘贴已剪切节点').waitFor({state:'hidden'});
+    await fit(7);
+    const expected=structuredClone(moved);
+    byName(expected,prep).mailuoParentDisplayId=byName(expected,stop).id;
+    assert.deepEqual(await save('剪切分支改上级'),expected);
+  });
+  await step('撤销后原分支与子项完整恢复',()=>checkHistory('撤销',moved));
   await step('点准备节点，按 Ctrl+C 复制准备和南门集合',async()=>{
     await chooseMarker(moved,prep);
     await page.keyboard.press('Control+c');
