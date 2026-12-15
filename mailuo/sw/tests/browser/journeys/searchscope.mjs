@@ -60,6 +60,9 @@ export async function run(ctx){
     await reference.waitFor();
     assert.equal(await reference.inputValue(),record.id);
     assert.equal(await button('添加节点显示').isEnabled(),true);
+    assert.equal(await page.getByText('修改待确认',{exact:true}).count(),0);
+    await reference.selectOption(initial.records.find(item=>item.id!==record.id).id);
+    await page.getByText('修改待确认',{exact:true}).waitFor();
   });
   await step('关闭编辑器，核对仅预选记录未写入项目',async()=>{
     await button('关闭编辑面板').click();
