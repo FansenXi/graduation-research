@@ -7,7 +7,7 @@ import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-mode
 import {RecordSourceAction,type CitationActions} from './CitationComposer';
 import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
-type Writer={disabled:boolean;open:(record:RecordEntity,title:string,linked:ReadonlySet<string>)=>void};
+type Writer={disabled:boolean;pinned:ReadonlySet<string>;open:(record:RecordEntity,title:string,pin?:boolean)=>void};
 
 export function usableUrl(value:unknown):string|undefined{
   if(typeof value!=='string'||!value.trim())return;
@@ -78,6 +78,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
     <div key={identity} className="record-identity">
       <div className="record-heading">
         <Excerpt as="h2" lines={2} label="名称" value={title}/>
+        {writer&&<PinRecord {...{writer,record,title}}/>}
         {onEdit&&<button type="button" className="record-edit" aria-description="各层共享" title="各层共享" onClick={onEdit}>编辑记录</button>}
       </div>
       <div className="record-meta">
@@ -106,10 +107,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
 
 /** In the field editor, field references already have their own inputs.
  * Reuse the reader's source priority and verification actions without repeating them. */
-export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,editing=false}:{
-  record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;citations?:CitationEvidenceSnapshot;
-  citationActions?:CitationActions;writer?:Writer;title:string;sourceName:(id:string)=>string;editing?:boolean;
-}){
+export function recordLinks(record:RecordEntity,type?:TypeDefinition,citations?:CitationEvidenceSnapshot){
   const definitions=type?.fields??[],fieldSources=record.mailuoFieldSources===undefined?undefined:readFieldSources(record.mailuoFieldSources,definitions);
   const recordSources=[...new Set(declaredSourceIds(record.fields,definitions))];
   const references=new Map<string,{fields:string[];record:boolean}>();
@@ -122,6 +120,22 @@ export function RecordSources({record,type,snapshot,citations,citationActions,wr
   const quotes=recordCitationsBySource(record.id,citations);
   for(const id of quotes.keys())if(!references.has(id))references.set(id,{fields:[],record:false});
   const linked=new Set(references.keys());
+  return {references,quotes,linked,fieldSources};
+}
+function PinRecord({record,title,writer}:{record:RecordEntity;title:string;writer:Writer}){
+  const active=writer.pinned.has(record.id),label=active?'显示锁定窗口':'锁定编辑对象';
+  return <button type="button" className="record-edit record-pin" aria-label={label} title={label}
+    disabled={!active&&writer.disabled} aria-pressed={active} onClick={()=>writer.open(record,title,true)}>
+    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M6 9V6a4 4 0 0 1 8 0v3"/><rect x="3.5" y="9" width="13" height="9" rx="2"/><path d="M10 12v3"/>
+    </svg>{active?'已锁定':'锁定'}</button>;
+}
+
+export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,editing=false}:{
+  record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;citations?:CitationEvidenceSnapshot;
+  citationActions?:CitationActions;writer?:Writer;title:string;sourceName:(id:string)=>string;editing?:boolean;
+}){
+  const {references,quotes,linked,fieldSources}=recordLinks(record,type,citations);
   const withText=useMemo(()=>{
     const ids=new Set<string>();
     for(const version of citations?.sourceVersions.values()??[]){
@@ -148,8 +162,9 @@ export function RecordSources({record,type,snapshot,citations,citationActions,wr
   return <>
     {(!!entries.length||canRead||writer)&&<div className={editing?'record-source-editor':'record-reading__field'}>
       <div className="record-heading">{!!entries.length&&<h3>{editing?'引文':'来源'}</h3>}
+        {editing&&writer&&<PinRecord {...{writer,record,title}}/>}
         {writer&&<button type="button" className="record-edit" disabled={writer.disabled}
-          onClick={()=>writer.open(record,title,linked)}>{typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
+          onClick={()=>writer.open(record,title)}>{typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
         {canRead&&<RecordSourceAction recordId={record.id} title={title} snapshot={citations}
           linked={linked} sourceTitle={sourceName} actions={citationActions}/>}
       </div>

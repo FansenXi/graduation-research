@@ -45,12 +45,13 @@ import {ReadingConnection} from './ReadingConnection';
 import {ReadingObservations} from './ReadingObservations';
 import {openingReadingLayer} from './reading-entry';
 import {useReadingInspection} from './useReadingInspection';
-import {RecordReading,RecordSources} from './RecordReading';
+import {RecordReading,RecordSources,recordLinks} from './RecordReading';
 import {ReadingDestinations} from './ReadingDestinations';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
+import {useWritingWindows,type WritingWindow} from './useWritingWindows';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
 import type {CitationLocator} from '../../../packages/citation-engine/src/index.js';
@@ -337,7 +338,7 @@ function App(){
   const setRevision=(advance:(value:number)=>number)=>{revisionClock.current=advance(revisionClock.current);setRevisionValue(revisionClock.current);};
   const [workspaceCacheKey,setWorkspaceCacheKey]=useState('remote:pending'),cacheKeyRef=useRef('remote:pending');
   const [historyState,setHistoryState]=useState<{key:string;canUndo:boolean;canRedo:boolean}>();
-  const [historyOutcome,setHistoryOutcome]=useState<{session:string;message:string}>();
+  const [historyOutcome,setHistoryOutcome]=useState<{session:string;message:string;writerId?:string}>();
   const outcomeDraft=useRef<{session:string;viewId:string;kind:'record'|'relation'|'source';id:string;typeId:string;draftRevision:number;wasNew:boolean;fieldIds:string[];groupId?:string;input?:LiveInputReceipt;canvasDraft?:CanvasCreateDraft}|undefined>(undefined);
   const outcomeBatch=useRef<{session:string;viewId:string;query:string;group:SearchBatchGroup;selection:CanvasSelectionItem[];draftRevision:number;targets:{kind:'record';id:string;fields:string[]}[];input?:LiveInputReceipt<string>}|undefined>(undefined);
   const recoveredBatchGroup=useRef<SearchBatchGroup|undefined>(undefined);
@@ -394,7 +395,7 @@ function App(){
   const [pendingImportFile,setPendingImportFile]=useState<File>();
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
   useEffect(()=>{if(!fusionDraftDirty)return;const warn=(event:BeforeUnloadEvent)=>{if(allowNavigation.current)return;event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[fusionDraftDirty]);
-  const [writing,setWriting]=useState<WritingSession>();
+  const editors=useWritingWindows();
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=workspace;
   const latestWorkspace=useRef(ws);latestWorkspace.current=ws;
@@ -456,13 +457,13 @@ function App(){
     if(!serviceHost.current)throw Error('项目服务尚未准备好');
     // A following operation can start before React paints the previous one.
     // Capture its workspace and UI revision together at service call time.
-    return {...serviceHost.current,workspace:latestWorkspace.current,revision:revisionClock.current};
+    return {...serviceHost.current,draftRevision:draftClock.current,workspace:latestWorkspace.current,revision:revisionClock.current};
   });
   const projectService=serviceRef.current;
   useEffect(()=>()=>projectService.dispose(),[projectService]);
   useEffect(()=>{projectService.cutSelection();setCutMark(undefined);setCutPanelOpen(false);},[projectService,draftSession]);
   serviceHost.current={draftRevision:draftClock.current,cacheKey:workspaceCacheKey,
-    sessionId:projectSessionId,pendingDraft:editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||layerHistoryDraft||layerOtherHistoryDraft||layerPositionOtherDraft||layerUntrackedDraft||edgeHistoryDraft||nodeHistoryDraft||fusionDraftDirty||!!canvasCreateDraft,readOnly:projectReadOnly,
+    sessionId:projectSessionId,pendingDraft:editors.dirty||editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||layerHistoryDraft||layerOtherHistoryDraft||layerPositionOtherDraft||layerUntrackedDraft||edgeHistoryDraft||nodeHistoryDraft||fusionDraftDirty||!!canvasCreateDraft,readOnly:projectReadOnly,
     selectionKey:()=>JSON.stringify(canvasSelectionRef.current),
     adoptRemote:(client,snapshot,name,expected)=>adoptRemoteProject(client,snapshot,name,'edit',expected),
     outcome:outcome=>setHistoryOutcome({session:JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]),message:new ProjectEditOutcomeError(outcome).message})};
@@ -1211,6 +1212,7 @@ function App(){
     const blockedCheckpoint=snapshot.readOnly&&checkpointTarget.current?.sessionId===client.sessionId;
     setReadonlyCheckpointNotice(blockedCheckpoint?client.sessionId:undefined);
     if(blockedCheckpoint)checkpointTarget.current=undefined;
+    editors.clear();
     cacheKeyRef.current=key;setWorkspaceCacheKey(key);setProjectSessionId(client.sessionId);
     setProjectReadOnly(snapshot.readOnly);
     importedDuringStartup.current=true;setWs(data);
@@ -1906,7 +1908,8 @@ function App(){
     spatialControls.current?.restoreCamera(previous.camera.state);
     openRelationLine(previous.selectedRelationId,previous.selectedRelationRenderId);
   },[reveal,selected,contextId,renderView]);
-  async function commitUnifiedHistory(current:Workspace,action:HistoryAction,canCommit?:()=>boolean,positionIntent?:BatchPositionGroup,batchIntent?:SearchBatchGroup,inputIntent?:LiveInputReceipt,singlePositionIntent?:SinglePositionIntent,plannedCommit?:()=>ReturnType<ProjectService['commitCanvasNode']>,recoveryTarget?:{kind:'record'|'relation'|'source';id:string;typeId:string;fieldIds:string[];wasNew?:boolean}){
+  async function commitUnifiedHistory(current:Workspace,action:HistoryAction,canCommit?:()=>boolean,positionIntent?:BatchPositionGroup,batchIntent?:SearchBatchGroup,inputIntent?:LiveInputReceipt,singlePositionIntent?:SinglePositionIntent,plannedCommit?:()=>ReturnType<ProjectService['commitCanvasNode']>,origin?:{kind:'record'|'relation'|'source';id:string;typeId:string;fieldIds:string[];wasNew?:boolean}|{kind:'writer';id:string}){
+    const recoveryTarget=origin?.kind==='writer'?undefined:origin;
     if(!inputIntent){await liveInputs.current.idle();if(liveInputs.current.hasUnprocessed(JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])))throw Error('请先核对并处理已接受的输入。');}
     if(projectReadOnly)throw Error('当前工作区不能使用统一操作历史');
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
@@ -1925,9 +1928,9 @@ function App(){
       return [{kind:'record' as const,id:op.value.id,fields}];
     }):[];
     const canvasDraft=modeRef.current==='explore'?canvasCreateDraftRef.current:undefined;
-    // The modal owns its pending note. An underlying record form must not
+    // Each writer owns its pending note. An underlying record form must not
     // claim that upsert as a change to one of its fields during recovery.
-    const draftOperation=action.kind==='edit'&&!writing?action.operations.find(value=>{
+    const draftOperation=action.kind==='edit'&&origin?.kind!=='writer'?action.operations.find(value=>{
       if(!value||typeof value!=='object'||!('type' in value)||!('value' in value))return false;
       const op=value as {type:unknown;value?:{id?:unknown}};
       return typeof op.value?.id==='string'&&((modeRef.current==='record'&&(editorDraftDirtyRef.current||recordDraftTargetRef.current?.record.id===op.value.id)||!!canvasDraft)&&op.type==='record.upsert'||
@@ -1979,7 +1982,8 @@ function App(){
           if(kind==='style'&&outcomeStyle.current?.session!==editSession)outcomeStyle.current=outcome;
           if(kind==='context-pin'&&outcomePin.current?.session!==editSession)outcomePin.current=outcome;
         }
-        setHistoryOutcome({session:editSession,message:error.message});
+        setHistoryOutcome(previous=>!error.originating&&previous?.session===editSession?previous:
+          {session:editSession,message:error.message,writerId:origin?.kind==='writer'?origin.id:undefined});
       }
       throw error;
     }finally{writingWorkspace.current=false;}
@@ -4143,7 +4147,7 @@ function App(){
     event.preventDefault();event.stopPropagation();createSourceButton.current?.click();
   }
   async function updateUndo(direction:'undo'|'redo'){
-    if(layerWorkspaceMode==='preview')return;
+    if(historyOutcome||layerWorkspaceMode==='preview')return;
     const session=draftSession;await liveQueue.current;
     const current=latestWorkspace.current;
     if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||projectReadOnly||writingWorkspace.current)return;
@@ -4225,24 +4229,28 @@ function App(){
   async function importWorkspaceFromStart(file:File){const {client,snapshot}=await ProjectClient.importWorkspace(new Uint8Array(await file.arrayBuffer()),file.name);await adoptRemoteProject(client,snapshot,snapshot.name);}
   async function returnToWorkspaceStart(){
     if(writingWorkspace.current)return;
+    setProjectPreparing(true);
     try{
       if(ws&&!projectReadOnly)await saveScopedWorkspace(ws);
       allowNavigation.current=true;window.location.assign(window.location.pathname);
-    }catch(error){setNotice(`无法确认项目状态。${String(error)}`);}
+    }catch(error){setProjectPreparing(false);setNotice(`无法确认项目状态。${String(error)}`);}
   }
   function requestNavigation(action:ProjectDestination,afterLive=false){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
     invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    if(projectService.isDirty()||editorDraftDirtyRef.current||liveInputs.current.pending(draftSession).length>0||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current||hasBatchPositionDraft||fusionDraftDirty){setPendingNavigation(action);return;}
+    if(editors.dirty||projectService.isDirty()||editorDraftDirtyRef.current||liveInputs.current.pending(draftSession).length>0||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current||hasBatchPositionDraft||fusionDraftDirty){setPendingNavigation(action);return;}
     continueNavigation(action);
   }
   requestNavigationRef.current=requestNavigation;
   function continueNavigation(action:NonNullable<typeof pendingNavigation>){
     setPendingNavigation(undefined);
     if(action==='home')void returnToWorkspaceStart();
-    else if(action==='new')void newProjectFromStart().catch(error=>setNotice(`无法新建项目：${String(error)}`));
+    else if(action==='new'){
+      setProjectPreparing(true);
+      void newProjectFromStart().catch(error=>setNotice(`无法新建项目：${String(error)}`)).finally(()=>setProjectPreparing(false));
+    }
     else if(action==='import')pickImportedWorkspace();
   }
   function discardEditorDraft(){
@@ -4428,8 +4436,8 @@ function App(){
       const other=getName(snapshot.records.get(node.entityId),ws.presentation);return similarRecordNames(name,other);});
   },[ws,snapshot,authoredConfig,canvasSelection]);
   const similarGroups=[...new Set(similarDisplays.map(node=>node.entityId))].map(id=>({id,displays:similarDisplays.filter(node=>node.entityId===id)}));
-  const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
-  const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
+  const canPanelUndo=!historyOutcome&&!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
+  const canPanelRedo=!historyOutcome&&!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
   // Only offer history once the rendered workspace has adopted the complete
   // queue. A failed or composing input must not undo a different property.
@@ -4449,7 +4457,7 @@ function App(){
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
   const explicitRecordLayer=recordLayerId?authoredConfig?.layers.find(layer=>layer.id===recordLayerId):undefined;
-  const canRefreshSession=!writing&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
+  const canRefreshSession=!editors.windows.length&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
     !canvasCreateDraft&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing;
   useSessionRevision(projectService,{
     // Only the original request can resolve a lost reply.
@@ -4687,31 +4695,39 @@ function App(){
   }
   const writingBlocked=layerToolsDisabled||historyDraftBlocked||historyPending||!!livePending||!!pendingDraftAction||
     !!externalRevision||!!hasBatchPositionDraft||!!savingCitation||!!spatialProjectionPending||canvasCreateMode||canvasMoveMode;
+  function writingRecord(record:RecordEntity,title:string){
+    const type=panelData?.recordTypes.get(record.typeId);
+    const text=type?.fields.find(f=>f.dataType==='text'&&typeof record.fields[f.id]==='string');
+    const description=record.fields.description??(text&&record.fields[text.id]);
+    return {record,title,linked:recordLinks(record,type,workspaceCitations?.evidence).linked,
+      summary:typeof description==='string'?description:undefined};
+  }
   const writer=ws&&viewScopeId&&citationActions&&workspaceCitations?.evidence?{
     disabled:!!writingBlocked,
-    open(record:RecordEntity,title:string,linked:ReadonlySet<string>){
+    pinned:new Set(editors.pinned.map(item=>item.session.record!.id)),
+    open(record:RecordEntity,title:string,pin=false){
+      const existing=editors.pinned.find(w=>w.session.record?.id===record.id);
+      if(existing){editors.reveal(existing);return;}
       if(writingBlocked||writingWorkspace.current||record.id!==selectedRecordRef.current)return;
       const display=selectedNodeDisplay&&canvasSelection.length<=1?selectedNodeDisplay:undefined;
-      const text=panelData?.recordTypes.get(record.typeId)?.fields.find(f=>f.dataType==='text'&&typeof record.fields[f.id]==='string');
-      const description=record.fields.description??(text&&record.fields[text.id]);
-      setWriting({scope:viewScopeId,viewId:ws.view.id,revision,record,title,linked,summary:typeof description==='string'?description:undefined,
-        parentId:display?.nodeDisplayId,layerId:display?.layerId});
+      editors.open({scope:viewScopeId,viewId:ws.view.id,revision,...writingRecord(record,title),
+        parentId:display?.nodeDisplayId,layerId:display?.layerId},pin);
     },
   }:undefined;
   const extract=ws&&viewScopeId&&writer&&(authoredConfig?.layers.length||empty&&!Object.hasOwn(ws.view,AUTHORED_DISPLAY_KEY))?{
     disabled:!!writingBlocked,
     open(initial:SourcePage,selection?:CitationLocator){
       if(writingBlocked||writingWorkspace.current)return;
-      setWriting({scope:viewScopeId,viewId:ws.view.id,revision,initial,selection,
+      editors.open({scope:viewScopeId,viewId:ws.view.id,revision,initial,selection,
         layerId:authoringLayer?.id??'layer:'+crypto.randomUUID()});
     },
   }:undefined;
-  function finishWriting(edit:WritingEdit){
+  function finishWriting(id:string,writing:WritingSession,edit:WritingEdit){
     const next=latestWorkspace.current;
-    if(!writing||!next||writing.scope!==workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,next))return;
+    if(!next||draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))return;
     const {created:op}=edit;
     if(op){
-      setWriting(undefined);
+      editors.close(id);
       const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
       const node=display?.nodeDisplays.find(n=>n.id===op.nodeId&&n.entityId===op.recordId);
       if(!node)return;
@@ -4721,17 +4737,79 @@ function App(){
       setNotice(op.quoteCount?result+'，已保存 '+op.quoteCount+' 条引文':result,'confirmation');
     }else if(writing.record){
       const record=workspaceRecord(next,writing.record.id);
-      if(record)setWriting({...writing,record,revision:revisionClock.current});
+      if(record)editors.patch(id,{session:{...writing,...writingRecord(record,getName(record,next.presentation)),revision:revisionClock.current},dirty:false});
     }
   }
-  async function saveWriting(edit:WritingEdit){
-    if(!ws||!writing||writingBlocked||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current)
+  async function saveWriting(item:WritingWindow,writing:WritingSession,edit:WritingEdit,fields:Record<string,string>){
+    if(!ws||writingBlocked||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current)
       throw Error('当前编辑尚未完成，请稍后再保存。');
-    const stillCurrent=()=>ws===latestWorkspace.current&&writing.revision===revisionClock.current&&
-      writing.scope===workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,ws)&&
-      (!writing.record||selectedRecordRef.current===writing.record.id);
-    await commitUnifiedHistory(ws,{kind:'edit',operations:edit.operations},stillCurrent);
-    finishWriting(edit);
+    const {record}=writing;
+    if(record&&Object.keys(fields).length){
+      const type=panelData?.recordTypes.get(record.typeId);
+      if(!type||Object.keys(fields).some(key=>!type.fields.some(f=>f.id===key)))throw Error('记录类型已变化，请核对属性。');
+      const values=applyFieldDraft(type.fields,fields,record.fields);
+      const update=edit.operations.find(op=>!!op&&typeof op==='object'&&'type' in op&&op.type==='record.upsert') as {value:RecordEntity}|undefined;
+      if(update)update.value={...update.value,fields:values};
+      else edit.operations.unshift({type:'record.upsert',expectedRevision:record.revision??0,value:{...record,fields:values}});
+    }
+    const stillCurrent=()=>ws===latestWorkspace.current&&revision===revisionClock.current&&
+      draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
+      (!record||sameValue(record,workspaceRecord(ws,record.id)))&&
+      (!edit.created||writing.scope===workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,ws));
+    await commitUnifiedHistory(ws,{kind:'edit',operations:edit.operations},stillCurrent,
+      undefined,undefined,undefined,undefined,undefined,{kind:'writer',id:item.id});
+    finishWriting(item.id,writing,edit);
+  }
+  const shelfOpen=editors.shelf.length>0&&detailsOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection;
+  const visibleDock=shelfOpen?editors.current:undefined;
+  function editorTitle(item:WritingWindow){
+    return (!item.dirty&&item.session.record&&referenceRecordNames.get(item.session.record.id))||item.session.title||'未命名记录';
+  }
+  function renderWriter(item:WritingWindow){
+    if(!ws||!workspaceCitations?.evidence)return null;
+    const pinned=item.placement!=='modal',base=item.session;
+    const current=base.record&&workspaceRecord(ws,base.record.id);
+    // Clean inspectors follow undo and redo. A dirty editor keeps its own
+    // immutable record basis while edits to unrelated records may proceed.
+    const writing=pinned&&current&&!item.dirty&&base.record!==current?
+      {...base,...writingRecord(current,editorTitle(item)),revision}:base;
+    const stale=item.conflict||!!externalRevision||(pinned?!current||!sameValue(current,writing.record):writing.revision!==revision);
+    const type=pinned&&writing.record&&panelData?.recordTypes.get(writing.record.typeId);
+    const canCreate=!pinned||writing.scope===viewScopeId&&!!authoredConfig?.nodeDisplays.some(node=>
+      node.id===writing.parentId&&node.entityId===writing.record?.id&&node.layerId===writing.layerId);
+    return <WritingDialog key={item.id} item={item} session={writing} stale={stale} blocked={!!writingBlocked} canCreate={canCreate}
+      visible={item.placement==='modal'||item.placement==='floating'||item===visibleDock}
+      level={item.id===editors.stack.at(-1)?38:Math.min(37,22+editors.stack.indexOf(item.id))}
+      onRaise={()=>editors.raise(item.id)} onPlace={where=>editors.place(item.id,where)}
+      onDirty={dirty=>editors.patch(item.id,{dirty,session:writing})}
+      onInputChange={()=>{draftClock.current++;}}
+      properties={type?(values,change,prefix)=>type.fields.map(field=>
+        <FieldInput key={field.id} idPrefix={prefix} field={field} references={referencesFor(field)}
+          value={Object.hasOwn(values,field.id)?values[field.id]:fieldText(writing.record!.fields[field.id])} onChange={value=>change(field.id,value)}/>):undefined}
+      snapshot={workspaceCitations.evidence} sourceTitle={id=>referenceSourceNames.get(id)??'未命名来源'} config={authoredConfig}
+      recordName={id=>referenceRecordNames.get(id)??'未命名记录'}
+      onClose={()=>editors.close(item.id)} onSave={(edit,fields)=>saveWriting(item,writing,edit,fields)}
+      onRecover={historyOutcome?.session===draftSession&&historyOutcome.writerId===item.id?async edit=>{
+        const result=await recoverHistoryOutcome(message=>{throw Error(message);});
+        if(result?.outcome!=='committed'){
+          const next=latestWorkspace.current;
+          if(result&&next&&writing.scope===workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,next)&&
+            sameValue(readExchange(ws?.exchangeState),readExchange(next.exchangeState)))editors.patch(item.id,{session:{...writing,revision:result.revision}});
+          return false;
+        }
+        if(result.superseded){
+          // The receipt proves publication, even if a later operation changed
+          // the project. Do not generate new IDs for a committed child.
+          const next=latestWorkspace.current,created=edit.created;
+          const display=next?.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
+          if(!created||!next||next.view.id!==created.viewId||!workspaceRecord(next,created.recordId)||
+            !display?.nodeDisplays.some(n=>n.id===created.nodeId&&n.entityId===created.recordId)){
+            editors.patch(item.id,{conflict:true});
+            throw Error('操作已提交，项目已有后续修改。请保留草稿并核对最新内容。');
+          }
+        }
+        finishWriting(item.id,writing,edit);return true;
+      }:undefined}/>;
   }
   // Canvas focus is explicit. A clean record form can release its mode for a
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
@@ -4854,10 +4932,10 @@ function App(){
         onReturn={()=>returnToVisit(i)}/>).reverse()}
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
-  const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
+  const transferLabel=editors.dirty?'窗口有未保存的修改':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
   return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
-    {historyOutcome?.session===draftSession&&!topicDialogOpen&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
+    {historyOutcome?.session===draftSession&&!topicDialogOpen&&!historyOutcome.writerId&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
     {externalRevision&&!historyOutcome&&<div role="status">当前会话有新修改。{canRefreshSession?'正在读取会话更新。':'请先处理当前输入，再读取会话更新。'}</div>}
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
@@ -4874,7 +4952,7 @@ function App(){
       })}</section>}
     {historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
-  <div className="workspace workbench" data-hierarchy={hierarchyOpen} data-details={detailsOpen} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
+  <div className="workspace workbench" data-shelf={shelfOpen||undefined} data-hierarchy={hierarchyOpen} data-details={detailsOpen} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending||projectPreparing?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
     if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
     onKeyDownCapture={event=>{
       const target=event.target as HTMLElement;
@@ -4894,25 +4972,13 @@ function App(){
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
     {topicTools.prompt}
-    {writing&&writing.scope===viewScopeId&&workspaceCitations?.evidence&&<WritingDialog session={writing}
-      snapshot={workspaceCitations.evidence} sourceTitle={id=>referenceSourceNames.get(id)??'未命名来源'} config={authoredConfig}
-      recordName={id=>referenceRecordNames.get(id)??'未命名记录'} stale={!!externalRevision||revision!==writing.revision}
-      onClose={()=>setWriting(undefined)} onSave={saveWriting}
-      onRecover={historyOutcome?.session===draftSession?async edit=>{
-        const result=await recoverHistoryOutcome(message=>{throw Error(message);});
-        if(result?.outcome!=='committed'){
-          // A failed delivery is safe to retry only if the authoritative project
-          // still equals the exact basis of this draft, including its sources.
-          const next=latestWorkspace.current;
-          if(result&&next&&writing.scope===workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,next)&&
-            sameValue(readExchange(ws?.exchangeState),readExchange(next.exchangeState)))setWriting({...writing,revision:result.revision});
-          return false;
-        }
-        // A replay can return our old receipt together with a newer snapshot.
-        // Keep the draft bound to its original revision so it remains stale.
-        if(result.superseded)return false;
-        finishWriting(edit);return true;
-      }:undefined}/>}
+    {editors.windows.map(renderWriter)}
+    {shelfOpen&&<div className="editor-shelf" role="group" aria-label="锁定窗口">
+      <button type="button" aria-pressed={!visibleDock} onClick={editors.showSelection}>当前选择</button>
+      {editors.shelf.map(item=><button type="button" key={item.id} aria-pressed={item===visibleDock}
+        aria-label={'显示锁定窗口 · '+editorTitle(item)} title={editorTitle(item)} onClick={()=>editors.reveal(item)}>
+        {item.dirty?'● ':''}{editorTitle(item)}</button>)}
+    </div>}
     {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
       <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p><p>{manualLayoutPrompt.layers.join('、')}</p>
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
@@ -4985,7 +5051,7 @@ function App(){
     {<div className="project-file-panel" ref={projectPanelRef} hidden={!projectPanelOpen}>
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
-        refreshDisabled={writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
+        refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <button type="button" disabled={!ws||empty||!spatialReady||spatialProjectionPending} onClick={()=>{
         const canvas=spatialControls.current;
@@ -5010,7 +5076,7 @@ function App(){
       <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
     </section>}
     {pendingNavigation&&<ProjectExitDialog destination={pendingNavigation} project={projectFile} copy={requestedCopy}
-      unresolved={!!historyOutcome} draft={editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty}
+      unresolved={!!historyOutcome} draft={editors.dirty||editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty}
       onConfirm={continueNavigation} onCancel={()=>setPendingNavigation(undefined)}/>}
     {pendingDraftAction&&<section className="project-file-confirm" role="dialog" aria-label="未应用的编辑" onKeyDown={event=>{if(event.key==='Escape')setPendingDraftAction(undefined);}}>
       <p>当前编辑有尚未应用的内容。继续切换会放弃这些内容。</p>
@@ -5433,7 +5499,7 @@ function App(){
         onReset={()=>setCanvasCreateConfirmed(false)} onEmpty={()=>setCanvasCreateDraft(undefined)}/>}
       <div className="topic-host" ref={setTopicHost}/>
     </main>
-    <aside id="properties-dock" className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+    <aside id="properties-dock" className="properties-dock" data-covered={!!visibleDock||undefined} aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具" inert={spatialProjectionPending||undefined}>
         <div className="canvas-link-status__text" role="status">
           {canvasLinkStart&&<strong className="canvas-link-status__origin" title={canvasLinkStart.name}>起点：{canvasLinkStart.name}</strong>}

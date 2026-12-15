@@ -1,4 +1,4 @@
-import {memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {memo,useId,type ReactNode,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
 import {citationLocatorKey,listSourceVersions,sourceVersionKey,type CitationLocator} from '../../../packages/citation-engine/src/index.js';
 import type {CitationEvidenceSnapshot} from './CitationEvidence';
@@ -6,15 +6,21 @@ import {usableUrl} from './RecordReading';
 import {SourceComparison} from './SourceComparison';
 import {pageName,versionName} from './citation-labels';
 import {excerptTitle,writingEdit,type WritingEdit,type WritingSession} from './topic-writing';
+import {useFloatingFrame} from './useFloatingFrame';
+import type {Placement,WritingWindow} from './useWritingWindows';
 import './writing-dialog.css';
+import './pinned-editor.css';
 
 // Keystrokes in the note must not lay out or rescan the source pages.
 const Comparison=memo(SourceComparison);
 
 type Props={
-  session:WritingSession;snapshot:CitationEvidenceSnapshot;config?:AuthoredDisplayConfig;
+  item:WritingWindow;session:WritingSession;visible:boolean;level:number;blocked:boolean;canCreate:boolean;
+  onInputChange:()=>void;onDirty:(dirty:boolean)=>void;onPlace:(placement:Placement)=>void;onRaise:()=>void;
+  properties?:(draft:Record<string,string>,change:(key:string,value:string)=>void,prefix:string)=>ReactNode;
+  snapshot:CitationEvidenceSnapshot;config?:AuthoredDisplayConfig;
   sourceTitle:(id:string)=>string;recordName:(id:string)=>string;
-  stale:boolean;onClose:()=>void;onSave:(edit:WritingEdit)=>Promise<void>;
+  stale:boolean;onClose:()=>void;onSave:(edit:WritingEdit,fields:Record<string,string>)=>Promise<void>;
   onRecover?:(edit:WritingEdit)=>Promise<boolean>;
 };
 function QuoteShelf({items,snapshot,sourceTitle,onRemove,onReveal,disabled}:{
@@ -67,9 +73,17 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
   </section>;
 }
 
-export function WritingDialog({session,snapshot,config,sourceTitle,recordName,stale,onClose,onSave,onRecover}:Props){
+export function WritingDialog({item,visible,level,onInputChange,onDirty,onPlace,onRaise,properties,blocked,canCreate,
+  session,snapshot,config,sourceTitle,recordName,stale,onClose,onSave,onRecover}:Props){
+  const prefix=useId(),pinned=item.placement!=='modal',floating=item.placement==='floating';
+  const [showFields,setShowFields]=useState(false);
+  const [fields,setFields]=useState<Record<string,string>>({});
+  const fieldsDirty=Object.keys(fields).length>0;
+  const detail=showFields&&!!properties;
+  const [material,setMaterial]=useState(false);
   const nameInput=useRef<HTMLInputElement>(null);
   const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLTextAreaElement>(null);
+  const frame=useFloatingFrame(dialog,floating,item.index,()=>onPlace('docked'));
   const composing=useRef(false),pending=useRef<WritingEdit|undefined>(undefined);
   const {record,selection}=session;
   const savedNote=typeof record?.mailuoNote==='string'?record.mailuoNote:'';
@@ -98,34 +112,55 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
   const remove=useCallback((index:number)=>{
     setBasket(items=>items.filter((_,i)=>i!==index));setSaved(false);setError('');
   },[]);
-  const locate=useCallback((locator:CitationLocator)=>{setVisited(true);setBrowse(true);setReveal({locator});},[]);
+  const locate=useCallback((locator:CitationLocator)=>{setMaterial(true);setVisited(true);setBrowse(true);setReveal({locator});},[]);
   const destinations=useMemo(()=>record?[]:config?.nodeDisplays.filter(n=>n.layerId===layerId)??[],[config,layerId,record]);
   const textDirty=creating?!!(name||note):note!==savedNote;
-  const dirty=textDirty||basket.length>0;
+  const dirty=textDirty||basket.length>0||fieldsDirty;
+  // Draft ownership changes only at the clean/dirty boundary. The workbench
+  // need not re-render when a writer types the second and following letters.
+  useLayoutEffect(()=>{if(item.dirty!==dirty)onDirty(dirty);},[dirty,item.dirty]);
+  useLayoutEffect(()=>{
+    if(!item.dirty&&!creating&&pinned&&note!==savedNote){setNote(savedNote);setSaved(false);}
+  },[savedNote]);
+  useLayoutEffect(()=>{
+    if(dirty)onInputChange();
+  },[note,fields,basket,name,creating,parentId,layerId]);
+  function changeField(key:string,value:string){
+    setSaved(false);setError('');
+    const old=record?.fields[key],initial=old==null?'':typeof old==='string'?old:JSON.stringify(old);
+    setFields(previous=>{
+      const result={...previous,[key]:value};
+      if(value===initial)delete result[key];
+      return result;
+    });
+  }
   const locked=saving||!!onRecover;
-  const ready=dirty&&!locked&&!stale&&(!creating||!!((basket.length||record)&&name.trim()&&layerId));
+  const ready=dirty&&!locked&&!blocked&&!stale&&(!creating||canCreate)&&(!creating||!!((basket.length||record)&&name.trim()&&layerId));
   useLayoutEffect(()=>{
     const el=dialog.current!;
-    el.showModal();
+    if(pinned)el.show();else el.showModal();
+    return ()=>el.close();
+  },[pinned]);
+  useLayoutEffect(()=>{
     if(record){
       const input=editor.current!;
       input.focus();input.setSelectionRange(input.value.length,input.value.length);input.scrollTop=input.scrollHeight;
     }else nameInput.current?.select();
-    return ()=>el.close();
   },[]);
   useEffect(()=>{
-    if(!dirty&&!saving)return;
+    if(!dirty&&!saving||pinned)return;
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);
     return ()=>window.removeEventListener('beforeunload',warn);
-  },[dirty,saving]);
+  },[dirty,saving,pinned]);
   function close(){
-    if(saving)return;
+    if(locked)return;
     if(dirty)setConfirm(value=>value?undefined:'close');
     else onClose();
   }
   function changeTarget(next:boolean,discardChild=false){
     if(next===creating||locked)return;
+    if(fieldsDirty){setError('请先保存属性。');return;}
     if(textDirty&&!discardChild&&!(creating&&!note&&name===excerptTitle(basket[0]?.excerpt??''))){
       if(creating)setConfirm('switch');else setError('请先保存笔记，再提炼子主题。');
       return;
@@ -138,7 +173,7 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
     const input=editor.current;
     // Selection offsets refer to the textarea's LF-normalized value, even for CRLF notes.
     const idea=next&&input?input.value.slice(input.selectionStart,input.selectionEnd):'';
-    setSelectedNote(false);setCreating(next);setNote(next?idea:savedNote);setName(next?excerptTitle(idea||basket[0]?.excerpt||''):'');
+    setMaterial(false);setShowFields(false);setSelectedNote(false);setCreating(next);setNote(next?idea:savedNote);setName(next?excerptTitle(idea||basket[0]?.excerpt||''):'');
     setError('');setSaved(false);
     if(next)dialog.current?.querySelector('.writing-sheet')?.scrollTo(0,0);
   }
@@ -151,36 +186,57 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
           setError('操作未提交，请核对内容后再保存。');return;
         }
       }else{
-        const edit=writingEdit(session,snapshot,note,basket,creating?{name,layerId,parentId:parentId||null}:undefined);
+        const edit=fieldsDirty&&!textDirty&&!basket.length?{operations:[]}:
+          writingEdit(session,snapshot,note,basket,creating?{name,layerId,parentId:parentId||null}:undefined);
         pending.current=edit;
-        await onSave(edit);
+        await onSave(edit,fields);
       }
       pending.current=undefined;
-      setBasket([]);setSaved(true);
+      setFields({});setBasket([]);setSaved(true);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
     finally{setSaving(false);}
   }
-  const alert=onRecover?error||'提交结果尚未确认，请先核对。':stale?'项目已变化，请复制保留笔记并重新打开。':error;
+  const alert=onRecover?error||'提交结果尚未确认，请先核对。':stale?'项目已变化，请保留草稿并重新打开。':
+    creating&&!canCreate?'请回到原视图并恢复上级主题后再创建。':error;
   const shelf={snapshot,sourceTitle,onReveal:locate,disabled:locked};
-  return <dialog ref={dialog} role="dialog" aria-label="主题写作" className="writing-dialog" data-sources={showMaterial} data-reading={hasText&&browse}
+  return <dialog ref={dialog} role={pinned?'region':'dialog'} aria-label={pinned?'锁定编辑 · '+session.title:'主题写作'}
+    data-placement={item.placement} data-material={material} data-fields={detail} hidden={!visible}
+    onPointerDownCapture={floating?onRaise:undefined} onFocusCapture={floating?onRaise:undefined}
+    style={floating?{zIndex:level}:undefined} className="writing-dialog"  data-sources={showMaterial} data-reading={hasText&&browse}
     onCancel={event=>{event.preventDefault();close();}}
     onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}
     onKeyDown={event=>{
       event.stopPropagation();
+      if(pinned&&event.key==='Escape'&&!composing.current&&!event.nativeEvent.isComposing){
+        event.preventDefault();if(confirm)setConfirm(undefined);else close();return;
+      }
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'){
         event.preventDefault();if(!event.nativeEvent.isComposing&&!event.repeat&&!confirm&&!onRecover)void save();
       }
     }}>
+    {pinned&&<div {...frame.handle} inert={!!confirm}>
+      <strong title={session.title}>{session.title}</strong>
+      {dirty&&<span className="pinned-modified" aria-label="未保存的修改"/>}
+      <button type="button" onClick={()=>onPlace(floating?'docked':'floating')}>{floating?'停靠右侧':'浮动窗口'}</button>
+      <button type="button" title="收起窗口" aria-label="收起窗口" onClick={()=>onPlace('folded')}>−</button>
+      <button type="button" title="关闭" aria-label="关闭" disabled={locked} onClick={close}>×</button>
+    </div>}
     <header className="writing-header" inert={!!confirm}>
-      <h2>{session.title||'从原文提炼主题'}</h2>
-      {record&&hasText&&browse&&(session.summary||!!session.linked?.size)&&<button className="zoom-chip" type="button"
+      {!pinned&&<h2>{session.title||'从原文提炼主题'}</h2>}
+      {pinned&&<div className="pinned-pages">
+        <button type="button" aria-pressed={!detail&&!material} onClick={()=>{setShowFields(false);setMaterial(false);}}>笔记</button>
+        {properties&&!creating&&<button type="button" aria-pressed={detail} onClick={()=>{setShowFields(true);setMaterial(false);}}>属性</button>}
+        {showMaterial&&<button type="button" aria-pressed={material} onClick={()=>{setShowFields(false);setMaterial(value=>!value);}}>资料</button>}
+      </div>}
+      {record&&(!pinned||material)&&hasText&&browse&&(session.summary||!!session.linked?.size)&&<button className="zoom-chip" type="button"
         onClick={()=>setBrowse(false)}>主题资料</button>}
-      {record&&session.parentId&&<div role="group" aria-label="写入位置">
-        <button type="button" disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
-        <button type="button" disabled={locked} aria-pressed={creating} aria-label="提炼子主题" title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
+      {record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
+        <button type="button" hidden={pinned&&!creating} disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
+        <button type="button" disabled={locked||!canCreate} aria-pressed={creating} aria-label="提炼子主题" title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
           {selectedNote&&!creating?'从选段提炼子主题':'提炼子主题'}</button>
       </div>}
-      <button type="button" className="zoom-chip" disabled={saving} onClick={close}>关闭</button>
+      {!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')}>锁定编辑对象</button>}
+      {!pinned&&<button type="button" className="zoom-chip" disabled={locked} onClick={close}>关闭</button>}
     </header>
     <div className="writing-layout" inert={!!confirm}>
       {showMaterial&&<div className="writing-reference">
@@ -192,6 +248,7 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
           open={hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>}
       </div>}
       <section className="writing-sheet" aria-label="写作区">
+        {detail&&<fieldset disabled={locked} className="pinned-fields">{properties!(fields,changeField,prefix)}</fieldset>}
         {creating&&<>
           {!record&&config&&<div className="writing-placement">
             <label>图层<select value={layerId} aria-label="目标图层" disabled={locked}
@@ -210,12 +267,12 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
           value={savedNote} disabled={locked} choose={paragraph=>{
             setNote(paragraph);setName(excerptTitle(paragraph));setError('');nameInput.current?.focus();
           }}/>}
-        <div className="writing-label"><label htmlFor="topic-writing-note">主题笔记</label>
+        <div className="writing-label"><label hidden={detail} htmlFor={prefix+"-topic-writing-note"}>主题笔记</label>
           <span role="status">{saving?'保存中…':saved&&!dirty?'已保存':dirty?'未保存':''}</span></div>
-        <textarea ref={editor} id="topic-writing-note" value={note} readOnly={locked}
+        <textarea ref={editor} id={prefix+"-topic-writing-note"} value={note} hidden={detail} readOnly={locked}
           onSelect={event=>setSelectedNote(event.currentTarget.selectionEnd>event.currentTarget.selectionStart)}
           placeholder="写下你的观察、判断和疑问…" onChange={event=>{setNote(event.target.value);setSaved(false);setError('');}}/>
-        {!!allQuotes.length&&<div className="writing-shelf">
+        {!detail&&!!allQuotes.length&&<div className="writing-shelf">
           {!!basket.length&&<><h3>待保存引文 · {basket.length}</h3><Shelf {...shelf} items={basket} onRemove={remove}/></>}
           {!!previous.length&&<details open={!basket.length}><summary>已存引文 · {previous.length}</summary><Shelf {...shelf} items={previous}/></details>}
         </div>}
@@ -223,12 +280,13 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
         <footer>
           <span>{creating&&!record&&!basket.length?'请先收下选文':record&&!creating?'各图共享':record?'上级 · '+session.title:''}</span>
           <button type="button" className="primary" title="Ctrl / ⌘ + S" disabled={saving||(!ready&&!onRecover)}
-            onClick={()=>void save()}>{onRecover?'重试并核对保存':creating?record?'创建子主题':'创建主题':basket.length?textDirty?'保存笔记和引文':'保存引文':'保存笔记'}</button>
+            onClick={()=>void save()}>{onRecover?'重试并核对保存':creating?record?'创建子主题':'创建主题':fieldsDirty?textDirty||basket.length?'保存修改':'保存属性':basket.length?textDirty?'保存笔记和引文':'保存引文':detail&&!textDirty?'保存属性':'保存笔记'}</button>
         </footer>
       </section>
     </div>
+    {frame.grip}
     {confirm&&<div role="alertdialog" aria-label="未保存的写作" className="writing-confirm">
-      <strong>{confirm==='switch'?'放弃子主题草稿，保留选文？':'放弃未保存的笔记和选文？'}</strong>
+      <strong>{confirm==='switch'?'放弃子主题草稿，保留选文？':fieldsDirty?'放弃此窗口未保存的修改？':'放弃未保存的笔记和选文？'}</strong>
       <button type="button" autoFocus onClick={()=>setConfirm(undefined)}>返回写作</button>
       <button type="button" onClick={()=>{if(confirm==='switch'){setConfirm(undefined);changeTarget(false,true);}else onClose();}}>放弃修改</button>
     </div>}
