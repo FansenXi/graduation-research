@@ -140,10 +140,24 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
 }
 // Only an internally validated, deeply frozen list can prove its prefix on
 // the next publication. Bind its provenance as well as its receipt entries.
-const verifiedReceipts=new WeakMap<StoredReceipt[],string[]>();
+const verifiedReceipts=new WeakMap<readonly StoredReceipt[],string[]>();
 function rememberReceiptPrefix(state:State){
   if(state.untrustedRequestIds&&deeplyFrozen.has(state.receipts)&&deeplyFrozen.has(state.untrustedRequestIds))
     verifiedReceipts.set(state.receipts,state.untrustedRequestIds);
+}
+// Planning, publication and replay all query the same request. A miss
+// belongs to one exact, privately verified receipt list. A reload, append
+// or competing session has a different list, even at the same revision.
+// Keep only the last small ID, never the list, a request or a store.
+let lastMissing:WeakMap<readonly StoredReceipt[],string>|undefined;
+export function findHistoryReceipt(receipts:readonly StoredReceipt[],requestId:string){
+  if(typeof requestId==='string'&&lastMissing?.get(receipts)===requestId)return;
+  for(let i=0;i<receipts.length;i++){
+    const receipt=receipts[i]!;
+    if(receipt.requestId===requestId)return receipt;
+  }
+  if(verifiedReceipts.has(receipts)&&typeof requestId==='string'&&requestId.length<=256)
+    lastMissing=new WeakMap([[receipts,requestId]]);
 }
 interface EnvelopeOptions {compact?:boolean;fragments?:boolean;previous?:StoredReceipt[];}
 function planSessionEnvelope(state:State,{compact=false,fragments=compact,previous}:EnvelopeOptions={}){
@@ -883,7 +897,7 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
-  if(current.receipts.some(item=>item.requestId===saved.requestId))throw Error('history request ID already exists');
+  if(findHistoryReceipt(current.receipts,saved.requestId))throw Error('history request ID already exists');
   // Bind both exact envelopes and the whole request, including extension
   // fields, opaque JSON key order and the focus owner. A different publication
   // follows the normal path. Checkpoints and copies always resolve afresh.
@@ -926,7 +940,7 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
         const actualDigest=await digest(current.serialized);
         if(records.get(saved.workspaceId)!==current)continue;
         unchanged();
-        const receipt=current.state.receipts.find(item=>item.requestId===saved.requestId);
+        const receipt=findHistoryReceipt(current.state.receipts,saved.requestId);
         if(receipt&&current.state.untrustedRequestIds?.includes(saved.requestId))return {status:'result-unknown',currentSerialized:current.serialized};
         if(receipt)return receipt.requestDigest===saved.requestDigest?
           {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:current.serialized}:
@@ -1017,7 +1031,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
           return shared;
         }) as HistoryAction}:input;
       const requestDigest=await digest(canonical(saved));
-      const receipt=base.state.receipts.find(item=>item.requestId===saved.requestId);
+      const receipt=findHistoryReceipt(base.state.receipts,saved.requestId);
       if(receipt){
         if(base.state.untrustedRequestIds?.includes(saved.requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(receipt.requestDigest!==requestDigest)throw Error('history request ID was reused with different content');
@@ -1048,7 +1062,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const hint=inspection??(supplied===plan.base?reads.get(session):undefined);
       reads.delete(session);
       const authority=await current(plan.base.state.workspaceId,plan.base,hint,capturedPreview.requestId);
-      const previous=authority.state.receipts.find(item=>item.requestId===capturedPreview.requestId);
+      const previous=findHistoryReceipt(authority.state.receipts,capturedPreview.requestId);
       const baseDigest=await sessionDigest(plan.base.state,plan.base.serialized);
       if(previous){
         const replay=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,

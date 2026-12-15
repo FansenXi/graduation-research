@@ -5,6 +5,7 @@ import {cp,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
+import {findHistoryReceipt} from '../../dist/workspace-commands/src/workspace-history.js';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 import {readFrame} from '../../tools/history-journal.mjs';
 
@@ -112,4 +113,51 @@ test('a generic receipt cannot satisfy an external publication with the same und
   assert.equal((await store.compareAndSwap({...sent,external})).status,'request-conflict');
   assert.equal((await store.compareAndSwap(sent)).status,'replayed');
   assert.equal((await store.inspectReceipt(sent.requestId)).external,undefined);
+});
+
+test('absence of a request is scoped to the exact immutable generation, including after a checkpoint or a peer write',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-receipt-scope-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const dir=join(root,'history'),workspaceId='same-document',requestId='复核-🚀';
+  const store=createNodeWorkspaceHistoryStore(dir,{compactHistory:true});
+  const peer=createNodeWorkspaceHistoryStore(dir,{compactHistory:true});
+  const api=createWorkspaceHistoryApi({...peer,compareAndSwap:input=>peer.compareAndSwap({...input,
+    external:{requestId:input.requestId,digest:hash('external '+input.requestId)}})});
+  let session=await api.startWorkspaceSession(workspaceId,fixture);
+  const publish=async id=>{
+    const row=structuredClone(session.workspace.records[0]);
+    row.fields.name=id;
+    const action={kind:'edit',operations:[{type:'record.upsert',expectedRevision:row.revision??0,value:row}]};
+    const plan=await api.prepareHistoryAction(session,{workspaceId,expectedRevision:session.revision,requestId:id,action});
+    session=(await api.commitHistoryAction(session,plan)).session;
+  };
+  await publish('first');
+  const original=(await store.inspect()).inspection.receipts;
+  assert.equal(findHistoryReceipt(original,requestId),undefined);
+  assert.ok(store.commitCandidate(workspaceId,1,requestId));
+  const metadata='checkpoint-only';
+  assert.equal((await store.inspectReceipt(metadata)).recorded,false);
+  await peer.checkpoint({name:'手稿',expectedRevision:1,requestId:metadata});
+  assert.equal((await store.inspectReceipt(metadata)).recorded,true);
+  const hint=store.commitCandidate(workspaceId,1,requestId);
+  assert.ok(hint);
+  await publish(requestId);
+  assert.equal(store.reuseRead(workspaceId,hint,requestId),undefined);
+  const seen=await store.inspectReceipt(requestId);
+  assert.equal(seen.recorded,true);
+  assert.equal(seen.external.digest,hash('external '+requestId));
+  assert.equal(seen.external.committedRevision,2);
+  assert.equal(store.commitCandidate(workspaceId,2,requestId),undefined);
+  assert.equal(findHistoryReceipt(original,requestId),undefined);
+  const updated=(await store.inspect()).inspection.receipts;
+  assert.equal(findHistoryReceipt(updated,requestId).committedRevision,2);
+  assert.equal(findHistoryReceipt(updated,'first').committedRevision,1);
+});
+
+test('caller-owned receipt rows never qualify for a remembered miss, even under a frozen list',()=>{
+  const row={requestId:'before',requestDigest:hash('request'),committedRevision:1};
+  const items=Object.freeze([row]);
+  assert.equal(findHistoryReceipt(items,'after'),undefined);
+  row.requestId='after';
+  assert.equal(findHistoryReceipt(items,'after'),row);
 });

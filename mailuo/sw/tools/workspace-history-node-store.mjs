@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {activateHistoryCache,compactWireBytesForStore,expandStoredHistory,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {activateHistoryCache,compactWireBytesForStore,expandStoredHistory,findHistoryReceipt,isPublishingHistoryRequest,pinHistoryForStore,inspectHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {historyGraphLimit,largeHistorySpace} from '../dist/workspace-commands/src/history-cache-space.js';
 import {compactHeader,createStoreHistoryFootprint,packRecord,prepareStoreFrame,readFrame,writeFrame} from './history-journal.mjs';
 import {createReceiptByteIndex} from './history-receipt-bytes.mjs';
@@ -277,11 +277,14 @@ export async function matchesCatalogHistory(directory,chain){
 
 // Match the entire request namespace without materializing checkpoints.
 function receiptInfo({record,inspection},requestId){
-  const external=record.externalReceipts?.find(item=>item.requestId===requestId);
+  // Cold validation proves that every external or untrusted request has
+  // a session receipt. Checkpoint IDs live in a separate namespace.
+  const receipt=findHistoryReceipt(inspection.receipts,requestId);
+  const external=receipt&&record.externalReceipts?.find(item=>item.requestId===requestId);
   return {workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
-    external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId)||
+    external:external&&clone(external),recorded:!!receipt||
       record.metadataReceipts.some(item=>item.requestId===requestId),
-    untrusted:inspection.untrustedRequestIds.includes(requestId)};
+    untrusted:!!receipt&&inspection.untrustedRequestIds.includes(requestId)};
 }
 
 // An error reading the initial CAS baseline precedes any publication.
@@ -354,13 +357,14 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         unchanged();
         if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
         if(record.metadataReceipts.some(item=>item.requestId===saved.requestId))return {status:'request-conflict',currentSerialized:record.serialized};
-        const receipt=inspection.receipts.find(item=>item.requestId===saved.requestId);
-        const external=(record.externalReceipts??[]).find(item=>item.requestId===saved.requestId);
+        const receipt=findHistoryReceipt(inspection.receipts,saved.requestId);
         if(receipt&&inspection.untrustedRequestIds.includes(saved.requestId))return {status:'result-unknown',currentSerialized:record.serialized};
-        if(saved.external&&receipt&&saved.external.digest!==external?.digest)return {status:'request-conflict',currentSerialized:record.serialized};
-        if(receipt)return receipt.requestDigest===saved.requestDigest?
-          {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized}:
-          {status:'request-conflict',currentSerialized:record.serialized};
+        if(receipt){
+          const external=saved.external&&record.externalReceipts?.find(item=>item.requestId===saved.requestId);
+          if(receipt.requestDigest!==saved.requestDigest||saved.external&&saved.external.digest!==external?.digest)
+            return {status:'request-conflict',currentSerialized:record.serialized};
+          return {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized};
+        }
         if(inspection.revision!==saved.expectedRevision||inspection.digest!==saved.expectedDigest)return {status:'stale',currentSerialized:record.serialized};
         const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
         unchanged();
@@ -418,7 +422,7 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         const {record,inspection,image}=await readLatest(root,compactHistory);
         const requestDigest=digest(JSON.stringify(['checkpoint',record.workspaceId,expectedRevision,requestId,name]));
         if(inspection.untrustedRequestIds.includes(requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
-        if(inspection.receipts.some(item=>item.requestId===requestId))throw Error('history request ID was reused with different content');
+        if(findHistoryReceipt(inspection.receipts,requestId))throw Error('history request ID was reused with different content');
         const receipt=record.metadataReceipts.find(item=>item.requestId===requestId);
         if(receipt){if(receipt.digest!==requestDigest)throw Error('history request ID was reused with different content');
           const saved=record.checkpoints.find(item=>item.id===receipt.checkpointId);return {checkpoint:{id:saved.id,name:saved.name,revision:saved.revision,digest:saved.digest,createdAt:record.version===1?null:saved.createdAt},revision:inspection.revision,replayed:true}}
