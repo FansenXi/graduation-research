@@ -2,7 +2,7 @@
 
 ## 2026-12-15 · 原文对照、主题写作和提炼
 
-[操作规范](docs/编辑器功能与交互规范.md)介绍从来源和笔记两条路径创建主题、并排查阅与续写。[技术决策](DECISIONS.md)记录笔记归属、引文和事务边界。[项目状态](PROJECT_STATUS.md)、[交互复验](INTERACTION_ACCEPTANCE.md)与[测试报告](TEST_REPORT.md)区分当前实现、试用反馈和自动化验证。[研究资料](RESEARCH_SOURCES.md)说明牛顿原件、模拟材料与试作副本的区别。[后续任务](TASKS.md)列出待验证的创作体验和性能问题。
+[操作规范](docs/编辑器功能与交互规范.md)介绍从来源和笔记两条路径创建主题、并排查阅与续写。[技术决策](DECISIONS.md)记录笔记与引文的归属、保存范围和云端草稿的设计方向。[项目状态](PROJECT_STATUS.md)、[交互复验](INTERACTION_ACCEPTANCE.md)与[测试报告](TEST_REPORT.md)区分当前实现、试用反馈和自动化验证。[研究资料](RESEARCH_SOURCES.md)说明牛顿原件、模拟材料与试作副本的区别。[后续任务](TASKS.md)列出待验证的创作体验和性能问题。
 
 ## 2026-12-15 · 从大纲建图与原文摘引
 
