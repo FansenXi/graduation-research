@@ -178,6 +178,10 @@ export async function run({page,step,button,openProject,dir}){
   const impact=dialog('关系参与者影响'),save=button('保存参与者',form);
   const recipient=impact.getByLabel('通信 · 收件人 · 乙');
   const confirm=button('确认修改',impact);
+  let participantCommits=0;
+  page.on('request',request=>{
+    if(new URL(request.url()).pathname.endsWith('/commit-participants'))participantCommits++;
+  });
   await step('点选原信，移除唯一收件人，核对必填角色约束',async()=>{
     await clickLine(cited.workspace);
     await button('编辑该关系',panel).click();
@@ -205,11 +209,13 @@ export async function run({page,step,button,openProject,dir}){
   await step('取消影响确认，检查草稿保留丙，返回后明确选择暂不显示',async()=>{
     await button('取消',impact).click();
     await button('移除收件人「丙」',form).waitFor();
-    assert.deepEqual((await download('取消换收件人')).workspace,cited.workspace);
+    assert.equal(participantCommits,0,'取消影响确认只保留草稿');
+    assert.ok(await button('下载副本').isDisabled(),'草稿未提交时不能导出');
     await save.click();
     assert.ok(await confirm.isDisabled());
     await recipient.selectOption({label:'此处暂不显示'});
     assert.ok(await confirm.isEnabled());
+    assert.equal(participantCommits,0,'选择分支显示方式时不能提交');
     await recipient.selectOption({label:'请选择'});
     assert.ok(await confirm.isDisabled(),'清空选择后不能沿用上一次决定');
     await recipient.selectOption({label:'此处暂不显示'});
@@ -219,6 +225,7 @@ export async function run({page,step,button,openProject,dir}){
   await step('确认换人，核对通信层只有发件人分支，原文及引文逐项不变',async()=>{
     await confirm.click();
     await impact.waitFor({state:'hidden'});
+    assert.equal(participantCommits,1,'确认后仅提交一次');
     await button('关闭编辑面板').click();
     changed=await download('换收件人');
     const expected=structuredClone(cited.workspace),[relation]=expected.relations;
