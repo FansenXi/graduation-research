@@ -819,8 +819,7 @@ function transactionInput(document:PortablePackV3):TransactionInput{
 function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,options:{preview?:boolean}={},
   imported?:TransactionInput,history=false):PreparedWorkspace{
   // The validated document belongs exclusively to this preparation.
-  // Graph and view editors replace rows. Only schema publication and
-  // semantic display synchronization mutate nested output structures.
+  // Graph, schema and view editors replace changed rows and collections.
   const workspace=imported&&'snapshot' in imported?{...input}:structuredClone(input);
   const source:TransactionInput=imported??importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const {views}=source;
@@ -881,8 +880,7 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
     op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'?[op.relationId]:[]));
   if(semanticIds.size){
     if(viewOperations.length)throw Error('关系语义与图层显示将同步更新，请单独提交其他视图修改。');
-    if(workspace.views===input.views)workspace.views=structuredClone(input.views);
-    synchronizeSemanticViews(input,workspace,before,after,semanticIds,changes);
+    synchronizeSemanticViews(input,workspace,before,after,semanticIds,changes,history);
   }
   if(viewOperations.length){
     const implicit=views.length===0;

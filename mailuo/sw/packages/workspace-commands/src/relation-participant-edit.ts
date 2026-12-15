@@ -1,7 +1,8 @@
 import type {RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,checkAuthoredDisplay,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,checkAuthoredDisplay} from '../../view-engine/src/index.js';
 import type {WorkspaceOperation} from './index.js';
 import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
+import {structuralDisplay} from './structural-binding-analysis.js';
 import {sameValue} from './value-equality.js';
 
 export interface ParticipantImpact {
@@ -24,14 +25,16 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
     removed.set(role,(previous.roles[role]??[]).filter(id=>!(draft.roles[role]??[]).includes(id)));
     added.set(role,(draft.roles[role]??[]).filter(id=>!(previous.roles[role]??[]).includes(id)));
   }
-  const impacts:ParticipantImpact[]=[],operations:WorkspaceOperation[]=[{type:'relation.upsert',expectedRevision:previous.revision??0,value:structuredClone(draft)}];
+  const replacement=structuredClone(draft);
+  const impacts:ParticipantImpact[]=[],operations:WorkspaceOperation[]=[{type:'relation.upsert',expectedRevision:previous.revision??0,value:replacement}];
   let ready=true;
   if(![...removed.values()].some(ids=>ids.length))return {impacts,operations,ready};
   for(const view of raw.views){
-    const inspected=inspectAuthoredDisplay(view);
-    if(inspected.status==='occupied')throw Error('有视图的显示内容无法核验，请先处理该视图。');
-    if(inspected.status!=='authored')continue;
-    const config=structuredClone(inspected.config);let changed=false;
+    if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))continue;
+    const config=structuralDisplay(view);
+    if(!config)throw Error('有视图的显示内容无法核验，请先处理该视图。');
+    if(!config.relationDisplays.some(display=>display.relationId===draft.id))continue;
+    let changed=false;
     const displays=config.relationDisplays.flatMap(display=>{
       if(display.relationId!==draft.id)return [display];
       let touched=false;
@@ -50,7 +53,7 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
           const kind=candidates.length?'choice':'remove';
           impacts.push({key,viewId:view.id,viewName:name(view.label,view.id),layerId:node.layerId,
             layerName:name(config.layers.find(layer=>layer.id===node.layerId)?.name,node.layerId),displayId:display.id,branchId:branch.id,
-            role:branch.role,participantId:branch.participantId,kind,targets});
+            role:branch.role,participantId:branch.participantId,kind,targets:structuredClone(targets)});
           if(kind==='choice'){
             if(!Object.hasOwn(choices,key)){ready=false;return [branch];}
             const choice=choices[key];
@@ -65,20 +68,25 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
       return [];
     });
     if(!changed)continue;
-    const edits:{type:'view.setting';key:string;value:unknown}[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...config,relationDisplays:displays}}];
+    // Only the public plan needs its own mutable copy of a replacement.
+    const edits:{type:'view.setting';key:string;value:unknown}[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,
+      value:structuredClone({...config,relationDisplays:displays})}];
     operations.push({type:'view.edit',viewId:view.id,operations:edits});
   }
-  if(ready){
-    const candidate=structuredClone(raw);
-    candidate.relations=candidate.relations!.map(item=>item.id===draft.id?structuredClone(draft):item);
+  if(ready&&operations.length>1){
+    // Structural planning reads the whole candidate for opaque references.
+    // Only the top-level styles slot of an edited view can be replaced.
+    const candidate={...raw,relations:raw.relations.map(item=>item.id===draft.id?replacement:item),views:raw.views.slice()};
     for(const op of operations)if(op.type==='view.edit'){
-      const view=candidate.views!.find(item=>item.id===op.viewId)!;
+      const index=candidate.views.findIndex(item=>item.id===op.viewId);
+      const view={...candidate.views[index]};
+      candidate.views[index]=view;
       for(const edit of op.operations)if(edit.type==='view.setting')(view as Record<string,unknown>)[edit.key]=structuredClone(edit.value);
     }
     for(const op of operations)if(op.type==='view.edit'){
       const plan=planStructuralViewChange(raw as Record<string,unknown>,candidate as Record<string,unknown>,op.viewId);
       if(plan.blockers.length)throw new StructuralDependencyError(plan);
-      const view=candidate.views!.find(item=>item.id===op.viewId)!,oldView=raw.views!.find(item=>item.id===op.viewId)!;
+      const view=candidate.views.find(item=>item.id===op.viewId)!,oldView=raw.views.find(item=>item.id===op.viewId)!;
       if(!sameValue(view[AUTHORED_STYLES_KEY],oldView[AUTHORED_STYLES_KEY]))
         op.operations.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:structuredClone(view[AUTHORED_STYLES_KEY])});
     }

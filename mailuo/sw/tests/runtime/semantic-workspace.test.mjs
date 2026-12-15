@@ -27,6 +27,28 @@ async function fixture(){
   return migrateWorkspaceV2ToV3(input);
 }
 
+test('semantic staging checks but does not duplicate unrelated views, and public results are detached',async t=>{
+  const w=await fixture(),other=structuredClone(w.views[0]);
+  other.id='unrelated';other.authoredDisplay.relationDisplays=[];
+  other.authoredDisplay.marker='unrelated';w.views.unshift(other);
+  const before=structuredClone(w),clone=globalThis.structuredClone;
+  const copies=[];
+  t.mock.method(globalThis,'structuredClone',value=>{
+    if(value?.marker==='unrelated'||value?.authoredDisplay?.marker==='unrelated'||
+      Array.isArray(value)&&value[0]?.authoredDisplay?.marker==='unrelated')copies.push(value);
+    return clone(value);
+  });
+  const {workspace,changes}=await prepareVersionedWorkspaceBatch(w,[add]);
+  assert.deepEqual(changes.map(c=>c.kind),['relation','view']);
+  assert.deepEqual(workspace.views[0],other);
+  workspace.views[0].authoredDisplay.layers[0].name='edited';
+  workspace.views[1].authoredDisplay.nodeDisplays[0].position.x=300;
+  assert.deepEqual(changes[1].before.value,w.views[1]);
+  assert.deepEqual(changes[1].after.value.authoredDisplay.nodeDisplays,w.views[1].authoredDisplay.nodeDisplays);
+  assert.deepEqual(w,before);
+  assert.equal(copies.length,0);
+});
+
 test('semantic edits stage both layers, preserve branch identities, update the compatibility mirror and clean removed styles',async()=>{
   const base=await fixture(),before=structuredClone(base);
   const preview=await prepareVersionedWorkspaceBatch(base,[add],{preview:true});
