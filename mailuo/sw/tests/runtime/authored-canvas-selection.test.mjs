@@ -5,7 +5,8 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
-const bundle=await build({bundle:true,platform:'browser',write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'},
+const bundle=await build({bundle:true,platform:'browser',write:false,format:'iife',define:{
+ 'process.env.NODE_ENV':'"production"','import.meta.url':'"https://example.invalid/useAuthoredCanvas.js"'},
  plugins:[{name:'observe-composition',setup(api){
   api.onLoad({filter:/spatial-engine[\\/]src[\\/]authored-spatial\.ts$/},async({path})=>{
    const source=await readFile(path,'utf8');
@@ -31,9 +32,10 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   function App(){
    const {selectedHiddenLayers,editNodeDisplayIdsByLayer}=planEditDisplayFocus(
      current.workspace.view.authoredDisplay,current.selected?[{recordId:current.selected,nodeDisplayId:current.display}]:[]);
-   const {scene,error}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
+   const {scene,error,prepareAutomatic}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
      undefined,selectedHiddenLayers,current.filter??editNodeDisplayIdsByLayer,undefined,new Set());
    React.useLayoutEffect(()=>{
+    window.prepareAutomatic=prepareAutomatic;
     window.samples.push({ready:!!scene,error,count:scene?.graph.nodes.filter(x=>x.kind==='record').length,
      selected:scene?.projection.nodes.filter(x=>x.state==='selected').map(x=>x.nodeDisplayId),
      graphShared:!!scene&&!!prior&&scene.graph===prior.graph,positionsShared:!!scene&&!!prior&&scene.positions===prior.positions,
@@ -64,6 +66,49 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   };
   window.changeScope=()=>{current={...current,scope:'two'};render();};
  `},
+});
+
+test('automatic layout can start without idle frames and ignores a superseded canvas',async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+ try{
+  const page=await browser.newPage();page.setDefaultTimeout(6000);
+  await page.setContent('<div id="app"></div>');await page.addScriptTag({content:bundle.outputFiles[0].text});
+  const result=await page.evaluate(async data=>{
+   const pending=new Map(),jobs=window.layoutJobs=[];
+   let next=0;
+   window.requestIdleCallback=(callback,options)=>{
+    pending.set(++next,{callback,timeout:options?.timeout});return next;
+   };
+   window.cancelIdleCallback=id=>pending.delete(id);
+   window.Worker=class{
+    postMessage(_,[port]){this.port=port;port.onmessage=({data})=>jobs.push(data.task.config);}
+    terminate(){this.port.close();}
+   };
+   window.init(data);
+   const discard=window.prepareAutomatic('layer:letters');
+   discard();
+   const cancelled=pending.size===0;
+   window.prepareAutomatic('layer:letters');
+   const starved=()=>{
+    const {callback,timeout}=pending.get(next);
+    pending.delete(next);
+    if(timeout>0&&timeout<=50)callback({didTimeout:true,timeRemaining:()=>0});
+    return timeout;
+   };
+   window.moveDisplay();
+   starved();
+   window.prepareAutomatic('layer:people');
+   const timeout=starved();
+   return {cancelled,timeout};
+  },fixture);
+  assert.equal(result.cancelled,true);
+  assert.ok(result.timeout>0&&result.timeout<=50,'a busy page needs a bounded wait for the layout worker');
+  await page.waitForFunction(()=>window.layoutJobs.length);
+  const jobs=await page.evaluate(()=>window.layoutJobs);
+  assert.equal(jobs.length,1);
+  assert.equal(jobs[0].nodeDisplays.find(node=>node.id==='node:a:letters').position.x,47);
+  assert.ok(jobs[0].nodeDisplays.filter(node=>node.layerId==='layer:people').every(node=>!node.position));
+ }finally{await browser.close();}
 });
 
 test('React selection reuses only the current projection and visibility or scope changes recompute it',async()=>{

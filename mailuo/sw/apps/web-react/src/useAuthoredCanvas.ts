@@ -151,13 +151,13 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     if(!owner||!window.requestIdleCallback||!source||!scope||source.scope!==scope||source.plan!==request?.plan)return;
     const {token}=request;
     let entry:typeof preview.current;
-    // Give the confirmation dialog and pending input priority. If the user
-    // already committed another plan, there is nothing to predict.
+    // Give the dialog and pending input priority, but don't depend on another
+    // frame or pointer event to start the worker on an otherwise still page.
     const idle=window.requestIdleCallback(()=>{
       if(committed.current!==source||channel.current!==owner)return;
       const prepared=owner.prepareAutomatic(source,layerId);
       if(prepared)preview.current=entry={scope,token,prepared};
-    });
+    },{timeout:32});
     return ()=>{
       window.cancelIdleCallback(idle);
       if(preview.current===entry)preview.current=undefined;
