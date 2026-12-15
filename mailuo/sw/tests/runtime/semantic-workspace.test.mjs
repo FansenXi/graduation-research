@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 import {convertWorkspaceToCurrentProject} from '../../dist/project-files/src/project-codec.js';
 import {decodeWorkspaceV3,migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
-import {prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
+import {createWorkspaceHistoryApi,prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
 
 const relationId='relation:letter',primary='legacy-relation:'+relationId;
@@ -26,6 +26,39 @@ async function fixture(){
   for(const display of config(input).relationDisplays)display.branches=display.branches.filter(branch=>branch.role!=='author');
   return migrateWorkspaceV2ToV3(input);
 }
+
+test('semantic history borrows only its verified base and preserves branch styles through removal and undo',async t=>{
+  const initial=await fixture(),api=createWorkspaceHistoryApi();
+  initial.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{
+    displays:[{displayId:config(initial).relationDisplays[0].id,branches:[{branchId:'sender',style:{color:'#ee5500'}}]}]}};
+  initial.views[0].positions['person:a'].note='author coordinate metadata';
+  let session=await api.startWorkspaceSession('semantic-history',initial);
+  const snapshots=[structuredClone(initial)];
+  const stringify=JSON.stringify,reads=[];
+  t.mock.method(JSON,'stringify',(value,...args)=>{
+    if(value===session.workspace)reads.push(session.revision);
+    return stringify(value,...args);
+  });
+  const apply=async action=>{
+    const plan=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:randomUUID(),action});
+    session=(await api.commitHistoryAction(session,plan)).session;
+  };
+  for(const op of [add,drop(primary,1)]){
+    const before=session.workspace;
+    const expected=await prepareVersionedWorkspaceBatch(structuredClone(before),[op]);
+    await apply({kind:'edit',operations:[structuredClone(op)]});
+    assert.deepEqual(before,snapshots.at(-1));
+    assert.deepEqual(session.workspace,expected.workspace);
+    assert.equal(session.workspace.views[1],before.views[1]);
+    assert.ok(Object.isFrozen(config(session.workspace).relationDisplays[0].branches));
+    snapshots.push(expected.workspace);
+  }
+  assert.deepEqual(reads,[],'a verified history input must not be serialized again to stage a semantic edit');
+  assert.deepEqual(session.workspace.views[0].authoredStyles.edge.displays[0].branches,[]);
+  for(const [kind,i] of [['undo',1],['undo',0],['redo',1],['redo',2]]){
+    await apply({kind});assert.deepEqual(session.workspace,snapshots[i]);
+  }
+});
 
 test('semantic staging checks but does not duplicate unrelated views, and public results are detached',async t=>{
   const w=await fixture(),other=structuredClone(w.views[0]);

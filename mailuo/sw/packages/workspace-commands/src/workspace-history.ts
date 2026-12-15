@@ -580,6 +580,9 @@ const pendingBatchSources=new WeakMap<object,{source:Workspace;current:Workspace
 // These implementations replace edited rows without mutating shared data.
 // New commands keep the full source capture until their writes are audited.
 const copyOnWriteEdits=new Set(['record.upsert','relation.upsert','source.upsert','topic.edit','branch.copy',
+  // Semantic synchronization replaces affected views before cleaning their
+  // branch styles. It never writes into the session's checked display arrays.
+  'relation.semantic.upsert','relation.semantic.remove',
   'schema.publish','schema.relation.publish','project.preference.canvas-link-type','project.preference.schema-drop-reminder',
   'view.edit','view.style.set','view.style.clear','view.style.rule.set','view.style.rule.remove']);
 export function consumeHistoryBatchSource(workspace:unknown,operations:unknown){
