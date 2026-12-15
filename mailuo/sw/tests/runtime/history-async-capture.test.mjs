@@ -157,6 +157,30 @@ test('publishing types with a record, a view edit and preferences isolates the p
   assert.deepEqual((await commands.inspectWorkspaceHistorySession(api.serializeWorkspaceSession(redone))).workspace,expected);
 });
 
+test('editing visibility does not run a second full document pass for untouched legacy positions',async t=>{
+  const workspace=await initial(),api=commands.createWorkspaceHistoryApi(),workspaceId='history:test';
+  const view=workspace.views[0],id=workspace.records[0].id;
+  view.positions[id]={x:2,y:3,vendor:{label:'legacy'}};
+  const session=await api.startWorkspaceSession(workspaceId,workspace);
+  const layer=view.authoredDisplay.layers[0],edits=[{type:'layer.visibility.set',id:layer.id,visible:!layer.visible}];
+  const input={...request(workspace),action:{kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:edits}]}};
+  const text=JSON.stringify;
+  let encodes=0;
+  t.mock.method(JSON,'stringify',(v,...args)=>{
+    // The final frozen workspace still gets a fingerprint. Intermediate
+    // encodes would force a full document parse before that validation.
+    if(v?.format==='mailuo-workspace'&&v?.formatVersion==='0.5.3'&&v.id===workspace.id&&!Object.isFrozen(v))encodes++;
+    return text(v,...args);
+  });
+  const plan=await api.prepareHistoryAction(session,input);
+  assert.equal(encodes,0);
+  const committed=await api.commitHistoryAction(session,plan);
+  const expected=structuredClone(workspace);
+  expected.views[0].authoredDisplay.layers[0].visible=!layer.visible;
+  assert.deepEqual(committed.session.workspace,expected);
+  assert.deepEqual(session.workspace,workspace);
+});
+
 test('only a frozen history preview shares view rows, including after restored position metadata',async()=>{
   const workspace=await initial(),api=commands.createWorkspaceHistoryApi(),workspaceId='history:test';
   const view=workspace.views[0],id=workspace.records[0].id;

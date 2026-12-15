@@ -192,28 +192,34 @@ function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
   }
   return operationsCopy;
 }
-function retainPositionMetadata(before:JsonObject,prepared:any,operations:unknown):void{
+// A renamed layer or a synchronized semantic display can replace a view while
+// retaining every legacy position. Only an actual replacement needs a second
+// validation before writing back metadata from the original coordinates.
+function planPositionMetadata(before:JsonObject,prepared:any,operations:unknown):(()=>void)|undefined{
+  if(before.views===prepared.workspace.views)return;
   const originals=new Map<string,any>((before.views??[]).map((view:any)=>[view.id,view]));
   const removed=new Set();
   if(Array.isArray(operations))for(const batch of operations){
     if(batch?.type!=='view.edit'||!Array.isArray(batch.operations))continue;
     for(const op of batch.operations)if(op?.type==='position.remove')removed.add(JSON.stringify([batch.viewId,op.id]));
   }
+  const updates:{view:JsonObject;old:JsonObject;keys:string[]}[]=[];
   for(const view of prepared.workspace.views??[]){
     const old=originals.get(view.id);
-    if(!old||old===view||!object(old.positions)||!object(view.positions))continue;
-    let restored=false;
-    for(const [id,position] of Object.entries(view.positions)){
-      if(!removed.has(JSON.stringify([view.id,id]))&&object(position)&&object(old.positions[id])&&position!==old.positions[id]){
-        view.positions[id]=retainUnknownFields(old.positions[id],position,new Set(['x','y']));
-        restored=true;
-      }
-    }
-    // Without any restored position the change already owns the edited view.
-    if(!restored)continue;
-    const change=prepared.changes.find((item:any)=>item.kind==='view'&&item.id===view.id);
-    if(change?.after?.present&&change.after.value!==view)change.after.value=structuredClone(view);
+    if(!old||old.positions===view.positions||!object(old.positions)||!object(view.positions))continue;
+    const keys=Object.keys(view.positions).filter(id=>view.positions[id]!==old.positions[id]&&
+      object(view.positions[id])&&object(old.positions[id])&&(!removed.size||!removed.has(JSON.stringify([view.id,id]))));
+    if(keys.length)updates.push({view,old,keys});
   }
+  if(!updates.length)return;
+  return ()=>{
+    const known=new Set(['x','y']);
+    for(const {view,old,keys} of updates){
+      for(const id of keys)view.positions[id]=retainUnknownFields(old.positions[id],view.positions[id],known);
+      const change=prepared.changes.find((item:any)=>item.kind==='view'&&item.id===view.id);
+      if(change?.after?.present&&change.after.value!==view)change.after.value=structuredClone(view);
+    }
+  };
 }
 function guardCitationReferences(before:JsonObject,after:JsonObject,deletionPreviews:any[]=[]):void{
   const sets=(workspace:JsonObject,key:string)=>new Set((workspace[key]??[]).map((item:any)=>item?.id));
@@ -393,7 +399,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     requireJsonValue(operations,'operations');
     const prepared=prepareWorkspaceBatch(workspace,retainOperationData(workspace,operations),options);
     if(prepared.blocked)return {...prepared,workspace:structuredClone(workspace)};
-    retainPositionMetadata(workspace,prepared,operations);
+    planPositionMetadata(workspace,prepared,operations)?.();
     guardCitationReferences(workspace,prepared.workspace,prepared.deletionPreviews);
     importWorkspaceJson(requireJsonValue(prepared.workspace),'local.workspace');
     return prepared;
@@ -414,19 +420,18 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
     const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)&&op.type!=='project.preference.schema-drop-reminder'&&op.type!=='project.preference.canvas-link-type'):operations;
     let prepared:any;
-    if(Array.isArray(otherOps)&&otherOps.length===0&&(resourceOps.length||preferenceOps.length||linkTypeOps.length)){
+    const metadataOnly=Array.isArray(otherOps)&&otherOps.length===0&&(resourceOps.length||preferenceOps.length||linkTypeOps.length);
+    if(metadataOnly){
       prepared={workspace:structuredClone(raw),changes:[]};
     }else{
       const retained=retainOperationData(raw,otherOps);
       assertPreservableJson(retained,'operations');
       prepared=await prepareV3(raw,retained,options,!!finishHistory);
-      // A second validation is needed only when another step can overwrite
-      // part of the staged document before final publication.
-      if(!prepared.blocked&&(resourceOps.length||preferenceOps.length||linkTypeOps.length||
-         prepared.workspace.views!==raw.views&&prepared.workspace.views?.some((view:any)=>object(view.positions)&&Object.keys(view.positions).length)))
-        await validateWorkspaceJson(JSON.stringify(prepared.workspace),'0.5.3');
     }
     if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
+    const restorePositions=planPositionMetadata(raw,prepared,operations);
+    if(!metadataOnly&&(resourceOps.length||preferenceOps.length||linkTypeOps.length||restorePositions))
+      await validateWorkspaceJson(JSON.stringify(prepared.workspace),'0.5.3');
     if(preferenceOps.length){
       const previous=raw.mailuoEditorPreferences;
       if(previous!==undefined&&(!object(previous)||previous.format!=='mailuo-editor-preferences'||previous.version!==1||
@@ -445,7 +450,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
       const next={...(previous??{format:'mailuo-editor-preferences',version:1}),defaultCanvasRelationTypeId:typeId};
       if(!sameValue(previous,next)){prepared.workspace.mailuoEditorPreferences=next;prepared.changes.push({kind:'project-preference',key:'defaultCanvasRelationTypeId',before:previous??null,after:next});}
     }
-    retainPositionMetadata(raw,prepared,operations);
+    restorePositions?.();
     if(resourceOps.length){
       const result=prepareCitationBatchV2({...prepared.workspace,formatVersion:'0.5.2'},resourceOps);
       prepared.workspace={...result.workspace,formatVersion:'0.5.3'};prepared.changes.push(...result.changes);
@@ -470,7 +475,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     :prepareWorkspaceBatch(legacyProjection,retainOperationData(raw,otherOps),options);
   if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
   prepared.workspace.formatVersion='0.5.2';
-  retainPositionMetadata(raw,prepared,operations);
+  planPositionMetadata(raw,prepared,operations)?.();
   guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
   if(resourceOps.length){
     const result=prepareCitationBatchV2(prepared.workspace,resourceOps);
