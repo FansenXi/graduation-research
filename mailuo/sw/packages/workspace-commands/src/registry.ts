@@ -238,7 +238,7 @@ const topicBase={viewId:identifier,displayId:identifier};
 const parentId={anyOf:[identifier,{type:'null'}]};
 const topicCommand=operation('topic.edit','Edit the hierarchy of displays in one authored view.', ['viewId','displayId','action'],{
   ...topicBase,action:{enum:['child','sibling','parent','collapse']},name:identifier,recordId:identifier,nodeId:identifier,
-  typeId:identifier,parentId,collapsed:{type:'boolean'},
+  typeId:identifier,note:{type:'string'},parentId,collapsed:{type:'boolean'},
 });
 export const topicExtractCommand=operation('topic.extract','Create a topic and bind one or more exact source quotations in one transaction.',
   ['viewId','layerId','parentId','recordId','nodeId','typeId','name','quotes'],{
@@ -258,7 +258,7 @@ export const topicCommands={
         properties:{name:identifier,recordId:identifier,nodeId:identifier,depth:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER}}}}}),
   'topic.edit':{...topicCommand,input:{...topicCommand.input,oneOf:[
     operation('topic.edit','',['action','name','recordId','nodeId','typeId'],{...topicBase,action:{enum:['child','sibling']},
-      name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier}).input,
+      name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier,note:{type:'string'}}).input,
     operation('topic.edit','',['action','parentId'],{...topicBase,action:{const:'parent'},parentId}).input,
     operation('topic.edit','',['action','collapsed'],{...topicBase,action:{const:'collapse'},collapsed:{type:'boolean'}}).input,
   ]}},
