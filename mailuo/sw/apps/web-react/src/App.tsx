@@ -104,6 +104,7 @@ import {useTopicTools} from './TopicTools';
 import {collapsedTopicDisplays} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
 import {canvasEditShortcut} from './canvas-edit-shortcuts';
+import {DisplayRemovalSummary} from './DisplayRemovalSummary';
 import {CanvasRenameDialog} from './CanvasRenameDialog';
 import {ProjectShelf} from './ProjectShelf';
 import {useDismissiblePopup} from './use-dismissible-popup';
@@ -5192,12 +5193,12 @@ function App(){
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
       {selectionDelete&&<section className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览">
-        <h2>{selectionDelete.mode==='display'?'移除选中显示':'删除共享节点'}</h2>
+        <h2>{selectionDelete.mode==='display'?'仅从图层移除':'删除共享节点'}</h2>
         <div className="graph-deletion-impact">
-          <p>选择了 {selectionDelete.displayIds.length} 处显示、{selectionDelete.recordIds.length} 个不同的共享节点。</p>
+          {selectionDelete.displayIds.length>1&&<p>选择了 {selectionDelete.displayIds.length} 处显示、{selectionDelete.recordIds.length} 个不同的共享节点。</p>}
           {selectionDelete.pending?<p>正在准备或提交，请稍候…</p>:selectionDelete.displayPreview?<>
-            <p>将移除选中的显示、{selectionDelete.displayPreview.displays.length} 处无剩余分支的关系显示、{selectionDelete.displayPreview.branches.length} 条关系分支和 {selectionDelete.displayPreview.transitions.length} 组层间对应。</p>
             <ul>{selectionDelete.displayPreview.nodes.map(node=><li key={node.id}>{referenceRecordNames.get(node.entityId)??'未命名节点'} · {layerName(node.layerId)}</li>)}</ul>
+            <DisplayRemovalSummary impact={selectionDelete.displayPreview} config={authoredConfig}/>
             {!!selectionDelete.displayPreview.branches.length&&<ul>{selectionDelete.displayPreview.branches.map(({displayId,branchId,relationId,layerId})=>{
               const display=authoredConfig?.relationDisplays.find(item=>item.id===displayId&&item.relationId===relationId);
               const branch=display?.branches.find(item=>item.id===branchId);
@@ -5207,7 +5208,6 @@ function App(){
               return <li key={JSON.stringify([displayId,branchId])}>{name} · {layerName(layerId)} · {role}</li>;
             })}</ul>}
             {!!selectionDelete.displayPreview.transitions.length&&<ul aria-label="将移除的层间对应">{selectionDelete.displayPreview.transitions.map(route=>{const label=(id:string)=>{const node=authoredConfig?.nodeDisplays.find(item=>item.id===id);return node?`${referenceRecordNames.get(node.entityId)??'未命名节点'} · ${layerName(node.layerId)}`:'找不到原显示';};return <li key={route.id}>{label(route.upperNodeDisplayId)} ↔ {label(route.lowerNodeDisplayId)}</li>;})}</ul>}
-            <p>移除 {selectionDelete.displayPreview.nodeStyles} 项节点局部样式、{selectionDelete.displayPreview.edgeStyles} 项关系显示样式和 {selectionDelete.displayPreview.branchStyles} 项分支样式。共享节点、关系、引文和来源保留。</p>
           </>:selectionDelete.sharedPreview?<>
             <p>将删除 {selectionDelete.recordIds.length} 个共享节点及其各处显示。已有来源和未删除节点保留。</p>
             {[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions].map((item,index)=><div key={item.recordId+index}>
