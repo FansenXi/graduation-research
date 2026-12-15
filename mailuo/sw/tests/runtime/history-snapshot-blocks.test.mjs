@@ -101,11 +101,22 @@ test('block compression has an inclusive input ceiling and never writes past the
   const raw=Buffer.alloc(32*mib+1,43),destination=Buffer.alloc(mib,71);
   assert.equal(await packSnapshotBlocks({},destination,raw,80),undefined);
   assert.ok(destination.every(v=>v===71));
-  const end=await packSnapshotBlocks({},destination,raw.subarray(0,-1),80);
+  const {end}=await packSnapshotBlocks({},destination,raw.subarray(0,-1),80);
   assert.ok(end>0&&end<destination.length-80);
   assert.ok(destination.subarray(end).every(v=>v===71));
   const frame=JSON.parse(destination.toString('ascii',0,end)+'}');
   assert.ok(unpackSnapshotBlocks(frame).equals(raw.subarray(0,-1)));
+});
+
+test('a compressed anchor can keep only its own storage when the raw image does not fit',async()=>{
+  const s=sample(randomBytes(mib).toString('base64')+'x'.repeat(5*mib));
+  const limit=2*mib;
+  const first=await prepare(s,size=>allocateSnapshot(size,undefined,limit));
+  const anchor=verifiedAnchor(first.chain[0],first.bytes,limit);
+  assert.ok(anchor&&anchor.capacity<=limit&&anchor.capacity<s.raw.length);
+  const second=await prepare(s,size=>allocateSnapshot(size,anchor,limit));
+  assert.equal(second.bytes.buffer,first.bytes.buffer);
+  assert.deepEqual((await unpack(second.bytes)).record,s.record);
 });
 
 test('a failed compression drains all readers, leaves the plain image intact and releases admission',async()=>{

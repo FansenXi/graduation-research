@@ -3,7 +3,7 @@ import {assertFrozenJsonData} from '../../core-model/src/json-data.js';
 import {createCompactWriter,offsetBudget} from './history-wire.js';
 import {createHistoryFootprint} from './history-footprint.js';
 import {createHistoryWindow} from './history-window.js';
-import {canExpandHistoryCache,historyCacheReserve,largeHistorySpace,normalHistorySpace} from './history-cache-space.js';
+import {borrowedHistorySpace,normalHistorySpace,planHistorySpace,type HistorySpace} from './history-cache-space.js';
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
@@ -321,18 +321,17 @@ const withinBudget=createHistoryFootprint({
 const pins=new WeakMap<object,CapturedSession>();
 const pinnedImages=new WeakMap<CapturedSession,WeakRef<Readonly<Envelope>>>();
 const partialBlocks=new WeakMap<object,object>();
-const expandedPins=new WeakSet<object>();
+const pinSpaces=new WeakMap<object,HistorySpace>();
 
 /** The store switches all three allowances when replacing its single
  * verified generation. Stale tokens cannot reclaim that reservation. */
 export function activateHistoryCache(pin?:object){
-  const large=!!pin&&expandedPins.has(pin)&&pins.get(pin)===retained?.deref();
-  return configureByteCaches(large);
+  const space=pin&&pins.get(pin)===retained?.deref()?pinSpaces.get(pin):undefined;
+  return configureByteCaches(space??normalHistorySpace);
 }
-function configureByteCaches(large:boolean){
-  const space=large?largeHistorySpace:normalHistorySpace;
+function configureByteCaches(space:HistorySpace){
   encodeCompact.resize(textAllowance(space.canonical));
-  resizeHistoryWireCache(large);
+  resizeHistoryWireCache(space.ordered);
   return space.anchor;
 }
 export function pinHistoryForStore(serialized:string,budget:number,image?:unknown):object|undefined{
@@ -372,14 +371,13 @@ function pinCapture(capture:CapturedSession,budget:number,base?:State,compact?:R
   if(!withinBudget(capture.state,budget,base))return;
   const key={};
   let remaining=withinBudget.remaining(capture.state,budget);
-  if(compact&&canExpandHistoryCache(remaining,capture.wire?.bytes??capture.serialized.length)){
-    remaining-=historyCacheReserve;
-    expandedPins.add(key);
-  }
+  const space=compact?planHistorySpace(remaining,capture.wire?.bytes??capture.serialized.length):normalHistorySpace;
+  remaining-=borrowedHistorySpace(space);
+  pinSpaces.set(key,space);
   if(reopened&&compact){
     // Prepare only a byte-identical, admitted image. The first edit can
     // reuse its receipt proof and both encodings under the same allowance.
-    configureByteCaches(expandedPins.has(key));
+    configureByteCaches(space);
     if(capture.wire)primeHistoryWire(capture.wire.parts);
     encodeCompact.clear();
     canonicalCompact(compact.state);

@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {allocateSnapshot,verifiedAnchor} from '../../tools/history-anchor.mjs';
 import {largeFileDigest} from '../../tools/file-digest.mjs';
 import {hashBytes,readFrame,writeFrame,SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
-import {canExpandHistoryCache,historyCacheReserve,historyGraphLimit,normalHistorySpace,largeHistorySpace} from '../../dist/workspace-commands/src/history-cache-space.js';
+import {borrowedHistorySpace,canExpandHistoryCache,historyCacheReserve,historyGraphLimit,normalHistorySpace,largeHistorySpace,planHistorySpace} from '../../dist/workspace-commands/src/history-cache-space.js';
 
 const mib=1024*1024;
 async function scratch(t){
@@ -64,6 +64,23 @@ test('larger byte caches use space left after retaining verified history, with t
   const anchor=verifiedAnchor({size},bytes,limit);
   assert.equal(anchor.capacity,limit);
   assert.equal(allocateSnapshot(size-5,anchor,limit).buffer,bytes.buffer);
+});
+
+test('large ordered and canonical streams share the same bounded memory with compressed anchors',()=>{
+  for(const available of [0,1,mib-1,mib,5*mib+31,historyCacheReserve-1,historyCacheReserve,historyGraphLimit]){
+    for(const bytes of [1,8*mib,9*mib,13*mib,13*mib+1,15*mib,22*mib,32*mib,128*mib]){
+      const space=planHistorySpace(available,bytes);
+      const borrowed=borrowedHistorySpace(space);
+      assert.ok(Object.isFrozen(space));
+      assert.ok(borrowed>=0&&borrowed<=available&&borrowed<=historyCacheReserve);
+      assert.ok(space.ordered>=4*mib&&space.anchor<=largeHistorySpace.anchor);
+      assert.equal(historyGraphLimit-borrowed+space.canonical+space.ordered+space.anchor,94*mib);
+      if(bytes>13*mib)assert.ok(space.canonical>=20*mib&&space.anchor<=6*mib);
+    }
+  }
+  assert.deepEqual(planHistorySpace(historyCacheReserve,16*mib),{canonical:20*mib,ordered:16*mib,anchor:6*mib});
+  assert.equal(planHistorySpace(historyCacheReserve,12*mib),largeHistorySpace);
+  assert.equal(planHistorySpace(historyCacheReserve,4*mib),normalHistorySpace);
 });
 
 test('a discarded successor cannot hide replacement of the last published file, even at the same length',async t=>{

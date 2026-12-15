@@ -145,14 +145,15 @@ function snapshotSource(common,image,serialized,allocate){
   const length=wireBytes??Buffer.byteLength(text),start=header.length+before.length,end=start+length;
   const bodyLength=end+after.length;
   const total=bodyLength+trailerLength;
-  const frame=(bodyLength-header.length>singleBlockLimit?allocate?.(total):undefined)??Buffer.allocUnsafe(total);
+  const owned=bodyLength-header.length>singleBlockLimit?allocate?.(total):undefined;
+  const frame=owned??Buffer.allocUnsafe(total);
   header.copy(frame);
   before.copy(frame,header.length);
   if(wireBytes===undefined||!copyCompactWireForStore(text,frame.subarray(start,end))){
     if(frame.write(text,start,length)!==length)throw Error('incomplete snapshot image');
   }
   after.copy(frame,end);
-  return {common,frame,bodyLength,bytes:frame.subarray(header.length,bodyLength)};
+  return {common,frame,bodyLength,bytes:frame.subarray(header.length,bodyLength),allocate:owned?undefined:allocate};
 }
 function snapshotFile({common,frame,bodyLength,bytes}){
   if(bytes.length>=MIN_IMAGE&&bytes.length<=singleBlockLimit){
@@ -221,8 +222,8 @@ export async function prepareStoreFrame(record,previous,inspection,checkpointEnv
   const {ready,source,finish}=planFrame(record,previous,inspection,checkpointEnvelope,allocate);
   if(ready)return ready;
   if(source.bytes.length<=singleBlockLimit)return finish(snapshotFile(source));
-  const end=await packSnapshotBlocks(source.common,source.frame,source.bytes,trailerLength);
-  return finish(sealSnapshot(source.frame,end??source.bodyLength));
+  const packed=await packSnapshotBlocks(source.common,source.frame,source.bytes,trailerLength,source.allocate);
+  return finish(sealSnapshot(packed?.frame??source.frame,packed?.end??source.bodyLength));
 }
 
 // Pin a single directory listing. Verify every byte dependency even when

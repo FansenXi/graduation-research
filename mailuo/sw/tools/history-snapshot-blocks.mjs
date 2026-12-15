@@ -16,7 +16,7 @@ let busy=false;
 // Only one group can own native compression buffers at a time. Another
 // store can proceed with the plain image. Even a failed group must
 // drain all its readers before the original allocation can be reused.
-export async function packSnapshotBlocks(common,frame,image,trailerLength){
+export async function packSnapshotBlocks(common,frame,image,trailerLength,allocate){
   const rawLength=image.length;
   if(busy||!canPack(rawLength))return;
   busy=true;
@@ -32,8 +32,10 @@ export async function packSnapshotBlocks(common,frame,image,trailerLength){
     const length=Buffer.byteLength(header)+dataLength+3*(count-1)+2;
     if(length+trailerLength>=frame.length)return;
 
-    // The source is no longer needed. Write the compact frame over its
-    // prefix, keeping the original allocation available to the next writer.
+    // An oversized plain image may be too large to retain. When only the
+    // compressed image fits, encode straight into the store's smaller
+    // allocation. Otherwise reuse the original prefix.
+    frame=allocate?.(length+trailerLength)??frame;
     let end=frame.write(header);
     for(let i=0;i<count;i++){
       if(i)end+=frame.write('","',end);
@@ -41,7 +43,7 @@ export async function packSnapshotBlocks(common,frame,image,trailerLength){
     }
     end+=frame.write('"]',end);
     if(end!==length)throw Error('incomplete history snapshot blocks');
-    return end;
+    return {frame,end};
   }finally{busy=false;}
 }
 

@@ -1,5 +1,5 @@
 import {createHistoryPrefixIndex,type HistoryPrefix} from './history-hash-prefix.js';
-import {historyGraphLimit,largeHistorySpace,normalHistorySpace} from './history-cache-space.js';
+import {historyGraphLimit,normalHistorySpace} from './history-cache-space.js';
 import {tryBackgroundHash,type HashInput} from './history-hash-thread.js';
 import {maxWireParts,type WireRanges} from './history-wire-parts.js';
 import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
@@ -42,8 +42,7 @@ let previousParts:WeakRef<readonly string[]>|undefined;
 let fallbackParts:WeakRef<WireRanges>|undefined;
 let previousEncoding=new WeakMap<WireRanges,WireBlocks>();
 
-export function resizeHistoryWireCache(large:boolean){
-  const next=(large?largeHistorySpace:normalHistorySpace).ordered;
+export function resizeHistoryWireCache(next:number){
   if(next<wireByteBudget){
     // A partial index can share buffers with the complete one. Retire both
     // references together. In-flight hashing still owns its exact input.
