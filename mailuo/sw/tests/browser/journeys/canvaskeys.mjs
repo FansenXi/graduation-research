@@ -44,6 +44,8 @@ export async function run(ctx){
     assert.deepEqual({...record.fields,name:target.fields.name},target.fields);
     assert.deepEqual(saved.records.filter(item=>item.id!==target.id),initial.records.filter(item=>item.id!==target.id));
     assert.deepEqual(saved.sources,initial.sources);
+    assert.deepEqual(saved.sourceVersions,initial.sourceVersions);
+    assert.deepEqual(saved.citations,initial.citations);
     assert.deepEqual(saved.relations,initial.relations);
     const displays=saved.views[0].authoredDisplay.nodeDisplays.filter(item=>item.entityId===target.id);
     assert.deepEqual(displays,originalDisplays.filter(item=>item.id!==missingId));
@@ -97,7 +99,9 @@ export async function run(ctx){
   await step('Delete 显示影响预览并取消',async()=>{
     selectedDisplay=await select();await page.keyboard.press('Delete');await removal.waitFor();
     await button('确认移除显示',removal).waitFor();
-    assert.match(await removal.innerText(),/共享节点、关系、引文和来源保留/);
+    const impact=await removal.innerText();
+    assert.match(impact,/仅从图层移除/);assert.match(impact,/项目保留记录和关系/);
+    assert.match(impact,/3 条关系分支/);assert.doesNotMatch(impact,/0 (项|组|处)/);
     await button('取消',removal).click();await removal.waitFor({state:'hidden'});
     checkData(await capture('取消移除'),'叶宁新名');
   });
