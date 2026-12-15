@@ -42,6 +42,11 @@ export async function run(ctx){
       const input=page.getByLabel('主题名称',{exact:true});await input.fill(name);await input.press('Enter');
       await heading(name).waitFor();await settle(page);
     }
+    // In a narrow viewport the author keeps the current zoom after adding a sibling.
+    // Request a full view only when a comparison needs both titles on screen.
+    if(!(await page.getByRole('main').getByText('4 个可见节点',{exact:true}).isVisible())){
+      await button('适配视图').click();await settle(page);
+    }
     await page.mouse.move(8,80);await count(4);
   });
   await step('选中美食时，检查交通和住宿两处未选标题的实际对比度',async()=>{
@@ -54,6 +59,7 @@ export async function run(ctx){
     for(const [name,value] of Object.entries(ratios))assert.ok(value>=4.5,name+' contrast '+value);
   });
   await step('移除单个叶节点时，只显示实际影响',async()=>{
+    await page.mouse.click(...await center(children[2]));await heading(children[2]).waitFor();
     await page.keyboard.press('Delete');
     const preview=page.getByRole('dialog',{name:'选区删除预览'});
     await button('确认移除显示',preview).waitFor();
@@ -74,6 +80,7 @@ export async function run(ctx){
     await page.keyboard.press('Tab');
     const input=page.getByLabel('主题名称',{exact:true});
     await input.fill(long);await input.press('Enter');await heading(long).waitFor();await settle(page);
+    await button('适配视图').click();await settle(page);await count(5);
     const scene=await page.locator('[data-spatial-host]').boundingBox();
     await page.mouse.click(scene.x+45,scene.y+98);await heading(long).waitFor({state:'hidden'});
     await page.mouse.move(8,80);await settle(page);
