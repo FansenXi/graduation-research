@@ -506,6 +506,63 @@ test('relation participant changes are planned by the service and remain one his
   await assert.rejects(()=>restarted.previewParticipants(opened.sessionId,client.clientId,{expectedRevision:2,requestId:randomUUID(),intent:{draft:{...draft,revision:99},choices:{}}}),/关系已变化/);
 });
 
+test('a participant review accepts only the displayed choices in a single verified commit',async()=>{
+  const sample=await fixture(config=>{
+    for(const id of ['first','second'])config.nodeDisplays.push({
+      id:'node:c:'+id,entityId:'person:c',layerId:'layer:people',position:{x:id==='first'?250:400,y:30},
+    });
+  });
+  sample.workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+  sample.workspace.views=sample.workspace.views.filter(view=>view.id==='view:layers');
+  sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));
+  const root=await mkdtemp(join(tmpdir(),'mailuo-participant-confirm-'));
+  const authority=new LocalProjectAuthority(root),{sessionId,clientId}=await authority.open(sample.bytes);
+  const peer=await authority.connect(sessionId);
+  const draft=structuredClone(sample.workspace.relations[0]);
+  draft.roles.recipient=['person:c'];
+  const intent={draft,choices:{}};
+  async function review(){
+    const requestId=randomUUID(),expectedRevision=0;
+    const p=await authority.previewParticipants(sessionId,clientId,{requestId,expectedRevision,intent});
+    assert.equal(p.ready,false);
+    assert.equal(p.resolveOnCommit,true);
+    const letters=p.impacts.find(i=>i.layerId==='layer:letters');
+    const people=p.impacts.find(i=>i.layerId==='layer:people');
+    assert.equal(letters.targets.length,0);
+    assert.equal(people.targets.length,2);
+    return {requestId,expectedRevision,previewId:p.previewId,intent:p.intent,
+      resolutions:{[letters.key]:'__hide__',[people.key]:'node:c:second'}};
+  }
+  const old=await review(),request=await review();
+  const submit=(input,client=clientId)=>authority.commitParticipants(sessionId,client,input);
+  await assert.rejects(submit(old),/预览已失效/);
+  await assert.rejects(submit(request,peer.clientId),/预览已失效/);
+  const [key,other]=Object.keys(request.resolutions);
+  for(const resolutions of [undefined,null,[],{}, {[key]:'__hide__'},{...request.resolutions,extra:'__hide__'},
+    {...request.resolutions,[other]:'node:a:people'},{...request.resolutions,[key]:'node:c:second'}]){
+    await assert.rejects(submit({...request,resolutions}),/预览|分支|显示|选择/);
+  }
+  const altered=structuredClone(request);altered.intent.draft.roles.recipient=[];
+  await assert.rejects(submit(altered),/预览已失效/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,sample.workspace);
+  const received=structuredClone(request),pending=submit(received);
+  received.resolutions[other]='__hide__';
+  const result=await pending;
+  assert.equal(result.revision,1);
+  assert.deepEqual(result.workspace.relations[0].roles.recipient,['person:c']);
+  const displays=result.workspace.views[0].authoredDisplay.relationDisplays;
+  assert.equal(displays.find(d=>d.layerId==='layer:letters').branches.some(b=>b.role==='recipient'),false);
+  assert.equal(displays.find(d=>d.layerId==='layer:people').branches.find(b=>b.role==='recipient').nodeDisplayId,'node:c:second');
+  assert.deepEqual(result.workspace.sources,sample.workspace.sources);
+  const restart=new LocalProjectAuthority(root),again=await restart.connect(sessionId);
+  assert.equal((await restart.commitParticipants(sessionId,again.clientId,request)).receipt.replayed,true);
+  await assert.rejects(restart.commitParticipants(sessionId,again.clientId,received),/reused/);
+  const undo=await restart.commit(sessionId,again.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undo.workspace,sample.workspace);
+  const redo=await restart.commit(sessionId,again.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});
+  assert.deepEqual(redo.workspace,result.workspace);
+});
+
 test('instance import validates and allocates identities in the service',async()=>{
   const sample=await fixture(),root=await mkdtemp(join(tmpdir(),'mailuo-authority-import-instances-'));
   const authority=new LocalProjectAuthority(root),opened=await authority.open(sample.bytes),requestId=randomUUID();

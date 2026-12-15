@@ -241,12 +241,30 @@ function registerPreview(session,id,preview){
 // available, without pinning a whole history while the user is deciding.
 // The history API revalidates the exact baseline, and the store verifies CAS.
 const preparedActions=new WeakMap();
+async function bindPreviewBaseline(api,current,action,prepared){
+  // A pending participant review has no complete history action yet.
+  // Bind it to the same exact baseline as an already prepared preview.
+  preparedActions.set(action,{digest:await digestWorkspaceSession(api,current),
+    live:new WeakRef({current,prepared})});
+}
 async function preparePreview(api,current,requestId,action){
   const prepared=await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId,action});
   // Keep the digest even if GC discards both objects. Replanning against a
   // different baseline with the same revision would silently apply stale edits.
-  preparedActions.set(action,{digest:await digestWorkspaceSession(api,current),
-    live:new WeakRef({current,prepared})});
+  await bindPreviewBaseline(api,current,action,prepared);
+}
+
+function resolveParticipantReview(current,preview,resolutions){
+  const keys=preview.choiceKeys;
+  if(!keys||!resolutions||typeof resolutions!=='object'||Array.isArray(resolutions)||
+     Object.keys(resolutions).length!==keys.length||
+     keys.some(key=>!Object.hasOwn(resolutions,key)||typeof resolutions[key]!=='string'||!resolutions[key]))
+    throw Error('请为每一处受影响的分支选择显示位置或暂不显示。');
+  // The original draft is fixed by the ticket. Resolve only the choices
+  // exposed by its impact review, against that same authoritative workspace.
+  const plan=planRelationParticipantEdit(current.workspace,preview.intent.draft,resolutions);
+  if(!plan.ready)throw Error('请先处理预览中的问题');
+  return {kind:'edit',operations:plan.operations};
 }
 
 function fieldFocus(clientId,intent){
@@ -981,6 +999,7 @@ export class LocalProjectAuthority {
   }
 
   async previewParticipants(sessionId,clientId,input){
+    input={requestId:input.requestId,expectedRevision:input.expectedRevision,intent:clone(input.intent)};
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
       if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
@@ -994,9 +1013,14 @@ export class LocalProjectAuthority {
       const plan=planRelationParticipantEdit(current.workspace,draft,choices);
       const action={kind:'edit',operations:plan.operations};
       if(plan.ready)await preparePreview(api,current,input.requestId,action);
-      const previewId=randomUUID(),intent=clone(input.intent);
-      registerPreview(session,previewId,{kind:'participants',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:plan.ready});
-      return {previewId,revision:current.revision,intent,impacts:clone(plan.impacts),ready:plan.ready};
+      const previewId=randomUUID(),intent=input.intent;
+      const choiceKeys=!plan.ready&&Object.keys(choices).length===0?
+        plan.impacts.filter(item=>item.kind==='choice').map(item=>item.key):undefined;
+      if(choiceKeys)await bindPreviewBaseline(api,current,action);
+      registerPreview(session,previewId,{kind:'participants',clientId,revision:current.revision,requestId:input.requestId,intent,action,
+        canCommit:plan.ready,choiceKeys});
+      return {previewId,revision:current.revision,intent:clone(intent),impacts:clone(plan.impacts),ready:plan.ready,
+        ...(choiceKeys?{resolveOnCommit:true}:{})};
     });
   }
 
@@ -1455,7 +1479,8 @@ export class LocalProjectAuthority {
       if(!preview||preview.kind!==kind||preview.clientId!==clientId||preview.revision!==input.expectedRevision||preview.requestId!==input.requestId||
         !matches||captured&&captured.digest!==stored.digest||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
         throw Error('操作预览已失效，请重新预览');
-      if(!preview.canCommit)throw Error('请先处理预览中的问题');
+      if(!preview.canCommit&&!(kind==='participants'&&preview.choiceKeys&&input.resolutions!==undefined))
+        throw Error('请先处理预览中的问题');
       if(confirmationKinds.has(kind)&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
         throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
     }
@@ -1469,7 +1494,9 @@ export class LocalProjectAuthority {
       let action=preview?.action;
       if(workspaceBoundModes.has(mode)&&workspaceDigest(current.workspace)!==input.expectedWorkspaceSha256)
         throw Error('操作预览已失效，请重新预览');
-      if(mode==='visibility'){
+      if(kind==='participants'&&input.resolutions!==undefined){
+        action=resolveParticipantReview(current,preview,input.resolutions);
+      }else if(mode==='visibility'){
         const plan=await planLayerAction(session,clientId,current,input.intent);
         if(plan.requiresConfirmation.length)throw Error('请先确认图层操作。');
         action=plan.historyAction;
@@ -1516,6 +1543,7 @@ export class LocalProjectAuthority {
     // a preview once so the plan, receipt and any retry see the same values.
     if(mode==='preview')input={requestId:input.requestId,expectedRevision:input.expectedRevision,
       previewId:input.previewId,confirmManualLayout:input.confirmManualLayout===true,
+      ...(kind==='participants'&&input.resolutions!==undefined?{resolutions:clone(input.resolutions)}:{}),
       ...(kind==='copy'?{request:clone(input.request)}:{intent:clone(input.intent)})};
     const {session,api}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
@@ -1523,6 +1551,7 @@ export class LocalProjectAuthority {
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
       const externalAction=kind==='copy'?{kind:receiptKind,request:input.request}:
         {kind:receiptKind,intent:input.intent,...(workspaceBoundModes.has(mode)?{direct:true,expectedWorkspaceSha256:input.expectedWorkspaceSha256}:{}),
+          ...(kind==='participants'&&input.resolutions!==undefined?{resolutions:input.resolutions}:{}),
           ...(mode==='direct-record-creation'?{expected:input.expected}:{}),
           ...(confirmationKinds.has(kind)?{confirmManualLayout:input.confirmManualLayout===true}:{})};
       const externalRequest={workspaceId:session.manifest.projectId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};

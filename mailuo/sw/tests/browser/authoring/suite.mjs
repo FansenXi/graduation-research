@@ -35,6 +35,8 @@ add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研�
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut'])add('edit',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
+add('edit','participantlock');
+add('edit','participantlegacy','participantlock',{env:{MAILUO_LEGACY_PARTICIPANTS:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback','sessionupdates'])add('data',name);
 
 for(const width of [1440,1024]){
@@ -52,7 +54,7 @@ const responseChecks={
   MAILUO_REQUIRE_COALESCED:'1',MAILUO_REQUIRE_CONFIRMED_GROUP:'1',MAILUO_REQUIRE_DIRECT_NODES:'1',
   MAILUO_REQUIRE_DIRECT_FIELDS:'1',MAILUO_REQUIRE_DIRECT_LINK:'1',MAILUO_REQUIRE_DIRECT_OFFSET:'1',
   MAILUO_REQUIRE_DIRECT_OFFSET_FREEZE:'1',MAILUO_REQUIRE_DIRECT_SOURCES:'1',
-  MAILUO_REQUIRE_LAZY_OVERLAY:'1',MAILUO_REQUIRE_SHARED_CANVAS_READ:'1',
+  MAILUO_REQUIRE_LAZY_OVERLAY:'1',MAILUO_REQUIRE_SHARED_CANVAS_READ:'1',MAILUO_REQUIRE_PARTICIPANT_CONFIRMATION:'1',
 };
 for(const name of [
   'editactivity','topicresponse','editresponse','formfieldsresponse','edgetopicresponse','edgeorderresponse',
@@ -76,7 +78,7 @@ for(const task of queue){
   const result={key,journey,width,after,outcome:'running'};
   status.scenarios.push(result);
   const env={...process.env,MAILUO_ACTION_TIMEOUT_MS:process.env.MAILUO_ACTION_TIMEOUT_MS||'60000'};
-  for(const k of ['MAILUO_TEST_TERRACES','AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','AUTHOR_CONTEXT_VISIBLE','MAILUO_RAPID_STYLE'])delete env[k];
+  for(const k of ['MAILUO_TEST_TERRACES','AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','AUTHOR_CONTEXT_VISIBLE','MAILUO_RAPID_STYLE','MAILUO_LEGACY_PARTICIPANTS'])delete env[k];
   Object.assign(env,task.env);
   if(after){
     const prior=status.scenarios.find(s=>s.key===after);

@@ -153,7 +153,7 @@ type CanvasLinkPending={session:string;viewId:string;generation:number;sourceDis
 type RelationChoiceState={workspace:Workspace;baseline:unknown;key:string;layerId:string;activeLayerId?:string;draftRevision:number;generation:number;candidates:RelationEntity[];
   canvas?:{sourceDisplayId:string;targetDisplayId:string};form?:{draft:RelationEntity;defaultType:boolean};
   selected:string;bindings:Record<string,string>;error?:string;outcome?:'committed'|'unknown'};
-type ParticipantReviewState={workspace:Workspace;key:string;draftRevision:number;draft:RelationEntity;plan:ProjectParticipantPreview;choices:Record<string,string>;error?:string};
+type ParticipantReviewState={workspace:Workspace;key:string;draftRevision:number;draft:RelationEntity;plan:ProjectParticipantPreview;choices:Record<string,string>;saving?:boolean;error?:string};
 type TemporaryReveal={
   recordId:string;layerId?:string;selected:string;selectedRelationId:string;selectedRelationRenderId?:string;relationPanelSide:'left'|'right';
   contextId:string;contextView?:{contextId:string;viewId:string};unitScope?:{contextId:string;sectionId:string};
@@ -985,7 +985,12 @@ function App(){
   }
   const [editingRelation,setEditingRelation]=useState<RelationEntity>();
   const editingRelationRef=useRef(editingRelation);editingRelationRef.current=editingRelation;
-  const [participantReview,setParticipantReview]=useState<ParticipantReviewState>();
+  const [participantReview,renderParticipantReview]=useState<ParticipantReviewState>();
+  const activeParticipantReview=useRef<ParticipantReviewState|undefined>(undefined);
+  function setParticipantReview(next:ParticipantReviewState|undefined){
+    activeParticipantReview.current=next;
+    renderParticipantReview(next);
+  }
   const [savingRelation,setSavingRelation]=useState(false);
   const [selectedRelationId,setSelectedRelationId]=useState('');
   const [selectedRelationRenderId,setSelectedRelationRenderId]=useState<string>();
@@ -3871,27 +3876,35 @@ function App(){
     setNotice(canvasNotice);
   }
   async function confirmParticipantEdit(){
-    const review=participantReview;if(!review||writingWorkspace.current)return;
+    const review=participantReview;
+    if(!review||review.saving||activeParticipantReview.current!==review||writingWorkspace.current)return;
+    const pending={...review,saving:true,error:undefined};
+    setParticipantReview(pending);
     try{
-      const current=latestWorkspace.current;
-      if(!current||current!==review.workspace||cacheKeyRef.current!==review.key||draftClock.current!==review.draftRevision||
-        !sameValue(buildRelationDraft(editingRelation),review.draft))throw Error('工作区已变化，请取消后重新操作；输入仍然保留。');
-      const plan=await projectService.previewParticipants(review.draft,review.choices);
-      if(!plan.ready)throw Error('请为每一处受影响的分支选择显示位置或暂不显示。');
-      if(latestWorkspace.current!==current||draftClock.current!==review.draftRevision||!sameValue(buildRelationDraft(editingRelation),review.draft))
-        throw Error('工作区或输入已变化，请重新操作；输入仍然保留。');
-      await commitParticipantPlan(current,plan);
+      const current=review.workspace;
+      const unchanged=()=>activeParticipantReview.current===pending&&latestWorkspace.current===current&&
+        cacheKeyRef.current===review.key&&draftClock.current===review.draftRevision&&
+        sameValue(buildRelationDraft(editingRelation),review.draft);
+      if(!unchanged())throw Error('工作区已变化，请取消后重新操作；输入仍然保留。');
+      // Older authorities need a new preview to bind the user's choices.
+      const plan=review.plan.ready||review.plan.resolveOnCommit?review.plan:
+        await projectService.previewParticipants(review.draft,review.choices);
+      if(!plan.ready&&!plan.resolveOnCommit)throw Error('请为每一处受影响的分支选择显示位置或暂不显示。');
+      await commitParticipantPlan(current,plan,plan.resolveOnCommit?review.choices:undefined,unchanged);
+      if(activeParticipantReview.current!==pending)return;
       setParticipantReview(undefined);showRelation('',true,true);clearEditorDraft();setNotice('已保存关系');
-    }catch(error){const message=error instanceof Error?error.message:String(error);
-      setParticipantReview({...review,error:/stale|baseline changed|其他标签页|缓存已变化/i.test(message)?'工作区已变化，请取消后重新操作；输入仍然保留。':error instanceof StructuralDependencyError?relationFailureMessage(error,true):message});}
+    }catch(error){
+      if(activeParticipantReview.current!==pending)return;
+      const message=error instanceof Error?error.message:String(error);
+      setParticipantReview({...review,error:/stale|baseline changed|其他标签页|缓存已变化|预览已失效/i.test(message)?'工作区已变化，请取消后重新操作；输入仍然保留。':error instanceof StructuralDependencyError?relationFailureMessage(error,true):message});}
   }
-  async function commitParticipantPlan(current:Workspace,plan:ProjectParticipantPreview){
+  async function commitParticipantPlan(current:Workspace,plan:ProjectParticipantPreview,resolutions?:Record<string,string>,unchanged?:()=>boolean){
     await liveInputs.current.idle();
     const session=JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
     if(liveInputs.current.hasUnprocessed(session))throw Error('请先核对并处理已接受的输入。');
-    if(writingWorkspace.current||latestWorkspace.current!==current)throw Error('工作区已变化，请重新预览。');
+    if(writingWorkspace.current||latestWorkspace.current!==current||unchanged&&!unchanged())throw Error('工作区已变化，请重新预览。');
     writingWorkspace.current=true;
-    try{const result=await projectService.commitParticipants(plan);
+    try{const result=await projectService.commitParticipants(plan,resolutions);
       setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
     }finally{writingWorkspace.current=false;}
@@ -4864,7 +4877,7 @@ function App(){
         const role=roleLabel(impact.role,relationDraftType?.roles[impact.role]?.label),person=referenceRecordNames.get(impact.participantId)??impact.participantId;
         return <div key={impact.key}><p>{impact.viewName} · {impact.layerName} · {role} · {person}</p>
           {impact.kind==='remove'?<p>移除该处的分支及其专属样式和附加内容。</p>:<label className="field">选择显示位置
-            <select aria-label={`${impact.layerName} · ${role} · ${person}`} value={participantReview.choices[impact.key]??''}
+            <select disabled={participantReview.saving} aria-label={`${impact.layerName} · ${role} · ${person}`} value={participantReview.choices[impact.key]??''}
               onChange={event=>setParticipantReview({...participantReview,choices:{...participantReview.choices,[impact.key]:event.target.value},error:undefined})}>
               <option value="">请选择</option><option value="__hide__">此处暂不显示</option>
               {impact.targets.map((target,index)=><option key={target.nodeDisplayId} value={target.nodeDisplayId}>
@@ -4874,8 +4887,9 @@ function App(){
       })}
       {participantReview.error&&<p role="alert">{participantReview.error}</p>}
       <footer>
-        <button type="button" onClick={()=>setParticipantReview(undefined)}>取消</button>
-        <EditButton type="button" className="primary" onAction={()=>confirmParticipantEdit()}>确认修改</EditButton>
+        <button type="button" disabled={participantReview.saving} onClick={()=>setParticipantReview(undefined)}>取消</button>
+        <EditButton type="button" className="primary" disabled={participantReview.plan.impacts.some(i=>i.kind==='choice'&&!participantReview.choices[i.key])}
+          onAction={confirmParticipantEdit}>确认修改</EditButton>
       </footer>
     </RelationChoiceDialog>}
     <aside id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>

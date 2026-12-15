@@ -109,7 +109,7 @@ function arm(trigger,spec){
   trigger.addEventListener(type,onInput,true);
 }
 
-export function edgeResponse({page,dir}){
+export function edgeResponse({page,dir},{collect=true}={}){
   const report={budgetMs:50,method:'Trusted pointerdown or keydown to first RAF observing a visible action-specific change; pending only for the specified action button, visible, unobstructed button carrying data-edit-pending and aria-busy=true. Result time is a separate UI outcome, not a physical-paint or server durability measurement.',samples:[]};
   const save=()=>writeFile(join(dir,'edge-response.json'),JSON.stringify(report,null,2));
   return async function measure(locator,spec,action){
@@ -119,7 +119,8 @@ export function edgeResponse({page,dir}){
     sample.feedbackWithin50ms=sample.feedback!==null&&sample.feedback.ms<=50;
     sample.resultWithin50ms=sample.resultMs!==null&&sample.resultMs<=50;
     report.samples.push({...sample,observationMs:sample.observationMs??null,pendingTarget:spec.pendingSelector??spec.pendingButton??'input target',feedbackCriterion:spec.feedback??null,resultCriterion:spec.complete,
-      observationCriterion:spec.observation??null,observationWindowMs:spec.observation?(spec.observeForMs??1000):null});await save();
+      observationCriterion:spec.observation??null,observationWindowMs:spec.observation?(spec.observeForMs??1000):null});
+    if(collect)await save();
     console.log(spec.name,JSON.stringify({feedback:sample.feedback,pendingMs:sample.pendingMs,resultMs:sample.resultMs}));
     if(error)throw error;
     assert.ok(sample.started&&sample.done&&!sample.timeout,'未观察到输入或操作结果：'+spec.name);

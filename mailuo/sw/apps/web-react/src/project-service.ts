@@ -35,7 +35,7 @@ export type ProjectDisplayDeletionPreview=Omit<NodeDisplayDeletionPreview,'basel
 export type ProjectRecordsDeletionPreview=Omit<NodeDeletionBatchPreview,'baseline'|'operation'>&DeletionTicket;
 export type ProjectRecordDeletionPreview=Omit<NodeDeletionPreview,'baseline'|'operation'>&DeletionTicket;
 export type ProjectRelationDeletionPreview=Omit<RelationDeletionPreview,'baseline'|'candidate'|'changes'|'operation'>&DeletionTicket;
-export type ProjectParticipantPreview={previewId:string;revision:number;requestId:string;intent:{draft:RelationEntity;choices:Record<string,string>};impacts:ParticipantImpact[];ready:boolean};
+export type ProjectParticipantPreview={previewId:string;revision:number;requestId:string;intent:{draft:RelationEntity;choices:Record<string,string>};impacts:ParticipantImpact[];ready:boolean;resolveOnCommit?:true};
 type CanvasNodePlan={revision:number;requestId:string;intent:{viewId:string;input:CanvasNodeCreationInput};record:RecordEntity;recordId:string;displayId:string;layerId:string;typeId:string};
 export type ProjectCanvasNodePreview=CanvasNodePlan & ({previewId:string;direct?:false}|{direct:true;expectedWorkspaceSha256:string});
 export type ProjectInitialLayer={previewId:string;revision:number;config:AuthoredDisplayConfig};
@@ -260,8 +260,10 @@ export class ProjectService {
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新预览。');
     return {...result,requestId};
   }
-  async commitParticipants(preview:ProjectParticipantPreview):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
-    return this.#commitRemotePlan('commit-participants',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
+  async commitParticipants(preview:ProjectParticipantPreview,resolutions?:Record<string,string>):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    if(!preview.ready&&(!preview.resolveOnCommit||!resolutions))throw Error('请先处理预览中的问题。');
+    return this.#commitRemotePlan('commit-participants',{previewId:preview.previewId,expectedRevision:preview.revision,
+      requestId:preview.requestId,intent:preview.intent,...(resolutions?{resolutions}:{})},preview.revision);
   }
   async previewCanvasNode(viewId:string,input:CanvasNodeCreationInput,expectedRevision:number,ownsInput?:()=>boolean):Promise<ProjectCanvasNodePreview>{
     const remote=this.#remote,choice=this.choice(),current=this.#host().workspace;
