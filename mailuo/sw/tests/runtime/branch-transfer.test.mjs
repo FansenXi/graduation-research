@@ -106,3 +106,29 @@ test('schema defaults and opaque selected fields cannot leave source identities 
   s.schema.recordTypes[0].fields.push({id:'notes',dataType:'object'});s.records[0].fields.notes={related:'private:third'};
   assert.throws(()=>prepareBranchTransfer(s,viewId,ids,{}),/字段.*引用/);
 });
+
+test('opaque fields cannot retain a source display identity',()=>{
+  const s=source();s.schema.recordTypes[0].fields.push({id:'note',dataType:'object'});
+  s.records[0].fields.note={linkedDisplay:'node:private'};
+  assert.throws(()=>prepareBranchTransfer(s,viewId,ids,{}),/字段.*引用/);
+});
+
+test('copying an interior branch preserves internal parents and drops unselected ancestry',async()=>{
+  const s=source(),config=s.views[0].authoredDisplay;
+  s.records.push({id:'outside:root',typeId:'fixture.person',schemaVersion:1,fields:{name:'不复制'}});
+  config.nodeDisplays.push({id:'node:outside:root',entityId:'outside:root',layerId:'layer:letters'});
+  config.nodeDisplays.find(n=>n.id===ids[0]).mailuoParentDisplayId='node:outside:root';
+  config.nodeDisplays.find(n=>n.id==='node:private').mailuoParentDisplayId='node:outside:root';
+  s.schema.relationTypes.push({id:'mail:type',version:1,fields:[],roles:{sender:{min:1},recipient:{min:1},carrier:{min:1}}});
+  s.relations.push({id:'mail:relation',typeId:'mail:type',schemaVersion:1,fields:{},roles:{sender:['person:a'],recipient:['person:b'],carrier:['private:third']}});
+  config.relationDisplays.push({id:'mail:display',relationId:'mail:relation',layerId:'layer:letters',branches:[
+    {id:'sender',role:'sender',participantId:'person:a',nodeDisplayId:ids[0]},
+    {id:'recipient',role:'recipient',participantId:'person:b',nodeDisplayId:ids[1]},
+    {id:'carrier',role:'carrier',participantId:'private:third',nodeDisplayId:'node:private'}]});
+  const data=prepareBranchTransfer(s,viewId,ids,{'mail:relation':'keep'});
+  assert.doesNotMatch(JSON.stringify(data),/outside:root|private:third|不复制/);
+  const result=(await prepareVersionedWorkspaceBatch(empty(),[command(data)])).workspace,displays=result.views[0].authoredDisplay.nodeDisplays;
+  const a=displays.find(n=>n.id===copiedDisplayId('sample',ids[0])),b=displays.find(n=>n.id===copiedDisplayId('sample',ids[1]));
+  assert.equal(a.mailuoParentDisplayId,undefined);assert.equal(b.mailuoParentDisplayId,a.id);
+  assert.equal(result.relations.find(r=>r.typeId==='mail:type').mailuoRelationCompletion.status,'incomplete');
+});

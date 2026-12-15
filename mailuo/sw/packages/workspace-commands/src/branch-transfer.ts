@@ -6,6 +6,7 @@ import {assignNewManualLayerPositions,authoredLayerLayoutMode} from '../../view-
 import {checkAuthoredDisplay,inspectAuthoredDisplay} from '../../view-engine/src/authored-display.js';
 import {inspectAuthoredStyles} from '../../view-engine/src/authored-styles.js';
 import {createInitialAuthoredLayer} from '../../view-engine/src/initial-authored-layer.js';
+import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {applyBranchCopy,analyzeBranchCopy,copiedDisplayId,copyIdentity} from './branch-copy.js';
 import {rewriteDeclaredInstanceFields} from './identity-mapping.js';
 import {indexWorkspaceIdentityOccurrences} from './deletion-opaque-references.js';
@@ -111,7 +112,9 @@ export function prepareBranchTransfer(workspace:Record<string,unknown>,viewId:st
   const w=workspace as Json;
   const view=(w.views as ViewDefinition[]).find(v=>v.id===viewId),config=view?.authoredDisplay;
   if(!view||!checkAuthoredDisplay(config))throw Error('复制来源视图已不存在。');
-  const selected=config.nodeDisplays.filter(n=>displayIds.includes(n.id));
+  if(!Array.isArray(displayIds)||!displayIds.length||displayIds.some(value=>!id(value))||new Set(displayIds).size!==displayIds.length)throw Error('请选择不同的节点。');
+  const selectedIds=new Set(displayIds);
+  const selected=config.nodeDisplays.filter(n=>selectedIds.has(n.id));
   if(new Set(selected.map(n=>n.layerId)).size!==1)throw Error('跨项目复制请先选择同一图层的节点。');
   const styles=inspectAuthoredStyles(view);
   if(styles.status==='occupied')throw Error('来源视图的样式格式无法跨项目复制。');
@@ -128,16 +131,24 @@ export function prepareBranchTransfer(workspace:Record<string,unknown>,viewId:st
   // Construct a temporary working set before invoking the ordinary branch
   // copier. Large unrelated rows and project resources are never cloned or
   // traversed by its collision scan. The compact result below discards this set.
-  const selectedIds=new Set(displayIds),selectedRecords=new Set(selected.map(n=>n.entityId));
+  const selectedRecords=new Set(selected.map(n=>n.entityId));
   const relevantLines=config.relationDisplays.filter(d=>d.branches.some(b=>selectedIds.has(b.nodeDisplayId)));
   const relevantRelations=new Set(relevantLines.map(d=>d.relationId)),oldIds=new Set<string>();
   const sourceRecords=w.records.filter((r:RecordEntity)=>{oldIds.add(r.id);return selectedRecords.has(r.id);});
-  const sourceRelations=w.relations.filter((r:RelationEntity)=>{oldIds.add(r.id);return relevantRelations.has(r.id);});
+  const sourceRelations=w.relations.filter((r:RelationEntity)=>{oldIds.add(r.id);
+    for(const item of r.mailuoSemantics?.items??[])oldIds.add(item.id);
+    for(const alias of r.mailuoSemantics?.sourceRelationIds??[])oldIds.add(alias);
+    return relevantRelations.has(r.id);});
   for(const source of w.sources)oldIds.add(source.id);
+  oldIds.add(viewId);
+  for(const layer of config.layers)oldIds.add(layer.id);
+  for(const node of config.nodeDisplays)oldIds.add(node.id);
+  for(const line of config.relationDisplays)oldIds.add(line.id);
+  for(const transition of config.transitions??[])oldIds.add(transition.id);
   const sourceCitations=(w.citations??[]).filter((c:CitationEntity)=>c.target.kind==='record'?selectedRecords.has(c.target.id):relevantRelations.has(c.target.id));
   const temporary:Json={format:'mailuo-workspace',formatVersion:w.formatVersion,schema:w.schema,records:sourceRecords,relations:sourceRelations,
     sources:[],citations:sourceCitations,views:[{id:viewId,positions:{},authoredDisplay:{format:'mailuo-authored-display',version:1,
-      layers:config.layers.filter(l=>l.id===selected[0]!.layerId),nodeDisplays:selected,relationDisplays:relevantLines},
+      layers:config.layers.filter(l=>l.id===selected[0]!.layerId),nodeDisplays:retainTopicParents([...selected]),relationDisplays:relevantLines},
       ...(styles.status==='authored'?{authoredStyles:styles.config}:{})}]};
   analyzeBranchCopy(temporary,viewId,displayIds,{mode:'duplicate',decisions});
   const copied=applyBranchCopy(temporary,{type:'branch.copy',viewId,displayIds:[...displayIds],mode:'duplicate',decisions,seed,parentId:null}) as Json;
@@ -149,7 +160,7 @@ export function prepareBranchTransfer(workspace:Record<string,unknown>,viewId:st
     branches:d.branches.map(b=>({...clone(b),nodeDisplayId:originals.get(b.nodeDisplayId)!}))}));
   const records=(copied.records as RecordEntity[]).slice(sourceRecords.length),relations=(copied.relations as RelationEntity[]).slice(sourceRelations.length);
   const copiedCitations=(copied.citations??[]).slice(sourceCitations.length) as CitationEntity[];
-  const nodeStyle=styles.status==='authored'?styles.config.node?.displays?.filter(e=>displayIds.includes(e.nodeDisplayId)).map(clone):undefined;
+  const nodeStyle=styles.status==='authored'?styles.config.node?.displays?.filter(e=>selectedIds.has(e.nodeDisplayId)).map(clone):undefined;
   const copiedStyle=inspectAuthoredStyles((copied.views as ViewDefinition[]).find(v=>v.id===viewId)!);
   const newLineIds=new Set(lines.map(l=>l.id));
   const edgeStyle=copiedStyle.status==='authored'?copiedStyle.config.edge?.displays?.filter(e=>newLineIds.has(e.displayId)).map(clone):undefined;
@@ -175,10 +186,11 @@ export function prepareBranchTransfer(workspace:Record<string,unknown>,viewId:st
   for(const source of bundle.sources){const {id:_,...rest}=source;if(withNoOpaqueIdentity(rest,oldIds))throw Error('来源包含无法安全迁移的对象引用。');}
   for(const version of bundle.sourceVersions){const {sourceId:_,versionId:__,...rest}=version;if(withNoOpaqueIdentity(rest,oldIds))throw Error('来源版本包含无法安全迁移的对象引用。');}
   for(const type of [...recordTypes,...relationTypes])if(withNoOpaqueIdentity(type,oldIds))throw Error('类型定义包含无法安全迁移的对象引用。');
+  const recordTypeMap=new Map(recordTypes.map(t=>[t.id,t])),relationTypeMap=new Map(relationTypes.map(t=>[t.id,t]));
   for(const row of [...bundle.records,...bundle.relations]){
-    const type=(row.roles?relationTypes:recordTypes).find((t:any)=>t.id===row.typeId)!;
+    const type=(row.roles?relationTypeMap:recordTypeMap).get(row.typeId)!;
     assertOpaqueFields(row.fields,type,oldIds);
-    for(const semantic of row.mailuoSemantics?.items??[])assertOpaqueFields(semantic.fields,relationTypes.find(t=>t.id===semantic.relationTypeId)!,oldIds);
+    for(const semantic of row.mailuoSemantics?.items??[])assertOpaqueFields(semantic.fields,relationTypeMap.get(semantic.relationTypeId)!,oldIds);
   }
   return {format:'mailuo-branch-transfer',version:1,workspace:bundle,displayIds:[...displayIds]};
 }
@@ -203,13 +215,22 @@ function assertBundleScope(bundle:Json,displayIds:readonly string[]){
     throw Error('复制数据包含选区外的引文。');
   const {usedSources,versions}=dependencies(bundle);
   const localIds=new Set<string>([...bundle.records,...bundle.relations,...bundle.sources].map((row:Json)=>row.id));
+  localIds.add(VIEW);localIds.add(LAYER);
+  for(const node of config.nodeDisplays)localIds.add(node.id);
+  for(const line of config.relationDisplays)localIds.add(line.id);
+  for(const relation of bundle.relations as RelationEntity[]){
+    for(const item of relation.mailuoSemantics?.items??[])localIds.add(item.id);
+    for(const alias of relation.mailuoSemantics?.sourceRelationIds??[])localIds.add(alias);
+  }
   for(const source of bundle.sources){const {id:_,...rest}=source;if(withNoOpaqueIdentity(rest,localIds))throw Error('来源包含无法安全迁移的对象引用。');}
   for(const version of bundle.sourceVersions){const {sourceId:_,versionId:__,...rest}=version;if(withNoOpaqueIdentity(rest,localIds))throw Error('来源版本包含无法安全迁移的对象引用。');}
   for(const type of [...bundle.schema.recordTypes,...bundle.schema.relationTypes])if(withNoOpaqueIdentity(type,localIds))throw Error('类型定义包含无法安全迁移的对象引用。');
+  const recordTypeMap=new Map<string,Json>(bundle.schema.recordTypes.map((t:Json)=>[t.id,t]));
+  const relationTypeMap=new Map<string,Json>(bundle.schema.relationTypes.map((t:Json)=>[t.id,t]));
   for(const row of [...bundle.records,...bundle.relations]){
-    const type=(row.roles?bundle.schema.relationTypes:bundle.schema.recordTypes).find((t:Json)=>t.id===row.typeId);
+    const type=(row.roles?relationTypeMap:recordTypeMap).get(row.typeId)!;
     assertOpaqueFields(row.fields,type,localIds);
-    for(const semantic of row.mailuoSemantics?.items??[])assertOpaqueFields(semantic.fields,bundle.schema.relationTypes.find((t:Json)=>t.id===semantic.relationTypeId),localIds);
+    for(const semantic of row.mailuoSemantics?.items??[])assertOpaqueFields(semantic.fields,relationTypeMap.get(semantic.relationTypeId)!,localIds);
   }
   if(bundle.sources.length!==usedSources.size||bundle.sources.some((s:Json)=>!usedSources.has(s.id))||
     bundle.sourceVersions.length!==versions.size||bundle.sourceVersions.some((v:Json)=>!versions.has(JSON.stringify([v.sourceId,v.versionId]))))
@@ -221,14 +242,15 @@ function assertBundleScope(bundle:Json,displayIds:readonly string[]){
     bundle.schema.relationTypes.length!==usedRelationTypes.size||bundle.schema.relationTypes.some((t:Json)=>!usedRelationTypes.has(t.id)))
     throw Error('复制数据包含选区外的类型。');
   if(view.authoredStyles!==undefined){
+    const linesById=new Map<string,Json>(config.relationDisplays.map((d:Json)=>[d.id,d]));
     keys(view.authoredStyles,['format','version','node','edge'],'复制样式');
     for(const kind of ['node','edge'])if(view.authoredStyles[kind]!==undefined){
       const scope=view.authoredStyles[kind];keys(scope,['displays'],'复制样式');
       if(!Array.isArray(scope.displays))throw Error('复制样式无效。');
       for(const entry of scope.displays){
         if(kind==='node'){keys(entry,['nodeDisplayId','style'],'节点样式');if(!nodes.has(entry.nodeDisplayId))throw Error('复制样式指向选区外的节点。');assertStyle(entry.style,'node');}
-        else {keys(entry,['displayId','style','branches'],'关系样式');const line=config.relationDisplays.find((d:Json)=>d.id===entry.displayId);
-          if(!line||entry.branches?.some((b:Json)=>!line.branches.some((v:Json)=>v.id===b.branchId)))throw Error('复制样式指向选区外的关系。');
+        else {keys(entry,['displayId','style','branches'],'关系样式');const line=linesById.get(entry.displayId),branchIds=new Set((line?.branches??[]).map((b:Json)=>b.id));
+          if(!line||entry.branches?.some((b:Json)=>!branchIds.has(b.branchId)))throw Error('复制样式指向选区外的关系。');
           if(entry.style!==undefined)assertStyle(entry.style,'edge');
           for(const branch of entry.branches??[]){keys(branch,['branchId','style'],'关系分支样式');assertStyle(branch.style,'edge');}}
       }
@@ -248,9 +270,10 @@ export function applyBranchTransfer(workspace:Record<string,unknown>,op:BranchTr
   keys(bundle,['format','formatVersion','id','exchange','schema','records','relations','sources','sourceVersions','citations','views'],'跨项目内容');
   if(bundle.format!=='mailuo-workspace'||bundle.formatVersion!=='0.5.3'||bundle.id!=='branch-transfer'||
     !Array.isArray(bundle.views)||bundle.views.length!==1||bundle.views[0]?.id!==VIEW)throw Error('跨项目复制数据无效。');
+  const selectedIds=new Set(data.displayIds);
   const sourceView=bundle.views[0] as ViewDefinition,sourceConfig=sourceView.authoredDisplay;
   if(!checkAuthoredDisplay(sourceConfig)||sourceConfig.layers.length!==1||sourceConfig.layers[0]?.id!==LAYER||
-    sourceConfig.nodeDisplays.length!==data.displayIds.length||sourceConfig.nodeDisplays.some(n=>!data.displayIds.includes(n.id)||n.layerId!==LAYER)||
+    sourceConfig.nodeDisplays.length!==data.displayIds.length||sourceConfig.nodeDisplays.some(n=>!selectedIds.has(n.id)||n.layerId!==LAYER)||
     sourceConfig.relationDisplays.some(d=>d.layerId!==LAYER)||sourceConfig.transitions?.length)throw Error('跨项目复制数据包含选区以外的内容。');
   assertSupportedRows(bundle);assertBundleScope(bundle,data.displayIds);
   const after=applyBranchCopy(bundle,{type:'branch.copy',viewId:VIEW,displayIds:data.displayIds,mode:'duplicate',decisions:{},seed:op.seed,parentId:null}) as Json;
@@ -276,7 +299,8 @@ export function applyBranchTransfer(workspace:Record<string,unknown>,op:BranchTr
   }else if(inspection.status==='authored'){
     config=inspection.config;if(!layerId||!config.layers.some(l=>l.id===layerId))throw Error('请选择当前编辑图层。');
   }else throw Error('目标视图的图层格式无法粘贴。');
-  const parent=op.parentId==null?undefined:config.nodeDisplays.find(n=>n.id===op.parentId);
+  const nodesById=new Map(config.nodeDisplays.map(n=>[n.id,n]));
+  const parent=op.parentId==null?undefined:nodesById.get(op.parentId);
   if(op.parentId!=null&&(!parent||parent.layerId!==layerId))throw Error('目标父主题不在当前图层。');
   for(const r of newRecords)reserve('record',r.id);
   for(const r of newRelations){reserve('relation',r.id);for(const alias of r.mailuoSemantics?.sourceRelationIds??[])if(alias!==r.id)reserve('relation',alias);}
@@ -285,19 +309,21 @@ export function applyBranchTransfer(workspace:Record<string,unknown>,op:BranchTr
   for(const c of newCitations)reserve('citation',c.id);
   const schema=clone(target.schema) as DomainSchema;
   function mergeTypes(source:DomainSchema['recordTypes'],destination:DomainSchema['recordTypes']){
-    for(const type of source){const existing=destination.find(t=>t.id===type.id);if(existing&&!sameValue(existing,type))throw Error(`目标项目中的类型 ${type.id} 与来源不同，无法粘贴。`);if(!existing)destination.push(clone(type));}
+    const byId=new Map(destination.map(type=>[type.id,type]));
+    for(const type of source){const existing=byId.get(type.id);if(existing&&!sameValue(existing,type))throw Error(`目标项目中的类型 ${type.id} 与来源不同，无法粘贴。`);if(!existing){const value=clone(type);destination.push(value);byId.set(value.id,value);}}
   }
   mergeTypes(bundle.schema.recordTypes,schema.recordTypes);mergeTypes(bundle.schema.relationTypes,schema.relationTypes);
   const sourceIds=new Map<string,string>();
   for(const s of bundle.sources){const next=copyIdentity('source',op.seed,s.id);reserve('source',next);sourceIds.set(s.id,next);}
   const recordIds=new Map(newRecords.map(r=>[r.id,r.id]));
+  const recordTypeMap=new Map(schema.recordTypes.map(t=>[t.id,t])),relationTypeMap=new Map(schema.relationTypes.map(t=>[t.id,t]));
   const maps={records:recordIds,sources:sourceIds};
   function mapFields(fields:Record<string,unknown>,type:any,owner:string){return rewriteDeclaredInstanceFields(fields,type.fields??[],maps,{owner});}
-  for(const r of newRecords){const type=schema.recordTypes.find(t=>t.id===r.typeId)!;r.fields=mapFields(r.fields,type,r.id);
+  for(const r of newRecords){const type=recordTypeMap.get(r.typeId)!;r.fields=mapFields(r.fields,type,r.id);
     if(r.mailuoFieldSources){const links=readFieldSources(r.mailuoFieldSources,type.fields);if(!links)throw Error('字段文献关联无法复制。');
       for(const e of links.fields)e.sourceIds=e.sourceIds.map(s=>sourceIds.get(s)!);r.mailuoFieldSources=links;}}
-  for(const r of newRelations){const type=schema.relationTypes.find(t=>t.id===r.typeId)!;r.fields=mapFields(r.fields,type,r.id);
-    for(const s of r.mailuoSemantics?.items??[]){s.fields=mapFields(s.fields,schema.relationTypes.find(t=>t.id===s.relationTypeId)!,r.id);if(s.sourceIds)s.sourceIds=s.sourceIds.map(v=>sourceIds.get(v)!);}}
+  for(const r of newRelations){const type=relationTypeMap.get(r.typeId)!;r.fields=mapFields(r.fields,type,r.id);
+    for(const s of r.mailuoSemantics?.items??[]){s.fields=mapFields(s.fields,relationTypeMap.get(s.relationTypeId)!,r.id);if(s.sourceIds)s.sourceIds=s.sourceIds.map(v=>sourceIds.get(v)!);}}
   for(const c of newCitations)for(const loc of [c.locator,...c.originalLocator?[c.originalLocator]:[],...c.history??[]])loc.sourceId=sourceIds.get(loc.sourceId)!;
   const newSources=bundle.sources.map((s:Json)=>({...clone(s),id:sourceIds.get(s.id)!}));
   const newVersions=bundle.sourceVersions.map((v:SourceVersionEntity)=>({...clone(v),sourceId:sourceIds.get(v.sourceId)!}));
@@ -307,7 +333,7 @@ export function applyBranchTransfer(workspace:Record<string,unknown>,op:BranchTr
     if(Number.isFinite(bottom)&&Number.isFinite(top))for(const n of newNodes)if(n.position)n.position.y=bottom+96+n.position.y-top;
   }
   const open=new Set<string>();let ancestor=parent;
-  while(ancestor&&!open.has(ancestor.id)){open.add(ancestor.id);ancestor=config.nodeDisplays.find(n=>n.id===ancestor!.mailuoParentDisplayId);}
+  while(ancestor&&!open.has(ancestor.id)){open.add(ancestor.id);ancestor=ancestor.mailuoParentDisplayId?nodesById.get(ancestor.mailuoParentDisplayId):undefined;}
   const existing=config.nodeDisplays.map(n=>{if(!n.mailuoCollapsed||!open.has(n.id))return n;const {mailuoCollapsed:_,...expanded}=n;return expanded;});
   let next:AuthoredDisplayConfig={...config,nodeDisplays:[...existing,...newNodes],relationDisplays:[...config.relationDisplays,...newLines]};
   if(newNodes.some(n=>!n.position)&&layer.mailuoLayoutMode==='manual')next=assignNewManualLayerPositions(config,next);
