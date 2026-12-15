@@ -1,3 +1,4 @@
+import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import type {ViewDefinition} from '../../core-model/src/index.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {readFieldSources} from '../../core-model/src/field-sources.js';
@@ -176,7 +177,7 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
         transitionIds.push(route.id);return false;
       });
       if(removedIds.size||removedDisplays.size||branches.length||transitionIds.length){
-        edits.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...config,nodeDisplays:config.nodeDisplays.filter(node=>!removedIds.has(node.id)),
+        edits.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...config,nodeDisplays:retainTopicParents(config.nodeDisplays.filter(node=>!removedIds.has(node.id))),
           relationDisplays:nextDisplays,...(transitions?{transitions}:{})}});
       }
     }

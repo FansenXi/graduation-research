@@ -57,14 +57,14 @@ async function verifySourceVersionCopy(browser,decodePackArchiveV2){
     await versions.getByLabel('页面名称').fill('第 8 页');
     await versions.getByLabel('正文',{exact:true}).fill('试验记述\n另一段');
     await versions.getByRole('button',{name:'保存正文版本'}).click();
-    await versions.getByText('转录初稿 · 1 页',{exact:true}).waitFor();
+    await versions.getByText('转录初稿 · 第 8 页',{exact:true}).waitFor();
 
     await versions.getByRole('button',{name:'添加正文版本'}).click();
     assert.equal(await versions.getByLabel('页面名称').inputValue(),'第 8 页');
     await versions.getByLabel('版本名称').fill('核对二版');
     await versions.getByLabel('正文',{exact:true}).fill('另一段\n试验记述');
     await versions.getByRole('button',{name:'保存正文版本'}).click();
-    await versions.getByText('核对二版 · 1 页',{exact:true}).waitFor();
+    await versions.getByText('核对二版 · 第 8 页',{exact:true}).waitFor();
     await page.getByRole('button',{name:'撤销',exact:true}).click();
     await page.getByRole('status').filter({hasText:'会影响已经登记的引文或正文版本'}).waitFor();
     const downloading=page.waitForEvent('download');

@@ -1,11 +1,34 @@
-import type {AuthoredGraphProjection,DomainSchema,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
-import {prepareAuthoredStyles,resolveDateNumber,resolveRecordLabel,resolveTypeLabelWithLegacy,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import {prepareAuthoredStyles,resolveDateNumber,resolveRecordLabel,resolveTypeLabelWithLegacy,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {roleLabel} from '../../presentation-engine/src/role-label.js';
 import type {AuthoredDisplayGraph} from '../../view-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 
 export interface LayoutLabel {text:string;width:number;height:number;scope?:'relation'|'branch';}
-export interface LayoutLabels {nodes:Map<string,LayoutLabel>;edges:Map<string,LayoutLabel>;}
+export interface LayoutMetrics {
+  nodes:ReadonlyMap<string,Pick<LayoutLabel,'width'|'height'>>;
+  edges:ReadonlyMap<string,Pick<LayoutLabel,'width'|'height'|'scope'>>;
+}
+export interface LayoutLabels extends LayoutMetrics {nodes:Map<string,LayoutLabel>;edges:Map<string,LayoutLabel>;}
+
+// Existing callers can supply a custom resolver with only the original full
+// resolution methods. Built-in resolvers avoid copying unused properties.
+function nodeLayoutLabel(styles:PreparedAuthoredStyles,nodeDisplayId:string){
+  if(styles.status!=='ready')return;
+  const target={nodeDisplayId,stage:'overview' as const};
+  if(styles.layoutNodeLabel)return styles.layoutNodeLabel(target);
+  const resolved=styles.resolveNode(target);
+  if(resolved.status!=='resolved'||!resolved.label)return;
+  return {fields:resolved.label.fields,separator:resolved.style.labels?.[resolved.label.sourceStage]?.separator??' · '};
+}
+function edgeLayoutLabel(styles:PreparedAuthoredStyles,displayId:string,branchId:string){
+  if(styles.status!=='ready')return;
+  const target={displayId,branchId};
+  if(styles.layoutEdgeLabel)return styles.layoutEdgeLabel(target);
+  const resolved=styles.resolveEdge(target);
+  if(resolved.status!=='resolved')return;
+  return {name:resolved.style.name,roleLabels:resolved.style.roleLabels};
+}
 
 /** Deterministic reference widths. The renderer separately measures actual fonts. */
 function width(text:string,font:number,max:number,padding:number):number{
@@ -15,16 +38,21 @@ function width(text:string,font:number,max:number,padding:number):number{
 
 export function authoredLayoutLabels(view:ViewDefinition,graph:AuthoredGraphProjection,snapshot:AuthoredDisplayGraph,
   presentation:PresentationConfig,schema?:DomainSchema):LayoutLabels{
-  const styles=prepareAuthoredStyles(view,snapshot,{schema}),nodes=new Map<string,LayoutLabel>(),edges=new Map<string,LayoutLabel>();
   const inspection=inspectAuthoredDisplay(view),layers=inspection.status==='authored'?inspection.config.layers:[];
+  return resolveAuthoredLayoutLabels(layers,graph,snapshot,presentation,prepareAuthoredStyles(view,snapshot,{schema}),schema);
+}
+
+/** Measurements are mutable per layout. Keep them separate from style and projection caches. */
+export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers'],graph:AuthoredGraphProjection,
+  snapshot:AuthoredDisplayGraph,presentation:PresentationConfig,styles:PreparedAuthoredStyles,schema?:DomainSchema):LayoutLabels{
+  const nodes=new Map<string,LayoutLabel>(),edges=new Map<string,LayoutLabel>();
   const counts=new Map<string,number>();for(const node of graph.nodes)if(node.kind==='record')counts.set(node.entityId,(counts.get(node.entityId)??0)+1);
   const sources=(snapshot as Partial<GraphSnapshot>).sources;
   for(const node of graph.nodes){
     if(node.kind!=='record')continue;
-    const record=snapshot.records.get(node.entityId),resolved=styles.status==='ready'?styles.resolveNode({nodeDisplayId:node.nodeDisplayId,stage:'overview'}):undefined;
+    const record=snapshot.records.get(node.entityId),custom=nodeLayoutLabel(styles,node.nodeDisplayId);
     const raw=resolveRecordLabel(record,presentation),title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
     const name=raw&&raw!==node.entityId?raw:title||'未命名记录';
-    const custom=resolved?.status==='resolved'?resolved.label:undefined;
     const type=schema?.recordTypes.find(item=>item.id===record?.typeId);
     const values=custom?.fields.map(field=>{
       if(field.fallbackUsed||!record)return field.value;
@@ -34,7 +62,7 @@ export function authoredLayoutLabels(view:ViewDefinition,graph:AuthoredGraphProj
       if(dataType==='source-reference-list'&&Array.isArray(raw))return raw.map(id=>typeof id==='string'?sources?.get(id)?.title??'找不到原来源':String(id)).join('、');
       return field.value;
     })??[];
-    const customText=custom&&resolved?.status==='resolved'?values.join(resolved.style.labels?.[custom.sourceStage]?.separator??' · '):'';
+    const customText=custom?values.join(custom.separator):'';
     const content=customText?(customText===name||values.includes(name)?customText:`${name} · ${customText}`):name;
     const layerName=(counts.get(node.entityId)??0)>1?layers.find(layer=>layer.id===node.layerId)?.name:undefined;
     const text=[content,layerName].filter(Boolean).join(' · ');
@@ -45,8 +73,8 @@ export function authoredLayoutLabels(view:ViewDefinition,graph:AuthoredGraphProj
     nodes.set(node.renderId,{text,width:Math.max(width(text,13,180,7),secondary?width(secondary,11,180,7):0),height:13*1.25+(secondary?12:0)});
   }
   for(const edge of graph.edges){
-    const resolved=styles.status==='ready'?styles.resolveEdge({displayId:edge.displayId,branchId:edge.branchId}):undefined;
-    const style=resolved?.status==='resolved'?resolved.style:undefined;if(!style)continue;
+    const style=edgeLayoutLabel(styles,edge.displayId,edge.branchId);
+    if(!style)continue;
     const relation=snapshot.relations.get(edge.relationId);
     // The canvas replaces multiple captions with one display-level count, anchored at its hub.
     if((relation?.mailuoSemantics?.items.length??0)>1)continue;

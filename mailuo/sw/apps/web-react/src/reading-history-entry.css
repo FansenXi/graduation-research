@@ -1,0 +1,24 @@
+/* The dock clips overflow. Anchor the menu to the full sticky row there. */
+.record-reading .record-history details { position:static; }
+.record-reading .record-history details > div { width:100%; }
+.workbench .reading-return details > div { width:min(320px,65vw); }
+.record-history details > div:has(.reading-history-entry) {
+  max-height:62vh;
+  overscroll-behavior:contain;
+}
+.record-history details .reading-history-entry {
+  display:grid;
+  grid-template-columns:minmax(2ch,max-content) minmax(0,1fr);
+  align-items:baseline;
+  gap:9px;
+  padding:7px 8px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+  font-size:13px;
+}
+.record-history details .reading-history-entry:focus-visible {
+  outline:1px solid var(--ml-accent);
+  outline-offset:-1px;
+}
+.reading-history-entry > small { text-align:right; font-variant-numeric:tabular-nums; }
+.reading-history-entry span small { display:block; margin-top:2px; font-size:11px; }

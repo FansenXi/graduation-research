@@ -1,5 +1,5 @@
 import {evidenceStatusLabel} from './evidence-status';
-import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredDisplayConfig,GraphSnapshot,RecordEntity} from '../../../packages/core-model/src/index.js';
 import {declaredSourceIds} from '../../../packages/core-model/src/source-references.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
@@ -9,10 +9,15 @@ import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import type {ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
 import {observationSources,recordedDate,compareNeighbors,neighbors,observedRecords,timeline,type Link,type Observation} from './reading-observations';
+import {ComparisonPicker} from './ComparisonPicker';
 import './reading-observations.css';
 
 export interface ReadingObservationsProps {
   mode:'compare'|'time';
+  partner?:string;
+  layerId?:string;
+  onCompare:(id:string,displayId:string)=>void;
+  onChangePartner:()=>void;
   record:RecordEntity;
   snapshot:GraphSnapshot;
   config:AuthoredDisplayConfig;
@@ -30,38 +35,67 @@ export interface ReadingObservationsProps {
 }
 type Props=ReadingObservationsProps & {references:ReturnType<typeof observationSources>};
 
-function Sources({ids,p}:{ids:string[];p:Props}){
-  return <>{Array.from(new Set(ids),id=>{
+function Sources({ids,p,prefix}:{ids:Iterable<string>;p:Props;prefix?:string}){
+  return <>{Array.from(new Set(ids),(id,i)=>{
     const source=p.snapshot.sources.get(id);
     const href=[source?.url,source?.uri].find((v):v is string=>typeof v==='string'&&/^https?:\/\//i.test(v));
     const name=source?p.sourceName(id):'来源缺失';
-    return <div className="ob-source" key={id}>{href?<a href={href} target="_blank" rel="noreferrer">{name} ↗</a>:name}</div>;
+    const target=prefix?prefix+'-'+(i+1):undefined;
+    return <div className="ob-source" key={id}>
+      {prefix&&<span>[{i+1}]</span>}
+      {href?<a id={target} href={href} target="_blank" rel="noreferrer">{name} ↗</a>:<span id={target} tabIndex={-1}>{name}</span>}
+    </div>;
   })}</>;
 }
 
-function Assertions({links,p}:{links:Link[];p:Props}){
+type Attribution={label:string;ids:string[]};
+
+/** Each expandable record owns one bibliography. Numbers refer to sources, never to assertions. */
+function Assertions({links,p,attributions}:{links:Link[];p:Props;attributions?:Attribution[]}){
+  const prefix=useId();
   const seen=new Set<string>();
-  return <>{links.map(({assertion:a,relationId})=>{
+  const entries=links.map(({assertion:a,relationId})=>{
     const type=p.schema.getRelationType(a.relationTypeId);
-    const label=a.fields[p.labelField??'name'];
-    const name=typeof label==='string'&&label.trim()?label:type?.label||'关联';
     const fused=p.snapshot.relations.get(relationId)?.mailuoSemantics?.items.length;
     const ids=[...declaredSourceIds(a.fields,type?.fields??[]),...a.sourceIds??[],...p.references('relation',relationId,fused?a.id:undefined)];
     const shared=fused&&!seen.has(relationId)?p.references('relation',relationId):[];
     seen.add(relationId);
+    return {a,relationId,type,ids,shared};
+  });
+  const bibliography=attributions?new Set([
+    ...entries.flatMap(entry=>[...entry.ids,...entry.shared]),
+    ...attributions.flatMap(item=>item.ids),
+  ]):new Set<string>();
+  const numbers=new Map(Array.from(bibliography,(id,i)=>[id,i+1]));
+  function refs(ids:string[]){
+    return Array.from(new Set(ids),id=>{
+      const n=numbers.get(id),target=prefix+'-'+n;
+      return <button key={id} type="button" className="ob-ref" aria-label={'来源 '+n} aria-describedby={target}
+        onClick={e=>e.currentTarget.ownerDocument.getElementById(target)?.focus()}>[{n}]</button>;
+    });
+  }
+  return <>{entries.map(({a,relationId,type,ids,shared})=>{
+    const label=a.fields[p.labelField??'name'];
+    const name=typeof label==='string'&&label.trim()?label:type?.label||'关联';
     const status=evidenceStatusLabel(a.fields[p.presentation?.evidencePolicy.relationStatusField??'status'],p.presentation);
     const date=recordedDate(a.fields[p.dateField]).label;
     return <div className="ob-link" key={JSON.stringify([relationId,a.id])}>
-      <b>{name}{a.completion&&' · 未补全'}</b>
+      <b>{name}{a.completion&&' · 未补全'}</b>{attributions&&refs(ids)}
       {(date||status)&&<div className="ob-date">{[date,status].filter(Boolean).join(' · ')}</div>}
       {Object.entries(a.roles).map(([role,members])=><div key={role}>
         <span>{roleLabel(role,type?.roles[role]?.label)}</span> {members.map(p.recordName).join('、')||'待补全'}
       </div>)}
       {typeof a.fields.description==='string'&&a.fields.description&&<div>{a.fields.description}</div>}
-      <Sources ids={ids} p={p}/>
-      {!!shared.length&&<details><summary>整条关系的来源</summary><Sources ids={shared} p={p}/></details>}
+      {!attributions&&<Sources ids={ids} p={p}/>}
+      {!!shared.length&&(attributions?<div>整条关系的来源{refs(shared)}</div>:
+        <details><summary>整条关系的来源</summary><Sources ids={shared} p={p}/></details>)}
     </div>;
-  })}</>;
+  })}
+    {!!numbers.size&&<div className="ob-sources">
+      {attributions?.map(({label,ids},i)=><div className="ob-attribution" key={i}>{label}{refs(ids)}</div>)}
+      <Sources ids={numbers.keys()} p={p} prefix={prefix}/>
+    </div>}
+  </>;
 }
 
 function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date?:string}){
@@ -69,6 +103,13 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
   const definitions=p.schema.getRecordType(record.typeId)?.fields??[];
   const fields=readFieldSources(record.mailuoFieldSources,definitions)?.fields??[];
   const sources=[...declaredSourceIds(record.fields,definitions),...p.references('record',record.id)];
+  const attributions:Attribution[]=sources.length?[{label:'记录',ids:sources}]:[];
+  for(const {fieldId,sourceIds} of fields){
+    if(!sourceIds.length)continue;
+    const label=definitions.find(f=>f.id===fieldId)?.label?.trim()||fieldId;
+    const duplicate=definitions.some(f=>f.id!==fieldId&&(f.label?.trim()||f.id)===label);
+    attributions.push({label:duplicate?label+'（'+fieldId+'）':label,ids:sourceIds});
+  }
   const status=evidenceStatusLabel(record.fields[p.presentation?.fieldRoles.evidenceStatus??'review'],p.presentation);
   const target=(id:string,title:string)=><button type="button" key={id} aria-label={'定位 '+title}
     onPointerEnter={()=>p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
@@ -81,13 +122,9 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
       <summary>{name} · {displays.length} 处</summary>
       {displays.map(({id,layerId},i)=>target(id,(p.config.layers.find(l=>l.id===layerId)?.name||'图层')+' · '+(i+1)))}
     </details>}
-    {!!(links.length||sources.length||fields.length)&&<details className="ob-evidence">
-      <summary>{links.length?'关联'+(sources.length||fields.length?'与来源':''):'来源'}</summary>
-      <Sources ids={sources} p={p}/>
-      {fields.map(({fieldId,sourceIds})=><div key={fieldId}>
-        {definitions.find(f=>f.id===fieldId)?.label||'字段来源'}<Sources ids={sourceIds} p={p}/>
-      </div>)}
-      <Assertions links={links} p={p}/>
+    {!!(links.length||attributions.length)&&<details className="ob-evidence">
+      <summary>{links.length?'关联'+(attributions.length?'与来源':''):'来源'}</summary>
+      <Assertions links={links} p={p} attributions={attributions}/>
     </details>}
   </div>;
 }
@@ -102,26 +139,19 @@ function Group({title,count,expanded=true,children}:{title:string;count:number;e
 function ObservationView(p:Props){
   const top=useRef<HTMLDivElement>(null);
   const {config,record,snapshot,recordName,mode}=p;
-  const [partner,setPartner]=useState('');
+  const partner=p.partner??'';
   const [layer,setLayer]=useState('');
   const [all,setAll]=useState(false);
   const records=useMemo(()=>observedRecords(snapshot,config),[snapshot,config]);
   const left=useMemo(()=>neighbors(snapshot,records,record.id),[snapshot,records,record.id]);
   const right=useMemo(()=>partner?neighbors(snapshot,records,partner):new Map<string,Link[]>(),[snapshot,records,partner]);
-  const choices=useMemo(()=>{
-    const groups=new Map(config.layers.map(l=>[l.id,{title:l.name,ids:[] as string[]}]));
-    for(const [id,row] of records){
-      if(id!==record.id)groups.get(row.displays[0].layerId)?.ids.push(id);
-    }
-    return Array.from(groups.values()).filter(g=>g.ids.length);
-  },[records,config,record.id]);
   const other=records.has(partner)?partner:'';
   const comparison=compareNeighbors(left,right,record.id,other);
   useLayoutEffect(()=>{
     const dock=top.current?.closest('.properties-dock');
     if(dock)dock.scrollTop=0;
     top.current?.focus({preventScroll:true});
-  },[]);
+  },[other]);
   const paired=(id:string)=>{
     const links=[...(left.get(id)??[]),...(right.get(id)??[])];
     // The same hyperedge can justify both sides of a shared neighbor.
@@ -141,12 +171,9 @@ function ObservationView(p:Props){
     <div className="ob-controls">
       <button type="button" onClick={p.onClose} aria-label="返回记录">← 返回记录</button>
       <b>{recordName(record.id)}</b>
-      {mode==='compare'?<select aria-label="对比对象" value={other} onChange={e=>{p.onHighlight();setPartner(e.target.value);}}>
-        <option value="">{choices.length?'选择对比对象':'暂无其他记录'}</option>
-        {choices.map(group=><optgroup key={group.ids[0]} label={group.title}>
-          {group.ids.map(id=><option key={id} value={id}>{recordName(id)}</option>)}
-        </optgroup>)}
-      </select>:<div className="ob-filters">
+      {mode==='compare'?other&&<button type="button" className="ob-partner" onClick={p.onChangePartner}>
+        <span>{recordName(other)}</span><small>更换</small>
+      </button>:<div className="ob-filters">
         <select aria-label="时间范围" value={all?'all':'related'} onChange={e=>{p.onHighlight();setAll(e.target.value==='all');}}>
           <option value="related">关联记录</option><option value="all">整张图</option>
         </select>
@@ -156,6 +183,9 @@ function ObservationView(p:Props){
         </select>}
       </div>}
     </div>
+    {mode==='compare'&&!other&&<ComparisonPicker records={records} anchor={record.id} layerId={p.layerId}
+      links={left} dateField={p.dateField} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
+      highlight={p.onHighlight} choose={p.onCompare}/>}
     {mode==='compare'&&other&&<div className="ob-content" key={other}>
       <Group title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
         <Assertions links={comparison.direct} p={p}/>

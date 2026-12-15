@@ -18,3 +18,20 @@ export function createIdentityReservations(workspace:Record<string,unknown>){
  return {has,reserve(kind:AllocatedIdentityKind,id:string,scope:IdentityScope={}){if(has(kind,id,scope))return false;allocated.add(key(kind,id,scope));return true;}};
 }
 export function identityReserved(workspace:Record<string,unknown>,kind:AllocatedIdentityKind,id:string,scope:IdentityScope={}):boolean{return createIdentityReservations(workspace).has(kind,id,scope);}
+
+/** Screen JSON values and keys for fresh IDs before building a full reference
+ * index. A hit is only a candidate: the classifier must still check domains,
+ * view scope and unknown metadata. The matcher must include every encoding of
+ * the generated IDs, including any domain-specific prefixes. */
+export function mayContainIdentity(value:unknown,match:(text:string)=>boolean):boolean{
+  if(typeof value==='string')return match(value);
+  if(!value||typeof value!=='object')return false;
+  if(Array.isArray(value)){
+    for(const item of value)if(mayContainIdentity(item,match))return true;
+  }else{
+    for(const key of Object.keys(value)){
+      if(match(key)||mayContainIdentity((value as Record<string,unknown>)[key],match))return true;
+    }
+  }
+  return false;
+}

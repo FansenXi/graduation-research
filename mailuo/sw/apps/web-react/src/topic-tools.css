@@ -1,0 +1,41 @@
+.topic-actions { display:grid; gap:5px; min-width:0; }
+.topic-row { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:5px; }
+.topic-row:empty { display:none; }
+.topic-row button, .topic-paste {
+  font-size:12px;
+  min-height:29px;
+  padding:4px 6px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.topic-row kbd { font:11px system-ui; margin-left:5px; color:var(--ml-text-muted); }
+.topic-row:first-child button[aria-label^="添加"], .topic-paste {
+  color:var(--ml-accent); border-color:var(--ml-line-strong); background:var(--ml-accent-bg);
+}
+.topic-dialog {
+  width:min(410px,92vw);
+  max-height:85vh;
+  padding:18px;
+  background:var(--ml-panel);
+  color:var(--ml-text);
+  border:1px solid var(--ml-line-strong);
+  border-radius:8px;
+}
+.topic-dialog::backdrop { background:#0004; }
+.topic-dialog form { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:0; }
+.topic-dialog h2 { font-size:16px; margin:0; }
+.topic-dialog strong,.topic-dialog p { margin:0; overflow-wrap:anywhere; color:var(--ml-text-muted); font-size:13px; font-weight:400; }
+.topic-dialog p[role=alert] { color:var(--ml-danger); }
+.topic-dialog input[type=text], .topic-dialog select { width:100%; padding:7px 8px; font-size:14px; }
+.topic-dialog fieldset { display:grid; min-width:0; gap:9px; padding:12px; border:1px solid var(--ml-line); }
+.topic-dialog legend { padding:0 5px; font-size:13px; overflow-wrap:anywhere; }
+.topic-choices, .topic-dialog footer { display:flex; gap:8px; flex-wrap:wrap; }
+.topic-choices label { display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; }
+.topic-choices input { width:14px; height:14px; margin:0; accent-color:var(--ml-accent); }
+.topic-dialog footer { justify-content:flex-end; }
+.topic-dialog button { font-size:13px; min-height:31px; padding:4px 14px; }
+
+/* Reserve the width of the saving label so the adjacent cancel button stays put. */
+.topic-dialog button[type=submit] { min-inline-size:calc(5em + 30px); }
+.topic-dialog button[aria-busy=true] { opacity:1; }

@@ -1,3 +1,5 @@
+import type {EditActivity} from './edit-activity';
+import {EditButton,GuardedButton} from './EditButton';
 import {useEffect,useId,useRef,useState} from 'react';
 import {describeLayerNameParts,describeLayerNames,initialLayerListState,observeLayerCount,setLayerListExpanded} from './AuthoringLayerListState';
 import {useDismissiblePopup} from './use-dismissible-popup';
@@ -9,7 +11,7 @@ export type AuthoringLayerListProps={
   layers:readonly AuthoringLayer[];
   currentLayerId:string|null;
   onSelect:(id:string,options:{additive:boolean})=>void;
-  onToggleVisibility:(id:string,visible:boolean)=>void;
+  onToggleVisibility:(id:string,visible:boolean)=>void|Promise<void>;
   onEditLayer:(id:string)=>void;
   onCreateRecord?:(id:string)=>void;
   createRecordDisabled?:boolean;
@@ -25,16 +27,17 @@ export type AuthoringLayerListProps={
   selectedNodeDisplayIds?:ReadonlySet<string>;
   selectedRelationDisplayId?:string;
   contents?:ReadonlyMap<string,AuthoringLayerContent>;
+  blockedBy?:EditActivity;
   disabled?:boolean;
   draftPending?:boolean;
   docked?:boolean;
-  onNode?:(displayId:string,additive:boolean)=>void;
+  onNode?:(displayId:string,additive:boolean,center:boolean)=>void;
   onRelation?:(displayId:string)=>void;
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
 export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,
-  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,blockedBy,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const [openMenu,setOpenMenu]=useState<string>();
@@ -43,6 +46,13 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
   const menuRef=useDismissiblePopup<HTMLDivElement>(!!openMenu,()=>setOpenMenu(undefined),menuAnchor);
   useEffect(()=>setListState(previous=>observeLayerCount(previous,layers.length)),[layers.length]);
   useEffect(()=>{if(preview||!layers.some(layer=>layer.id===openMenu))setOpenMenu(undefined);},[preview,layers,openMenu]);
+  function reorder(id:string,index:number){
+    // The menu item will unmount. Its anchor stays visible and belongs to
+    // this same layer after reordering or rejecting the operation.
+    menuAnchor.current?.focus({preventScroll:true});
+    setOpenMenu(undefined);
+    onReorderLayer(id,index);
+  }
   const names=describeLayerNames(layers);
   const parts=describeLayerNameParts(layers);
 
@@ -114,34 +124,40 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   </span>}
                 </button>
                 {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
-                <button type="button" className="authoring-layer-list__visibility"
+                <EditButton blockedBy={blockedBy} type="button" className="authoring-layer-list__visibility"
                   aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
-                  onClick={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</button>}
-                <button type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
+                  onAction={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</EditButton>}
+                <GuardedButton blockedBy={blockedBy} control={layer} type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
                   aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}
-                  onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</button>
+                  onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</GuardedButton>
               </>}
             </div>
             {!preview&&temporary&&<div className="authoring-layer-list__temporary">
               <span>临时显示</span>
-              <button type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
-                onClick={()=>onToggleVisibility(layer.id,true)}>保留显示</button>
-              <button type="button" disabled={!onExitTemporary} aria-label={`退出临时显示「${name}」`}
-                onClick={()=>onExitTemporary?.(layer.id)}>退出</button>
+              <EditButton blockedBy={blockedBy} type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
+                onAction={()=>onToggleVisibility(layer.id,true)}>保留显示</EditButton>
+              <GuardedButton blockedBy={blockedBy} type="button" disabled={!onExitTemporary} aria-label={`退出临时显示「${name}」`}
+                onClick={()=>onExitTemporary?.(layer.id)}>退出</GuardedButton>
             </div>}
             {menuOpen&&<div className="authoring-layer-list__menu" role="menu" aria-label={`「${name}」的操作`} ref={menuRef}>
               <button type="button" role="menuitem" onClick={()=>{setOpenMenu(undefined);onEditLayer(layer.id);}}>编辑名称和定义</button>
-              <button type="button" role="menuitem" disabled={disabled||index===0} onClick={()=>{setOpenMenu(undefined);onReorderLayer(layer.id,index-1);}}>上移</button>
-              <button type="button" role="menuitem" disabled={disabled||index===layers.length-1} onClick={()=>{setOpenMenu(undefined);onReorderLayer(layer.id,index+1);}}>下移</button>
+              <button type="button" role="menuitem" disabled={disabled||index===0} onClick={()=>reorder(layer.id,index-1)}>上移</button>
+              <button type="button" role="menuitem" disabled={disabled||index===layers.length-1} onClick={()=>reorder(layer.id,index+1)}>下移</button>
               {onCreateRecord&&<button type="button" role="menuitem" disabled={disabled||createRecordDisabled||!creationVisible}
                 title={creationVisible?undefined:'请先显示此图层'}
                 onClick={()=>{setOpenMenu(undefined);onCreateRecord(layer.id);}}>在此层新建对象</button>}
             </div>}
             {contents&&open&&<section className="authoring-layer-list__contents" role="region" aria-label={`「${name}」的节点和关系`}>
               <strong>节点 · {nodes}</strong>
-              {nodes?<ul>{content!.nodes.map(node=><li key={node.id}>{!preview&&onNode?<button type="button" aria-pressed={!!selectedNodeDisplayIds?.has(node.id)} disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
+              {nodes?<ul>{content!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" aria-pressed={!!selectedNodeDisplayIds?.has(node.id)} disabled={disabled} onClick={event=>{
+                const additive=event.ctrlKey||event.metaKey;
+                if(event.detail>1&&additive)return;
+                // Activation from the keyboard or assistive technology has
+                // no click count. Keep the direct way to reach this display.
+                onNode(node.id,!preview&&additive,!additive&&(event.detail===0||event.detail===2));
+              }}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
               <strong>关系 · {relations}</strong>
-              {relations?<ul>{content!.relations.map(relation=><li key={relation.id}>{!preview&&onRelation?<button type="button" aria-pressed={selectedRelationDisplayId===relation.id} disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
+              {relations?<ul>{content!.relations.map(relation=><li key={relation.id}>{onRelation?<button type="button" aria-pressed={selectedRelationDisplayId===relation.id} disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
             </section>}
           </li>;
         })}</ol>}

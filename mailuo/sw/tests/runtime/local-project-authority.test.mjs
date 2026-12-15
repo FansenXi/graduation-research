@@ -10,6 +10,7 @@ import {migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/workspace-history.js';
 import {inspectLiveStyle} from '../../dist/workspace-commands/src/live-style-intent.js';
 import {inspectLiveContextPin} from '../../dist/workspace-commands/src/live-context-pin.js';
+import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 
 const encoder = new TextEncoder();
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -41,11 +42,12 @@ test('record creation plans its schema and display inside one service transactio
   assert.deepEqual(undone.workspace,opened.workspace);
 });
 
-async function fixture() {
+async function fixture(configureDisplay) {
   const input = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
   input.formatVersion = '0.5.2';
   input.exchange = {format:'mailuo-exchange',version:1};
   const workspace = await migrateWorkspaceV2ToV3(input);
+  configureDisplay?.(workspace.views[0].authoredDisplay);
   const raw = encoder.encode(JSON.stringify(workspace)), attachment = Uint8Array.of(0, 255, 11, 42);
   const resource = (kind,path,bytes) => ({kind,path,size:bytes.length,sha256:digest(bytes)});
   const manifest = {format:'mailuo-project',formatVersion:1,projectId:workspace.id,name:'研究项目',
@@ -104,15 +106,14 @@ test('a view without layers receives its initial configuration from the authorit
   await assert.rejects(()=>authority.previewLayerAction(opened.sessionId,opened.clientId,{expectedRevision:2,requestId:randomUUID(),intent}),/初始预览已失效/);
 });
 
-test('position offsets are planned against actual display identities and preserve focus history',async()=>{
+test('implicit manual offsets skip confirmation while checking display identities and preserving focus history',async()=>{
   const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-offset-'))),sample=await fixture(),opened=await authority.open(sample.bytes);
   const view=sample.workspace.views.find(item=>item.id==='view:layers'),nodes=view.authoredDisplay.nodeDisplays.filter(node=>node.layerId==='layer:letters');
   const items=nodes.map(node=>({node,position:node.position})),groupId=randomUUID();
   async function apply(expectedRevision,values,delta){const requestId=randomUUID(),intent={viewId:view.id,items:values,delta,groupId};
     const plan=await authority.previewPositionOffset(opened.sessionId,opened.clientId,{expectedRevision,requestId,intent});
-    if(expectedRevision===0)assert.deepEqual(plan.requiresConfirmation.map(layer=>layer.id),['layer:letters']);
-    else assert.deepEqual(plan.requiresConfirmation,[]);
-    return authority.commitPositionOffset(opened.sessionId,opened.clientId,{expectedRevision,requestId,previewId:plan.previewId,intent:plan.intent,confirmManualLayout:true});}
+    assert.deepEqual(plan.requiresConfirmation,[]);
+    return authority.commitPositionOffset(opened.sessionId,opened.clientId,{expectedRevision,requestId,previewId:plan.previewId,intent:plan.intent});}
   const first=await apply(0,items,{x:10,y:0});
   const current=first.workspace.views.find(item=>item.id===view.id).authoredDisplay.nodeDisplays;
   const second=await apply(1,items.map(item=>({...item,node:current.find(node=>node.id===item.node.id)})),{x:20,y:0});
@@ -122,8 +123,14 @@ test('position offsets are planned against actual display identities and preserv
   assert.deepEqual(undone.workspace,sample.workspace);
 });
 
-test('first move requires confirmation and freezes only its layer in one undoable action',async()=>{
-  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layer-manual-'))),sample=await fixture(),opened=await authority.open(sample.bytes);
+test('first move on a layer without coordinates requires confirmation and freezes only its layer in one undoable action',async()=>{
+  const sample=await fixture(display=>{
+    for(const node of display.nodeDisplays.filter(n=>n.layerId==='layer:letters')){
+      delete node.position;
+      delete node.fixed;
+    }
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layer-manual-'))),opened=await authority.open(sample.bytes);
   const second=await authority.connect(opened.sessionId),requestId=randomUUID(),intent={viewId:'view:layers',items:[{nodeDisplayId:'node:a:letters'}],delta:{x:12,y:8}};
   const plan=await authority.previewPositionOffset(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
   assert.deepEqual(plan.requiresConfirmation.map(x=>x.id),['layer:letters']);
@@ -165,19 +172,29 @@ test('a copied display in a manual layer keeps its preview position after anothe
   const redone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:4,requestId:randomUUID(),action:{kind:'redo'}});assert.deepEqual(redone.workspace,linked.workspace);
 });
 
-test('cross-layer display moves confirm and freeze the automatic target layer',async()=>{
-  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layer-transfer-'))),sample=await fixture();
-  sample.workspace.views[0].authoredDisplay.relationDisplays=[];
-  sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));
+for(const automatic of [true,false])test(automatic
+  ?'cross-layer display moves confirm and freeze an explicit automatic target even with saved coordinates'
+  :'cross-layer display moves preserve implicit manual neighbors without confirmation',async()=>{
+  const sample=await fixture(display=>{
+    display.relationDisplays=[];
+    if(automatic)display.layers.find(l=>l.id==='layer:people').mailuoLayoutMode='auto';
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layer-transfer-')));
   const opened=await authority.open(sample.bytes);
   const operation={type:'node-display.move',id:'node:b:letters',targetLayerId:'layer:people',x:240,y:80,expectedEntityId:'person:b',duplicate:'keep-both'};
   const intent={viewId:'view:layers',operation},requestId=randomUUID();
   const preview=await authority.previewDisplayMove(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
-  assert.equal(preview.move.canCommit,true);assert.deepEqual(preview.requiresConfirmation.map(x=>x.id),['layer:people']);
+  assert.equal(preview.move.canCommit,true);
+  assert.deepEqual(preview.requiresConfirmation.map(x=>x.id),automatic?['layer:people']:[]);
   const request={expectedRevision:0,requestId,intent:preview.intent,previewId:preview.previewId};
-  await assert.rejects(()=>authority.commitDisplayMove(opened.sessionId,opened.clientId,request),/请先确认/);
-  const moved=await authority.commitDisplayMove(opened.sessionId,opened.clientId,{...request,confirmManualLayout:true});
-  const config=moved.workspace.views[0].authoredDisplay;assert.equal(config.layers.find(l=>l.id==='layer:people').mailuoLayoutMode,'manual');
+  if(automatic){
+    await assert.rejects(()=>authority.commitDisplayMove(opened.sessionId,opened.clientId,request),/请先确认/);
+    request.confirmManualLayout=true;
+  }
+  const moved=await authority.commitDisplayMove(opened.sessionId,opened.clientId,request);
+  const config=moved.workspace.views[0].authoredDisplay;
+  if(automatic)assert.equal(config.layers.find(l=>l.id==='layer:people').mailuoLayoutMode,'manual');
+  else assert.deepEqual(config.nodeDisplays.filter(n=>n.id!==operation.id),sample.workspace.views[0].authoredDisplay.nodeDisplays.filter(n=>n.id!==operation.id));
   assert.deepEqual(config.nodeDisplays.find(n=>n.id===operation.id).position,{x:240,y:80});
   assert(config.nodeDisplays.filter(n=>n.layerId==='layer:people').every(n=>n.position));
   const undone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});assert.deepEqual(undone.workspace,sample.workspace);
@@ -394,7 +411,7 @@ test('copy is planned by the service and its original intent survives restart', 
     {...submitted,request:{...request,viewId:'different'}}), /request ID was reused/);
 });
 
-test('a cut mark remains valid after an unrelated edit and its paste is one history action', async () => {
+test('a cut survives unrelated edits and pastes into an implicit manual layer without disturbing neighbors or requesting confirmation', async () => {
   const root = await mkdtemp(join(tmpdir(), 'mailuo-authority-cut-'));
   const sample = await fixture(), authority = new LocalProjectAuthority(root), opened = await authority.open(sample.bytes);
   await authority.markCut(opened.sessionId,opened.clientId,{expectedRevision:0,viewId:'view:layers',displayIds:['node:a:letters']});
@@ -406,12 +423,14 @@ test('a cut mark remains valid after an unrelated edit and its paste is one hist
   const preview = await authority.previewCut(opened.sessionId,opened.clientId,{expectedRevision:edit.revision,requestId,
     targets:[{id:'node:a:letters',targetLayerId:'layer:letters',x:45,y:30}]});
   assert.equal(preview.canCommit,true);
-  assert.deepEqual(preview.requiresConfirmation.map(layer=>layer.id),['layer:letters']);
+  assert.deepEqual(preview.requiresConfirmation,[]);
   assert.equal('token' in preview,false);
-  const request = {previewId:preview.previewId,expectedRevision:preview.revision,requestId,intent:preview.intent,confirmManualLayout:true};
+  const request = {previewId:preview.previewId,expectedRevision:preview.revision,requestId,intent:preview.intent};
   const moved = await authority.commitCut(opened.sessionId,opened.clientId,request);
   assert.equal(moved.revision,2);
   assert.deepEqual(moved.workspace.views[0].authoredDisplay.nodeDisplays.find(item=>item.id==='node:a:letters').position,{x:45,y:30});
+  const neighbors=workspace=>workspace.views[0].authoredDisplay.nodeDisplays.filter(n=>n.id!=='node:a:letters');
+  assert.deepEqual(neighbors(moved.workspace),neighbors(edit.workspace));
   const restarted = new LocalProjectAuthority(root), reconnected = await restarted.connect(opened.sessionId);
   assert.equal((await restarted.commitCut(opened.sessionId,reconnected.clientId,request)).receipt.replayed,true);
   const undoMove = await restarted.commit(opened.sessionId,reconnected.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'undo'}});
@@ -485,6 +504,63 @@ test('relation participant changes are planned by the service and remain one his
   const undo=await restarted.commit(opened.sessionId,client.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
   assert.deepEqual(undo.workspace,sample.workspace);
   await assert.rejects(()=>restarted.previewParticipants(opened.sessionId,client.clientId,{expectedRevision:2,requestId:randomUUID(),intent:{draft:{...draft,revision:99},choices:{}}}),/关系已变化/);
+});
+
+test('a participant review accepts only the displayed choices in a single verified commit',async()=>{
+  const sample=await fixture(config=>{
+    for(const id of ['first','second'])config.nodeDisplays.push({
+      id:'node:c:'+id,entityId:'person:c',layerId:'layer:people',position:{x:id==='first'?250:400,y:30},
+    });
+  });
+  sample.workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+  sample.workspace.views=sample.workspace.views.filter(view=>view.id==='view:layers');
+  sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));
+  const root=await mkdtemp(join(tmpdir(),'mailuo-participant-confirm-'));
+  const authority=new LocalProjectAuthority(root),{sessionId,clientId}=await authority.open(sample.bytes);
+  const peer=await authority.connect(sessionId);
+  const draft=structuredClone(sample.workspace.relations[0]);
+  draft.roles.recipient=['person:c'];
+  const intent={draft,choices:{}};
+  async function review(){
+    const requestId=randomUUID(),expectedRevision=0;
+    const p=await authority.previewParticipants(sessionId,clientId,{requestId,expectedRevision,intent});
+    assert.equal(p.ready,false);
+    assert.equal(p.resolveOnCommit,true);
+    const letters=p.impacts.find(i=>i.layerId==='layer:letters');
+    const people=p.impacts.find(i=>i.layerId==='layer:people');
+    assert.equal(letters.targets.length,0);
+    assert.equal(people.targets.length,2);
+    return {requestId,expectedRevision,previewId:p.previewId,intent:p.intent,
+      resolutions:{[letters.key]:'__hide__',[people.key]:'node:c:second'}};
+  }
+  const old=await review(),request=await review();
+  const submit=(input,client=clientId)=>authority.commitParticipants(sessionId,client,input);
+  await assert.rejects(submit(old),/预览已失效/);
+  await assert.rejects(submit(request,peer.clientId),/预览已失效/);
+  const [key,other]=Object.keys(request.resolutions);
+  for(const resolutions of [undefined,null,[],{}, {[key]:'__hide__'},{...request.resolutions,extra:'__hide__'},
+    {...request.resolutions,[other]:'node:a:people'},{...request.resolutions,[key]:'node:c:second'}]){
+    await assert.rejects(submit({...request,resolutions}),/预览|分支|显示|选择/);
+  }
+  const altered=structuredClone(request);altered.intent.draft.roles.recipient=[];
+  await assert.rejects(submit(altered),/预览已失效/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,sample.workspace);
+  const received=structuredClone(request),pending=submit(received);
+  received.resolutions[other]='__hide__';
+  const result=await pending;
+  assert.equal(result.revision,1);
+  assert.deepEqual(result.workspace.relations[0].roles.recipient,['person:c']);
+  const displays=result.workspace.views[0].authoredDisplay.relationDisplays;
+  assert.equal(displays.find(d=>d.layerId==='layer:letters').branches.some(b=>b.role==='recipient'),false);
+  assert.equal(displays.find(d=>d.layerId==='layer:people').branches.find(b=>b.role==='recipient').nodeDisplayId,'node:c:second');
+  assert.deepEqual(result.workspace.sources,sample.workspace.sources);
+  const restart=new LocalProjectAuthority(root),again=await restart.connect(sessionId);
+  assert.equal((await restart.commitParticipants(sessionId,again.clientId,request)).receipt.replayed,true);
+  await assert.rejects(restart.commitParticipants(sessionId,again.clientId,received),/reused/);
+  const undo=await restart.commit(sessionId,again.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undo.workspace,sample.workspace);
+  const redo=await restart.commit(sessionId,again.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});
+  assert.deepEqual(redo.workspace,result.workspace);
 });
 
 test('instance import validates and allocates identities in the service',async()=>{
@@ -723,6 +799,78 @@ test('manual to auto preview requires confirmation and rejected commits change n
   assert.equal(redone.workspace.views[0].authoredDisplay.layers.find(item=>item.id==='layer:letters').mailuoLayoutMode,'auto');
 });
 
+test('stored spaces avoid solving an unrelated automatic layer for layout, move and cut previews',async t=>{
+  const calls=t.mock.method(layeredLayout,'layout');
+  const sample=await fixture(config=>{
+    // The automatic layer must need a solver. An empty edge set uses the
+    // independent component grid, so it cannot detect an unnecessary solve.
+    config.relationDisplays=config.relationDisplays.filter(d=>d.layerId==='layer:people');
+    for(const [i,layer] of config.layers.entries()){
+      layer.mailuoLayerSpace={format:'mailuo-authored-layer-space',version:1,scale:.01+i,originX:5*i,originY:20};
+      layer.mailuoLayoutMode=i?'auto':'manual';
+      if(i)layer.visible=false;
+    }
+    for(const node of config.nodeDisplays)if(node.layerId==='layer:people'){delete node.position;delete node.fixed;}
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-read-')));
+  const {sessionId,clientId,workspace}=await authority.open(sample.bytes);
+  const viewId='view:layers',targetLayerId='layer:letters';
+  const params=()=>({expectedRevision:0,requestId:randomUUID()});
+  const intent={viewId,action:{type:'set-layout',id:targetLayerId,mode:'auto'}};
+  const request={...params(),intent};
+  // Planning a pinned geometry change needs IDs, coordinates and
+  // diagnostics, never detached copies of all the record bodies.
+  const clone=structuredClone;
+  let copiedGraphs=0;
+  const capture=t.mock.method(globalThis,'structuredClone',(value,...options)=>{
+    if(value instanceof Map&&value.get('person:a')?.id==='person:a')copiedGraphs++;
+    return clone(value,...options);
+  });
+  const plan=await authority.previewLayerAction(sessionId,clientId,request);
+  assert.deepEqual(plan.requiresConfirmation,[{id:targetLayerId,name:'通信'}]);
+  capture.mock.restore();
+  assert.equal(copiedGraphs,0,'pinned layout should not copy every record into a render plan');
+  assert.equal(calls.mock.callCount(),0,'automatic placement discards the old coordinates after confirmation');
+  const move=await authority.previewDisplayMove(sessionId,clientId,{...params(),intent:{viewId,
+    operation:{type:'node-display.move',id:'node:a:letters',targetLayerId,x:10,y:20,expectedEntityId:'person:a',duplicate:'keep-both'}}});
+  assert.equal(move.unchanged,true);
+  await authority.markCut(sessionId,clientId,{expectedRevision:0,viewId,displayIds:['node:b:letters']});
+  const cut=await authority.previewCut(sessionId,clientId,{...params(),targets:[{id:'node:b:letters',targetLayerId,x:140,y:40}]});
+  assert.deepEqual(cut.requiresConfirmation,[]);assert.equal(cut.canCommit,true);
+  assert.equal(calls.mock.callCount(),0,'a change on the manual plane never needs the hidden automatic coordinates');
+  await authority.previewLayerAction(sessionId,clientId,{...params(),intent:{viewId,action:{type:'set-layout',id:'layer:people',mode:'manual'}}});
+  assert.ok(calls.mock.callCount()>0,'freezing automatic positions still solves the full geometry');
+  await assert.rejects(authority.commitLayerAction(sessionId,clientId,{...request,previewId:plan.previewId,confirmManualLayout:true}),/操作预览已失效/);
+  const retry={...params(),intent};
+  const fresh=await authority.previewLayerAction(sessionId,clientId,retry);
+  const commit={...retry,previewId:fresh.previewId};
+  await assert.rejects(authority.commitLayerAction(sessionId,clientId,commit),/请先确认/);
+  const changed=await authority.commitLayerAction(sessionId,clientId,{...commit,confirmManualLayout:true});
+  const result=changed.workspace.views[0].authoredDisplay;
+  assert.deepEqual(result.layers.map(l=>l.mailuoLayerSpace),workspace.views[0].authoredDisplay.layers.map(l=>l.mailuoLayerSpace));
+  assert.ok(result.nodeDisplays.every(n=>!n.position));
+  const undo=await authority.commit(sessionId,clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undo.workspace,workspace);
+});
+
+test('missing spaces on a hidden layer still require the full pre-edit geometry',async t=>{
+  const calls=t.mock.method(layeredLayout,'layout');
+  const sample=await fixture(config=>{
+    config.layers[0].mailuoLayerSpace={format:'mailuo-authored-layer-space',version:1,scale:.02,originX:7,originY:99};
+    config.layers[1].visible=false;config.layers[1].mailuoLayoutMode='auto';
+    for(const node of config.nodeDisplays)if(node.layerId==='layer:people'){delete node.position;delete node.fixed;}
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-unpinned-')));
+  const {sessionId,clientId,workspace}=await authority.open(sample.bytes);
+  const request={expectedRevision:0,requestId:randomUUID(),intent:{viewId:'view:layers',action:{type:'set-layout',id:'layer:letters',mode:'auto'}}};
+  const plan=await authority.previewLayerAction(sessionId,clientId,request);
+  assert.ok(calls.mock.callCount()>0);
+  const committed=await authority.commitLayerAction(sessionId,clientId,{...request,previewId:plan.previewId,confirmManualLayout:true});
+  const layers=committed.workspace.views[0].authoredDisplay.layers;
+  assert.deepEqual(layers[0].mailuoLayerSpace,workspace.views[0].authoredDisplay.layers[0].mailuoLayerSpace);
+  assert.ok(layers[1].mailuoLayerSpace.scale>0);
+});
+
 test('layout confirmation is required only when author positions would be removed',async()=>{
   const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-modes-'))),opened=await authority.open((await fixture()).bytes);
   async function preview(revision,layerId,mode){const requestId=randomUUID(),intent={viewId:'view:layers',action:{type:'set-layout',id:layerId,mode}};
@@ -762,4 +910,131 @@ test('schema migration without dropping fields is planned by the authority',asyn
   assert.equal(result.workspace.schema.recordTypes.find(type=>type.id===old.id).label,'更新的人物');
   assert.equal(result.workspace.records.find(item=>item.id==='person:a').fields.name,sample.workspace.records.find(item=>item.id==='person:a').fields.name);
   const undo=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});assert.deepEqual(undo.workspace,sample.workspace);
+});
+
+test('new manual layers keep their own plane while older manual layers freeze the pre-click transform',async()=>{
+  const {defaultSpatialConfig,prepareAuthoredSpatial,composePreparedAuthoredSpatial}=await import('../../dist/spatial-engine/src/index.js');
+  const {decodeWorkspaceV3}=await import('../../dist/package-io/src/index.js');
+  const sample=await fixture(),view=sample.workspace.views[0],config=view.authoredDisplay;
+  view.spatial={...defaultSpatialConfig(),unitScale:.035};
+  const existing=config.layers[0];
+  existing.mailuoLayoutMode='manual';
+  config.nodeDisplays.filter(n=>n.layerId===existing.id).forEach((n,i)=>{
+    n.position={x:50+100*i,y:50};n.fixed=true;
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-placement-')));
+  const {sessionId,clientId}=await authority.open(await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace)))));
+  async function draw(w){
+    const {views,editor}=await decodeWorkspaceV3(JSON.stringify(w));
+    const prepared=await prepareAuthoredSpatial({view:views[0],snapshot:editor.snapshot,schema:editor.schema.toJSON()});
+    const scene=composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:true,useAuthoredLayerSpace:true});
+    return new Map(scene.projection.nodes.filter(n=>n.kind==='record').map(n=>[n.nodeDisplayId,n.position]));
+  }
+  const intent={viewId:view.id,action:{type:'add-layer',name:'手动绘制',id:'manual',autoLayout:false}},requestId=randomUUID();
+  const preview=await authority.previewLayerAction(sessionId,clientId,{expectedRevision:0,requestId,intent});
+  const created=await authority.commitLayerAction(sessionId,clientId,{expectedRevision:0,requestId,intent:preview.intent,previewId:preview.previewId});
+  const space=created.workspace.views[0].authoredDisplay.layers.at(-1).mailuoLayerSpace;
+  assert.deepEqual(space,{format:'mailuo-authored-layer-space',version:1,originX:0,originY:0,scale:.035});
+  async function place(layerId,x,expectedRevision){
+    const requestId=randomUUID(),intent={viewId:view.id,input:{target:{kind:'existing',layerId,visible:true},position:{x,y:40},name:'附图'+x}};
+    const plan=await authority.previewCanvasNode(sessionId,clientId,{requestId,intent,expectedRevision});
+    const {workspace}=await authority.commitCanvasNode(sessionId,clientId,{expectedRevision,requestId,previewId:plan.previewId,intent:plan.intent});
+    return {workspace,id:plan.displayId};
+  }
+  const before=await draw(created.workspace);
+  const old=await place(existing.id,2100,1);
+  const locked=await draw(old.workspace);
+  for(const [id,position] of before)assert.deepEqual(locked.get(id),position);
+  const first=await place('manual',-300,2),last=await place('manual',900,3);
+  const after=await draw(last.workspace);
+  assert.deepEqual(after.get(first.id).slice(0,2),[-300*.035,-40*.035]);
+  assert.deepEqual(after.get(last.id).slice(0,2),[900*.035,-40*.035]);
+  for(const [id,position] of locked)assert.deepEqual(after.get(id),position);
+  const reopened=await authority.open((await authority.export(sessionId,clientId,4)).bytes);
+  assert.deepEqual(await draw(reopened.workspace),after);
+});
+
+test('abandoned canvas previews expire per client without losing a peer’s pending edit',async()=>{
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-canvas-previews-')));
+  const {sessionId,clientId}=await authority.create('画布测试');
+  const peer=await authority.connect(sessionId);
+  async function preview(owner,name){
+    const requestId=randomUUID(),intent={viewId:'default',input:{target:{kind:'initial'},position:{x:12,y:34},name}};
+    const plan=await authority.previewCanvasNode(sessionId,owner,{expectedRevision:0,requestId,intent});
+    plan.record.fields.name='响应副本';
+    return {expectedRevision:0,requestId,intent,previewId:plan.previewId};
+  }
+  const first=await preview(clientId,'未采用');
+  const pending=await preview(peer.clientId,'保留');
+  const replacement=await preview(clientId,'新位置');
+  await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,first),/预览已失效/);
+  const result=await authority.commitCanvasNode(sessionId,peer.clientId,pending);
+  assert.deepEqual(result.workspace.records.map(item=>item.fields.name),['保留']);
+  await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,replacement),/预览已失效/);
+  const replay=await authority.commitCanvasNode(sessionId,peer.clientId,pending);
+  assert.equal(replay.receipt.replayed,true);
+  assert.deepEqual(replay.workspace,result.workspace);
+});
+
+test('listing is detached and exports recheck source bytes before reusing original resources',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-project-source-'));
+  const authority=new LocalProjectAuthority(root);
+  const {sessionId,clientId,workspace}=await authority.open((await fixture()).bytes);
+  const checkpoint=await authority.createCheckpoint(sessionId,clientId,{expectedRevision:0,requestId:randomUUID(),name:'原件'});
+  const browser=new LocalProjectAuthority(root);
+  assert.equal((await browser.list())[0].checkpoints[0].id,checkpoint.id);
+  const file=join(root,sessionId,'source.mlproj');
+  const original=await readFile(file),damaged=Buffer.from(original);
+  damaged[80]^=1;
+  await writeFile(file,damaged);
+  await assert.rejects(()=>browser.connect(sessionId),/项目来源校验失败/);
+  await assert.rejects(()=>authority.export(sessionId,clientId,0),/项目来源校验失败/);
+  await assert.rejects(()=>authority.exportCheckpoint(sessionId,clientId,{id:checkpoint.id,expectedRevision:0}),/项目来源校验失败/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,workspace);
+  await writeFile(file,original);
+  const restored=await authority.export(sessionId,clientId,0);
+  assert.deepEqual((await decodeProject(restored.bytes)).workspace,workspace);
+  assert.deepEqual((await browser.connect(sessionId)).workspace,workspace);
+});
+
+test('a valid replacement of the same revision cannot inherit a pending canvas edit',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-canvas-baseline-'));
+  const authority=new LocalProjectAuthority(root);
+  const {sessionId,clientId,projectId,workspace}=await authority.create('外部改动');
+  const intent={viewId:'default',input:{target:{kind:'initial'},position:{x:10,y:20},name:'待提交'}};
+  const request={expectedRevision:0,requestId:randomUUID(),intent};
+  const plan=await authority.previewCanvasNode(sessionId,clientId,request);
+  const next=structuredClone(workspace);
+  next.externalMetadata='另一个版本';
+  const api=createWorkspaceHistoryApi();
+  const replacement=await api.startWorkspaceSession(projectId,next);
+  const path=join(root,sessionId,'history','0000000000000000.json');
+  const record=JSON.parse(await readFile(path,'utf8'));
+  record.serialized=api.serializeWorkspaceSession(replacement);
+  await writeFile(path,JSON.stringify(record)+'\n');
+  await new Promise(resolve=>setImmediate(resolve));
+  global.gc?.();
+  await assert.rejects(()=>authority.commitCanvasNode(sessionId,clientId,{...request,previewId:plan.previewId}),/预览已失效/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,next);
+});
+
+test('removing a parent through the layer inspector leaves its child at the root and undo restores the branch',async()=>{
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-topic-removal-')));
+  const {sessionId,clientId}=await authority.create('主题删除');
+  const viewId='default',requestId=randomUUID();
+  const root=await authority.previewCanvasNode(sessionId,clientId,{expectedRevision:0,requestId,
+    intent:{viewId,input:{target:{kind:'initial'},position:{x:0,y:0},name:'主干'}}});
+  await authority.commitCanvasNode(sessionId,clientId,{previewId:root.previewId,expectedRevision:0,requestId,intent:root.intent});
+  const branch=await authority.commit(sessionId,clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'edit',operations:[
+    {type:'topic.edit',action:'child',viewId,displayId:root.displayId,name:'分支',recordId:'record:child',nodeId:'display:child',typeId:'record.default.child'}
+  ]}});
+  const remove={expectedRevision:2,requestId:randomUUID(),intent:{viewId,action:{type:'remove-node',id:root.displayId,entityId:root.recordId}}};
+  const plan=await authority.previewLayerAction(sessionId,clientId,remove);
+  const result=await authority.commitLayerAction(sessionId,clientId,{...remove,intent:plan.intent,previewId:plan.previewId});
+  const nodes=result.workspace.views[0].authoredDisplay.nodeDisplays;
+  assert.equal(nodes.length,1);assert.equal(nodes[0].id,'display:child');
+  assert.equal(nodes[0].mailuoParentDisplayId,undefined);
+  assert.deepEqual(result.workspace.records,branch.workspace.records);
+  const undone=await authority.commit(sessionId,clientId,{expectedRevision:3,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undone.workspace,branch.workspace);
 });

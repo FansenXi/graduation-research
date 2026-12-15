@@ -1,3 +1,4 @@
+import {checkCanvasCount} from './canvas-count.mjs';
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}){
@@ -13,12 +14,10 @@ export async function run({page,step,button,openProject}){
   const undo=button('撤销');
 
   async function check(count,selected){
-    const pattern=new RegExp('^'+count+'\\s*个(?:可见)?节点');
-    const total=main.getByText(pattern).filter({visible:true}).first();
-    await total.waitFor({timeout:25000});
+    await checkCanvasCount(page,count);
     await page.waitForTimeout(selected?1250:700);
     assert.ok(await button('预览').isVisible(),'应始终留在编辑模式');
-    assert.ok(await total.isVisible(),'画布稳定后应有 '+count+' 个节点');
+    const total=await checkCanvasCount(page,count);
     if(!selected){
       assert.equal(await inspector.isVisible(),false,'不应有选中节点');
       assert.equal(await layers.getByText(/^已选 [1-9]/).count(),0);

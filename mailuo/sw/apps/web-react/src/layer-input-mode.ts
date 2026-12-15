@@ -1,3 +1,5 @@
+import {cameraDistanceLimits} from './spatial/interaction/camera-distance.js';
+
 export type LayerWorkspaceMode='edit'|'preview';
 export interface LayerInputState {
   mode:LayerWorkspaceMode;
@@ -40,10 +42,18 @@ export function layerReadingBand(worldExtent:number,options:{fitDistance:number;
   if(!Number.isFinite(worldExtent)||worldExtent<0)throw Error('worldExtent must be a non-negative number');
   if(!Number.isFinite(options.fitDistance)||options.fitDistance<=0)throw Error('fitDistance must be positive');
   const nearFactor=options.nearFactor??0.55,farFactor=options.farFactor??2.4;
-  const min=Math.max(5,options.fitDistance*0.2),max=Math.max(6,options.fitDistance*3.5);
-  const near=clamp(worldExtent*nearFactor,min,options.fitDistance);
-  const far=worldExtent>0?clamp(Math.max(near,worldExtent*farFactor),near,max):options.fitDistance;
+  const {min,max}=cameraDistanceLimits(options.fitDistance);
+  const fit=Math.max(min,options.fitDistance);
+  const near=clamp(worldExtent*nearFactor,min,fit);
+  const far=worldExtent>0?clamp(Math.max(near,worldExtent*farFactor),near,max):fit;
   return {nearDistance:near,farDistance:far};
+}
+
+/** A single click may retain a much tighter camera than the default
+ * focused frame. Keep both stops reachable in that retained viewport. */
+export function focusReadingBand(fitDistance:number):LayerReadingBand {
+  const {min}=cameraDistanceLimits(fitDistance);
+  return layerReadingBand(Math.max(fitDistance,min),{fitDistance,nearFactor:.4,farFactor:1.4});
 }
 
 export interface LayerReadingInput {

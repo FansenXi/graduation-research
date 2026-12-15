@@ -1,6 +1,6 @@
-import type {ViewDefinition} from '../../core-model/src/index.js';
-import {inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
-import {opaqueDeletionReferences} from './deletion-opaque-references.js';
+import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
+import {readAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {indexBindingReferences} from './deletion-opaque-references.js';
 import {sameValue} from './value-equality.js';
 
 type Json=Record<string,any>;
@@ -12,11 +12,18 @@ export interface BindingChange {viewId:string;displayId:string;branchId:string;r
 export function analyzeRetainedBindings(before:Json,candidate:Json,viewId:string):{changes:BindingChange[];blockers:string[]}{
   const oldView=(before.views as ViewDefinition[]).find(v=>v.id===viewId),newView=(candidate.views as ViewDefinition[]).find(v=>v.id===viewId);
   if(!oldView||!newView)return {changes:[],blockers:[]};
-  const old=inspectAuthoredDisplay(oldView),next=inspectAuthoredDisplay(newView);
-  if(old.status!=='authored'||next.status!=='authored')return {changes:[],blockers:[]};
+  const old=readAuthoredDisplay(oldView),next=readAuthoredDisplay(newView);
+  if(!old||!next)return {changes:[],blockers:[]};
+  return compareDisplayBindings(before,candidate,newView,old,next);
+}
+
+/** Both display configurations have already been checked for this view. */
+export function compareDisplayBindings(before:Json,candidate:Json,newView:ViewDefinition,
+  old:AuthoredDisplayConfig,next:AuthoredDisplayConfig):{changes:BindingChange[];blockers:string[]}{
+  const viewId=newView.id;
   const changes:BindingChange[]=[];
-  for(const display of old.config.relationDisplays){
-    const target=next.config.relationDisplays.find(item=>item.id===display.id);if(!target)continue;
+  for(const display of old.relationDisplays){
+    const target=next.relationDisplays.find(item=>item.id===display.id);if(!target)continue;
     for(const branch of display.branches){
       const newBranch=target.branches.find(item=>item.id===branch.id);if(!newBranch)continue;
       if(display.relationId!==target.relationId||branch.role!==newBranch.role||branch.participantId!==newBranch.participantId||branch.nodeDisplayId!==newBranch.nodeDisplayId)
@@ -25,12 +32,15 @@ export function analyzeRetainedBindings(before:Json,candidate:Json,viewId:string
     }
   }
   const blockers=new Set<string>(),viewIndex=(candidate.views as ViewDefinition[]).findIndex(v=>v.id===viewId);
-  const scan=(id:string,kind:'entity'|'display'|'branch')=>{
-    const detail:string[][]=[];
-    opaqueDeletionReferences(before,candidate,new Set(kind==='entity'?[id]:[]),new Map([[viewId,new Set(kind==='entity'?[]:[id])]]),
-      new Set(kind==='branch'?[id]:[]),new Set(kind==='display'?[id]:[]),'',new Set(),detail);
-    return detail;
-  };
+  if(!changes.length)return {changes,blockers:[]};
+  const entities=new Set<string>(),local=new Set<string>();
+  for(const change of changes){
+    entities.add(change.relationId);local.add(change.branchId);
+    if(change.participantChanged)entities.add(change.participantId);
+    if(change.displayChanged)local.add(change.nodeDisplayId);
+  }
+  const paths=indexBindingReferences(before,candidate,viewId,entities,local);
+  const styles=inspectAuthoredStyles(newView);
   const common=(a:string[],b:string[])=>{let i=0;while(i<a.length-1&&i<b.length-1&&a[i]===b[i])i++;return a.slice(0,i);};
   const valueAt=(parts:string[])=>parts.slice(1).reduce<unknown>((value,key)=>Array.isArray(value)?value[Number(key)]:value&&typeof value==='object'?(value as Json)[key]:undefined,candidate);
   const specific=(parts:string[])=>{
@@ -42,20 +52,20 @@ export function analyzeRetainedBindings(before:Json,candidate:Json,viewId:string
       !/^workspace\/(records|relations)\/\d+\/fields$/.test(s);
   };
   for(const change of changes){
-    const displayIndex=next.config.relationDisplays.findIndex(item=>item.id===change.displayId),branchIndex=next.config.relationDisplays[displayIndex]!.branches.findIndex(item=>item.id===change.branchId);
-    const oldDisplay=old.config.relationDisplays.find(item=>item.id===change.displayId)!,newDisplay=next.config.relationDisplays[displayIndex]!;
+    const displayIndex=next.relationDisplays.findIndex(item=>item.id===change.displayId),branchIndex=next.relationDisplays[displayIndex]!.branches.findIndex(item=>item.id===change.branchId);
+    const oldDisplay=old.relationDisplays.find(item=>item.id===change.displayId)!,newDisplay=next.relationDisplays[displayIndex]!;
     const oldBranch=oldDisplay.branches.find(item=>item.id===change.branchId)!,newBranch=newDisplay.branches[branchIndex]!;
     for(const [prior,after,known,where] of [[oldDisplay,newDisplay,['id','relationId','layerId','branches'],'关系显示'],[oldBranch,newBranch,['id','role','participantId','nodeDisplayId'],'关系分支']] as const){
       for(const [key,value] of Object.entries(prior))if(!(known as readonly string[]).includes(key)&&!sameValue(value,(after as Json)[key]))
         blockers.add(`${where}的未知扩展不能在重绑定时被静默改写：${key}`);
     }
     const owner=['workspace','views',String(viewIndex),'authoredDisplay','relationDisplays',String(displayIndex),'branches',String(branchIndex)];
-    const displayOwner=owner.slice(0,6),styles=inspectAuthoredStyles(newView);
+    const displayOwner=owner.slice(0,6);
     const styleDisplayIndex=styles.status==='authored'?(styles.config.edge?.displays??[]).findIndex(item=>item.displayId===change.displayId):-1;
     const styleBranchIndex=styles.status==='authored'&&styleDisplayIndex>=0?(styles.config.edge?.displays?.[styleDisplayIndex]?.branches??[]).findIndex(item=>item.branchId===change.branchId):-1;
     const styleDisplay=['workspace','views',String(viewIndex),'authoredStyles','edge','displays',String(styleDisplayIndex)],styleBranch=[...styleDisplay,'branches',String(styleBranchIndex)];
-    const relation=scan(change.relationId,'entity'),branch=scan(change.branchId,'branch'),endpoint=[
-      ...(change.participantChanged?scan(change.participantId,'entity'):[]),...(change.displayChanged?scan(change.nodeDisplayId,'display'):[]),...(change.relationChanged?relation:[])];
+    const relation=paths.entities.get(change.relationId)??[],branch=paths.local.get(change.branchId)??[],endpoint=[
+      ...(change.participantChanged?paths.entities.get(change.participantId)??[]:[]),...(change.displayChanged?paths.local.get(change.nodeDisplayId)??[]:[]),...(change.relationChanged?relation:[])];
     for(const path of [...endpoint,...branch])if(owner.every((part,index)=>path[index]===part)&&path.length>owner.length)
       blockers.add(`关系分支的扩展可能仍描述原参与者或显示：${path.join('.')}`);
     for(const path of endpoint){

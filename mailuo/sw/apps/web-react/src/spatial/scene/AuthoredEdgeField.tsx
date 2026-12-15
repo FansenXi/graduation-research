@@ -2,6 +2,8 @@ import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+import {EmptyField} from './empty-field.js';
+import {clearUploadedRanges,sameFloat32,updateRange} from './attribute-updates.js';
 import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import type {SpatialEdge,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -36,6 +38,8 @@ export interface AuthoredEdgeLabel {
   /** Endpoints let the host keep the selected node's branch labels while dropping the rest at far zoom. */
   endpointRenderIds:readonly string[];
   relationSelected:boolean;
+  /** A local role preview does not select or highlight the underlying relation. */
+  focusRole?:boolean;
   displayId?:string;
   captionScope:'relation'|'branch';
   /** Present only when the layout produced this caption position. */
@@ -43,7 +47,7 @@ export interface AuthoredEdgeLabel {
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>,roleHub?:string,competing?:ReadonlyMap<string,ReadonlySet<string>>):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -142,9 +146,9 @@ function makeGeometry(data:Buffers):LineSegmentsGeometry{
   const geometry=new LineSegmentsGeometry();
   geometry.setPositions(data.positions);geometry.setColors(data.colors);
   for(const [name,array] of Object.entries({instanceWidthPx:data.widths,instanceOpacity:data.opacities,instancePattern:data.patterns,instanceKind:data.kinds}))
-    geometry.setAttribute(name,new THREE.InstancedBufferAttribute(array,1).setUsage(THREE.DynamicDrawUsage));
-  (geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage);
-  (geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name,clearUploadedRanges(new THREE.InstancedBufferAttribute(array,1).setUsage(THREE.DynamicDrawUsage)));
+  clearUploadedRanges((geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage));
+  clearUploadedRanges((geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute).data.setUsage(THREE.DynamicDrawUsage));
   geometry.instanceCount=0;
   return geometry;
 }
@@ -207,13 +211,15 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   styles.current=props.styles;visible.current=props.visibleRenderIds;
   const state=useMemo(()=>{
     const data=allocate(64),geometry=makeGeometry(data),material=makeMaterial(),line=new LineSegments2(geometry,material);
+    const empty=new EmptyField();
     line.frustumCulled=false;line.renderOrder=1;
-    return {data,geometry,material,line,branches:0,segments:0,missingStyles:[] as string[],
+    line.onAfterRender=()=>empty.afterRender(line);
+    return {data,geometry,material,line,empty,branches:0,segments:0,missingStyles:[] as string[],
       picking:[] as AuthoredEdgePickGeometry[],labels:[] as AuthoredEdgeLabel[],colors:new Map<string,THREE.Color>()};
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
-    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds){
+    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds,roleHub,competing){
       const maxSegments=Math.max(1,edges.length*24+16);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
@@ -226,6 +232,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       state.material.uniforms.uPixelRatio!.value=gl.getPixelRatio();
       (state.material.uniforms.uViewportOrigin!.value as THREE.Vector2).set(viewport.x,viewport.y);
       state.picking=[];state.labels=[];state.missingStyles=[];let count=0,branches=0;
+      let posFirst=Infinity,posLast=-1,colorFirst=Infinity,colorLast=-1,widthFirst=Infinity,widthLast=-1;
+      let opacityFirst=Infinity,opacityLast=-1,patternFirst=Infinity,patternLast=-1,kindFirst=Infinity,kindLast=-1;
       const selectedOrder=[...(selectedRenderIds??[])].sort();
       const coincidentGroups=authoredCoincidentBranchGroups(selectedOrder,edges);
       const coincident=new Map<string,{key:string;index:number;count:number}>();
@@ -240,12 +248,23 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         if(state.colors.size>256)state.colors.clear();
         state.colors.set(style.color,color);
         const offset=count*6;
-        data.positions[offset]=a[0];data.positions[offset+1]=a[1];data.positions[offset+2]=a[2];
-        data.positions[offset+3]=b[0];data.positions[offset+4]=b[1];data.positions[offset+5]=b[2];
-        data.colors[offset]=data.colors[offset+3]=color.r;data.colors[offset+1]=data.colors[offset+4]=color.g;
-        data.colors[offset+2]=data.colors[offset+5]=color.b;
-        data.widths[count]=style.widthPx;data.opacities[count]=opacity;
-        data.patterns[count]=style.pattern==='solid'?0:style.pattern==='dashed'?1:2;data.kinds[count]=kind;
+        if(!sameFloat32(data.positions[offset]!,a[0])||!sameFloat32(data.positions[offset+1]!,a[1])||!sameFloat32(data.positions[offset+2]!,a[2])||
+          !sameFloat32(data.positions[offset+3]!,b[0])||!sameFloat32(data.positions[offset+4]!,b[1])||!sameFloat32(data.positions[offset+5]!,b[2])){
+          data.positions[offset]=a[0];data.positions[offset+1]=a[1];data.positions[offset+2]=a[2];
+          data.positions[offset+3]=b[0];data.positions[offset+4]=b[1];data.positions[offset+5]=b[2];
+          if(posLast<0)posFirst=count;posLast=count;
+        }
+        if(!sameFloat32(data.colors[offset]!,color.r)||!sameFloat32(data.colors[offset+1]!,color.g)||!sameFloat32(data.colors[offset+2]!,color.b)||
+          !sameFloat32(data.colors[offset+3]!,color.r)||!sameFloat32(data.colors[offset+4]!,color.g)||!sameFloat32(data.colors[offset+5]!,color.b)){
+          data.colors[offset]=data.colors[offset+3]=color.r;data.colors[offset+1]=data.colors[offset+4]=color.g;
+          data.colors[offset+2]=data.colors[offset+5]=color.b;
+          if(colorLast<0)colorFirst=count;colorLast=count;
+        }
+        if(!sameFloat32(data.widths[count]!,style.widthPx)){data.widths[count]=style.widthPx;if(widthLast<0)widthFirst=count;widthLast=count;}
+        if(!sameFloat32(data.opacities[count]!,opacity)){data.opacities[count]=opacity;if(opacityLast<0)opacityFirst=count;opacityLast=count;}
+        const pattern=style.pattern==='solid'?0:style.pattern==='dashed'?1:2;
+        if(!sameFloat32(data.patterns[count]!,pattern)){data.patterns[count]=pattern;if(patternLast<0)patternFirst=count;patternLast=count;}
+        if(!sameFloat32(data.kinds[count]!,kind)){data.kinds[count]=kind;if(kindLast<0)kindFirst=count;kindLast=count;}
         count++;
       };
       const visiblePartialIds=new Set(visibleAuthoredBranches(edges.filter(edge=>visible.current.has(edge.renderId))).map(edge=>edge.renderId));
@@ -331,23 +350,35 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             for(const [from,to] of arrow.world)write(from,to,style,opacity,1);
             arrows.push(...arrow.screen);
           }
+          // Defocused branches can still be drawn during an optical handoff.
+          if(!a.visible||!b.visible)continue;
           state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
-          const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
+          const focusRole=roleHub===edge.endpointRenderIds[0]&&(!selectedRenderIds?.size||relationSelected);
+          const showRoles=relationSelected||focusRole;
+          // Multiple 'recipient' captions at a shared person cannot identify
+          // which letter they refer to. Present one complete set at a time.
+          if(!showRoles&&competing?.has(edge.endpointRenderIds[0]))continue;
+          const label=showRoles?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
             const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
             state.labels.push({renderId:edge.renderId,text:label,opacity,
-              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,
+              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
-              captionScope:relationSelected?'branch':style.captionScope??'branch',
+              captionScope:showRoles?'branch':style.captionScope??'branch',
               ...(layoutPlacement?{layoutPlacement:{t:labelT,side:layoutPlacement.side}}:{})});
           }
         }
       }
       state.branches=branches;state.segments=count;state.geometry.instanceCount=count;
-      for(const name of ['instanceStart','instanceColorStart'])
-        (state.geometry.getAttribute(name) as THREE.InterleavedBufferAttribute).data.needsUpdate=true;
-      for(const name of ['instanceWidthPx','instanceOpacity','instancePattern','instanceKind'])
-        (state.geometry.getAttribute(name) as THREE.InstancedBufferAttribute).needsUpdate=true;
+      state.empty.update(state.line,count);
+      if(count){
+        updateRange((state.geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data,posFirst,posLast);
+        updateRange((state.geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute).data,colorFirst,colorLast);
+        updateRange(state.geometry.getAttribute('instanceWidthPx') as THREE.InstancedBufferAttribute,widthFirst,widthLast);
+        updateRange(state.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute,opacityFirst,opacityLast);
+        updateRange(state.geometry.getAttribute('instancePattern') as THREE.InstancedBufferAttribute,patternFirst,patternLast);
+        updateRange(state.geometry.getAttribute('instanceKind') as THREE.InstancedBufferAttribute,kindFirst,kindLast);
+      }
     },
     pick(point,accept){
       return pickAuthoredEdgeGeometry(point,state.picking,visible.current,accept);

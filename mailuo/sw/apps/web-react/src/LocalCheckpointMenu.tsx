@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {decodeProject} from '../../../packages/project-files/src/index.js';
 import type {ProjectService,ProjectCheckpointInfo,ProjectCheckpointPreview} from './project-service';
 import {isSubmitEnter} from './keyboard-submit';
@@ -31,7 +31,8 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
   const [preview,setPreview]=useState<ProjectCheckpointPreview>();
   const [previewContent,setPreviewContent]=useState<Awaited<ReturnType<typeof decodeProject>>['workspace']>();
   const [showTechnical,setShowTechnical]=useState(false);
-  const [restored,setRestored]=useState<{href:string;name:string}>();
+  const [restored,setRestored]=useState<{href:string;name:string;from:'import'|'checkpoint'}>();
+  const entries=useMemo(()=>list.map(item=>({item,label:checkpointLabel(item,list)})),[list]);
   const [name,setName]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -86,15 +87,14 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
     }finally{busyRef.current=false;setBusy(false);}
   }
   async function refresh(){setList(await service.listCheckpoints());}
-  function saveName(){if(!name.trim())return;void run(async()=>{const saved=await service.createCheckpoint(name);setName('');setPreview(undefined);await refresh();setNotice(`已保存「${saved.name}」`);});}
+  function saveName(){if(!name.trim())return;void run(async()=>{const saved=await service.createCheckpoint(name);setName('');setPreview(undefined);await refresh();setNotice(`已保存「${saved.name}」到本次会话`);});}
   function importFile(event:ChangeEvent<HTMLInputElement>){
     const file=event.currentTarget.files?.[0];
     event.currentTarget.value='';
     if(!file)return;
     void run(async()=>{
       const imported=await service.importCheckpoint(new Uint8Array(await file.arrayBuffer()));
-      setPreview(undefined);setRestored(imported);
-      setNotice(`已打开「${imported.name}」的新项目会话`);
+      setPreview(undefined);setRestored({...imported,from:'import'});
     });
   }
   return <div className="checkpoint-menu">
@@ -131,17 +131,17 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
         </li>)}</ul>:<p>当前内容与快照一致。</p>}
         <button type="button" className="primary" disabled={disabled||busy} onClick={()=>void run(async()=>{
           const result=await service.restoreCheckpoint(preview);
-          setRestored({href:result.href,name:result.name});setPreview(undefined);setPreviewContent(undefined);await refresh();
+          setRestored({...result,from:'checkpoint'});setPreview(undefined);setPreviewContent(undefined);await refresh();
         })}>恢复到新工作区</button>{' '}
         <button type="button" disabled={busy} onClick={cancelPreview}>关闭预览</button>
       </div>}
-      {list.map(item=><div className="checkpoint-entry" key={item.id}>
-        <strong>{item.name}</strong><span>{checkpointLabel(item,list).slice(item.name.length+3)}</span>
-        <button type="button" disabled={disabled||busy} aria-label={`预览快照 ${checkpointLabel(item,list)}`} onClick={()=>void loadPreview(item.id)}>预览</button>
-        <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${checkpointLabel(item,list)}`}
+      {entries.map(({item,label})=><div className="checkpoint-entry" key={item.id}>
+        <strong>{item.name}</strong><span>{label.slice(item.name.length+3)}</span>
+        <button type="button" disabled={disabled||busy} aria-label={`预览快照 ${label}`} onClick={()=>void loadPreview(item.id)}>预览</button>
+        <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${label}`}
           onClick={()=>void run(async()=>downloadSnapshot(await service.exportCheckpoint(item.id),item.name))}>导出项目文件</button>
       </div>)}
-      {restored&&<p role="status">已创建「{restored.name}」。<a href={restored.href} target="_blank" rel="noopener">打开恢复的工作区（新标签页）</a></p>}
+      {restored&&<p role="status">已为「{restored.name}」创建新会话。<a href={restored.href} target="_blank" rel="noopener">{restored.from==='import'?'打开导入的工作区':'打开恢复的工作区'}（新标签页）</a></p>}
       {notice&&<p role="status">{notice}</p>}
     </section>}
   </div>;

@@ -1,3 +1,6 @@
+import {LiveStyleActions,StyleValueSource} from './LiveStyleControls';
+import {withViewInputGroup,type InputGroupOwner} from './live-view-input';
+import {useViewInputFocus} from './useViewInputFocus';
 import {projectEditFailureMessage} from './project-service';
 import type {LiveStyleAnchor} from '../../../packages/workspace-commands/src/live-style-intent.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -16,6 +19,7 @@ export interface NodeStyleSaveContext {
 export interface AuthoredNodeStylePanelProps {
   view:ViewDefinition;snapshot:GraphSnapshot;schema:DomainSchema;nodeDisplayId:string;workspaceToken:object;sessionKey?:string;
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
+  inputGroups?:InputGroupOwner;
   onLive:(operation:NodeStyleOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor,effectiveBefore?:unknown)=>Promise<void>;
   onRaw?:(operation:ViewStyleSetOperation,groupId:string,baseline:ViewDefinition,anchor:LiveStyleAnchor,raw:string,composing:boolean,effectiveBefore?:unknown)=>void;
   requestedScope?:{scope:NodePanelScope;ruleId?:string;nonce:string};
@@ -42,13 +46,13 @@ function SimpleEditor({property,value,dirty,onDirty,onSet,live}:{property:Simple
   </div>;
 }
 
-function LabelEditor({stage,value,fields,dirty,onDirty,onSet,onRaw,live}:{stage:AuthoredLabelStage;value:unknown;
+function LabelEditor({inputGroups,stage,value,fields,dirty,onDirty,onSet,onRaw,live}:{inputGroups?:InputGroupOwner;stage:AuthoredLabelStage;value:unknown;
   fields:readonly {id:string;label:string}[];dirty:boolean;live:boolean;onDirty:(value:boolean)=>void;onSet:(value:AuthoredLabelSpec,group?:string,cancel?:boolean,effectiveBefore?:AuthoredLabelSpec)=>boolean;onRaw?:(value:AuthoredLabelSpec,raw:string,group:string,effectiveBefore:AuthoredLabelSpec)=>void}){
   const initial=(value&&typeof value==='object'?structuredClone(value):{fields:[]}) as AuthoredLabelSpec;
   const [items,setItems]=useState<AuthoredLabelField[]>(()=>[...initial.fields]);
   const [separator,setSeparator]=useState(initial.separator??' · '),[fallback,setFallback]=useState(initial.fallback??'');
   const [choice,setChoice]=useState('');
-  const focus=useRef<{id:string;initial:string;composing:boolean}|null>(null);
+  const {focus,close}=useViewInputFocus<{id:string;initial:string;composing:boolean}>(inputGroups);
   const valueSignature=JSON.stringify(value);
   useEffect(()=>{if(live&&!focus.current){setItems([...initial.fields]);setSeparator(initial.separator??' · ');setFallback(initial.fallback??'');}},[valueSignature,live]);
   const publish=(nextItems:AuthoredLabelField[],nextSeparator:string,nextFallback:string,group?:string,cancel=false)=>{
@@ -83,7 +87,7 @@ function LabelEditor({stage,value,fields,dirty,onDirty,onSet,onRaw,live}:{stage:
       onClick={()=>{const next=[...items,{fieldId:choice}];setItems(next);setChoice('');publish(next,separator,fallback);}}>添加字段</button>}
     {items.length>0&&<ol className="layer-display-list">{items.map((item,index)=><li key={`${item.fieldId}:${index}`}>
       {name(item.fieldId)}
-      <label className="field">字段为空时显示<input value={item.fallback??''} onFocus={event=>begin(event.target.value)} onBlur={()=>{focus.current=null;}}
+      <label className="field">字段为空时显示<input value={item.fallback??''} onFocus={event=>begin(event.target.value)} onBlur={close}
         onCompositionStart={()=>{if(focus.current)focus.current.composing=true;}} onCompositionEnd={event=>{if(focus.current)focus.current.composing=false;const value=event.currentTarget.value;const next=[...items];next[index]={...item,fallback:value};setItems(next);changed(value,(group,cancel)=>publish(next,separator,fallback,group,cancel));}}
         onChange={event=>{const value=event.target.value;const next=[...items];next[index]={...item,fallback:value};setItems(next);rawComposition(next,separator,fallback,value);changed(value,(group,cancel)=>publish(next,separator,fallback,group,cancel));}}/></label>
       <button type="button" className="zoom-chip" disabled={index===0} aria-label={`上移${name(item.fieldId)}`} onClick={()=>{
@@ -93,10 +97,10 @@ function LabelEditor({stage,value,fields,dirty,onDirty,onSet,onRaw,live}:{stage:
         const next=items.filter((_,at)=>at!==index);setItems(next);publish(next,separator,fallback);
       }}>移除</button>
     </li>)}</ol>}
-    <label className="field">字段间隔<input aria-label={`${title}分隔符`} value={separator} onFocus={event=>begin(event.target.value)} onBlur={()=>{focus.current=null;}}
+    <label className="field">字段间隔<input aria-label={`${title}分隔符`} value={separator} onFocus={event=>begin(event.target.value)} onBlur={close}
       onCompositionStart={()=>{if(focus.current)focus.current.composing=true;}} onCompositionEnd={event=>{if(focus.current)focus.current.composing=false;const value=event.currentTarget.value;setSeparator(value);changed(value,(group,cancel)=>publish(items,value,fallback,group,cancel));}}
       onChange={event=>{const value=event.target.value;setSeparator(value);rawComposition(items,value,fallback,value);changed(value,(group,cancel)=>publish(items,value,fallback,group,cancel));}}/></label>
-    <label className="field">全部为空时显示<input aria-label={`${title}后备文本`} value={fallback} onFocus={event=>begin(event.target.value)} onBlur={()=>{focus.current=null;}}
+    <label className="field">全部为空时显示<input aria-label={`${title}后备文本`} value={fallback} onFocus={event=>begin(event.target.value)} onBlur={close}
       onCompositionStart={()=>{if(focus.current)focus.current.composing=true;}} onCompositionEnd={event=>{if(focus.current)focus.current.composing=false;const value=event.currentTarget.value;setFallback(value);changed(value,(group,cancel)=>publish(items,separator,value,group,cancel));}}
       onChange={event=>{const value=event.target.value;setFallback(value);rawComposition(items,separator,value,value);changed(value,(group,cancel)=>publish(items,separator,value,group,cancel));}}/></label>
     {!live&&<button type="button" className="zoom-chip" aria-label={`设置${title}`} onClick={save}>设置</button>}{' '}
@@ -104,7 +108,7 @@ function LabelEditor({stage,value,fields,dirty,onDirty,onSet,onRaw,live}:{stage:
   </div>;
 }
 
-export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,workspaceToken,sessionKey,recordName,sourceName,onLive,onRaw,requestedScope,outcomePending,canUndo,canRedo,onHistory,onDraftChange,onClose}:AuthoredNodeStylePanelProps){
+export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,workspaceToken,sessionKey,recordName,sourceName,onLive,onRaw,inputGroups,requestedScope,outcomePending,canUndo,canRedo,onHistory,onDraftChange,onClose}:AuthoredNodeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,nodeDisplayId]);
   const [anchor,setAnchor]=useState(nodeDisplayId);
   const [anchorScope,setAnchorScope]=useState(()=>JSON.stringify([sessionKey,view.id]));
@@ -129,14 +133,14 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
   const model=useMemo(()=>scope==='rule'&&selectedRule!==ruleId?buildNodePanelModel(draft,graph,draftSchema,anchor,scope,selectedRule):first,
     [scope,selectedRule,ruleId,draft,graph,draftSchema,anchor,first]);
   const mark=(key:string,value:boolean)=>setDirtyInputs(previous=>({...previous,[key]:value}));
-  const stage=(property:NodeStyleProperty,value?:unknown,clear=false,group:string=crypto.randomUUID(),cancel=false,effectiveBefore?:unknown)=>{
+  const stage=(property:NodeStyleProperty,value?:unknown,clear=false,group?:string,cancel=false,effectiveBefore?:unknown)=>{
     if(model.status!=='ready'||!model.target||busy||stale)return false;
     try{
       const config=applyAuthoredStyleEdit(draft,{kind:'node',target:model.target,property,...(clear?{clear:true}:{value})});
       const op:NodeStyleOperation=clear?{type:'view.style.clear',viewId:draft.id,kind:'node',target:model.target,property}:
         {type:'view.style.set',viewId:draft.id,kind:'node',target:model.target,property,value};
       setDraft(cancel?structuredClone(view):{...draft,authoredStyles:config});
-      void onLive(op,group,cancel,draft,{kind:'node',nodeDisplayId:anchor},effectiveBefore).catch(cause=>setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`)));setError('');return true;
+      void withViewInputGroup(inputGroups,group,id=>onLive(op,id,cancel,draft,{kind:'node',nodeDisplayId:anchor},effectiveBefore)).catch(cause=>setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`)));setError('');return true;
     }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
   };
   const history=async(direction:'undo'|'redo')=>{
@@ -203,7 +207,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
       try{
         const config=applyAuthoredNodeRuleEdit(draft,{action:'set',ruleId:id,priority,match});
         const op:ViewNodeRuleSetOperation={type:'view.style.rule.set',viewId:draft.id,kind:'node',ruleId:id,priority,match};
-        setDraft({...draft,authoredStyles:config});void onLive(op,crypto.randomUUID(),false,draft,{kind:'node',nodeDisplayId:anchor}).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));setRuleId(id);mark('rule',false);setError('');
+        setDraft({...draft,authoredStyles:config});void withViewInputGroup(inputGroups,undefined,group=>onLive(op,group,false,draft,{kind:'node',nodeDisplayId:anchor})).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));setRuleId(id);mark('rule',false);setError('');
       }catch(cause){setError(`无法创建规则：${String(cause)}`);}
     };
     content=<>
@@ -223,7 +227,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
             if(dirty){setError('请先设置或恢复正在编辑的内容');return;}
             try{const op:ViewNodeRuleRemoveOperation={type:'view.style.rule.remove',viewId:draft.id,kind:'node',ruleId:selectedRule};
               const config=applyAuthoredNodeRuleEdit(draft,{action:'remove',ruleId:selectedRule});setDraft({...draft,authoredStyles:config});setRuleId('');
-              void onLive(op,crypto.randomUUID(),false,draft,{kind:'node',nodeDisplayId:anchor}).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));
+              void withViewInputGroup(inputGroups,undefined,group=>onLive(op,group,false,draft,{kind:'node',nodeDisplayId:anchor})).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));
             }catch(cause){setError(`无法删除规则：${String(cause)}`);}
           }}>删除规则</button>}
           <details><summary>创建规则</summary>
@@ -249,10 +253,9 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
           const key=JSON.stringify([model.target,property]);
           return <fieldset className="layer-editor-group" aria-label={`${titles[property]}属性`} key={key}>
             <legend>{titles[property]}</legend>
-            <p className="help">本范围：{has?(property.startsWith('labels.')?'已设置':property==='shape'?shapes[String(current)]:String(current)):'未设置'}</p>
-            <p className="help">继承：{shown(inherited,property)}</p>
-            <p className="help">当前显示：{shown(effective,property)}</p>
-            {property.startsWith('labels.')?<LabelEditor stage={stageName} value={current??inheritedValue}
+            <StyleValueSource override={has?(property.startsWith('labels.')?'已设置':property==='shape'?shapes[String(current)]:String(current)):undefined}
+              inherited={shown(inherited,property)} effective={shown(effective,property)}/>
+            {property.startsWith('labels.')?<LabelEditor inputGroups={inputGroups} stage={stageName} value={current??inheritedValue}
               fields={fields} live dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onRaw={(value,raw,group,effectiveBefore)=>onRaw?.({type:'view.style.set',viewId:draft.id,kind:'node',target:model.target!,property,value},group,draft,{kind:'node',nodeDisplayId:anchor},raw,true,effectiveBefore)} onSet={(value,group,cancel,effectiveBefore)=>stage(property,value,false,group,cancel,effectiveBefore)}/>:
               <SimpleEditor property={property as SimpleProperty} value={current??nodeOverride(inherited?.style??{},property)}
                 live dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onSet={value=>stage(property,value)}/>}
@@ -261,16 +264,11 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
           </fieldset>;
         })}
       </fieldset>
-      <div style={{position:'sticky',bottom:0,background:'#1a2630',borderTop:'1px solid #394752',padding:'0 0 8px'}}>
-        <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
-        {dirty&&<p className="help">请先设置或恢复正在编辑的内容。</p>}
-        <div><button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做上一步</button></div>
-        {error&&<p role="alert">{error}</p>}
-      </div>
+      <LiveStyleActions busy={busy} dirty={dirty} stale={stale} error={error} outcomePending={outcomePending}
+        canUndo={canUndo} canRedo={canRedo} onHistory={history} onClose={onClose}/>
     </>;
   }
-  return <aside className="inspector" aria-label="节点样式">
+  return <aside className="inspector live-style-panel" aria-label="节点样式">
     <div className="inspector-title"><span>节点样式</span><button type="button" aria-label="关闭节点样式" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">{stale&&hasDraft&&<div role="alert"><p>视图、数据或选中节点已变化，请重新加载后编辑。</p>
       <button type="button" className="zoom-chip" disabled={busy} onClick={reset}>放弃草稿并重新加载</button></div>}{content}</div>

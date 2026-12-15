@@ -11,8 +11,16 @@ export function spaceZoomRatio(previous:number,factor:number):number{
 
 /** Advance a fraction of the remaining camera path. Log magnification is
  * additive, so ten small wheel events and one large one have the same goal. */
-export function layerTravelFraction(before:number,after:number):number{
-  const progress=(ratio:number)=>Math.min(1,Math.abs(Math.log(ratio))/Math.log(SPACE_ZOOM_THRESHOLD));
+export function layerTravelFraction(before:number,after:number,range=1):number{
+  const progress=(ratio:number)=>range*Math.min(1,Math.abs(Math.log(ratio))/Math.log(SPACE_ZOOM_THRESHOLD));
   const start=(after-1)*(before-1)>0?progress(before):0;
   return start===1?1:Math.max(0,(progress(after)-start)/(1-start));
+}
+
+/** When reversing a partial overhead dive, consume the pending distance
+ * before zooming freely or starting a step in the opposite direction. */
+export function rewindLayerTravel(before:number,factor:number){
+  if(!(before>0&&factor>0)||before===1||(before-1)*(factor-1)<=0)return;
+  const fraction=Math.min(1,Math.log(factor)/Math.log(before));
+  return {fraction,ratio:fraction>=1-1e-9?1:before/factor};
 }

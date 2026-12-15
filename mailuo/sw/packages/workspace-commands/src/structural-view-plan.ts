@@ -1,8 +1,8 @@
 import type {ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,readAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 import {sameValue} from './value-equality.js';
-import {analyzeRetainedBindings} from './structural-binding-analysis.js';
+import {compareDisplayBindings} from './structural-binding-analysis.js';
 
 type Json=Record<string,any>;
 export type StructuralDependencyImpact='binding'|'removal'|'mixed'|'unknown';
@@ -34,14 +34,14 @@ export function planStructuralViewChange(before:Json,candidate:Json,viewId:strin
   const original=workspaceStartingViews(beforeViews).find(v=>v.id===viewId);
   const target=(beforeViews.length?candidateViews:workspaceStartingViews(candidateViews)).find(v=>v.id===viewId);
   if(!original||!target)throw Error('view no longer exists');
-  const old=inspectAuthoredDisplay(original),next=inspectAuthoredDisplay(target);
-  if(old.status==='authored'&&next.status!=='authored')return {candidate,removed:[viewId],bindings:[],blockers:['作者图层数据不能替换为无法识别的结构']};
-  if(old.status!=='authored'||next.status!=='authored')return {candidate,removed:[],bindings:[],blockers:[]};
-  const layers=lost(old.config.layers,next.config.layers,x=>x.id),nodes=lost(old.config.nodeDisplays,next.config.nodeDisplays,x=>x.id),
-    displays=lost(old.config.relationDisplays,next.config.relationDisplays,x=>x.id),transitions=lost(old.config.transitions??[],next.config.transitions??[],x=>x.id);
-  const nextDisplays=new Map(next.config.relationDisplays.map(x=>[x.id,x]));
-  const branches=old.config.relationDisplays.flatMap(display=>lost(display.branches,nextDisplays.get(display.id)?.branches??[],x=>x.id).map(branch=>({displayId:display.id,branch})));
-  const binding=analyzeRetainedBindings(before,candidate,viewId);
+  const old=readAuthoredDisplay(original),next=readAuthoredDisplay(target);
+  if(old&&!next)return {candidate,removed:[viewId],bindings:[],blockers:['作者图层数据不能替换为无法识别的结构']};
+  if(!old||!next)return {candidate,removed:[],bindings:[],blockers:[]};
+  const layers=lost(old.layers,next.layers,x=>x.id),nodes=lost(old.nodeDisplays,next.nodeDisplays,x=>x.id),
+    displays=lost(old.relationDisplays,next.relationDisplays,x=>x.id),transitions=lost(old.transitions??[],next.transitions??[],x=>x.id);
+  const nextDisplays=new Map(next.relationDisplays.map(x=>[x.id,x]));
+  const branches=old.relationDisplays.flatMap(display=>lost(display.branches,nextDisplays.get(display.id)?.branches??[],x=>x.id).map(branch=>({displayId:display.id,branch})));
+  const binding=compareDisplayBindings(before,candidate,target,old,next);
   if(!layers.length&&!nodes.length&&!displays.length&&!transitions.length&&!branches.length)return {candidate,removed:[],bindings:binding.changes,blockers:binding.blockers};
   const blockers:string[]=[...binding.blockers];
   const layerIds=new Set(layers.map(x=>x.id)),nodeIds=new Set(nodes.map(x=>x.id)),displayIds=new Set(displays.map(x=>x.id)),

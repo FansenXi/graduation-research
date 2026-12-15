@@ -101,3 +101,66 @@ test('when publication and receipt lookup both fail the outcome is reported as u
  await assert.rejects(ctl.commit({sessionKey:'uncertain-open',session,preview:plan}),/结果暂时无法确认/);
  assert.ok(ctl.selection);assert.equal((await api.loadWorkspaceSession('uncertain')).revision,1);
 });
+
+test('only a validated immutable V3 history root can supply the cut graph and view',async()=>{
+  const {checkedHistoryDocumentV3}=await import('../../dist/workspace-commands/src/workspace-history.js');
+  const before=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api);
+  const s=await api.startWorkspaceSession('history:cut',before);
+  assert.equal(checkedHistoryDocumentV3(s.workspace),s.workspace);
+  const freeze=value=>{
+    if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}
+    return value;
+  };
+  const duplicate=clone(before);
+  duplicate.records.push(duplicate.records[0]);
+  assert.equal(checkedHistoryDocumentV3(freeze(duplicate)),undefined);
+  await assert.rejects(cut(ctl,{...s,workspace:duplicate}),/duplicate record/);
+  assert.equal(ctl.selection,null);
+  assert.equal(checkedHistoryDocumentV3(freeze(clone(before))),undefined);
+  await cut(ctl,s);
+  const key='opened:one';
+  const plan=await ctl.preview({sessionKey:key,session:s,targets:targets('layer:letters'),requestId:'first'});
+  assert.equal(plan.canCommit,true);
+  const other=clone(before);other.sources[0].title='另一封信';
+  await assert.rejects(ctl.commit({sessionKey:key,session:{...s,workspace:other},preview:plan}),/stale/);
+  assert.deepEqual(s.workspace,before);
+  const result=await ctl.commit({sessionKey:key,session:s,preview:plan});
+  assert.deepEqual(result.session.workspace.records,before.records);
+  assert.deepEqual(s.workspace,before);
+  assert.deepEqual((await history(api,result.session,{kind:'undo'},'undo')).workspace,before);
+});
+
+test('unified paste publishes the checked move, independent of edits to the returned preview or its targets',async()=>{
+  const base=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api);
+  const session=await api.startWorkspaceSession('paste:private',base);
+  await cut(ctl,session);
+  const ctx={sessionKey:'opened:one',session},items=targets('layer:letters');
+  const preview=await ctl.preview({...ctx,targets:items,requestId:'mark-once'});
+  items[0].x=8000;
+  preview.command.operations[0].items[1].x=9000;
+  const moved=await ctl.commit({...ctx,preview});
+  const nodes=moved.session.workspace.views[0].authoredDisplay.nodeDisplays;
+  assert.deepEqual(ids.map(id=>nodes.find(n=>n.id===id).position.x),[35,135]);
+  assert.equal(moved.session.revision,1);
+  assert.equal(ctl.selection,null);
+  assert.deepEqual((await history(api,moved.session,{kind:'undo'},'undo-paste')).workspace,base);
+});
+
+test('a substituted history move cannot pass the dynamic paste check or consume the mark',async()=>{
+  const base=await initial(),api=createWorkspaceHistoryApi(),session=await api.startWorkspaceSession('paste:swap',base);
+  let calls=0;
+  const ctl=new CutPasteHistoryController({...api,
+    async prepareHistoryAction(s,req){
+      const spoof=clone(req);spoof.action.operations.at(-1).operations[0].items[0].x=999;
+      return api.prepareHistoryAction(s,spoof);
+    },
+    async commitHistoryAction(...args){calls++;return api.commitHistoryAction(...args);}
+  });
+  await cut(ctl,session);
+  const ctx={sessionKey:'opened:one',session};
+  const preview=await ctl.preview({...ctx,targets:targets('layer:letters'),requestId:'swap'});
+  await assert.rejects(ctl.commit({...ctx,preview}),/prepared command/);
+  assert.equal(calls,0);
+  assert.ok(ctl.selection);
+  assert.deepEqual((await api.loadWorkspaceSession('paste:swap')).workspace,base);
+});

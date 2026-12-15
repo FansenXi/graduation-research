@@ -1,12 +1,13 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ID,ViewDefinition} from '../../core-model/src/index.js';
-import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
-import {isDashedRelationStatus,resolvePresentation,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
-import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
+import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import {projectAuthoredView,projectCheckedDisplays,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,
+  checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
-import {refineAuthoredLayout} from './authored-layout-refinement.js';
-import {authoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
+import {allDisplaysPositioned,bindAuthoredLayout} from './authored-layout-task.js';
+import {resolveAuthoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
 export interface PrepareAuthoredSpatialInput {
@@ -57,37 +58,109 @@ export type AuthoredSpatialResult=
   |{status:'authored';config:AuthoredDisplayConfig;graph:AuthoredGraphProjection;projection:AuthoredSpatialProjection;
     positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[]};
 
-/** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */
-export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
-  const view=structuredClone(input.view),inspection=inspectAuthoredDisplay(view);
-  if(inspection.status!=='authored')return inspection;
+type Scene=Extract<AuthoredSpatialResult,{status:'authored'}>;
+export type AuthoredCanvasFrame=Omit<Scene,'config'>;
+type AuthoredSelection=Pick<AuthoredSpatialOptions,'selectedId'|'selectedNodeDisplayId'>;
+const isSelected=(selection:AuthoredSelection,nodeDisplayId:string,entityId:string)=>selection.selectedNodeDisplayId!==undefined
+  ?selection.selectedNodeDisplayId===nodeDisplayId:!!selection.selectedId&&selection.selectedId===entityId;
+const recordPriority=(topic:AuthoredSpatialRecord['topic'])=>topic?.childCount?topic.parentRenderId?35:70:10;
+const edgePriority=(line:AuthoredSpatialEdge['line'])=>line==='dashed'?40:25;
+
+/** Update selection on a composed scene. Geometry and the validated graph are shared and must be
+ * treated as read-only; the state-bearing node and edge objects are fresh on every call. */
+export function selectAuthoredSpatial(scene:Scene,selection:AuthoredSelection):Scene;
+export function selectAuthoredSpatial(scene:AuthoredCanvasFrame,selection:AuthoredSelection):AuthoredCanvasFrame;
+export function selectAuthoredSpatial(scene:AuthoredCanvasFrame,selection:AuthoredSelection):AuthoredCanvasFrame{
+  const nodes=scene.projection.nodes.map(node=>{
+    if(node.kind!=='record')return {...node};
+    const active=isSelected(selection,node.nodeDisplayId,node.entityId);
+    return {...node,state:active?'selected' as const:'default' as const,priority:active?100:recordPriority(node.topic)};
+  });
+  const edges=scene.projection.edges.map(edge=>{
+    const active=isSelected(selection,edge.nodeDisplayId,edge.participantId);
+    return {...edge,state:active?'active' as const:'default' as const,priority:active?100:edgePriority(edge.line)};
+  });
+  return {...scene,projection:{...scene.projection,nodes,edges}};
+}
+
+/** Full layer projection and style resolver for one snapshot. Neither depends
+ * on selection, zoom, visibility overrides or an in-progress style edit. */
+export interface AuthoredRenderRegistry {
+  readonly projection:AuthoredGraphProjection;
+  readonly styles:PreparedAuthoredStyles;
+}
+type SpatialBase=Omit<Extract<PreparedAuthoredSpatial,{status:'authored'}>,'layout'>;
+export type ReusableAuthoredLayout=Pick<Extract<PreparedAuthoredSpatial,{status:'authored'}>,'status'|'layoutKey'|'layout'>;
+export type AuthoredLayoutPlan=
+  |Exclude<PreparedAuthoredSpatial,{status:'authored'}>
+  |{status:'authored';base:SpatialBase;registry:AuthoredRenderRegistry;
+    layoutNow:()=>AuthoredDisplayLayout|undefined;
+    layout:(previous?:ReusableAuthoredLayout)=>Promise<AuthoredDisplayLayout>};
+
+/** Build the immutable inputs before scheduling layout. A render that already
+ * has a matching layout can consume the new data without a pending frame. */
+export function planAuthoredSpatial(input:PrepareAuthoredSpatialInput):AuthoredLayoutPlan{
+  const view=structuredClone(input.view);
   const sourceMap=(input.snapshot as Partial<GraphSnapshot>).sources;
   const snapshot:AuthoredDisplayGraph&{sources?:GraphSnapshot['sources']}={records:structuredClone(input.snapshot.records),relations:structuredClone(input.snapshot.relations),
     ...(sourceMap?{sources:structuredClone(sourceMap)}:{})};
-  const allLayers=new Set(inspection.config.layers.map(layer=>layer.id));
-  const full=projectAuthoredView(view,snapshot,{sessionRevealedLayerIds:allLayers});
-  if(full.status!=='authored')throw Error('authored view changed during preparation');
+  const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+  if(full.status!=='authored')return full;
   const spatial=structuredClone(input.spatial??parseSpatialConfig(view));
   if(!Number.isFinite(spatial.unitScale)||spatial.unitScale<=0)throw Error('spatial unitScale must be positive');
   const visuals=structuredClone(input.visuals??parseVisuals(view));
   const presentation=structuredClone(input.presentation??resolvePresentation(input.schema,view));
-  const resolvedLabels=authoredLayoutLabels(view,full.projection,snapshot,presentation,input.schema);
+  const styles=prepareAuthoredStyles(view,snapshot,{schema:input.schema});
+  const resolvedLabels=resolveAuthoredLayoutLabels(full.config.layers,full.projection,snapshot,presentation,styles,input.schema);
   const labelMetrics=input.labelMetrics??(input.measureLabels?input.measureLabels(resolvedLabels):resolvedLabels);
-  // Recompute for topology, position or a changed label footprint; selection,
-  // visibility and the reader's camera do not change the layout.
-  const layoutKey=JSON.stringify([view.id,spatial.unitScale,
-    full.config.layers.map(layer=>{const raw=layer as unknown as Record<string,unknown>;return [layer.id,raw.mailuoLayoutMode,raw.mailuoLayerDepth];}),
-    full.config.nodeDisplays.map(node=>[node.id,node.layerId,node.position]),
-    full.projection.nodes.map(node=>node.kind==='record'
-      ?[node.kind,node.renderId,node.nodeDisplayId,node.layerId]
-      :[node.kind,node.renderId,node.displayId,node.layerId,node.memberRenderIds]),
-    full.projection.edges.map(edge=>[edge.renderId,edge.relationId,edge.source,edge.target]),
-    [...labelMetrics.nodes].map(([id,label])=>[id,label.width,label.height]),
-    [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
+  const task={viewId:view.id,config:full.config,graph:full.projection,unitScale:spatial.unitScale,labels:labelMetrics};
+  const {layoutKey,layoutNow,layout}=bindAuthoredLayout(task);
+  const base:SpatialBase={status:'authored',view,snapshot,config:full.config,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
+  return {status:'authored',base,registry:{projection:full.projection,styles},layoutNow,layout};
+}
+
+type LayerPlacement=Exclude<PreparedAuthoredSpatial,{status:'authored'}>|
+  {status:'authored';unitScale:number;layout:Pick<AuthoredDisplayLayout,'nodePositions'>};
+
+type LayerGeometryInput=Pick<PrepareAuthoredSpatialInput,'view'|'snapshot'|'schema'>;
+
+/** Synchronous validation for a stored coordinate read. Project the complete
+ * view including hidden layers and partial relations. The returned geometry
+ * owns its display data and never retains the workspace graph or a solver. */
+export function inspectAuthoredLayerGeometry({view,snapshot,schema}:LayerGeometryInput){
+  const full=projectAuthoredView(view,snapshot,{includeHiddenLayers:true,includeCollapsedTopics:true});
+  if(full.status!=='authored')return full;
+  const {unitScale}=parseSpatialConfig(view);
+  parseVisuals(view);
+  resolvePresentation(schema,view);
+  if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
+  return {...full,unitScale};
+}
+
+/** A project transaction needs the pre-edit node coordinates to pin the layer
+ * transforms. With every displayed record already positioned on a manual
+ * layer, neither hub placement nor label refinement can change those points.
+ * Preserve the complete solver and refinement for any unconstrained layer. */
+export async function prepareAuthoredLayerPositions(input:LayerGeometryInput):Promise<LayerPlacement>{
+  const {view}=input;
+  const config=view[AUTHORED_DISPLAY_KEY];
+  if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(config)&&allDisplaysPositioned(config)){
+    const full=inspectAuthoredLayerGeometry(input);
+    if(full.status!=='authored')return full;
+    const raw=layoutWithoutSolver(view.id,full.config,full.projection);
+    if(raw)return {status:'authored',unitScale:full.unitScale,layout:{nodePositions:raw.nodePositions}};
+  }
+  const prepared=await prepareAuthoredSpatial(input);
+  if(prepared.status!=='authored')return prepared;
+  return {status:'authored',unitScale:prepared.unitScale,layout:{nodePositions:prepared.layout.nodePositions}};
+}
+
+/** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */
+export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
+  const plan=planAuthoredSpatial(input);
+  if(plan.status!=='authored')return plan;
   const previous=input.reuseLayoutFrom;
-  const layout=previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
-    refineAuthoredLayout(full.config,full.projection,await layoutAuthoredDisplays(view.id,full.config,full.projection),spatial.unitScale,labelMetrics);
-  return {status:'authored',view,snapshot,config:full.config,layout,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
+  return {...plan.base,layout:await plan.layout(previous?.status==='authored'?previous:undefined)};
 }
 
 /** Apply session filters and selection to an existing prepared layout without running ELK again. */
@@ -96,6 +169,20 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   if(prepared.status!=='authored')return prepared;
   const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
   if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
+  return composeFrame(prepared,authored,options);
+}
+
+/** Only for a completed layout and the exact display snapshot it was
+ * prepared with. A frame owns its projection but carries no editable config. */
+export function composeAuthoredCanvasFrame(prepared:Extract<PreparedAuthoredSpatial,{status:'authored'}>,
+  options:AuthoredSpatialOptions={}):AuthoredCanvasFrame{
+  const authored=projectCheckedDisplays(prepared.view.id,prepared.config,prepared.snapshot,options);
+  const {config,...frame}=composeFrame(prepared,authored,options);
+  return frame;
+}
+
+function composeFrame(prepared:Extract<PreparedAuthoredSpatial,{status:'authored'}>,
+  authored:ReturnType<typeof projectCheckedDisplays>,options:AuthoredSpatialOptions):Scene{
   const {config,projection:graph,issues}=authored;
   // Explicit depth signals are honored first; only when neither is present does the plan fall back
   // to the deterministic author-order depth. This keeps the authored V3 layer depth field and the
@@ -151,15 +238,34 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     if(!point)throw Error(`missing prepared position ${id}`);
     return world(point,layerId);
   };
-  const selected=(nodeDisplayId:string,entityId:string)=>options.selectedNodeDisplayId!==undefined
-    ?options.selectedNodeDisplayId===nodeDisplayId:!!options.selectedId&&options.selectedId===entityId;
+  const children=topicChildren(config.nodeDisplays);
+  const topics=children.size?new Map(config.nodeDisplays.map(n=>[n.id,n])):undefined;
+  const visible=topics?new Set(graph.nodes.flatMap(n=>n.kind==='record'?[n.nodeDisplayId]:[])):undefined;
+  // Visible collapsed branches are disjoint. Visit their hidden displays
+  // once, counting through any nested folds just like the branch inspector.
+  const countFolded=(group:readonly string[])=>{
+    const queue=[...group];
+    for(let i=0;i<queue.length;i++){
+      const nested=children.get(queue[i]!);
+      if(nested)for(const id of nested)queue.push(id);
+    }
+    return queue.length;
+  };
   const nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[]=graph.nodes.map(node=>{
     const position=positionOf(node.renderId,node.layerId);
     if(node.kind==='record'){
-      const record=prepared.snapshot.records.get(node.entityId),active=selected(node.nodeDisplayId,node.entityId);
-      return {renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
+      const record=prepared.snapshot.records.get(node.entityId),active=isSelected(options,node.nodeDisplayId,node.entityId);
+      const display=topics?.get(node.nodeDisplayId),parent=display?.mailuoParentDisplayId;
+      const group=children.get(node.nodeDisplayId);
+      const foldedCount=group&&display?.mailuoCollapsed&&!group.some(id=>visible?.has(id))?countFolded(group):0;
+      const topic=parent||group?{
+        ...(parent&&{parentRenderId:JSON.stringify(['node-display',node.viewId,parent])}),
+        childCount:group?.length??0,
+        collapsed:foldedCount>0,foldedCount,
+      }:undefined;
+      return {...(topic&&{topic}),renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
         position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,visualType:record?.typeId??'unknown',
-        state:active?'selected':'default',priority:active?100:10,anchorIds:[],emphasis:0,
+        state:active?'selected':'default',priority:active?100:recordPriority(topic),anchorIds:[],emphasis:0,
         reviewWeight:resolveReviewWeight(record,prepared.presentation),
     ...(prepared.layout.labelPlacements?.get(node.renderId)?{labelPlacement:prepared.layout.labelPlacements.get(node.renderId)!.side}:{})};
     }
@@ -175,7 +281,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     const relation=semantic?{id:edge.relationId,typeId:semantic.relationTypeId,schemaVersion:semantic.schemaVersion,
       fields:semantic.fields,roles:semantic.roles}:entity;
     const rule=relation?prepared.visuals.relationTypes?.[relation.typeId]:undefined;
-    const fallback=prepared.visuals.defaultEdge??{},active=selected(edge.nodeDisplayId,edge.participantId);
+    const fallback=prepared.visuals.defaultEdge??{},active=isSelected(options,edge.nodeDisplayId,edge.participantId);
     const line=rule?.line??fallback.line??(isDashedRelationStatus(relation,prepared.presentation)?'dashed':'solid');
     const edgeLabelPlacement=prepared.layout.edgeLabelPlacements?.get(edge.renderId);
     if(edgeLabelPlacement&&(!Number.isFinite(edgeLabelPlacement.t)||edgeLabelPlacement.t<0||edgeLabelPlacement.t>1||
@@ -187,7 +293,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       ...(edge.partial?{partial:structuredClone(edge.partial)}:{}),
       ...(edgeLabelPlacement?{edgeLabelPlacement:structuredClone(edgeLabelPlacement)}:{}),
       state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,
-      dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:line==='dashed'?40:25};
+      dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:edgePriority(line)};
   });
   const layerVisible=(id:string,visible:boolean)=>(visible||(options.sessionRevealedLayerIds?.has(id)??false))&&
     !(options.sessionHiddenLayerIds?.has(id)??false);

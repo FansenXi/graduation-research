@@ -115,6 +115,26 @@ export async function encodeProject(document:ProjectDocument,options:ProjectCode
   const entries=new Map(resources);entries.set('manifest.json',encoder.encode(JSON.stringify(manifest)));
   const bytes=encodeZipBytes(entries);await decodeProject(bytes,options);return bytes;
 }
+/**
+ * Resolve the original opening view against this particular history revision.
+ * Explicitly deleting the opening view promotes the first remaining view. The
+ * immutable input manifest still governs undo and exports of older snapshots.
+ * The low-level byte replacement API continues to reject dangling defaults.
+ */
+export function projectOpeningView(document:OpenProject,workspace:PortablePackV2|PortablePackV3):string|undefined{
+  const preferred=document.manifest.defaultViewId;
+  return preferred&&workspace.views.some(view=>view.id===preferred)?preferred:workspace.views[0]?.id;
+}
+export function replaceEditedProjectWorkspace(document:OpenProject,workspace:PortablePackV2|PortablePackV3):Promise<ProjectDocument>{
+  const manifest={...document.manifest};
+  if(manifest.defaultViewId!==undefined){
+    const id=projectOpeningView(document,workspace);
+    if(!id)throw Error('项目至少需要保留一个视图。');
+    manifest.defaultViewId=id;
+  }
+  return replaceProjectWorkspace({manifest,resources:document.resources},encoder.encode(JSON.stringify(workspace)));
+}
+
 /** Replace only current workspace bytes; all other descriptors and bytes survive. */
 export async function replaceProjectWorkspace(document:ProjectDocument,bytes:Uint8Array):Promise<ProjectDocument>{
   const manifest=structuredClone(document.manifest),resources=new Map<string,Uint8Array>();

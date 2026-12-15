@@ -1,9 +1,12 @@
+import {EditButton} from './EditButton';
+import {useViewInputFocus} from './useViewInputFocus';
 import {ProjectEditOutcomeError,projectEditFailureMessage,type ProjectLayerRemovalSummary} from './project-service';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {authoredLayerLayoutMode,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
+import {relationMoveConflict} from './move-conflict';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
 import type {MoveRelationEvidence} from './move-evidence-preview';
 import {isSubmitEnter} from './keyboard-submit';
@@ -31,7 +34,7 @@ type Props={
   relationName:(id:string)=>string;
   recordOptions:readonly ReferenceOption[];
   relationOptions:readonly ReferenceOption[];
-  roleName:(relationId:string,role:string)=>string;
+  roleName:(relationId:string,role:string,semanticId?:string)=>string;
   relationEvidence:(id:string)=>MoveRelationEvidence|undefined;
   onAction:(action:LayerEditorAction,initial:AuthoredDisplayConfig)=>Promise<AuthoredDisplayConfig>;
   onPreviewRemoval:(id:string,config:AuthoredDisplayConfig)=>Promise<{blockers:string[];removal:ProjectLayerRemovalSummary}>;
@@ -106,9 +109,10 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const [moveTransitions,setMoveTransitions]=useState<string[]>([]);
   const [movePlan,setMovePlan]=useState<{preview:NodeDisplayMovePreview;token:string}>();
   const [transitionDraft,setTransitionDraft]=useState(false);
-  const renameFocus=useRef<{id:string;initial:string;composing:boolean}|undefined>(undefined);
+  const {focus:renameFocus,close:closeRename}=useViewInputFocus<{id:string;initial:string;composing:boolean}>(nameDrafts);
   const newNameComposing=useRef(false);
   const positionFocus=useRef<{id:string;initial:string;node:AuthoredViewNodeDisplay}|undefined>(undefined);
+  useEffect(()=>()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);},[positionDrafts]);
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
   const layerLayoutMode=(()=>{try{return layer?authoredLayerLayoutMode(layer,draft.nodeDisplays.filter(node=>node.layerId===layer.id)):undefined;}catch{return 'unknown' as const;}})();
@@ -121,9 +125,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     if(!name.trim()){if(input)nameDrafts?.settle(input,'failed');setError('请输入图层名称。');return;}
     if(focus.composing)return;
     void onRenameLayer(layer.id,name,input?.groupId??focus.id,name===baseline,input).then(()=>{
-      if(input){nameDrafts?.markCommitted(input.groupId,name!==baseline);nameDrafts?.settle(input,'applied');}setError('');
+      setError('');
     }).catch(cause=>{
-      if(input)nameDrafts?.settle(input,cause instanceof ProjectEditOutcomeError?'unknown':'failed');
       outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);
       setError(projectEditFailureMessage(cause,`图层名称尚未生效：${String(cause)}`));
     });
@@ -229,7 +232,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   async function addRelation(){
     if(!layer||!relation)return;
     const branches:AuthoredRelationBranch[]=participants.flatMap(({role,id,key})=>{
-      const display=draft.nodeDisplays.find(item=>item.id===bindings[key]&&item.entityId===id);
+      const display=layerNodes.find(item=>item.id===bindings[key]&&item.entityId===id);
       return display?[{id:newId('branch'),role,participantId:id,nodeDisplayId:display.id}]:[];
     });
     if(!branches.length){setError('请为要显示的角色选择已有节点');return;}
@@ -305,11 +308,11 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
           <legend>图层</legend>
           <label className="field">新图层名称<input autoFocus={focusNewLayerName} value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
           <label><input type="checkbox" checked={newLayerAutoLayout} onChange={event=>setNewLayerAutoLayout(event.target.checked)}/>默认为节点自动选择最优位置</label>
-          <button type="button" className="zoom-chip" disabled={!newName.trim()} onClick={addLayer}>添加图层</button>
+          <EditButton type="button" className="zoom-chip" disabled={!newName.trim()} onAction={addLayer}>添加图层</EditButton>
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
-          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={()=>{if(renameFocus.current)nameDrafts?.close(renameFocus.current.id);renameFocus.current=undefined;}} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
+          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={closeRename} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
             const name=event.target.value;
             setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
             renameLayer(name);
@@ -347,7 +350,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             <legend>节点显示</legend>
             <ReferenceSelect label="引用已有对象" value={recordId} onChange={setRecordId} placeholder="选择对象"
               options={recordOptions}/>
-            <button type="button" className="zoom-chip" disabled={!recordId} onClick={addObject}>添加节点显示</button>
+            <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>
               <option value="">选择节点显示</option>
               {layerNodes.map(item=><option key={item.id} value={item.id}>
@@ -366,7 +369,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                   void onUnfix(node).catch(cause=>setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`)));
                 }else savePosition(false);
               }}>解除固定</button>}
-              <button type="button" className="zoom-chip" onClick={removeNode}>移除节点显示</button>
+              <EditButton type="button" className="zoom-chip" onAction={removeNode}>移除节点显示</EditButton>
               {draft.layers.length>1&&<fieldset className="layer-editor-group">
                 <legend>移动到其他图层</legend>
                 <label className="field">目标图层<select value={moveTarget} onChange={event=>{setMoveTarget(event.target.value);setMovePlan(undefined);}}>
@@ -377,15 +380,14 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                   <label className="field">目标横坐标<input type="number" step="any" value={moveX} onChange={event=>{setMoveX(event.target.value);setMovePlan(undefined);}}/></label>
                   <label className="field">目标纵坐标<input type="number" step="any" value={moveY} onChange={event=>{setMoveY(event.target.value);setMovePlan(undefined);}}/></label>
                 </div>
-                <button type="button" className="zoom-chip" onClick={()=>void previewMove()}>预览移动</button>
+                <EditButton type="button" className="zoom-chip" onAction={()=>previewMove()}>预览移动</EditButton>
                 {movePlan&&<section aria-label="移动影响预览">
                   <p>{movePlan.preview.entityLabel}：{movePlan.preview.sourceLayerLabel} → {movePlan.preview.targetLayerLabel}。</p>
                   <p>关联 {movePlan.preview.relations.length} 条关系、{movePlan.preview.transitions.length} 条层间对应；节点资料和来源保留。</p>
-                  {movePlan.preview.relations.some(item=>new Set(item.afterLayerIds).size>1)&&<p>跨层关系会保留；移动不会自动建立新的导航对应。</p>}
                   {movePlan.preview.relations.map(item=>{
                     const change=formatNodeDisplayMoveLayers(item,draft.layers);
                     const display=draft.relationDisplays.find(candidate=>candidate.id===item.displayId);
-                    const roles=[...new Set(display?.branches.filter(branch=>item.branchIds.includes(branch.id)).map(branch=>roleName(item.relationId,branch.role))??[])];
+                    const roles=[...new Set(display?.branches.filter(branch=>item.branchIds.includes(branch.id)).map(branch=>roleName(item.relationId,branch.role,branch.semanticId))??[])];
                     const evidence=relationEvidence(item.relationId);
                     return <div key={item.displayId}>
                       <p>{relationName(item.relationId)}{roles.length?` · ${roles.join('、')}`:''}：{change.before} → {change.after}</p>
@@ -407,9 +409,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                       setMoveTransitions(previous=>event.target.checked?[...previous,conflict.transitionId]:previous.filter(id=>id!==conflict.transitionId));setMovePlan(undefined);
                     }}/>
                     移除移动后处于同层的导航对应：{transitionLabel(conflict.transitionId)}
-                  </label>:<p role="alert" key={conflict.displayId}>当前图层关系规则不允许「{relationName(conflict.relationId)}」。</p>)}
+                  </label>:<p role="alert" key={conflict.id}>{relationMoveConflict(conflict,relationName(conflict.relationId),draft.layers)}</p>)}
                   {!movePlan.preview.canCommit&&<p>选择处理方式后再次预览，或取消移动。</p>}
-                  <button type="button" className="primary" disabled={!movePlan.preview.canCommit} onClick={()=>void commitMove()}>确认移动</button>
+                  <EditButton type="button" className="primary" disabled={!movePlan.preview.canCommit} onAction={()=>commitMove()}>确认移动</EditButton>
                 </section>}
               </fieldset>}
             </>}
@@ -424,12 +426,12 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                 setBindings(previous=>({...previous,[key]:value}));
               }}>
                 <option value="">暂不显示</option>
-                {draft.nodeDisplays.filter(item=>item.entityId===id).map(item=><option key={item.id} value={item.id}>
+                {layerNodes.filter(item=>item.entityId===id).map(item=><option key={item.id} value={item.id}>
                   {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
                 </option>)}
               </select>
             </label>)}
-            <button type="button" className="zoom-chip" disabled={!relationId||!Object.values(bindings).some(Boolean)} onClick={addRelation}>添加关系显示</button>
+            <EditButton type="button" className="zoom-chip" disabled={!relationId||!Object.values(bindings).some(Boolean)} onAction={addRelation}>添加关系显示</EditButton>
             {!!layerRelations.length&&<ul className="layer-display-list">
               {layerRelations.map(display=><li key={display.id}>
                 {relationName(display.relationId)} · {display.branches.length} 条分支{' '}
@@ -446,8 +448,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
       {error&&<p role="alert">{error}</p>}
       <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
       {!confirmRemoval&&inspection.status==='authored'&&!hasChanges&&<>
-        <button type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
-        <button type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
+        <EditButton type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canUndo} onAction={()=>restore('undo')}>撤销上一步</EditButton>
+        <EditButton type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canRedo} onAction={()=>restore('redo')}>重做上一步</EditButton>
       </>}
     </footer>
   </aside>;

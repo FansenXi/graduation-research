@@ -1,7 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
-import {encodeProject, replaceProjectWorkspace} from '../dist/project-files/src/project-codec.js';
+import {encodeProject, replaceEditedProjectWorkspace} from '../dist/project-files/src/project-codec.js';
 
-const encoder = new TextEncoder();
 const collections = new Set(['records','relations','sources','views','contexts','contextVersions','sourceVersions','citations']);
 
 function itemKey(resource, item) {
@@ -46,43 +45,42 @@ function describeChanges(current, target) {
 
 function info({id, name, revision, createdAt}) { return {id, name, revision, createdAt:createdAt??null}; }
 
-export function createProjectCheckpoints({store, project}) {
+export function createProjectCheckpoints({store,project,manifest=project.manifest,documentId=project.workspace.id,
+  readOnly=project.unverifiedResources.length>0,loadProject=async()=>project}) {
   // The session chooses its own store and immutable original project resource bundle.
-  async function inspect(expectedRevision) {
-    const state = await store.inspect();
-    if (state.record.workspaceId !== project.manifest.projectId || state.record.documentId !== project.workspace.id)
-      throw Error('快照不属于当前项目');
-    if (expectedRevision !== undefined && state.inspection.revision !== expectedRevision)
+  function checkOwner({workspaceId,documentId:document}) {
+    if(workspaceId!==manifest.projectId||document!==documentId)throw Error('快照不属于当前项目');
+  }
+  async function inspect(id,expectedRevision) {
+    const state=await store.inspectCheckpoint(id);
+    checkOwner(state);
+    if(expectedRevision!==undefined&&state.inspection.revision!==expectedRevision)
       throw Error('工作区在快照预览后发生变化，请重新预览。');
+    if(!state.checkpoint)throw Error('当前项目会话中找不到此快照。');
     return state;
   }
-  function find(record, id) {
-    const checkpoint = record.checkpoints.find(item => item.id === id);
-    if (!checkpoint) throw Error('当前项目会话中找不到此快照。');
-    return checkpoint;
-  }
   async function exportWithInfo({id,expectedRevision}){
-    const {record}=await inspect(expectedRevision),checkpoint=find(record,id);
-    const document=await replaceProjectWorkspace(project,encoder.encode(JSON.stringify(checkpoint.workspace)));
+    const {checkpoint}=await inspect(id,expectedRevision);
+    const document=await replaceEditedProjectWorkspace(await loadProject(),checkpoint.workspace);
     document.manifest.name=checkpoint.name;
-    return {bytes:await encodeProject(document),snapshot:info(record.version===1?{...checkpoint,createdAt:null}:checkpoint)};
+    return {bytes:await encodeProject(document),snapshot:info(checkpoint)};
   }
   return {
     async list() {
-      const {record} = await inspect();
-      return record.checkpoints.map(item=>info(record.version===1?{...item,createdAt:null}:item)).reverse();
+      const summary=await store.summary();
+      checkOwner(summary);
+      return summary.checkpoints.reverse();
     },
     async create({expectedRevision, requestId, name}) {
-      if (project.unverifiedResources.length) throw Error('只读项目无法创建命名快照。');
+      if (readOnly) throw Error('只读项目无法创建命名快照。');
       // checkpoint() validates the revision and original request inside the publication.
       const {checkpoint} = await store.checkpoint({expectedRevision, requestId, name});
       return info(checkpoint);
     },
     async preview({expectedRevision, id}) {
       if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('快照预览需要有效的项目修订。');
-      const {record, inspection} = await inspect(expectedRevision);
-      const checkpoint = find(record, id);
-      return {id, revision:inspection.revision, snapshot:info(record.version===1?{...checkpoint,createdAt:null}:checkpoint), changes:describeChanges(inspection.workspace,checkpoint.workspace)};
+      const {checkpoint,inspection}=await inspect(id,expectedRevision);
+      return {id, revision:inspection.revision, snapshot:info(checkpoint), changes:describeChanges(inspection.workspace,checkpoint.workspace)};
     },
     async export({id, expectedRevision}) {
       return (await exportWithInfo({id,expectedRevision})).bytes;

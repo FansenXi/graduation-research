@@ -42,3 +42,66 @@ export function stackFrame(points:readonly Vec3[],fov:number,height:number,regio
   }
   return best;
 }
+
+/** Determine whether a fitted stack leaves a usable working area on the
+ * active layer. Evaluate projected centres, not the other layers' extents.
+ * A single close pair does not force a camera change in an unrelated area. */
+export function editingFrame(points:readonly Vec3[],project:(point:Vec3)=>{x:number;y:number},
+  focal:number,region:{width:number;height:number},pitch:number,subject?:Vec3){
+  if(points.length<2)return;
+  const gap=32;
+  const cells=new Map<string,{x:number;y:number}>();
+  let crowded=0,left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+  for(const point of points){
+    const {x,y}=project(point),col=Math.floor(x/gap),row=Math.floor(y/gap);
+    let near=false;
+    for(let i=col-1;i<=col+1&&!near;i++)for(let j=row-1;j<=row+1;j++){
+      const other=cells.get(i+','+j);
+      if(other&&Math.hypot(other.x-x,other.y-y)<gap){near=true;break;}
+    }
+    if(near)crowded++;
+    cells.set(col+','+row,{x,y});
+    left=Math.min(left,point[0]);right=Math.max(right,point[0]);
+    top=Math.max(top,point[1]);bottom=Math.min(bottom,point[1]);
+  }
+  if(crowded*3<points.length)return;
+  // Preserve the angle chosen to separate the authored depth bands. A
+  // shallower tilt would project distant nodes over the active layer.
+  const centre:Vec3=[(left+right)/2,(top+bottom)/2,points[0][2]];
+  const spanX=right-left,spanY=(top-bottom)*Math.cos(pitch);
+  const byLayer=Math.max(spanX*focal/(.8*region.width),spanY*focal/(.72*region.height))+
+    Math.abs(Math.sin(pitch))*(top-bottom)/2;
+  // Beyond the layer's capacity, show a working portion. An explicit fit
+  // still uses the original whole stack. Authored points never move.
+  const byDensity=Math.max(spanX/(points.length-1),spanY/(points.length-1),
+    Math.sqrt(spanX*spanY/points.length))*focal/gap;
+  return {pitch,target:subject??centre,distance:Math.max(5,Math.min(byLayer,byDensity))};
+}
+
+/** Adding an isolated display can make the layout engine reposition all
+ * existing displays. Only recover when that edit leaves the canvas empty,
+ * or when the first spread no longer fits the initial single-node camera.
+ * Hiding/removing the last in-view items calls for a minimal pan to a
+ * survivor, even when the camera has previously been moved by hand. */
+export function contentChangeFrame(previous:number,points:readonly Vec3[],manual:boolean,
+  project:(p:Vec3)=>{x:number;y:number;ndcZ:number},view:{x:number;y:number;width:number;height:number}){
+  if(!points.length||points.length===previous)return;
+  const removed=points.length<previous;
+  let visible=0,nearest:Vec3|undefined,best=Infinity;
+  for(const point of points){
+    const {x,y,ndcZ}=project(point);
+    const dx=x-view.x-view.width/2,dy=y-view.y-view.height/2;
+    if(ndcZ<=-1||ndcZ>=1)continue;
+    if(removed&&Math.abs(dx)<view.width/2&&Math.abs(dy)<view.height/2)return;
+    if(Math.abs(dx)<view.width/2&&Math.abs(dy)<view.height/2)visible++;
+    const d=dx*dx+dy*dy;
+    if(d<best){best=d;nearest=point;}
+  }
+  if(!visible){
+    // Keep authored zoom and orientation. Fitting a zero-area singleton
+    // would move the lens to its minimum distance.
+    if(removed||manual||points.length===1)return {reveal:nearest??points[0]};
+    return {fit:true};
+  }
+  if(!manual&&previous<=1&&visible<points.length)return {fit:true};
+}

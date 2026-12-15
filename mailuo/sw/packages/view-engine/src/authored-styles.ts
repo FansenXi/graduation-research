@@ -1,6 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredEdgeDisplayStyle,AuthoredEdgeStyle,AuthoredNodeDisplayStyle,AuthoredStyleLayer,AuthoredStyleMatch,
   AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
+import {AUTHORED_DISPLAY_KEY,readAuthoredDisplay,diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 
 export const AUTHORED_STYLES_KEY='authoredStyles';
 export const AUTHORED_STYLES_FORMAT='mailuo-authored-styles';
@@ -117,12 +117,16 @@ function validateScope(raw:unknown,label:string,kind:'edge'|'node'):void{
   });
 }
 
-/** Exact marker enables validation; unknown values and unknown extension fields remain intact. */
-export function parseAuthoredStyles(value:unknown):AuthoredStylesConfig|undefined{
-  if(!isAuthoredStylesMarker(value))return;
+/** Check only the recognized shape. Unknown values stay opaque. */
+export function checkAuthoredStyles(value:unknown):value is AuthoredStylesConfig{
+  if(!isAuthoredStylesMarker(value))return false;
   if(value.edge!==undefined)validateScope(value.edge,'authoredStyles.edge','edge');
   if(value.node!==undefined)validateScope(value.node,'authoredStyles.node','node');
-  return structuredClone(value) as unknown as AuthoredStylesConfig;
+  return true;
+}
+/** Exact marker enables validation; unknown values and unknown extension fields remain intact. */
+export function parseAuthoredStyles(value:unknown):AuthoredStylesConfig|undefined{
+  return checkAuthoredStyles(value)?structuredClone(value):undefined;
 }
 export function inspectAuthoredStyles(view:ViewDefinition):AuthoredStylesInspection{
   if(!Object.hasOwn(view,AUTHORED_STYLES_KEY))return {status:'absent'};
@@ -133,10 +137,35 @@ export function inspectAuthoredStyles(view:ViewDefinition):AuthoredStylesInspect
 /** Report stale targets, retaining the original overrides for later deletion or explicit reattachment. */
 export function diagnoseAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,
   graph?:AuthoredDisplayGraph):AuthoredStyleIssue[]{
-  const inspected=inspectAuthoredDisplay(view),authored=inspected.status==='authored'?inspected.config:undefined;
+  return indexTargets(readAuthoredDisplay(view),styles,graph,false).issues;
+}
+
+/** Inspectors receive the whole detached display, including future fields. */
+export function inspectAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,graph?:AuthoredDisplayGraph){
+  const inspected=inspectAuthoredDisplay(view);
+  return indexTargets(inspected.status==='authored'?inspected.config:undefined,styles,graph,false);
+}
+
+/** Capture only validated scalar bindings for deferred style reads. The
+ * original configuration is used synchronously for complete diagnostics. */
+export function captureAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,graph:AuthoredDisplayGraph){
+  return indexTargets(readAuthoredDisplay(view),styles,graph,true);
+}
+
+function indexTargets(authored:AuthoredDisplayConfig|undefined,styles:AuthoredStylesConfig,
+  graph:AuthoredDisplayGraph|undefined,bindingsOnly:boolean){
   const layers=new Set(authored?.layers.map(layer=>layer.id)??[]);
-  const displays=new Map(authored?.relationDisplays.map(display=>[display.id,display])??[]);
-  const nodes=new Map(authored?.nodeDisplays.map(node=>[node.id,node])??[]);
+  const displays=new Map<string,AuthoredDisplayConfig['relationDisplays'][number]>();
+  const nodes=new Map<string,AuthoredDisplayConfig['nodeDisplays'][number]>();
+  for(const display of authored?.relationDisplays??[]){
+    const {id,relationId,layerId,branches}=display;
+    displays.set(id,bindingsOnly?{id,relationId,layerId,
+      branches:branches.map(({id,role,participantId,nodeDisplayId,semanticId})=>({id,role,participantId,nodeDisplayId,semanticId}))}:display);
+  }
+  for(const node of authored?.nodeDisplays??[]){
+    const {id,entityId,layerId}=node;
+    nodes.set(id,bindingsOnly?{id,entityId,layerId}:node);
+  }
   const targetIssues=authored?diagnoseAuthoredDisplay(authored,graph):[];
   const issues:AuthoredStyleIssue[]=[];
   for(const kind of ['edge','node'] as const){
@@ -167,7 +196,8 @@ export function diagnoseAuthoredStyleTargets(view:ViewDefinition,styles:Authored
       issues.push({scope:'node-display',reason:'target-invalid',nodeDisplayId:entry.nodeDisplayId,cause:issue.reason});
   }
   const seen=new Set<string>();
-  return issues.filter(issue=>{const key=issueKey(issue);if(seen.has(key))return false;seen.add(key);return true;});
+  const unique=issues.filter(issue=>{const key=issueKey(issue);if(seen.has(key))return false;seen.add(key);return true;});
+  return {issues:unique,displays,nodes,targetIssues};
 }
 const issueKey=(issue:AuthoredStyleIssue)=>JSON.stringify([issue.scope,issue.reason,issue.layerId??null,issue.ruleId??null,
   issue.displayId??null,issue.branchId??null,issue.nodeDisplayId??null,issue.cause??null]);
@@ -205,9 +235,10 @@ const styleObject=(holder:Record<string,unknown>,key:string):Record<string,unkno
   if(!value||typeof value!=='object'||Array.isArray(value))holder[key]={};
   return holder[key] as Record<string,unknown>;
 };
-const mutableScope=(config:AuthoredStylesConfig,kind:AuthoredStyleKind):MutableScope=>{
+const mutableScope=(config:AuthoredStylesConfig,kind:AuthoredStyleKind,create=true):MutableScope=>{
   const record=config as unknown as MutableStyles;
-  return record[kind]??(record[kind]={});
+  // Clearing a missing override must not materialize an empty scope.
+  return record[kind]??(create?(record[kind]={}):{});
 };
 const hasUnknown=(entry:object,known:readonly string[])=>Object.keys(entry).some(key=>!known.includes(key));
 const dropEmpty=<T extends {style?:Record<string,unknown>}>(entries:T[]|undefined,matches:(entry:T)=>boolean,identity:string):T[]|undefined=>{
@@ -282,7 +313,7 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
     if(kind!=='node')throw Error('node-display style target requires node kind');
     const display=requireAuthored(),id=styleTargetId(target.nodeDisplayId,'target.nodeDisplayId');
     if(!display.nodeDisplays.some(node=>node.id===id))throw Error(`node display ${id} is missing from authoredDisplay`);
-    const scope=mutableScope(config,'node'),displays=(scope.displays??[]) as MutableNodeDisplay[];
+    const scope=mutableScope(config,'node',create),displays=(scope.displays??[]) as MutableNodeDisplay[];
     let entry=displays.find(item=>item.nodeDisplayId===id);
     if(!entry){
       if(!create)return;
@@ -303,7 +334,7 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
   if(target.scope==='layer'){
     const id=styleTargetId(target.layerId,'target.layerId');
     if(!display.layers.some(layer=>layer.id===id))throw Error(`layer ${id} is missing from authoredDisplay`);
-    const scope=mutableScope(config,kind),layers=(scope.layers??[]) as MutableLayer[];
+    const scope=mutableScope(config,kind,create),layers=(scope.layers??[]) as MutableLayer[];
     let entry=layers.find(item=>item.layerId===id);
     if(!entry){
       if(!create)return;
@@ -317,7 +348,7 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
     if(kind!=='edge')throw Error('display style target requires edge kind');
     const id=styleTargetId(target.displayId,'target.displayId');
     if(!display.relationDisplays.some(item=>item.id===id))throw Error(`relation display ${id} is missing from authoredDisplay`);
-    const scope=mutableScope(config,'edge'),displays=(scope.displays??[]) as MutableEdgeDisplay[];
+    const scope=mutableScope(config,'edge',create),displays=(scope.displays??[]) as MutableEdgeDisplay[];
     let entry=displays.find(item=>item.displayId===id);
     if(!entry){
       if(!create)return;
@@ -332,7 +363,7 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
   const relationDisplay=display.relationDisplays.find(item=>item.id===displayId);
   if(!relationDisplay)throw Error(`relation display ${displayId} is missing from authoredDisplay`);
   if(!relationDisplay.branches.some(branch=>branch.id===branchId))throw Error(`branch ${branchId} is missing from display ${displayId}`);
-  const scope=mutableScope(config,'edge'),displays=(scope.displays??[]) as MutableEdgeDisplay[];
+  const scope=mutableScope(config,'edge',create),displays=(scope.displays??[]) as MutableEdgeDisplay[];
   let entry=displays.find(item=>item.displayId===displayId);
   if(!entry){
     if(!create)return;
@@ -350,6 +381,18 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
     const current=(config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined;
     const remaining=current?.filter(item=>item.displayId!==displayId||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0||hasUnknown(item,['displayId','style','branches']));
     if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).edge!.displays=remaining;}};
+}
+
+// The display is read synchronously for target checks. Only the style slot
+// is edited and inspectAuthoredStyles has already detached that entire tree.
+function styleDraft(view:ViewDefinition){
+  const authored=readAuthoredDisplay(view);
+  if(!authored&&Object.hasOwn(view,AUTHORED_DISPLAY_KEY))
+    throw Error('authoredDisplay field is occupied by an unrecognized value');
+  const current=inspectAuthoredStyles(view);
+  if(current.status==='occupied')throw Error('authoredStyles field is occupied by an unrecognized value');
+  const config:AuthoredStylesConfig=current.status==='authored'?current.config:{format:AUTHORED_STYLES_FORMAT,version:1};
+  return {authored,config,absent:current.status==='absent'};
 }
 
 /** Apply one property override, or clear it so the next inheritance level applies. */
@@ -373,17 +416,11 @@ export function applyAuthoredStyleEdit(view:ViewDefinition,edit:AuthoredStyleEdi
   }else if(!((kind==='edge'?EDGE_STYLE_PROPERTIES:NODE_STYLE_PROPERTIES) as readonly string[]).includes(property)){
     throw Error(`unsupported ${kind} style property ${property}`);
   }
-  const displayInspection=inspectAuthoredDisplay(view);
-  if(displayInspection.status==='occupied')throw Error('authoredDisplay field is occupied by an unrecognized value');
-  const authored=displayInspection.status==='authored'?displayInspection.config:undefined;
-  const current=inspectAuthoredStyles(view);
-  if(current.status==='occupied')throw Error('authoredStyles field is occupied by an unrecognized value');
+  const {authored,config,absent}=styleDraft(view);
   const clear=edit.clear===true||edit.value===undefined;
-  const base=current.status==='authored'?current.config:undefined;
-  if(clear&&!base)throw Error('authoredStyles is absent; nothing to clear');
-  const config=structuredClone(base??({format:AUTHORED_STYLES_FORMAT,version:1} as AuthoredStylesConfig));
+  if(clear&&absent)throw Error('authoredStyles is absent; nothing to clear');
   const container=styleContainer(config,authored,target,kind,!clear);
-  if(!container)return structuredClone(base!);
+  if(!container)return config;
   const style=container.style;
   if(clear){
     if(labelProperty){
@@ -400,9 +437,8 @@ export function applyAuthoredStyleEdit(view:ViewDefinition,edit:AuthoredStyleEdi
   }else if(kind==='node'&&property==='labels')style.labels=retainLabels(style.labels,edit.value);
   else style[property]=structuredClone(edit.value);
   container.cleanup();
-  const parsed=parseAuthoredStyles(config);
-  if(!parsed)throw Error('style edit did not produce an authored styles configuration');
-  return parsed;
+  if(!checkAuthoredStyles(config))throw Error('style edit did not produce an authored styles configuration');
+  return config;
 }
 
 export type AuthoredNodeRuleEdit=
@@ -446,11 +482,8 @@ export function applyAuthoredNodeRuleEdit(view:ViewDefinition,edit:AuthoredNodeR
   if(!edit||typeof edit!=='object')throw Error('node rule edit must be an object');
   const ruleId=styleTargetId(edit.ruleId,'ruleId');
   if(edit.action!=='set'&&edit.action!=='remove')throw Error('node rule action must be set or remove');
-  if(inspectAuthoredDisplay(view).status==='occupied')throw Error('authoredDisplay field is occupied by an unrecognized value');
-  const current=inspectAuthoredStyles(view);
-  if(current.status==='occupied')throw Error('authoredStyles field is occupied by an unrecognized value');
-  if(edit.action==='remove'&&current.status==='absent')throw Error('authoredStyles is absent; nothing to remove');
-  const config=structuredClone(current.status==='authored'?current.config:{format:AUTHORED_STYLES_FORMAT,version:1} as AuthoredStylesConfig);
+  const {config,absent}=styleDraft(view);
+  if(edit.action==='remove'&&absent)throw Error('authoredStyles is absent; nothing to remove');
   const scope=mutableScope(config,'node'),rules=(scope.rules??[]) as unknown as Record<string,unknown>[];
   const index=rules.findIndex(rule=>rule.id===ruleId);
   if(edit.action==='remove'){
@@ -464,7 +497,6 @@ export function applyAuthoredNodeRuleEdit(view:ViewDefinition,edit:AuthoredNodeR
     const updated=[...rules];if(index<0)updated.push(next);else updated[index]=next;
     scope.rules=updated as unknown as MutableRule[];
   }
-  const parsed=parseAuthoredStyles(config);
-  if(!parsed)throw Error('node rule edit did not produce an authored styles configuration');
-  return parsed;
+  if(!checkAuthoredStyles(config))throw Error('node rule edit did not produce an authored styles configuration');
+  return config;
 }

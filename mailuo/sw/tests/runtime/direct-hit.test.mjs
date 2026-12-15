@@ -6,8 +6,8 @@ const endpoints={a:{displayId:'d',participantId:'x'},b:{displayId:'d',participan
   c:{displayId:'other',participantId:'y'},d:{displayId:'d',participantId:'x'}};
 const pick=(ids,direct=true)=>sharedDirectHit(ids,key=>endpoints[key],()=>direct);
 test('a direct midpoint identifies the whole link without choosing either participant',()=>{
-  assert.equal(pick([hit('a'),hit('b')]),'r');
-  assert.equal(pick([hit('b'),hit('a')]),'r');
+  assert.deepEqual(pick([hit('a'),hit('b')]),{relationId:'r',displayId:'d'});
+  assert.deepEqual(pick([hit('b'),hit('a')]),{relationId:'r',displayId:'d'});
 });
 test('keep branch-level selection and genuine ambiguities',()=>{
   for(const lines of [[],[hit('a')],[hit('a'),hit('b','second')],[hit('a'),hit('c')],[hit('a'),hit('d')],

@@ -31,9 +31,20 @@ interface ReadingOpacityNode {
 
 function clamp01(value:number):number{return value<0?0:value>1?1:value;}
 
-/** Buffer room for one link per direct target; there is no fixed link cap. */
+/** Capacity for the full explicit neighbourhood plus older steps of the walk. */
 export function readingLinkCapacity(context:ReadingContext|undefined):number{
-  return Math.max(1,(context?.mappingRenderIds??context?.targetRenderIds)?.size??0);
+  const direct=(context?.mappingRenderIds??context?.targetRenderIds)?.size??0;
+  return Math.max(1,direct+(context?.trailRenderIds?.length??0));
+}
+
+function segmentBetween(frames:ReadonlyMap<string,RuntimeNodeFrame>,fromRenderId:string,toRenderId:string):ReadingLinkSegment|undefined{
+  if(fromRenderId===toRenderId)return;
+  const a=frames.get(fromRenderId),b=frames.get(toRenderId);
+  if(!a?.visible||!b?.visible)return;
+  const from=a.position,to=b.position;
+  const dx=to[0]-from[0],dy=to[1]-from[1],dz=to[2]-from[2];
+  if(dx*dx+dy*dy+dz*dz<1e-8)return;
+  return {fromRenderId,toRenderId,from,to};
 }
 
 /**
@@ -48,20 +59,48 @@ export function readingLinkSegments(
   if(!context)return[];
   const subjectId=context.subjectRenderId;
   if(!subjectId)return[];
-  const subject=frames.get(subjectId);
-  if(!subject||!subject.visible)return[];
   const segments:ReadingLinkSegment[]=[];
   for(const targetId of context.mappingRenderIds??context.targetRenderIds){
-    if(targetId===subjectId)continue;
-    const target=frames.get(targetId);
-    if(!target||!target.visible)continue;
-    const dx=target.position[0]-subject.position[0];
-    const dy=target.position[1]-subject.position[1];
-    const dz=target.position[2]-subject.position[2];
-    if(dx*dx+dy*dy+dz*dz<1e-8)continue;
-    segments.push({fromRenderId:subjectId,toRenderId:targetId,from:subject.position,to:target.position});
+    const segment=segmentBetween(frames,subjectId,targetId);
+    if(segment)segments.push(segment);
   }
   return segments;
+}
+
+/** Only adjacent pairs in the prevalidated, loop-erased walk. The last hop
+ * normally has a live reverse link, which the interactive field paints once.
+ * A temporarily missing display must never create a shortcut between neighbours. */
+export function readingTrailSegments(frames:ReadonlyMap<string,RuntimeNodeFrame>,context:ReadingContext|undefined):ReadingLinkSegment[]{
+  const trail=context?.trailRenderIds,subject=context?.subjectRenderId;
+  if(!trail?.length||!subject||!frames.get(subject)?.visible||context.previousRenderId!==trail.at(-1))return [];
+  const segments:ReadingLinkSegment[]=[];
+  const targets=context.mappingRenderIds??context.targetRenderIds;
+  for(let i=0;i<trail.length;i++){
+    const from=trail[i],to:string=trail[i+1]??subject;
+    if(to===subject&&targets.has(from))continue;
+    const segment=segmentBetween(frames,from,to);
+    if(segment)segments.push(segment);
+  }
+  return segments;
+}
+
+export const ringColor={
+  subject:'#ffce77',destination:'#ffce77',highlighted:'#97d9ff',
+  previous:'#62e5cd',trail:'#58cfbb',related:'#c3b8ff',
+} as const;
+export type RingRole=keyof typeof ringColor;
+
+/** A node can be both part of the route and an available shortcut. Keep a
+ * single outline, with the author's default and the last step taking priority. */
+export function readingRings(context:ReadingContext|undefined){
+  const rings=new Map<string,RingRole>();
+  if(!context?.subjectRenderId)return rings;
+  for(const id of context.relatedRenderIds??[])if(context.targetRenderIds.has(id))rings.set(id,'related');
+  for(const id of context.trailRenderIds??[])rings.set(id,'trail');
+  if(context.nextRenderId)rings.set(context.nextRenderId,'destination');
+  if(context.previousRenderId)rings.set(context.previousRenderId,'previous');
+  rings.set(context.subjectRenderId,'subject');
+  return rings;
 }
 
 /**

@@ -12,10 +12,10 @@
 }
 .record-reading .record-edit { flex:none; }
 .record-reading .record-return {
-  flex:1; text-align:left; align-self:stretch; justify-content:flex-start; border:0;
+  display:flex; align-items:center; flex:1; min-width:0; white-space:nowrap; text-align:left; align-self:stretch; justify-content:flex-start; border:0;
   border-radius:0; padding:5px 0; gap:6px;
 }
-.record-reading .record-return span { font-size:15px; line-height:1; }
+.record-reading .return-arrow { font-size:15px; line-height:1; }
 .record-reading .record-meta {
   display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-top:4px;
   font-size:11px; color:var(--ml-text-muted);
@@ -28,12 +28,10 @@
 .record-excerpt > div { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
 .record-excerpt > button { margin-top:2px; padding-inline:0; border:0; }
 .record-reading .record-destinations { display:grid; min-width:0; gap:11px; }
-.record-destinations__layer + .record-destinations__layer { margin-top:11px; }
 .record-destinations__label {
-  display:flex; align-items:baseline; gap:7px; margin-bottom:2px; padding-top:8px;
+  margin-bottom:2px; padding-top:8px;
   border-top:1px solid var(--ml-line); font-weight:500; font-size:11px; color:var(--ml-text-muted);
 }
-.record-destinations__label span { color:var(--ml-accent); font-size:14px; line-height:1; }
 .record-reading .record-destinations button {
   display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left;
   width:100%; min-height:28px; padding:4px 4px 4px 6px; text-wrap:pretty;
@@ -71,6 +69,7 @@
 .record-reading .reading-tools { display:flex; gap:4px; margin:-6px 0; }
 .record-reading .reading-tools button { color:var(--ml-accent); }
 .record-reading .reading-tools .transfer-edit { margin-left:auto; color:var(--ml-text); }
+.record-destination__relation { display:block; font-size:11px; color:var(--ml-text-muted); }
 .record-destination { display:flex; gap:2px; align-items:center; border-radius:var(--ml-radius); }
 .record-reading .record-destinations .inspect-route { width:28px; flex:none; justify-content:center; padding:0; color:var(--ml-text-muted); }
 .record-reading .record-destinations .inspect-route::after { content:none; }
@@ -78,3 +77,15 @@
 .record-reading .record-destination button[data-highlighted="true"],
 .record-reading .record-destination .inspect-route:is(:hover,:focus-visible) { color:var(--ml-accent); box-shadow:inset 2px 0 var(--ml-accent); }
 .properties-dock .record-reading[hidden] { display:none; }
+
+.record-reading .reading-locations { border-top:1px solid var(--ml-line); padding-top:6px; }
+.record-reading .reading-locations button {
+  display:flex; width:100%; gap:9px; padding:5px 4px; height:auto; color:var(--ml-accent);
+  border:0; background:transparent; cursor:pointer; white-space:normal; text-align:left;
+  font-size:12px; line-height:1.5; align-items:center;
+}
+.reading-locations button svg { flex:none; }
+.reading-locations button span:first-of-type { flex:1; min-width:0; overflow-wrap:anywhere; }
+.reading-locations button small { display:block; font-size:11px; color:var(--ml-text-muted); }
+.reading-locations summary { cursor:pointer; color:var(--ml-text-muted); font-size:11px; padding:3px 4px; }
+.reading-locations summary:hover { color:var(--ml-accent); }

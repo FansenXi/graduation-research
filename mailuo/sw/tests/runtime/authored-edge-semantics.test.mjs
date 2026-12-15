@@ -26,6 +26,29 @@ const snapshot={relations:new Map([[relation.id,relation]]),records:new Map(base
 const prepared=await prepareAuthoredSpatial({view,snapshot});
 const {graph,projection}=composePreparedAuthoredSpatial(prepared);
 
+test('branch-specific styles capture undisplayed participants and semantic values before a deferred read',()=>{
+  const copy=structuredClone(snapshot),input=structuredClone(view);
+  const school=copy.relations.get(relation.id).mailuoSemantics.items[1];
+  const third='person:extra';
+  copy.records.set(third,{...copy.records.get('person:b'),id:third});
+  school.roles.student.push(third);
+  school.fields.grade='A';
+  input.authoredStyles.edge.rules[0].match.field={fieldId:'grade',equals:'A'};
+  const prepared=prepareAuthoredStyles(input,copy);
+  school.roles.student.length=0;
+  school.fields.grade='B';
+  school.fields.weight=0;
+  copy.records.delete(third);
+  const result=prepared.resolveEdge({displayId:'display:letter:people',branchId:'school-0'});
+  assert.equal(result.status,'resolved');
+  assert.deepEqual(result.direction.to,['person:b',third]);
+  assert.equal(result.style.widthPx,8);
+  result.direction.to.pop();
+  const other=prepared.resolveEdge({displayId:'display:letter:letters',branchId:'school-1'});
+  assert.deepEqual(other.direction.to,['person:b',third]);
+  assert.equal(other.direction.branchRole,'to');
+});
+
 test('spatial branches retain semantic identity and resolve their own type, style, roles and fields',()=>{
   assert.deepEqual(graph.issues,[]);
   assert.equal(graph.edges.length,8);

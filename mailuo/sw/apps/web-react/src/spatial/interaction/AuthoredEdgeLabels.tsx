@@ -2,11 +2,12 @@ import {useEffect,useRef} from 'react';
 import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
-import {controlRects,LabelLineIndex,placeNodeTitle} from './label-placement.js';
+import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from './label-placement.js';
 import {placeEdgeLabels} from './edge-label-placement.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
 import {authoredRelationLabelFont,visualTokens} from '../visual-tokens.js';
 import type {SpatialRuntime} from '../runtime.js';
+import type {SelectRelationLine} from '../../network-display.js';
 
 export interface AuthoredEdgeLabelsProps {
   fieldRef:{current:AuthoredEdgeFieldHandle|null};
@@ -18,13 +19,19 @@ export interface AuthoredEdgeLabelsProps {
   semanticZoom?:number;
   /** Keep unrelated roles in the background when zooming along a spatial reading route. */
   spaceSubject?:string;
+  focusedSelection?:boolean;
+  onSelectRole?:SelectRelationLine;
   screenPositions:{current:ScreenPositionTable};
-  runtime:SpatialRuntime;
+  runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'>>;
 }
 
-/** A pointer-transparent label layer, positioned from the field's current visible branch geometry. */
-export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,screenPositions,runtime}:AuthoredEdgeLabelsProps){
+/** Only focused roles take input. Other labels stay transparent to canvas gestures. */
+export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,focusedSelection,onSelectRole,screenPositions,runtime}:AuthoredEdgeLabelsProps){
   const container=useRef<HTMLDivElement|null>(null);
+  const restrictToRelation=useRef(focusedSelection);
+  restrictToRelation.current=focusedSelection;
+  const selectRole=useRef(onSelectRole);
+  selectRole.current=onSelectRole;
   const selectedRef=useRef(selectedNodeRenderIds);
   selectedRef.current=selectedNodeRenderIds;
   const detailRef=useRef(false);
@@ -32,37 +39,78 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
   useEffect(()=>{
     const root=container.current;
     if(!root)return;
-    const elements=new Map<string,HTMLSpanElement>(),measurements=new Map<string,{text:string;width:number;height:number}>(),projected=new Vector3();
-    let raf=0,disposed=false;
+    const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{text:string;width:number;height:number}>(),projected=new Vector3();
+    const roleButton=(renderId:string)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.spatialUi='1';
+      button.onclick=()=>{
+        // Resolve against the current projection, never a detached display
+        // or a crossing reading link beneath the caption.
+        const line=fieldRef.current?.pickGeometry().find(branch=>branch.renderId===renderId);
+        if(!line||!selectRole.current)return;
+        const host=root.getBoundingClientRect(),rect=button.getBoundingClientRect();
+        selectRole.current(line.relationId,(rect.left+rect.width/2-host.left)/Math.max(1,host.width),
+          [{relationId:line.relationId,renderId,distanceSquared:0}]);
+      };
+      return button;
+    };
+
     const frame=()=>{
-      if(disposed)return;
-      const width=root.clientWidth,height=root.clientHeight,keep=new Set<string>();
+      // Titles were just written. A size read here can force layout of the
+      // entire canvas even when no relationship has a caption this frame.
+      const labels=fieldRef.current?.labels();
+      if(!labels?.length&&!elements.size)return;
+      let width=0,height=0,measured=false;
+      const keep=new Set<string>();
       const detail=detailRef.current;
       const selected=selectedRef.current;
-      const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLSpanElement;x:number;y:number;width:number;height:number}[]=[];
-      for(const label of fieldRef.current?.labels()??[]){
-        // At far zoom the 43 role labels are the main noise. Keep the selected branch; let the rest
-        // return as the camera reaches detail zoom. Focus-layer edges themselves stay drawn.
-        if(!detail&&!label.relationSelected&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
+      const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean}[]=[];
+      for(const label of labels??[]){
+        if(restrictToRelation.current&&!label.relationSelected)continue;
+        const priority=label.relationSelected||!!label.focusRole;
+        if(!detail&&!priority&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
+        if(label.opacity<=0)continue;
         projected.fromArray(label.position).project(camera);
+        if(projected.z< -1||projected.z>1)continue;
+        if(!measured){
+          width=root.clientWidth;height=root.clientHeight;measured=true;
+        }
         const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
-        if(projected.z< -1||projected.z>1||x<0||x>width||y<0||y>height||label.opacity<=0)continue;
+        if(x<0||x>width||y<0||y>height)continue;
         keep.add(label.renderId);
         let element=elements.get(label.renderId);
+        const interactive=priority&&!!selectRole.current;
+        if(element&&interactive!==(element instanceof HTMLButtonElement)){
+          element.remove();measurements.delete(label.renderId);element=undefined;
+        }
         if(!element){
-          element=document.createElement('span');element.dataset.authoredEdgeLabel=label.renderId;
-          Object.assign(element.style,{position:'absolute',whiteSpace:'nowrap',pointerEvents:'none',color:'#dbe1dc',
-            background:'rgba(16,24,32,.88)',padding:'1px 3px',borderRadius:'2px',font:authoredRelationLabelFont});
+          element=interactive?roleButton(label.renderId):document.createElement('span');
+          element.dataset.authoredEdgeLabel=label.renderId;
+          if(!interactive)element.setAttribute('aria-hidden','true');
+          Object.assign(element.style,{position:'absolute',whiteSpace:'nowrap',padding:'1px 3px',
+            borderRadius:'2px',font:authoredRelationLabelFont},interactive
+            ?{pointerEvents:'auto',minHeight:'20px'}:{pointerEvents:'none',color:'#dbe1dc',background:'rgba(16,24,32,.88)'});
           root.appendChild(element);elements.set(label.renderId,element);
         }
         if(element.textContent!==label.text)element.textContent=label.text;
         element.style.opacity=String(label.opacity);
-        let size=measurements.get(label.renderId);
-        if(!size||size.text!==label.text||size.width<=0||size.height<=0){size={text:label.text,width:element.offsetWidth,height:element.offsetHeight};measurements.set(label.renderId,size);}
-        pending.push({label,element,x,y,width:size.width,height:size.height});
+        pending.push({label,element,x,y,width:0,height:0,priority});
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
-      if(!pending.length){raf=requestAnimationFrame(frame);return;}
+      if(!pending.length)return;
+      // Insert and update all captions first. Alternating DOM writes and
+      // offsetWidth reads forced a full layout for every new role.
+      for(const item of pending){
+        const {element,label}=item;
+        let size=measurements.get(label.renderId);
+        if(!size||size.text!==label.text||size.width<=0||size.height<=0){
+          size={text:label.text,width:element.offsetWidth,height:element.offsetHeight};
+          measurements.set(label.renderId,size);
+        }
+        item.width=size.width;
+        item.height=size.height;
+      }
       const obstacles=[...screenPositions.current.values()].filter(position=>position.visible)
         .map(position=>({x:position.x,y:position.y,width:position.width,height:position.height}));
       for(const node of runtime.projection?.nodes??[]){
@@ -86,36 +134,52 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         anchorX:item.x,anchorY:item.y,width:item.width,height:item.height,
         preferred:item.label.layoutPlacement?.side,important:true,active:false,gap:7,
       },space);
-      const selectedBoxes=new Map<string,LabelRect>();
-      for(const item of pending)if(item.label.relationSelected){
+      const selectedBoxes=new Map<string,{rect:LabelRect;atParticipant:boolean}>();
+      for(const item of pending)if(item.priority){
         const rect=placeNear(item);
-        if(rect){selectedBoxes.set(item.label.renderId,rect);occupied.add(rect);obstacles.push(rect);}
+        if(rect){selectedBoxes.set(item.label.renderId,{rect,atParticipant:false});occupied.add(rect);obstacles.push(rect);}
       }
-      const placed=placeEdgeLabels(pending.filter(item=>!item.label.relationSelected&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
+      // Reserve every available branch anchor before using any participant's
+      // remaining space. The marker can be visible when its own title is not.
+      for(const {priority,label,x,y,width,height} of pending){
+        if(!priority||selectedBoxes.has(label.renderId))continue;
+        const participant=screenPositions.current.get(label.endpointRenderIds[1]!);
+        if(participant?.kind!=='record')continue;
+        const rect=placeParticipantRole({anchorX:x,anchorY:y,width,height},participant,space);
+        if(rect){selectedBoxes.set(label.renderId,{rect,atParticipant:true});occupied.add(rect);obstacles.push(rect);}
+      }
+      const placed=placeEdgeLabels(pending.filter(item=>!item.priority&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lineIds.get(item.label.renderId)??'',displayId:item.label.displayId,
         scope:item.label.captionScope,preferred:item.label.layoutPlacement,width:item.width,height:item.height})),lines,obstacles,width,height);
       for(const choice of placed.values())occupied.add(choice.rect);
       for(const item of pending){
         const {label,element}=item;
         const placement=placed.get(label.renderId);
-        const rect=label.relationSelected?selectedBoxes.get(label.renderId):placement?.rect??placeNear(item);
+        const selectedBox=selectedBoxes.get(label.renderId);
+        const rect=item.priority?selectedBox?.rect:placement?.rect??placeNear(item);
         element.dataset.layoutPlacement=label.layoutPlacement?JSON.stringify(label.layoutPlacement):'fallback';
         // An off-canvas or fully obstructed caption must not obscure another
         // record. Keep the measured element for the next pan or zoom.
         element.style.visibility=rect?'visible':'hidden';
-        element.dataset.placementSource=!rect?'unresolved':placement?.source==='layout'||label.relationSelected&&label.layoutPlacement
+        element.dataset.placementSource=!rect?'unresolved':placement?.source==='layout'||selectedBox&&!selectedBox.atParticipant&&label.layoutPlacement
           ?'layout-preferred':'runtime-fallback';
         element.dataset.placement=placement?'clear':'fallback';
         if(rect){
-          if(!placement&&!label.relationSelected)occupied.add(rect);
+          if(!placement&&!item.priority)occupied.add(rect);
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }
       }
-      raf=requestAnimationFrame(frame);
     };
-    raf=requestAnimationFrame(frame);
-    return ()=>{disposed=true;cancelAnimationFrame(raf);for(const element of elements.values())element.remove();};
+    const detach=runtime.overlays?.register('roles',frame);
+    // A standalone field may be driven by a separate WebGL clock.
+    let raf=0;
+    if(detach)runtime.requestFrame?.();
+    else{
+      const tick=()=>{frame();raf=requestAnimationFrame(tick);};
+      raf=requestAnimationFrame(tick);
+    }
+    return ()=>{detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();};
   },[fieldRef,camera,screenPositions,runtime]);
-  return <div ref={container} aria-hidden="true" data-authored-edge-labels="1"
+  return <div ref={container} data-authored-edge-labels="1"
     style={{position:'absolute',inset:0,overflow:'hidden',pointerEvents:'none'}}/>;
 }

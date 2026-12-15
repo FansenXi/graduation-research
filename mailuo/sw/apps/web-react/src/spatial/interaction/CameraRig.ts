@@ -1,3 +1,4 @@
+import {cameraDistanceLimits} from './camera-distance.js';
 import {PerspectiveCamera, Plane, Raycaster, Vector2, Vector3} from 'three';
 import type {CameraRigLike, CameraRigOptions, CameraStateSnapshot, MotionConfig} from '../contracts.js';
 import type {Bounds3, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -21,6 +22,7 @@ const READING_PITCH_FLOOR=-.85;
 const READING_STACK_FRACTION=.17;
 
 interface OrbitState {
+  readingDepth?:number;
   tx:number;
   ty:number;
   tz:number;
@@ -41,10 +43,12 @@ const finite=(value:number,fallback:number)=>Number.isFinite(value)?value:fallba
 const easeInOutCubic=(t:number):number=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 
 const cloneOrbit=(state:OrbitState):OrbitState=>({
-  tx:state.tx,ty:state.ty,tz:state.tz,distance:state.distance,yaw:state.yaw,pitch:state.pitch,
+  ...state,
 });
 
 const lerpOrbit=(from:OrbitState,to:OrbitState,t:number):OrbitState=>({
+  readingDepth:to.readingDepth===undefined||from.readingDepth===undefined?to.readingDepth:
+    from.readingDepth+(to.readingDepth-from.readingDepth)*t,
   tx:from.tx+(to.tx-from.tx)*t,
   ty:from.ty+(to.ty-from.ty)*t,
   tz:from.tz+(to.tz-from.tz)*t,
@@ -61,7 +65,7 @@ export interface CameraBasis {right:Vector3;up:Vector3;}
  * Local extension of the shared {@link CameraRigOptions}: the R3F canvas has to receive the very same
  * camera instance that the rig drives, so the shell creates it up-front and hands it over.
  */
-export interface CameraRigInit extends CameraRigOptions {camera?:PerspectiveCamera;}
+export interface CameraRigInit extends CameraRigOptions {camera?:PerspectiveCamera;requestFrame?:()=>void;}
 
 /**
  * Damped spherical orbit camera for the spatial workspace.
@@ -85,6 +89,9 @@ export class CameraRig implements CameraRigLike {
   private reducedMotion:boolean;
   private viewport:CameraViewport;
   private viewOffset:CameraViewOffset|null=null;
+  private viewportVersion=0;
+  /** Includes both the canvas extent and the part left visible by panels. */
+  get viewportRevision():number{return this.viewportVersion;}
   private current:OrbitState;
   private goal:OrbitState;
   private fitDistance:number;
@@ -109,9 +116,11 @@ export class CameraRig implements CameraRigLike {
   private readonly scratchUp=new Vector3();
   private readonly scratchNdc=new Vector2();
   private lastUpdateAt=0;
+  private readonly requestFrame?:()=>void;
   private disposed=false;
 
   constructor(options:CameraRigInit){
+    this.requestFrame=options.requestFrame;
     this.dom=options.dom;
     this.motion={...options.motion};
     this.reducedMotion=options.reducedMotion;
@@ -151,6 +160,7 @@ export class CameraRig implements CameraRigLike {
     const distance=Math.max(EPSILON,state.distance);
     const cosPitch=Math.cos(state.pitch);
     return {
+      ...(state.readingDepth!==undefined&&{readingDepth:state.readingDepth}),
       position:[
         state.tx+Math.sin(state.yaw)*cosPitch*distance,
         state.ty+Math.sin(state.pitch)*distance,
@@ -191,6 +201,9 @@ export class CameraRig implements CameraRigLike {
       const tau=this.reducedMotion?0:Math.max(1,finite(this.motion.dampingMs,90));
       const alpha=tau<=0?1:1-Math.exp(-dtMs/tau);
       const current=this.current, goal=this.goal;
+      if(current.readingDepth!==undefined&&goal.readingDepth!==undefined)
+        current.readingDepth+=(goal.readingDepth-current.readingDepth)*alpha;
+      else current.readingDepth=goal.readingDepth;
       current.tx+=(goal.tx-current.tx)*alpha;
       current.ty+=(goal.ty-current.ty)*alpha;
       current.tz+=(goal.tz-current.tz)*alpha;
@@ -206,14 +219,22 @@ export class CameraRig implements CameraRigLike {
     this.currentExtraZoom=clamp(this.currentExtraZoom,1,1.8);
     this.clampState(this.current);
     this.applyCamera();
-    this.publish();
+    this.publish(false);
+    if(this.isMoving())this.requestFrame?.();
+    else this.lastUpdateAt=0; // idle time is not part of the next animation
+  }
+
+  /** Damped gestures can be in motion without a cinematic animation. */
+  isMoving():boolean{
+    const current=this.current,goal=this.goal;
+    return this.animation!==null||this.currentExtraZoom!==this.goalExtraZoom||
+      current.tx!==goal.tx||current.ty!==goal.ty||current.tz!==goal.tz||
+      current.yaw!==goal.yaw||current.pitch!==goal.pitch||
+      current.distance!==goal.distance||current.readingDepth!==goal.readingDepth;
   }
 
   resize(width:number,height:number):void{
-    this.viewport={width:Math.max(1,finite(width,1)),height:Math.max(1,finite(height,1))};
-    this.camera.aspect=this.viewport.width/this.viewport.height;
-    this.applyViewOffsetTo(this.camera);
-    this.camera.updateProjectionMatrix();
+    if(this.updateViewport(width,height,this.viewOffset))this.requestFrame?.();
   }
 
   fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void{
@@ -292,7 +313,8 @@ export class CameraRig implements CameraRigLike {
   /** Check where a requested zoom will settle, not the previous painted frame.
    * Leave an on-screen target and the camera untouched. Otherwise pan the
    * minimum distance needed to leave room for the destination's title. */
-  revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[]):void{
+  revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[],
+    titleMargin?:{x:number;y:number}):void{
     const goal=this.goal;
     const basis=this.basisFor(goal.yaw,goal.pitch);
     const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
@@ -301,6 +323,7 @@ export class CameraRig implements CameraRigLike {
     if(depth<=this.camera.near||depth>=this.camera.far){
       this.interrupt();
       this.goal.tx=position[0];this.goal.ty=position[1];this.goal.tz=position[2];
+      this.finishReveal(!!titleMargin);
       return;
     }
     const viewport=this.getVisibleViewport(),{width,height}=viewport;
@@ -308,13 +331,29 @@ export class CameraRig implements CameraRigLike {
     const x=delta.dot(basis.right)/scale,y=delta.dot(basis.up)/scale;
     const sx=viewport.x+width/2+x,sy=viewport.y+height/2-y;
     const occluded=controls.some(box=>sx>=box.x&&sx<=box.x+box.width&&sy>=box.y&&sy<=box.y+box.height);
-    if(!occluded&&Math.abs(x)<=width/2&&Math.abs(y)<=height/2)return;
-    const limitX=Math.max(0,width/2-112),limitY=Math.max(0,height/2-90);
+    // Reading keeps any visible marker stationary. An explicit edit request
+    // also keeps the selected title inside the aperture, including at its edge.
+    const safeX=Math.max(0,width/2-(titleMargin?.x??0)),safeY=Math.max(0,height/2-(titleMargin?.y??0));
+    if(!occluded&&Math.abs(x)<=safeX&&Math.abs(y)<=safeY)return;
+    const limitX=titleMargin&&!occluded?safeX:Math.max(0,width/2-112);
+    const limitY=titleMargin&&!occluded?safeY:Math.max(0,height/2-90);
     const dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
     this.interrupt();
     this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
     this.goal.ty+=basis.right.y*dx+basis.up.y*dy;
     this.goal.tz+=basis.right.z*dx+basis.up.z*dy;
+    this.finishReveal(!!titleMargin);
+  }
+
+  private finishReveal(editing:boolean):void{
+    // The editor must be ready for the next keystroke on the first layout
+    // frame. Snap only the missing translation, preserving zoom and tilt.
+    if(editing){
+      this.current.tx=this.goal.tx;
+      this.current.ty=this.goal.ty;
+      this.current.tz=this.goal.tz;
+    }
+    this.requestFrame?.();
   }
 
   focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
@@ -346,17 +385,35 @@ export class CameraRig implements CameraRigLike {
   }
 
   setViewOffset(offset:CameraViewOffset|null,viewport:CameraViewport):void{
-    this.viewport={width:Math.max(1,finite(viewport.width,1)),height:Math.max(1,finite(viewport.height,1))};
-    this.viewOffset=offset&&offset.width>0&&offset.height>0?{...offset}:null;
-    this.camera.aspect=this.viewport.width/this.viewport.height;
+    if(this.updateViewport(viewport.width,viewport.height,offset&&offset.width>0&&offset.height>0?offset:null))this.publish();
+  }
+
+  private updateViewport(width:number,height:number,offset:CameraViewOffset|null):boolean{
+    width=Math.max(1,finite(width,1));
+    height=Math.max(1,finite(height,1));
+    const current=this.viewOffset;
+    if(this.viewport.width===width&&this.viewport.height===height&&this.camera.aspect===width/height&&
+      current?.x===offset?.x&&current?.y===offset?.y&&current?.width===offset?.width&&current?.height===offset?.height){
+      // The renderer also has access to this camera. Restore a crop it
+      // cleared or replaced, even if our last DOM measurement still matches.
+      const view=this.camera.view,shift=this.getViewOffsetPixels();
+      if(!shift&&!view?.enabled)return false;
+      if(shift&&view?.enabled&&view.fullWidth===width&&view.fullHeight===height&&
+        view.width===width&&view.height===height&&view.offsetX===-shift.x&&view.offsetY===-shift.y)return false;
+    }
+    this.viewport={width,height};
+    this.viewOffset=offset&&{...offset};
+    this.viewportVersion++;
+    this.camera.aspect=width/height;
+    // Three updates the projection matrix in both setViewOffset and clearViewOffset.
     this.applyViewOffsetTo(this.camera);
-    this.camera.updateProjectionMatrix();
-    this.publish();
+    return true;
   }
 
   restore(snapshot:CameraStateSnapshot,duration?:number):void{
     this.inputMagnification=false;
     const next:OrbitState={
+      readingDepth:snapshot.readingDepth,
       tx:finite(snapshot.target[0],0),
       ty:finite(snapshot.target[1],0),
       tz:finite(snapshot.target[2],0),
@@ -419,6 +476,8 @@ export class CameraRig implements CameraRigLike {
   exitReadingView():void{
     if(!this.readingView)return;
     this.readingView=false;
+    this.current.readingDepth=this.goal.readingDepth=undefined;
+    if(this.animation)this.animation.from.readingDepth=this.animation.to.readingDepth=undefined;
     this.readingPitch=READING_PITCH_DEFAULT;
     this.clampState(this.current);
     this.clampState(this.goal);
@@ -477,11 +536,16 @@ export class CameraRig implements CameraRigLike {
     return ()=>this.listeners.delete(listener);
   }
 
-  /** Cancel a cinematic move, keeping the rendered state as the new goal so input can continue from here. */
+  /** Cancel a cinematic move, preserving a committed optical destination when diving. */
   interrupt():void{
     if(!this.animation)return;
+    const destination=this.animation.to;
     this.animation=null;
-    this.goal=cloneOrbit(this.current);
+    // Committed dives must still reach their layer if a gesture interrupts
+    // the tween. Continue with normal input damping from the rendered pose.
+    const diving=this.current.readingDepth!==undefined&&destination.readingDepth!==undefined&&
+      this.current.readingDepth!==destination.readingDepth;
+    this.goal=cloneOrbit(diving?destination:this.current);
   }
 
   setMotion(motion:MotionConfig):void{
@@ -505,15 +569,16 @@ export class CameraRig implements CameraRigLike {
 
   /** Follow a continuous reading gesture with the same damping as free zoom.
    * Carry unpainted input forward instead of restarting an animation per tick. */
-  approachReadingStop(stop:Pick<CameraStateSnapshot,'target'|'yaw'|'pitch'|'distance'>,portion:number):void{
+  approachReadingStop(stop:Pick<CameraStateSnapshot,'target'|'yaw'|'pitch'|'distance'|'readingDepth'>,portion:number):void{
     if(!Number.isFinite(portion)||portion<=0)return;
     this.interrupt();
     this.inputMagnification=true;
     const [tx,ty,tz]=stop.target;
     const {distance,yaw,pitch}=stop;
     const t=Math.min(1,portion);
-    this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch},t);
+    this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch,readingDepth:stop.readingDepth},t);
     this.goalExtraZoom+=(1-this.goalExtraZoom)*t;
+    this.requestFrame?.();
     this.clampState(this.goal);
   }
 
@@ -557,6 +622,7 @@ export class CameraRig implements CameraRigLike {
       }
     }
     this.goal.distance=newDistance;
+    this.requestFrame?.();
   }
 
   /** Snap the orbit target (no animation). Used when the wheel crosses a semantic layer: the target must
@@ -581,15 +647,24 @@ export class CameraRig implements CameraRigLike {
     this.goal.tx+=(-basis.right.x*dx+basis.up.x*dy)*scale;
     this.goal.ty+=(-basis.right.y*dx+basis.up.y*dy)*scale;
     this.goal.tz+=(-basis.right.z*dx+basis.up.z*dy)*scale;
+    this.requestFrame?.();
   }
 
   /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to the current
    *  range, including negative tilt for reading and multi-layer authored views. */
-  orbitBy(dx:number,dy:number):void{
+  orbitBy(dx:number,dy:number,limits?:{yawLimit:number;pitchMin:number;pitchMax:number}):void{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
     this.interrupt();
-    this.goal.yaw=clamp(this.goal.yaw-dx*.0042,-this.yawLimit(),this.yawLimit());
-    this.goal.pitch=clamp(this.goal.pitch-dy*.0042,this.pitchFloor(),this.pitchMaximum());
+    const yaw=Math.min(this.yawLimit(),limits?.yawLimit??Infinity);
+    const floor=Math.max(this.pitchFloor(),limits?.pitchMin??-Infinity);
+    const ceiling=Math.min(this.pitchMaximum(),limits?.pitchMax??Infinity);
+    // A rotation can interrupt a descent between two sets of limits. Allow
+    // a return from outside the new interval without snapping on first drag.
+    const move=(angle:number,delta:number,min:number,max:number)=>
+      clamp(angle-delta*.0042,Math.min(angle,min),Math.max(angle,max));
+    this.goal.yaw=move(this.goal.yaw,dx,-yaw,yaw);
+    this.goal.pitch=move(this.goal.pitch,dy,floor,ceiling);
+    this.requestFrame?.();
   }
 
   /** Project a world position into canvas CSS pixels. */
@@ -637,8 +712,7 @@ export class CameraRig implements CameraRigLike {
     return clamp(Math.asin(sine),READING_PITCH_MIN,READING_PITCH_MAX);
   }
   private distanceLimits():{min:number;max:number}{
-    const fit=Math.max(1,this.fitDistance);
-    return {min:Math.max(5,fit*.2),max:Math.max(6,fit*3.5)};
+    return cameraDistanceLimits(this.fitDistance);
   }
 
   private desiredFocusDistance(explicit?:number):number{
@@ -767,6 +841,7 @@ export class CameraRig implements CameraRigLike {
       return;
     }
     this.animation={from:cloneOrbit(this.current),to:cloneOrbit(to),duration:milliseconds,elapsed:0};
+    this.requestFrame?.();
     this.goal=cloneOrbit(to);
   }
 
@@ -787,6 +862,7 @@ export class CameraRig implements CameraRigLike {
       &&Math.abs(current.ty-goal.ty)<1e-4
       &&Math.abs(current.tz-goal.tz)<1e-4;
     if(!close)return;
+    current.readingDepth=goal.readingDepth;
     current.distance=goal.distance;
     current.yaw=goal.yaw;
     current.pitch=goal.pitch;
@@ -870,7 +946,8 @@ export class CameraRig implements CameraRigLike {
     this.camera.updateMatrixWorld(true);
   }
 
-  private publish():void{
+  private publish(request=true):void{
+    if(request)this.requestFrame?.();
     if(this.listeners.size===0&&!this.onStateChange)return;
     const state=this.snapshot();
     if(this.onStateChange)this.onStateChange(state);

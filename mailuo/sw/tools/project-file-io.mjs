@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {lstat,open,readFile,rename,unlink} from 'node:fs/promises';
 import {basename,dirname,join,resolve} from 'node:path';
 import {publishNewFile} from './publish-new-file.mjs';
+import {writeFileContents} from './write-file-contents.mjs';
 import {ProjectWriteError} from '../dist/project-files/src/index.js';
 
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -32,7 +33,7 @@ export function projectFileTarget(path){
         if(observed.hash!==expected)result={status:'conflict',actual:observed.hash};
         else{
           const handle=await open(temp,'wx',0o600);staged=true;
-          try{await handle.writeFile(bytes);await handle.sync();}finally{await handle.close();}
+          try{await writeFileContents(handle,bytes);await handle.sync();}finally{await handle.close();}
           if(sha256(await readFile(temp))!==desired)throw Error('staged project checksum mismatch');
           observed=await current();
           if(observed.hash!==expected)result={status:'conflict',actual:observed.hash};

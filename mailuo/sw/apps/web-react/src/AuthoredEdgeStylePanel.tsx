@@ -1,6 +1,9 @@
+import {LiveStyleActions,StyleValueSource} from './LiveStyleControls';
+import {withViewInputGroup,type InputGroupOwner} from './live-view-input';
+import {useViewInputFocus} from './useViewInputFocus';
 import {projectEditFailureMessage} from './project-service';
 import type {LiveStyleAnchor} from '../../../packages/workspace-commands/src/live-style-intent.js';
-import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import type {AuthoredDirection,AuthoredEdgeStyle,GraphSnapshot,RelationEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {colorAtLightness,type AuthoredStyleSource,type EdgeStyleProperty} from '../../../packages/presentation-engine/src/index.js';
 import {applyAuthoredStyleEdit} from '../../../packages/view-engine/src/index.js';
@@ -29,6 +32,7 @@ export interface AuthoredEdgeStylePanelProps {
   roleName?:(role:string,relation:RelationEntity)=>string;
   relationTypeName?:(typeId:string)=>string;
   relationFieldName?:(typeId:string,fieldId:string)=>string;
+  inputGroups?:InputGroupOwner;
   /** Persist the complete ordered batch atomically; reject to keep the draft open. */
   onLive:(operation:EdgeStylePanelOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor)=>Promise<void>;
   onRaw?:(operation:ViewStyleSetOperation,groupId:string,baseline:ViewDefinition,anchor:LiveStyleAnchor,raw:string,composing:boolean)=>void;
@@ -45,6 +49,7 @@ const TITLES:Record<EdgeStyleProperty,string>={widthPx:'线宽',line:'线型',co
   opacity:'不透明度',name:'名称',direction:'方向',roleLabels:'角色标签'};
 const FALLBACKS:Record<EdgeStyleProperty,unknown>={widthPx:1,line:'solid',color:visualTokens.color.edge.context,
   lightness:undefined,opacity:.85,name:undefined,direction:'none',roleLabels:false};
+const roleLabelsText=(enabled:boolean)=>enabled?'按缩放与可用空间自动显示':'仅在选中或聚焦时显示';
 const OPTION_LINE:Record<string,string>={solid:'实线',dashed:'虚线',dotted:'点线'};
 
 function formatValue(property:EdgeStyleProperty,value:unknown,roleLabel:(role:string)=>string,fieldLabel:(id:string)=>string):string{
@@ -55,7 +60,7 @@ function formatValue(property:EdgeStyleProperty,value:unknown,roleLabel:(role:st
   }
   if(property==='line')return OPTION_LINE[String(value)]??'未知线型';
   if(property==='lightness'||property==='opacity')return `${Number((Number(value)*100).toFixed(2))}%`;
-  if(property==='roleLabels')return value?'显示':'隐藏';
+  if(property==='roleLabels')return roleLabelsText(!!value);
   if(property==='direction'){
     if(value==='none')return '无箭头';
     if(value&&typeof value==='object'){
@@ -67,9 +72,9 @@ function formatValue(property:EdgeStyleProperty,value:unknown,roleLabel:(role:st
   return String(value)||'空名称';
 }
 
-type EditorProps={property:EdgeStyleProperty;override:unknown;inherited:unknown;roles:string[];
+type EditorProps={inputGroups?:InputGroupOwner;property:EdgeStyleProperty;override:unknown;inherited:unknown;roles:string[];
   roleLabel:(role:string)=>string;dirty:boolean;live:boolean;inputDrafts?:Map<string,string>;draftKey:string;onDirty:(dirty:boolean)=>void;onSet:(value:unknown,group?:string,cancel?:boolean,raw?:string)=>boolean;onRaw?:(raw:string,group:string,composing:boolean)=>void};
-function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDirty,onSet,onRaw,live,inputDrafts,draftKey}:EditorProps){
+function PropertyEditor({inputGroups,property,override,inherited,roles,roleLabel,dirty,onDirty,onSet,onRaw,live,inputDrafts,draftKey}:EditorProps){
   const seed=override??inherited??FALLBACKS[property],numeric=property==='widthPx'||property==='lightness'||property==='opacity';
   const initial=typeof seed==='number'?(property==='widthPx'?seed:seed*100):property==='widthPx'?1:property==='lightness'?50:property==='opacity'?85:0;
   const initialText=numeric?String(initial):typeof seed==='string'&&property!=='direction'?seed:'';
@@ -80,7 +85,7 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDir
   const [direction,setDirection]=useState(initialDirection?'arrow':'none');
   const [from,setFrom]=useState(initialDirection?.fromRole??roles[0]??''),[to,setTo]=useState(initialDirection?.toRole??roles[1]??'');
   const [error,setError]=useState(()=>inputDrafts?.has(draftKey)?'输入尚未生效，请检查后继续编辑。':'');
-  const focus=useRef<{id:string;initial:string;composing:boolean}|null>(null);
+  const {focus,close}=useViewInputFocus<{id:string;initial:string;composing:boolean}>(inputGroups);
   const seedSignature=JSON.stringify([override,inherited,roles]);
   useEffect(()=>{if(live&&!focus.current){const saved=inputDrafts?.get(draftKey);setText(saved??initialText);setChoice(initialChoice);setDirection(initialDirection?'arrow':'none');setFrom(initialDirection?.fromRole??roles[0]??'');setTo(initialDirection?.toRole??roles[1]??'');setError(saved===undefined?'':'输入尚未生效，请检查后继续编辑。');}},[seedSignature,live,draftKey]);
   const set=(nextText=text,nextChoice=choice,nextDirection=direction,nextFrom=from,nextTo=to,group?:string,cancel=false)=>{
@@ -108,12 +113,20 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDir
     setFrom(initialDirection?.fromRole??roles[0]??'');setTo(initialDirection?.toRole??roles[1]??'');
     setError('');onDirty(false);
   };
+  const publishText=(next:string)=>{
+    setText(next);
+    if(!live){onDirty(true);return;}
+    withViewInputGroup(inputGroups,focus.current?.id,group=>{
+      onRaw?.(next,group,!!focus.current?.composing);
+      if(!focus.current?.composing)set(next,choice,direction,from,to,group,next===focus.current?.initial);
+    });
+  };
   let control:ReactNode;
   if(property==='line')control=<select aria-label="线型值" value={choice} onChange={event=>{const next=event.target.value;setChoice(next);if(live)set(text,next);else onDirty(true);}}>
     <option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option>
   </select>;
   else if(property==='roleLabels')control=<select aria-label="角色标签值" value={choice} onChange={event=>{const next=event.target.value;setChoice(next);if(live)set(text,next);else onDirty(true);}}>
-    <option value="true">显示</option><option value="false">隐藏</option>
+    <option value="true">{roleLabelsText(true)}</option><option value="false">{roleLabelsText(false)}</option>
   </select>;
   else if(property==='direction')control=<>
     <select aria-label="方向值" value={direction} onChange={event=>{const next=event.target.value;setDirection(next);if(live)set(text,choice,next);else onDirty(true);}}>
@@ -130,12 +143,14 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDir
   </>;
   else control=<input aria-label={`${TITLES[property]}值`} type={property==='color'?'color':numeric?'number':'text'}
     {...(numeric?{step:'any',min:property==='widthPx'?0:0,...(property==='widthPx'?{}:{max:100})}:{})}
-    value={text} onFocus={event=>{focus.current={id:crypto.randomUUID(),initial:event.target.value,composing:false};}} onBlur={()=>{focus.current=null;}}
-    onCompositionStart={()=>{if(focus.current)focus.current.composing=true;}} onCompositionEnd={event=>{if(focus.current)focus.current.composing=false;const next=event.currentTarget.value;setText(next);if(live){const group=focus.current?.id??crypto.randomUUID();onRaw?.(next,group,false);set(next,choice,direction,from,to,group,next===focus.current?.initial);}}}
-    onChange={event=>{const next=event.target.value;setText(next);if(live){const group=focus.current?.id??crypto.randomUUID();onRaw?.(next,group,!!focus.current?.composing);if(!focus.current?.composing)set(next,choice,direction,from,to,group,next===focus.current?.initial);}else onDirty(true);}}/>;
+    value={text} onFocus={event=>{focus.current={id:crypto.randomUUID(),initial:event.target.value,composing:false};}} onBlur={close}
+    onCompositionStart={()=>{if(focus.current)focus.current.composing=true;}} onCompositionEnd={event=>{if(focus.current)focus.current.composing=false;publishText(event.currentTarget.value);}}
+    onChange={event=>publishText(event.target.value)}/>;
   return <>
-    <div className="field"><span>{property==='lightness'||property==='opacity'?'百分比':property==='widthPx'?'像素':'设为'}</span>{control}</div>
-    {property==='opacity'&&<p className="help">0% 为全透明，100% 为不透明。</p>}
+    <div className="field">
+      {numeric&&<span>{property==='widthPx'?'像素':'百分比'}</span>}
+      {control}
+    </div>
     {property==='direction'&&<p className="help">没有所选角色的关系不会显示箭头。</p>}
     {property==='widthPx'&&override!==null&&typeof override==='object'&&<p className="help">此范围使用字段映射；设置固定线宽会替换该映射。</p>}
     {!live&&<button type="button" className="zoom-chip" onClick={()=>set()} aria-label={`设置${TITLES[property]}`}>设置</button>}
@@ -144,7 +159,7 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDir
   </>;
 }
 
-export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,sessionKey,inputDrafts,recordName,relationName,roleName,relationTypeName,relationFieldName,onLive,onRaw,requestedScope,outcomePending,onClose,canUndo,canRedo,onHistory,onDraftChange}:AuthoredEdgeStylePanelProps){
+export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,sessionKey,inputDrafts,recordName,relationName,roleName,relationTypeName,relationFieldName,onLive,onRaw,inputGroups,requestedScope,outcomePending,onClose,canUndo,canRedo,onHistory,onDraftChange}:AuthoredEdgeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,selection.displayId,selection.branchId??null]);
   const [anchor,setAnchor]=useState(()=>structuredClone(selection));
   const [anchorScope,setAnchorScope]=useState(()=>JSON.stringify([sessionKey,view.id]));
@@ -175,7 +190,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
     setDraftSnapshot(structuredClone(snapshot));setDirtyInputs({});
     setScope(selection.branchId?'branch':'display');setRuleId('');setError('');
   };
-  const stage=(property:EdgeStyleProperty,value?:unknown,clear=false,group:string=crypto.randomUUID(),cancel=false,raw?:string)=>{
+  const stage=(property:EdgeStyleProperty,value?:unknown,clear=false,group?:string,cancel=false,raw?:string)=>{
     if(model.status!=='ready'||!model.target||stale||busy)return false;
     try{
       const config=applyAuthoredStyleEdit(draft,{kind:'edge',target:model.target,property,...(clear?{clear:true}:{value})});
@@ -183,7 +198,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
         ?{type:'view.style.clear',viewId:draft.id,kind:'edge',target:model.target,property}
         :{type:'view.style.set',viewId:draft.id,kind:'edge',target:model.target,property,value};
       const key=JSON.stringify([sessionKey,view.id,model.target,property]);if(raw!==undefined)inputDrafts?.delete(key);
-      setDraft(cancel?structuredClone(view):{...draft,authoredStyles:config});void onLive(operation,group,cancel,draft,{kind:'edge',...anchor}).catch(cause=>{if(raw!==undefined&&!inputDrafts?.has(key))inputDrafts?.set(key,raw);setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`));});setError('');
+      setDraft(cancel?structuredClone(view):{...draft,authoredStyles:config});void withViewInputGroup(inputGroups,group,id=>onLive(operation,id,cancel,draft,{kind:'edge',...anchor})).catch(cause=>{if(raw!==undefined&&!inputDrafts?.has(key))inputDrafts?.set(key,raw);setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`));});setError('');
       return true;
     }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
   };
@@ -225,7 +240,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
     const sourceLabel=(source:AuthoredStyleSource|undefined)=>{
       if(!source)return '画布默认';
       const base=source.level==='view'?'当前视图':source.level==='layer'?`图层「${model.layerName}」`:
-        source.level==='display'?'这次关系显示':source.level==='branch'?'选中分支':
+        source.level==='display'?'整条线（本次显示）':source.level==='branch'?'选中分支':
         (model.rules.find(rule=>rule.id===source.id)?ruleLabel(model.rules.find(rule=>rule.id===source.id)!):'规则');
       return source.fieldId?`${base} · ${fieldLabel(source.fieldId)}${source.fallbackUsed?'（使用缺省值）':''}`:base;
     };
@@ -235,6 +250,8 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
       const unresolved=property==='direction'&&resolution?.direction.status==='unresolved'?'（方向尚未生效：角色绑定或参与者无效）':'';
       return `${rendered}${unresolved} · ${sourceLabel(source)}`;
     };
+    const draftKey=(property:EdgeStyleProperty)=>JSON.stringify([sessionKey,view.id,model.target,property]);
+    const unresolvedInput=!!inputDrafts?.size&&EDGE_PANEL_PROPERTIES.some(property=>inputDrafts.has(draftKey(property)));
     content=<>
       <p className="help">{relationName(relation.id)} · {model.layerName}{selectedBranch?
         ` · ${roleLabel(selectedBranch.role)}：${recordName(selectedBranch.participantId)}`:''}</p>
@@ -246,7 +263,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
           <option value="view">整个视图</option>
           <option value="layer">当前图层 · {model.layerName}</option>
           <option value="rule" disabled={!model.rules.length}>匹配的已有规则</option>
-          <option value="display">这次关系显示</option>
+          <option value="display">整条线（本次显示）</option>
           <option value="branch" disabled={!selectedBranch}>选中分支</option>
         </select></label>
         {scope==='rule'&&<label className="field">规则<select aria-label="规则" value={chosenRule??''} onChange={event=>{
@@ -261,31 +278,23 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
           const key=JSON.stringify([model.target,property]);
           return <fieldset className="layer-editor-group" key={key} aria-label={`${TITLES[property]}属性`}>
             <legend>{TITLES[property]}</legend>
-            <p className="help">本范围：{hasOverride?formatValue(property,override,roleLabel,fieldLabel):'未设置'}</p>
-            <p className="help">继承：{show(property,model.inherited)}</p>
-            <p className="help">{selectedBranch?'当前分支':'当前显示'}：{show(property,model.effective)}</p>
+            <StyleValueSource override={hasOverride?formatValue(property,override,roleLabel,fieldLabel):undefined}
+              inherited={show(property,model.inherited)} effective={show(property,model.effective)} branch={!!selectedBranch}/>
             {property==='color'&&model.effective.style.lightness!==undefined&&<p className="help">明度调整后：
               {model.effective.effectiveColor??colorAtLightness(visualTokens.color.edge.context,model.effective.style.lightness)}</p>}
-            <PropertyEditor property={property} override={override} inherited={model.inherited?.style[property]}
-              roles={roles} roleLabel={roleWithPeople} dirty={!!dirtyInputs[property]} live inputDrafts={inputDrafts} draftKey={JSON.stringify([sessionKey,view.id,model.target,property])}
+            <PropertyEditor inputGroups={inputGroups} property={property} override={override} inherited={model.inherited?.style[property]}
+              roles={roles} roleLabel={roleWithPeople} dirty={!!dirtyInputs[property]} live inputDrafts={inputDrafts} draftKey={draftKey(property)}
               onDirty={value=>markDirty(property,value)} onRaw={(raw,group,composing)=>onRaw?.({type:'view.style.set',viewId:draft.id,kind:'edge',target:model.target!,property,value:undefined},group,draft,{kind:'edge',...anchor},raw,composing)} onSet={(value,group,cancel,raw)=>stage(property,value,false,group,cancel,raw)}/>{' '}
             <button type="button" className="zoom-chip" aria-label={`清除${TITLES[property]}`}
               disabled={!hasOverride} onClick={()=>{if(stage(property,undefined,true))markDirty(property,false);}}>清除</button>
           </fieldset>;
         })}
       </fieldset>
-      <div style={{position:'sticky',bottom:0,background:'#1a2630',borderTop:'1px solid #394752',padding:'0 0 8px'}}>
-        <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
-        {dirty&&<p className="help">请先设置或恢复正在编辑的属性。</p>}
-        {onHistory&&<div>
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做上一步</button>
-        </div>}
-        {error&&<p role="alert">{error}</p>}
-      </div>
+      <LiveStyleActions busy={busy} dirty={dirty} stale={stale} error={error} outcomePending={outcomePending||unresolvedInput}
+        canUndo={canUndo} canRedo={canRedo} onHistory={onHistory?history:undefined} onClose={onClose}/>
     </>;
   }
-  return <aside className="inspector" aria-label="关系线样式">
+  return <aside className="inspector live-style-panel" aria-label="关系线样式">
     <div className="inspector-title"><span>关系线样式</span><button type="button" aria-label="关闭关系线样式" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">
       {stale&&hasDraft&&<div role="alert">

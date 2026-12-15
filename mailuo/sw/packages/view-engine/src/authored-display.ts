@@ -1,3 +1,4 @@
+import {checkTopicParents} from './topic-integrity.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,FieldDefinition,GraphSnapshot,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 
@@ -41,8 +42,8 @@ function unique(set:Set<string>,value:string,label:string):void{
 }
 
 /** Only this exact marker is interpreted. Unknown or future values stay opaque. */
-export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefined {
-  if(!isAuthoredDisplayMarker(value))return;
+export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConfig {
+  if(!isAuthoredDisplayMarker(value))return false;
   const layers=array(value.layers,'authoredDisplay.layers');
   const nodeDisplays=array(value.nodeDisplays,'authoredDisplay.nodeDisplays');
   const relationDisplays=array(value.relationDisplays,'authoredDisplay.relationDisplays');
@@ -55,6 +56,7 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       throw Error(`${label}.mailuoLayoutMode must be auto or manual`);
     unique(layerIds,layer.id,'layer');
   });
+  let hasParents=false;
   nodeDisplays.forEach((raw,index)=>{
     const label=`authoredDisplay.nodeDisplays[${index}]`,node=fieldObject(raw,label);
     id(node.id,`${label}.id`);id(node.entityId,`${label}.entityId`);id(node.layerId,`${label}.layerId`);
@@ -64,9 +66,16 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       if(!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error(`${label}.position must have finite x and y`);
     }
     if(node.fixed!==undefined&&typeof node.fixed!=='boolean')throw Error(`${label}.fixed must be a boolean`);
+    if(node.mailuoParentDisplayId!==undefined){
+      id(node.mailuoParentDisplayId,`${label}.mailuoParentDisplayId`);
+      hasParents=true;
+    }
+    if(node.mailuoCollapsed!==undefined&&typeof node.mailuoCollapsed!=='boolean')
+      throw Error(`${label}.mailuoCollapsed must be a boolean`);
     // Legacy projects may contain a fixed flag before positions were materialized. Keep that state
     // readable so manual -> auto can ask for confirmation instead of silently deleting it.
   });
+  if(hasParents)checkTopicParents(nodeDisplays as AuthoredDisplayConfig['nodeDisplays']);
   relationDisplays.forEach((raw,index)=>{
     const label=`authoredDisplay.relationDisplays[${index}]`,display=fieldObject(raw,label);
     id(display.id,`${label}.id`);id(display.relationId,`${label}.relationId`);id(display.layerId,`${label}.layerId`);
@@ -90,8 +99,22 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       unique(transitionIds,transition.id,'transition');
     });
   }
+  return true;
+}
+
+/** Borrow a checked display for synchronous reads only. Do not mutate or
+ * retain it across callbacks. inspectAuthoredDisplay returns an owned copy. */
+export function readAuthoredDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
+  if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))return;
+  const value=view[AUTHORED_DISPLAY_KEY];
+  return checkAuthoredDisplay(value)?value:undefined;
+}
+
+/** Public inspection owns a copy. A validation pass only checks the shape. */
+export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefined {
+  if(!checkAuthoredDisplay(value))return;
   // Never rebuild the author's object: additional fields, nulls and array order survive untouched.
-  return structuredClone(value) as unknown as AuthoredDisplayConfig;
+  return structuredClone(value);
 }
 
 /** Report an occupied unknown extension explicitly so callers cannot mistake it for an empty slot. */

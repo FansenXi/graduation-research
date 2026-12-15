@@ -1,6 +1,7 @@
 import {lineIntersectsRect,type LabelLine} from '../../../../../packages/layout-engine/src/edge-label-placement.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
 import {attentionFor} from '../attention.js';
+import {visualTokens} from '../visual-tokens.js';
 import type {ReadingContext} from '../contracts.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 
@@ -66,6 +67,28 @@ export interface LabelSpace {
   occupied:LabelCollisionIndex;
   bodies:LabelCollisionIndex;
   lines:LabelLineIndex;
+  foreground?:LabelLineIndex;
+}
+
+/** Point along the projected walk, not its end-to-end chord. A short or
+ * crowded step can omit its chevron without hiding the underlying line. */
+export function stepDirection(path:readonly Point[],space:LabelSpace){
+  const distances=[0];
+  for(let i=1;i<path.length;i++){
+    distances.push(distances[i-1]+Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y));
+  }
+  const length=distances.at(-1)!;
+  if(length<42)return;
+  for(const fraction of [.56,.45,.66,.34,.76,.24]){
+    const offset=length*fraction;
+    const i=distances.findIndex(value=>value>=offset);
+    if(i<1)continue;
+    const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y;
+    const t=(offset-distances[i-1])/(distances[i]-distances[i-1]);
+    const x=a.x+t*dx,y=a.y+t*dy,box={x:x-7,y:y-7,width:14,height:14};
+    if(x<8||y<8||x>space.width-8||y>space.height-8||space.occupied.collides(box)||space.bodies.collides(box))continue;
+    return {x,y,angle:Math.atan2(dy,dx),box};
+  }
 }
 
 /**
@@ -73,11 +96,56 @@ export interface LabelSpace {
  * Never shift a caption a whole title width to escape a collision. Primary and
  * route titles can use nearby free rows with a leader back to the marker.
  */
-export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{
+export function placeNodeTitle(label:LabelPlacement,space:LabelSpace,compact?:Pick<LabelRect,'width'|'height'>):LabelRect|undefined{
+  // Dates are optional. If space only admits the name, preserve it and
+  // keep that smaller hit area when the pointer moves over it.
+  if(!compact)return findTitleBox(label,space);
+  const nameOnly={...label,...compact};
+  if(label.pinned?.height===compact.height)return findTitleBox(nameOnly,space);
+  return findTitleBox(label,space)??findTitleBox(nameOnly,space);
+}
+
+/** Leave room for the hover ring before the pointer arrives. */
+export function markerLabelGap(radius:number){
+  return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+4);
+}
+
+// Move the visible caption with the held point. Selection can enlarge
+// the title and marker on pointer down. Grow away from the marker on
+// the separated axis and keep the title centred on the other axis.
+// The ordinary placement pass still rejects clipped or occluded boxes.
+export function draggedTitleRect(from:LabelRect&{anchorX:number;anchorY:number},
+  to:{anchorX:number;anchorY:number;width:number;height:number;radius:number}):LabelRect{
+  const gap=markerLabelGap(to.radius);
+  const axis=(offset:number,oldSize:number,size:number)=>{
+    if(offset>=0)return Math.max(gap,offset);
+    if(offset+oldSize<=0)return Math.min(-gap,offset+oldSize)-size;
+    return offset+(oldSize-size)/2;
+  };
+  return {
+    x:Math.round(to.anchorX+axis(from.x-from.anchorX,from.width,to.width)),
+    y:Math.round(to.anchorY+axis(from.y-from.anchorY,from.height,to.height)),
+    width:to.width,height:to.height,
+  };
+}
+
+/** When a crowded hub leaves no room on the branch, keep its role immediately
+ * beside the same participant. A distant row could identify a different node. */
+export function placeParticipantRole(label:Pick<LabelPlacement,'anchorX'|'anchorY'|'width'|'height'>,
+  participant:{anchorX:number;anchorY:number;markerRadius:number},space:LabelSpace){
+  const {anchorX,anchorY,markerRadius}=participant;
+  if(anchorX<margin||anchorY<margin||anchorX>space.width-margin||anchorY>space.height-margin)return;
+  const dx=anchorX-label.anchorX,dy=anchorY-label.anchorY;
+  const preferred=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'below':'above';
+  return findTitleBox({anchorX,anchorY,width:label.width,height:label.height,preferred,
+    important:false,active:false,gap:markerLabelGap(markerRadius)},space);
+}
+
+function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{
   const {anchorX:x,anchorY:y,width:w,height:h,preferred='above',gap}=label;
   const limitX=space.width-margin-w,limitY=space.height-margin-h;
   if(limitX<margin||limitY<margin)return;
-  let overLine:LabelRect|undefined,overBody:LabelRect|undefined;
+  let overLine:LabelRect|undefined,overBody:LabelRect|undefined,overRoute:LabelRect|undefined;
   const tryBox=(left:number,top:number)=>{
     if(left<margin||left>limitX||top<margin||top>limitY)return;
     // The DOM, occlusion tests and pointer regions all use the same pixel grid.
@@ -89,6 +157,9 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
       if(label.active&&!label.stacked)overBody??=box;
       return;
     }
+    // A name can sit over a background edge before it covers a bright
+    // reading path. No route is indexed in both sets.
+    if(space.foreground?.crosses(box)){overRoute??=box;return;}
     if(space.lines.crosses(box)){overLine??=box;return;}
     return box;
   };
@@ -125,8 +196,11 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
         if(box)return box;
       }
       if(overLine)return overLine;
+      // A short detour is worthwhile, but do not strand a title far from
+      // its marker solely to keep a line uninterrupted.
+      if(overRoute&&d>=gap+h)return overRoute;
     }
-    return;
+    return overRoute;
   }
   if(label.important){
     for(const top of [y-h-gap,y+gap]){
@@ -161,7 +235,7 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
       }
     }
   }
-  return overLine??overBody;
+  return overLine??overRoute??overBody;
 }
 
 /** The external toolbar is a sibling of the spatial workspace, outside its WebGL host. */
@@ -170,11 +244,25 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
   if(!host)return [];
   const origin=container.getBoundingClientRect(),result:LabelRect[]=[];
   for(const control of host.querySelectorAll<HTMLElement>('[data-spatial-ui],.canvas-toolbar > *,.canvas-reveal-banner,.status-bar-3d')){
-    // Semantic badges are positioned after node titles. Avoid feeding their
-    // previous position back into the first pass and oscillating every frame.
+    // Branch roles are placed last, after titles and semantic badges. Never
+    // feed their own previous position back in as an obstacle.
+    if(control.hasAttribute('data-authored-edge-label'))continue;
     if(!includeBadges&&control.classList.contains('semantic-badge'))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.x-origin.x,y:rect.y-origin.y,width:rect.width,height:rect.height});
   }
   return result;
+}
+
+/** Clip a horizontal plane guide at the first actual obstruction without
+ * moving any captions. The caption and marker indices include controls. */
+export function planeRuleWidth(x:number,y:number,end:number,space:Pick<LabelSpace,'bodies'|'occupied'>){
+  let lo=0,hi=Math.max(0,Math.floor(end-x));
+  while(lo<hi){
+    const width=Math.ceil((lo+hi)/2);
+    const strip={x,y:y-2,width,height:4};
+    if(space.occupied.collides(strip)||space.bodies.collides(strip))hi=width-1;
+    else lo=width;
+  }
+  return Math.max(0,lo-4);
 }

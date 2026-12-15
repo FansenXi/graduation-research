@@ -134,7 +134,7 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
   if(decoded.raw.formatVersion==='0.5.3')for(const target of capturedRequest.targets){
     const layer=target.newLayer;if(!layer)continue;
     if(!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY))depthConflicts.push({kind:'new-layer-depth-required',layerId:layer.id});
-    else if(inspectAuthoredLayerDepths({format:'mailuo-authored-display',version:1,layers:[layer],nodeDisplays:[],relationDisplays:[]}).issues.length)
+    else if(inspectAuthoredLayerDepths({layers:[layer]}).issues.length)
       depthConflicts.push({kind:'new-layer-depth-invalid',layerId:layer.id});
   }
   const graph=decoded.editor.snapshot;

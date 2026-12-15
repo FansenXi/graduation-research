@@ -19,8 +19,8 @@ export function disambiguateOptions<Option extends ReferenceOption>(list:readonl
   });
 }
 
-export function ReferenceSelect({label,id,value,options,onChange,placeholder='未选择'}:{
-  label:string;id?:string;value:string;options:readonly ReferenceOption[];onChange:(value:string)=>void;placeholder?:string;
+export function ReferenceSelect({label,id,value,options,onChange,placeholder='未选择',compact=false}:{
+  label:string;id?:string;value:string;options:readonly ReferenceOption[];onChange:(value:string)=>void;placeholder?:string;compact?:boolean;
 }){
   const [search,setSearch]=useState('');
   const composing=useRef(false);
@@ -30,8 +30,8 @@ export function ReferenceSelect({label,id,value,options,onChange,placeholder='�
   const matches=query?options.filter(option=>option.label.toLocaleLowerCase().includes(query)):[];
   const visible=options.filter(option=>option.id===value||!query||option.label.toLocaleLowerCase().includes(query));
   return <div className="reference-select">
-    {options.length>12&&<label className="field">搜索{label}<input type="search" value={search} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={event=>{if(!isSubmitEnter(event,composing.current))return;event.preventDefault();if(matches.length===1){if(matches[0]!.id!==value)onChange(matches[0]!.id);setSearch('');}}} onChange={event=>setSearch(event.target.value)}/></label>}
-    <label className="field" htmlFor={controlId}>{label}<select id={controlId} aria-label={label} value={value} onChange={event=>{
+    {options.length>12&&<label className="field"><span className={compact?'sr-only':undefined}>搜索{label}</span><input type="search" placeholder={compact?'搜索记录':undefined} value={search} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={event=>{if(!isSubmitEnter(event,composing.current))return;event.preventDefault();if(matches.length===1){if(matches[0]!.id!==value)onChange(matches[0]!.id);setSearch('');}}} onChange={event=>setSearch(event.target.value)}/></label>}
+    <label className="field" htmlFor={controlId}>{!compact&&label}<select id={controlId} aria-label={label} value={value} onChange={event=>{
       onChange(event.target.value);
       setSearch('');
     }}>

@@ -1,8 +1,10 @@
+import {decodeBase64} from './base64.js';
+import {assertFrozenJsonData} from './json-data.js';
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
-import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
-import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
-import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
+import {WorkspaceEditor,validateGraphFieldReferences,validateRowFieldReferences} from '../../command-engine/src/index.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateDetachedView,isAuthoredDisplayMarker} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {sourceReferenceIssues,declaredSourceIds} from '../../core-model/src/source-references.js';
@@ -15,6 +17,32 @@ export function importPack(pack:PortablePack):{id:string;editor:WorkspaceEditor;
  return importPackData(pack,false);
 }
 function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean):ReturnType<typeof importPack>{
+ const graph=validatePackData(pack,allowIncomplete,true);
+ return editablePack(pack,graph,allowIncomplete);
+}
+// The normal decoder owns one registry and field index for its private JSON.
+// Only a traversal of fully frozen snapshots may reuse them across revisions.
+// Each graph is still checked against its own records, relations and sources.
+interface ValidationPass {
+  registry?:{definition:DomainSchema;value:SchemaRegistry;fields:ReturnType<typeof registeredFields>;
+    checked?:{snapshot:GraphSnapshot;collections:Pick<PortablePackV3,'records'|'sources'|'relations'|'views'>;
+      contexts?:unknown[];contextVersions?:unknown[]}};
+  views:WeakSet<ViewDefinition>;
+  exchanges?:WeakSet<WorkspaceExchange>;
+}
+// Called only after registration has checked every definition and enforced
+// increasing versions. The last definition per ID is active. These references
+// are confined to synchronous checks on the decoder's own JSON or frozen data.
+function registeredFields(schema:DomainSchema){
+  if(!Array.isArray(schema?.recordTypes)||!Array.isArray(schema.relationTypes))return;
+  const records=new Map(schema.recordTypes.map(t=>[t.id,t]));
+  const relations=new Map(schema.relationTypes.map(t=>[t.id,t]));
+  return {
+    getRecordType:(id:string)=>records.get(id),
+    getRelationType:(id:string)=>relations.get(id)
+  };
+}
+function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean,detachViews:boolean,checks?:ValidationPass){
  if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
  if(!Array.isArray(pack.views))throw Error('workspace views must be an array');
  const organization=pack.organization;
@@ -23,11 +51,43 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
      ||!Array.isArray(lineage.steps)||lineage.steps.some(step=>!step||typeof step.recordId!=='string')))){
    throw Error('invalid package organization');
  }
- const schema=new SchemaRegistry(pack.schema);
+ const prior=checks?.registry;
+ const schema=prior&&prior.definition===pack.schema?prior.value:SchemaRegistry.fromWorkspace(pack.schema);
+ if(checks&&prior?.value!==schema)checks.registry={definition:pack.schema,value:schema,fields:registeredFields(pack.schema)};
+ const fields=checks?.registry?.fields??schema;
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
- const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
- for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
- for(const relation of snapshot.relations.values()){
+ // The maps belong to the validator. No editor can mutate them. A new
+ // array, even with the same length or row IDs, still needs a unique index.
+ const previous=checks?.registry?.checked;
+ const checked=previous?.snapshot;
+ const snapshot:GraphSnapshot={
+   records:previous&&previous.collections.records===pack.records?previous.snapshot.records:unique(pack.records,'record'),
+   relations:previous&&previous.collections.relations===pack.relations?previous.snapshot.relations:unique(pack.relations,'relation'),
+   sources:previous&&previous.collections.sources===pack.sources?previous.snapshot.sources:unique(pack.sources,'source'),
+   revision:0
+ };
+ // Only a pass over frozen V3 snapshots installs this proof. Record field
+ // validation is local to a row and its schema. A relation additionally
+ // reads participant IDs and types, and semantic links can read sources.
+ const changed=checked?{records:[] as RecordEntity[],relations:[] as RelationEntity[]}:undefined;
+ let sameParticipants=checked?.records.size===snapshot.records.size;
+ if(checked?.records!==snapshot.records)for(const record of snapshot.records.values()){
+   const old=checked?.records.get(record.id);
+   if(old===record)continue;
+   changed?.records.push(record);
+   if(!old||old.typeId!==record.typeId)sameParticipants=false;
+   const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);
+ }
+ let sameSources=checked?.sources.size===snapshot.sources.size;
+ if(checked&&sameSources&&checked.sources!==snapshot.sources)for(const [id,source] of snapshot.sources){
+   if(checked.sources.get(id)!==source){sameSources=false;break;}
+ }
+ let sameTargets=sameParticipants&&sameSources&&checked?.relations.size===snapshot.relations.size;
+ if(!sameParticipants||!sameSources||checked?.relations!==snapshot.relations)for(const relation of snapshot.relations.values()){
+   const old=checked?.relations.get(relation.id);
+   if(!old)sameTargets=false;
+   if(sameParticipants&&sameSources&&old===relation)continue;
+   changed?.relations.push(relation);
    const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});
    if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);
    const semantics=relation.mailuoSemantics;
@@ -42,7 +102,7 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
        semanticIds.add(item.id);
        if(item.sourceIds!==undefined&&(!Array.isArray(item.sourceIds)||item.sourceIds.some(id=>!snapshot.sources.has(id))||
          new Set(item.sourceIds).size!==item.sourceIds.length))throw Error(`relation ${relation.id} semantic ${item.id}: invalid or missing source IDs`);
-       const type=schema.getRelationType(item.relationTypeId);
+       const type=fields.getRelationType(item.relationTypeId);
        if(!type||type.version!==item.schemaVersion)throw Error(`relation ${relation.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
        const semantic={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields,mailuoRelationCompletion:item.completion};
        const semanticValidation=schema.validateRelation(semantic,snapshot.records,{allowIncomplete});
@@ -54,8 +114,23 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
      }
    }
  }
- const views=[...unique(pack.views,'view').values()].map(view=>new ViewEditor(view).view);
- return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
+ const views=previous?.collections.views===pack.views?pack.views:[...unique(pack.views,'view').values()].map(value=>{
+   const view=detachViews?structuredClone(value):value;
+   if(!checks?.views.has(view)){
+     validateDetachedView(view);
+     checks?.views.add(view);
+   }
+   return view;
+ });
+ // All maps were built with unique IDs. Equal sizes and presence of every
+ // ID prove that unchanged fields and contexts still resolve to valid IDs.
+ return {snapshot,schema,views,referenceRows:sameTargets?changed:undefined};
+}
+
+// Only callers that need to edit receive a detached editor and view copies.
+// Complete graph checks above and below work against the same parsed data.
+function editablePack(pack:Omit<PortablePack,'formatVersion'>,{snapshot,schema,views}:ReturnType<typeof validatePackData>,allowIncomplete:boolean):ReturnType<typeof importPack>{
+ return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(pack.organization)};
 }
 
 /** Accept a domain schema or a workspace JSON file. Authored views are optional on text input. */
@@ -328,7 +403,13 @@ export interface DecodedWorkspaceV3 extends Omit<DecodedWorkspaceV2,'raw'> {raw:
 
 /** Parse JSON without silently discarding duplicate keys or changing its numeric values. */
 export function parseExactJson(text:string,label='JSON'):unknown {
+  if(typeof text!=='string')throw Error(`invalid JSON in ${label}: expected text`);
   let parsed:unknown;try{parsed=JSON.parse(text);}catch(error){throw Error(`invalid JSON in ${label}: ${error instanceof Error?error.message:String(error)}`);}
+  // Native serialization cannot reproduce duplicate keys or a lossy
+  // numeric token. Internally generated JSON and newline-terminated files
+  // usually match exactly. All other text follows the full token check.
+  const normalized=JSON.stringify(parsed);
+  if(text===normalized||text.length===normalized.length+1&&text.endsWith('\n')&&text.startsWith(normalized))return parsed;
   let at=0;
   const whitespace=()=>{while(at<text.length&&/\s/.test(text[at]!))at++;};
   const string=()=>{const start=at++;while(at<text.length){if(text[at]==='\\'){at+=2;continue;}if(text[at++]==='"')break;}return JSON.parse(text.slice(start,at)) as string;};
@@ -380,10 +461,7 @@ export function safeExchangePath(path:unknown):string {
   return path;
 }
 function bytesFromBase64(raw:unknown,label:string):Uint8Array {
-  if(typeof raw!=='string'||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw))throw Error(`invalid base64: ${label}`);
-  let text:string;try{text=atob(raw);}catch{throw Error(`invalid base64: ${label}`);}
-  if(btoa(text)!==raw)throw Error(`non-canonical base64: ${label}`);
-  return Uint8Array.from(text,c=>c.charCodeAt(0));
+  return decodeBase64(raw,`invalid base64: ${label}`,`non-canonical base64: ${label}`);
 }
 export function decodeExchangeBytes(raw:string,label='resource'):Uint8Array{return bytesFromBase64(raw,label);}
 async function checkBytes(entry:{size?:unknown;sha256?:unknown;base64?:unknown},label:string):Promise<void>{
@@ -426,54 +504,158 @@ async function validateOrigin(origin:ExchangeOrigin):Promise<void>{
   }else throw Error('unsupported exchange.origin kind');
 }
 
+async function decodeParsedWorkspace<T extends PortablePackV2|PortablePackV3>(raw:T,allowIncomplete:boolean){
+  const graph=await validateParsedWorkspace(raw,allowIncomplete,true);
+  return {...editablePack(raw,graph,allowIncomplete),raw};
+}
 /** Validate V2 while preserving the raw JSON alongside the editor projection. */
 export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>{
-  const raw=parseExactJson(text,'workspace') as PortablePackV2;
-  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.2')throw Error('unsupported V2 workspace');
-  return {...await validateExtendedWorkspace(raw,false),raw};
+  return decodeParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV2,false);
 }
 export async function decodeWorkspaceV3(text:string):Promise<DecodedWorkspaceV3>{
+  return decodeParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true);
+}
+/** Read the validated display projection without constructing an editable
+ * graph and its history. The raw exchange document stays isolated from all
+ * display data, including view extensions and nested relation roles. */
+export async function decodeWorkspaceProjectionV3(text:string){
   const raw=parseExactJson(text,'workspace') as PortablePackV3;
-  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.3')throw Error('unsupported V3 workspace');
-  return {...await validateExtendedWorkspace(raw,true),raw};
+  // Reparse the very same checked text to detach the display in one native
+  // pass. Bound the extra parse for documents with large embedded resources;
+  // the existing selective clones avoid duplicating those resources.
+  const display=text.length<=1024*1024?JSON.parse(text) as PortablePackV3:undefined;
+  const contexts=display?display.contexts:structuredClone(raw?.contexts);
+  const contextVersions=display?display.contextVersions:structuredClone(raw?.contextVersions);
+  const graph=await validateParsedWorkspace(raw,true,!display,{contexts,contextVersions});
+  const snapshot:GraphSnapshot=display?{records:new Map(display.records.map(item=>[item.id,item])),
+    relations:new Map(display.relations.map(item=>[item.id,item])),
+    sources:new Map(display.sources.map(item=>[item.id,item])),revision:0}:structuredClone(graph.snapshot);
+  return {id:raw.id,raw,views:display?display.views:graph.views,snapshot,schema:graph.schema.toJSON(),
+    contexts,contextVersions,organization:display?display.organization:structuredClone(raw.organization),
+    validatedContexts:graph.validatedContexts,validatedContextVersions:graph.validatedContextVersions};
+}
+/** Same V3 domain checks as decodeWorkspaceV3, without creating a new editor. */
+export async function validateWorkspaceV3Json(text:string):Promise<void>{
+  await validateParsedWorkspace(parseExactJson(text,'workspace') as PortablePackV3,true,false);
+}
+/**
+ * Validate a private, already-frozen JSON value, without turning the whole
+ * tree into text and parsing it again. File and public command inputs still
+ * go through their own exact-text and capture boundaries.
+ */
+export async function validateFrozenWorkspaceV3(value:unknown):Promise<void>{
+  assertFrozenJsonData(value);
+  await validateParsedWorkspace(value as PortablePackV3,true,false);
+}
+/**
+ * A single history traversal owns this validator. Neither the registry nor
+ * the proof of a view's shape can pass into an editor or another read.
+ */
+export function createFrozenWorkspaceValidatorV3(){
+  const read=createFrozenReadPass();
+  return async (value:unknown):Promise<void>=>{
+    await read(value,false);
+  };
+}
+
+function createFrozenReadPass(){
+  const checks:ValidationPass={views:new WeakSet(),exchanges:new WeakSet()};
+  return async (value:unknown,project:boolean)=>{
+    assertFrozenJsonData(value);
+    const raw=value as PortablePackV3;
+    const resources=project?{contexts:structuredClone(raw?.contexts),contextVersions:structuredClone(raw?.contextVersions)}:undefined;
+    const graph=await validateParsedWorkspace(raw,true,false,resources,checks);
+    const {schema,snapshot}=graph;
+    // Replace the previous proof only after the whole document passed.
+    // A concurrent call may already have installed a different registry.
+    if(checks.registry?.value===schema){
+      const {records,relations,sources,views,contexts,contextVersions}=value as PortablePackV3;
+      checks.registry.checked={snapshot,collections:{records,relations,sources,views},contexts,contextVersions};
+    }
+    return {graph,resources};
+  };
+}
+
+/** A session may feed verified immutable revisions to the same decoder.
+ * Only row values are shared. Mutable maps, view extensions, presentation
+ * inputs, schema and research documents are private to each projection.
+ * The raw exchange document stays with the caller, outside this index. */
+export function createFrozenWorkspaceProjectionReaderV3(){
+  const read=createFrozenReadPass();
+  return async (value:unknown)=>{
+    const {graph,resources}=await read(value,true);
+    const {schema,snapshot,views,validatedContexts,validatedContextVersions}=graph;
+    const raw=value as PortablePackV3;
+    return {id:raw.id,views:structuredClone(views),schema:schema.toJSON(),
+      snapshot:{records:new Map(snapshot.records),relations:new Map(snapshot.relations),
+        sources:new Map(snapshot.sources),revision:snapshot.revision},
+      contexts:resources?.contexts,contextVersions:resources?.contextVersions,organization:structuredClone(raw.organization),
+      validatedContexts,validatedContextVersions};
+  };
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
 export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorkspaceV2|DecodedWorkspaceV3>{
   const value=parseExactJson(text,'workspace');
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('unsupported workspace');
   const version=(value as Record<string,unknown>).formatVersion;
-  if(version==='0.5.2')return decodeWorkspaceV2(text);
-  if(version==='0.5.3')return decodeWorkspaceV3(text);
+  if(version==='0.5.2')return decodeParsedWorkspace(value as PortablePackV2,false);
+  if(version==='0.5.3')return decodeParsedWorkspace(value as PortablePackV3,true);
   throw Error('unsupported workspace version');
 }
-async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean):Promise<ReturnType<typeof importPack>>{
-  checkJsonValue(raw,'workspace',new Set());
+// Private to the exact-text decoders above. JSON.parse creates a fresh,
+// acyclic tree of plain data. parseExactJson also rejects duplicate keys,
+// -0 and numbers that cannot round-trip. Keep the recursive JS value check
+// on object/encoder entry points, where the caller supplies the tree.
+async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean,detachViews:boolean,
+  contextCopy?:{contexts?:unknown[];contextVersions?:unknown[]},checks:ValidationPass={views:new WeakSet()}){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!==(allowIncomplete?'0.5.3':'0.5.2'))
+    throw Error(allowIncomplete?'unsupported V3 workspace':'unsupported V2 workspace');
   for(const key of ['records','relations','sources','views'] as const){
     if(!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
+    if(checks.registry?.checked?.collections[key]===raw[key])continue;
     for(const [i,item] of raw[key].entries())if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim())throw Error(`workspace.${key}[${i}].id must be a non-empty string`);
   }
   // Research resources stay opaque to exchange: only the container type is checked here,
   // their structure belongs to the workspace layer. The raw JSON keeps them verbatim.
   for(const key of ['contexts','contextVersions','sourceVersions','citations'] as const)if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
-  await validateExchange(raw.exchange);
+  // Exchange checks are local to the resource tree. A frozen read pass
+  // never needs to decode and hash identical attachments a second time.
+  if(!checks.exchanges?.has(raw.exchange)){
+    await validateExchange(raw.exchange);
+    checks.exchanges?.add(raw.exchange);
+  }
   // Existing graph validation is used without changing the old importer's version contract.
-  const imported=allowIncomplete?importPackData(raw,true):importPack({...raw,formatVersion:'0.5.1'});
-  if(allowIncomplete)for(const view of imported.views){
-    const display=inspectAuthoredDisplay(view);
-    if(display.status==='authored'){
-      const issues=inspectAuthoredLayerDepths(display.config).issues;
+  const graph=validatePackData(raw,allowIncomplete,detachViews,checks);
+  if(allowIncomplete&&checks.registry?.checked?.collections.views!==raw.views)for(const view of graph.views){
+    const display=view.authoredDisplay;
+    // validatePackData already checked every authored display on these same
+    // views. Only test the marker again before inspecting layer depth.
+    if(Object.hasOwn(view,'authoredDisplay')&&isAuthoredDisplayMarker(display)){
+      const issues=inspectAuthoredLayerDepths(display as unknown as AuthoredDisplayConfig).issues;
       if(issues.length)throw Error(`view ${view.id}: invalid authored layer depth: ${JSON.stringify(issues)}`);
     }
   }
-  validateGraphFieldReferences(imported.editor.snapshot,imported.editor.schema);
-  const snapshot=imported.editor.snapshot;
-  const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
-  if(raw.contexts!==undefined)parseResearchContextDocuments(raw.contexts,refs);
-  if(raw.contextVersions!==undefined){
-    const seen=new Set<string>();
-    for(const doc of raw.contextVersions){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);}
+  const {snapshot,schema,referenceRows}=graph;
+  const fields=checks.registry?.fields??schema,prior=checks.registry?.checked;
+  if(referenceRows){
+    if(referenceRows.records.length||referenceRows.relations.length)validateRowFieldReferences(snapshot,fields,referenceRows);
+  }else validateGraphFieldReferences(snapshot,fields);
+  const contexts=contextCopy?contextCopy.contexts:raw.contexts;
+  const contextVersions=contextCopy?contextCopy.contextVersions:raw.contextVersions;
+  // A display decoder always needs its own parsed copies. A history pass
+  // only verifies the private document and may carry forward a valid check.
+  let validatedContexts:ReturnType<typeof parseResearchContextDocuments>|undefined;
+  if(contexts!==undefined&&(contextCopy||!referenceRows||prior?.contexts!==contexts)){
+    const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
+    validatedContexts=parseResearchContextDocuments(contexts,refs);
   }
-  return imported;
+  let validatedContextVersions:ReturnType<typeof parseResearchContextVersion>[]|undefined;
+  if(raw.contextVersions!==undefined&&(contextCopy||prior?.contextVersions!==raw.contextVersions)){
+    const seen=new Set<string>();
+    if(contextCopy)validatedContextVersions=[];
+    for(const doc of contextVersions!){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);validatedContextVersions?.push(item);}
+  }
+  return {...graph,validatedContexts,validatedContextVersions};
 }
 
 export async function encodePackArchiveV2(raw:PortablePackV2):Promise<Uint8Array>{

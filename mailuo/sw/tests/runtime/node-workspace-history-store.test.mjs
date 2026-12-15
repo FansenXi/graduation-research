@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve,sep} from 'node:path';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
@@ -63,4 +63,32 @@ test('restore preserves accepted missing-source evidence and reports its diagnos
   assert.match(JSON.stringify(preview.changes),/missing-source/);
   session=(await api.commitHistoryAction(session,preview)).session;
   assert.deepEqual(session.workspace,original);
+}));
+
+test('published generations remain private and byte changes invalidate a warm read',async()=>usingStore(async directory=>{
+  const store=createNodeWorkspaceHistoryStore(directory),api=createWorkspaceHistoryApi(store),id='session:private-metadata';
+  const current=await api.startWorkspaceSession(id,workspace);
+  const cp=await store.checkpoint({expectedRevision:0,requestId:'pin',name:'存档'});
+  const record=structuredClone(current.workspace.records.find(item=>item.id==='a'));
+  record.fields.name='新名称';
+  const request={workspaceId:id,expectedRevision:0,requestId:'edit',action:{kind:'edit',
+    operations:[{type:'record.upsert',expectedRevision:0,value:record}]}};
+  await api.commitHistoryAction(current,await api.prepareHistoryAction(current,request));
+  const copy=await store.inspect();
+  copy.record.checkpoints[0].workspace.records.length=0;
+  copy.record.metadataReceipts[0].requestId='other';
+  copy.record.serialized='not a session';
+  const reloaded=createNodeWorkspaceHistoryStore(directory);
+  assert.equal((await reloaded.inspect()).record.metadataReceipts[0].requestId,'pin');
+  assert.deepEqual((await reloaded.readCheckpoint(id,cp.checkpoint.id)).workspace,workspace);
+  assert.equal((await reloaded.read(id)).revision,1);
+  const path=join(directory,'0000000000000002.json');
+  const disk=await readFile(path,'utf8');
+  const changed=disk.replace('新名称','坏名称');
+  assert.equal(Buffer.byteLength(disk),Buffer.byteLength(changed));
+  assert.notEqual(changed,disk);
+  await writeFile(path,changed);
+  await assert.rejects(()=>reloaded.read(id),/checksum/);
+  await writeFile(path,disk);
+  assert.equal((await store.inspect()).inspection.revision,1);
 }));

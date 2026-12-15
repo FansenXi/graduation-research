@@ -1,12 +1,28 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,type AuthoredSpatialResult,type PreparedAuthoredSpatial} from '../../../packages/spatial-engine/src/index.js';
+import {composeAuthoredCanvasFrame,composePreparedAuthoredSpatial,prepareAuthoredSpatial,selectAuthoredSpatial,
+  type AuthoredSpatialResult,type PreparedAuthoredSpatial,type ReusableAuthoredLayout} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
-import {captureWorkspaceProjection,type Workspace} from './workspace.js';
+import {readExchange,type Workspace} from './workspace.js';
+import {CanvasLayoutChannel,canvasLayoutTask,type PreparedLayout} from './canvas-layout-channel.js';
+import {planCanvas,type CanvasPlan} from './visibility-plan.js';
+import type {EditorPanelData} from './editor-panel-data.js';
 
 export type DisplayScope=ReadonlyMap<string,ReadonlySet<string>>;
+
+// A normal selection creates fresh empty sets. They impose no visibility
+// changes. A layer mapped to an empty set, or an explicit empty relation
+// filter within that layer, still suppresses its displays.
+function projectionScope(layers?:ReadonlySet<string>,nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>){
+  return {
+    selectedLayerIds:layers?.size?layers:undefined,
+    sessionNodeDisplayIdsByLayer:nodes?.size?nodes:undefined,
+    relationIds:nodes?.size?relations:undefined,
+    revealedNodeDisplayIds:revealed?.size?revealed:undefined,
+  };
+}
 
 /** Resolve the mask against the same immutable view that is going to be projected.
  * Unlisted layers keep the regular visibility policy. A missing participant is
@@ -36,9 +52,10 @@ export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
 
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
-  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,schema?:DomainSchema,
-  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,
+  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,schema?:DomainSchema,
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,
 ){
+  const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<LayoutState>();
   const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
   useEffect(()=>{
@@ -65,46 +82,117 @@ export function useAuthoredCanvas(
       sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     };
   },[view,revealLayerId,selectedLayerIds,prepared]);
-  const scene=useMemo(()=>{
+  const unselectedScene=useMemo(()=>{
     if(!prepared||!visibility)return;
-    const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
+    const result=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
     return result.status==='authored'?result:undefined;
-  },[prepared,visibility,selectedId,sessionNodeDisplayIdsByLayer,relationIds]);
+  },[prepared,visibility,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
+    [unselectedScene,selectedId]);
   return {scene,error:layout?.scope===scope?layout?.error:undefined};
 }
 
-type VersionedProjection=Awaited<ReturnType<typeof captureWorkspaceProjection>>;
-type VersionedLayout={scope:string;workspace:Workspace;revision:number;projection?:VersionedProjection;prepared?:PreparedAuthoredSpatial;error?:string};
-/** Read all projection inputs from one validated session; pass the app's edit revision. */
-export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
-  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>){
+type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
+
+/** Reuse geometry by layout key. A shared style resolver also requires
+ * the same graph, display identities and style inputs in this view. */
+export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
+  data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>){
+  const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<VersionedLayout>();
-  const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
+  const channel=useRef<CanvasLayoutChannel|undefined>(undefined);
   useEffect(()=>{
-    if(!scope||!workspace)return;
+    if(!scope||typeof Worker==='undefined')return;
+    const owner=new CanvasLayoutChannel(()=>new Worker(new URL('./canvas-layout.worker.ts',import.meta.url),{type:'module'}));
+    channel.current=owner;
+    return ()=>{channel.current=undefined;owner.close();};
+  },[scope]);
+  const [failure,setFailure]=useState<{token:object;message:string}>();
+  const committed=useRef<(CanvasPlan&{placed:ReusableAuthoredLayout['layout']})|undefined>(undefined);
+  const preview=useRef<{scope:string;token:object;prepared:PreparedLayout}|undefined>(undefined);
+  const request=useMemo(()=>{
+    if(!scope||!workspace||!data)return;
+    try{
+      const next=planCanvas(scope,workspace,data,measureAuthoredLayoutLabels,committed.current);
+      if(next){
+        const pending=preview.current;
+        const prepared=pending?.scope===scope&&pending.prepared.key===next.plan.base.layoutKey?pending.prepared:undefined;
+        return {next,plan:next.plan,token:{},prepared};
+      }
+    }catch(error){return {error:String(error)};}
+  },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
+  const plan=request?.plan;
+  const previous=layout?.scope===scope?layout?.value:undefined;
+  // A local layout finishes in the render that publishes the edit and
+  // never goes through setLayout. Keep its geometry with the committed
+  // plan so toggling visibility does not lay out hidden layers again.
+  const last=committed.current;
+  const cached=plan&&last?.scope===scope&&last?.plan.base.layoutKey===plan.base.layoutKey?last.placed:
+    plan&&previous?.layoutKey===plan.base.layoutKey?previous.layout:request?.prepared?.layout;
+  // A completely local placement can be published with the edited data.
+  // Keep expensive or solver-dependent layout outside the render phase.
+  const immediate=useMemo(()=>{
+    if(!plan||cached)return;
+    try{
+      const placed=plan.layoutNow();
+      if(placed)return {layout:placed};
+    }catch(error){return {error:String(error)};}
+  },[plan,cached]);
+  const placed=cached??immediate?.layout;
+  const hit=!!placed;
+  // Never publish speculative inputs or a stale async result to a new render.
+  useLayoutEffect(()=>{
+    if(preview.current?.token!==request?.token)preview.current=undefined;
+    committed.current=placed&&request?.next?{...request.next,placed}:undefined;
+  },[placed,request]);
+  function prepareAutomatic(layerId:string){
+    const source=committed.current,owner=channel.current;
+    if(!owner||!window.requestIdleCallback||!source||!scope||source.scope!==scope||source.plan!==request?.plan)return;
+    const {token}=request;
+    let entry:typeof preview.current;
+    // Give the dialog and pending input priority, but don't depend on another
+    // frame or pointer event to start the worker on an otherwise still page.
+    const idle=window.requestIdleCallback(()=>{
+      if(committed.current!==source||channel.current!==owner)return;
+      const prepared=owner.prepareAutomatic(source,layerId);
+      if(prepared)preview.current=entry={scope,token,prepared};
+    },{timeout:32});
+    return ()=>{
+      window.cancelIdleCallback(idle);
+      if(preview.current===entry)preview.current=undefined;
+    };
+  }
+  useEffect(()=>{
+    if(!scope){
+      setLayout(undefined);setFailure(undefined);return;
+    }
+    if(!request?.plan||hit||immediate?.error)return;
+    const {plan,next}=request,owner=channel.current;
     let active=true;
-    void (async()=>{
-      const projection=await captureWorkspaceProjection(workspace);
-      const prepared=await prepareAuthoredSpatial({view:projection.view,snapshot:projection.graph,presentation:projection.presentation,schema:projection.schema,
-        measureLabels:measureAuthoredLayoutLabels,reuseLayoutFrom:previous.current?.scope===scope?previous.current.prepared:undefined});
-      if(active){previous.current={scope,prepared};setLayout({scope,workspace,revision,projection,prepared});}
-    })().catch(error=>{if(active)setLayout({scope,workspace,revision,error:String(error)});});
-    return ()=>{active=false;};
-  },[scope,workspace,revision]);
-  const current=layout&&layout.scope===scope&&layout.workspace===workspace&&layout.revision===revision?layout:undefined;
-  const scene=useMemo(()=>{
-    if(!current?.prepared||!current.projection)return;
-    const inspection=inspectAuthoredDisplay(current.projection.view);
-    if(inspection.status!=='authored')return;
-    const config=inspection.config;
-    const isV3=current.projection.formatVersion==='0.5.3';
-    const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,
-      ...displayFilters(current.prepared,sessionNodeDisplayIdsByLayer,relationIds),
+    // The effect owns scheduling. A superseded scope or revision cannot
+    // publish either a layout or an error over the new request.
+    const job=request.prepared?.result??(owner&&next?owner.run(plan.base.layoutKey,()=>canvasLayoutTask(next)):undefined);
+    const work=job?job.then(value=>value||!active?value:plan.layout(previous)):plan.layout(previous);
+    void work.then(value=>{
+      if(active&&value)setLayout({scope,value:{status:'authored',layoutKey:plan.base.layoutKey,layout:value}});
+    },error=>{if(active)setFailure({token:request.token,message:String(error)});});
+    return ()=>{active=false;owner?.cancelWaiting();};
+  },[scope,request,hit,previous,immediate]);
+  const unselectedScene=useMemo(()=>{
+    if(!plan||!placed)return;
+    const prepared={...plan.base,layout:placed};
+    const config=prepared.config;
+    const isV3=readExchange(workspace?.exchangeState)?.formatVersion==='0.5.3';
+    return composeAuthoredCanvasFrame(prepared,{revealedNodeDisplayIds,
+      ...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
-    return result.status==='authored'?result:undefined;
-  },[current,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds]);
-  return {scene,error:current?.error};
+  },[workspace,plan,placed,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+  const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
+    [unselectedScene,selectedId]);
+  const error=request?.error??immediate?.error??(failure&&failure.token===request?.token?failure.message:undefined);
+  return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous,prepareAutomatic};
 }

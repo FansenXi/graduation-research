@@ -86,10 +86,10 @@ async function main(){
     await page.getByText('保存恢复测试',{exact:true}).waitFor();
     await button(page,'项目文件').click();await rename(page,'甲','保存版本B');await button(page,'项目文件').click();
     await button(page,'保存项目').click();await page.getByRole('status').filter({hasText:'已保存项目'}).waitFor();
-    const savedB=await currentBytes();await check(savedB,'保存版本B');assert.deepEqual(await download(page,'下载最近保留的备份'),original);
+    const savedB=await currentBytes();await check(savedB,'保存版本B');assert.deepEqual(await download(page,'下载写回前的备份'),original);
     await button(page,'项目文件').click();await rename(page,'保存版本B','保存版本C');await button(page,'项目文件').click();
     await button(page,'保存项目').click();await page.getByRole('status').filter({hasText:'已保存项目'}).waitFor();
-    const savedC=await currentBytes();await check(savedC,'保存版本C');assert.deepEqual(await download(page,'下载最近保留的备份'),savedB);
+    const savedC=await currentBytes();await check(savedC,'保存版本C');assert.deepEqual(await download(page,'下载写回前的备份'),savedB);
     const bFile=path.join(dir,'保存版本B.mlproj'),cFile=path.join(dir,'保存版本C.mlproj');fs.writeFileSync(bFile,savedB,{flag:'wx'});fs.writeFileSync(cFile,savedC,{flag:'wx'});
     console.log(`PASS saved B=${hash(savedB)} C=${hash(savedC)}, backups A and B`);
     await button(page,'项目文件').click();await rename(page,'保存版本C','继续编辑D');await page.reload();

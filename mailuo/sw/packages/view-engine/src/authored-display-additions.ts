@@ -2,7 +2,7 @@ import {relationEndpointUniquenessKey} from '../../core-model/src/relation-seman
 import {synchronizeSemanticDisplay} from './semantic-display.js';
 import type {AuthoredDisplayGraph} from './authored-display.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition} from '../../core-model/src/index.js';
-import {assignNewManualLayerPositions} from './authored-layer-layout.js';
+import {assertManualLayerPositions,assignNewManualLayerPositions} from './authored-layer-layout.js';
 
 export type AuthoredDisplayAddition=
   |{type:'node-display.add';id:string;layerId:string;recordId:string;position?:{x:number;y:number}}
@@ -16,6 +16,22 @@ export function isAuthoredDisplayAddition(op:{type:string}):op is AuthoredDispla
 
 /** Navigation endpoints are unordered: a mapping between two displays exists at most once. */
 const endpointKey=(a:string,b:string)=>JSON.stringify([a,b].sort());
+
+type AddNode=Extract<AuthoredDisplayAddition,{type:'node-display.add'}>;
+function appendNode(config:AuthoredDisplayConfig,op:AddNode){
+  const {id,recordId,layerId,position}=op;
+  const display={id,entityId:recordId,layerId,...(position?{position,fixed:true}:{})};
+  return {...config,nodeDisplays:[...config.nodeDisplays,display]};
+}
+
+/** For a private staged view, an explicitly positioned node needs validation
+ * but no grid search. Detach its input and borrow the untouched prior rows. */
+export function stageNodeDisplay(config:AuthoredDisplayConfig,op:AddNode):AuthoredDisplayConfig{
+  if(!op.position)return assignNewManualLayerPositions(config,appendNode(config,op));
+  const next=appendNode(config,{...op,position:structuredClone(op.position)});
+  assertManualLayerPositions(next);
+  return next;
+}
 
 /** Resolve against the view as built so far. ViewEditor then validates the result against the graph. */
 export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDisplayAddition,graph?:AuthoredDisplayGraph):AuthoredDisplayConfig{
@@ -43,11 +59,7 @@ export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDi
       throw Error(`layer transition between ${upperNodeDisplayId} and ${lowerNodeDisplayId} already exists`);
     return {...config,transitions:[...config.transitions??[],{id,upperNodeDisplayId,lowerNodeDisplayId}]};
   }
-  if(op.type==='node-display.add'){
-    const {id,recordId,layerId,position}=op;
-    const display={id,entityId:recordId,layerId,...(position?{position,fixed:true}:{})};
-    return assignNewManualLayerPositions(config,{...config,nodeDisplays:[...config.nodeDisplays,display]});
-  }
+  if(op.type==='node-display.add')return assignNewManualLayerPositions(config,appendNode(config,op));
   const {id,layerId,relationId}=op;
   // A relation display is an in-layer history display: every branch must show a node display
   // that already belongs to the declared layer. Cross-layer references are diagnosed, never

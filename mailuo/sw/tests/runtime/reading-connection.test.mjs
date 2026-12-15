@@ -137,3 +137,41 @@ test('a different record or a relation with the same ID leaves neither source no
   assert.equal(renderRecord(props),renderRecord({...props,citations:undefined}));
   assert.doesNotMatch(renderRecord(props),/记录引文|来源|书信原件|同意印刷/);
 });
+
+test('the reader keeps the category, layer and precise dates without repeating a year in the heading',()=>{
+  const props=recordSample();
+  props.layer='开卷导览';
+  props.type.label='著作';
+  props.type.fields.push({id:'date',dataType:'string',label:'出版日期'});
+  props.title=props.record.fields.name='《彗星概要》1705';
+  props.record.fields.date='1705';
+  const html=renderRecord(props);
+  assert.equal(html.match(/1705/g).length,1);
+  assert.match(html,/著作 · 开卷导览/);
+  props.record.fields.date='1705-12-24';
+  assert.match(renderRecord(props),/class="record-date"[^>]*>1705-12-24</);
+  props.record.fields.date='1705';
+  props.title='第 1705 章';
+  assert.match(renderRecord(props),/class="record-date"[^>]*>1705</);
+});
+
+test('an expanded record description identifies the explanation separately from original evidence',()=>{
+  const props=recordSample();
+  props.type.fields.push({id:'description',dataType:'text',label:'说明'});
+  props.record.fields.description='对勘误信的说明';
+  const html=renderRecord({...props,expanded:true});
+  assert.match(html,/<div id="([^"]+)"><p>对勘误信的说明<\/p><\/div><button type="button" aria-controls="\1" aria-expanded="true">收起说明<\/button>/);
+  assert.doesNotMatch(html,/全文|<h3[^>]*>说明<\/h3>/);
+  assert.match(html,/书信原件/);
+});
+
+test('a custom excerpt keeps its field heading as the accessible description of its short action',()=>{
+  const props=recordSample();
+  const heading='原始记录与修订版之间的差异';
+  props.type.fields.push({id:'comparison',dataType:'text',label:heading});
+  props.record.fields.comparison='本条记录中的校改';
+  const html=renderRecord({...props,expanded:true});
+  assert.equal(html.split(heading).length,2);
+  assert.match(html,/<h3 id="([^"]+)">原始记录与修订版之间的差异<\/h3>.*aria-describedby="\1">收起内容<\/button>/);
+  assert.doesNotMatch(html,/收起说明|全文/);
+});

@@ -62,10 +62,20 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
  * returns result-unknown and must not execute again. create retains imported
  * receipts for audit, without granting them local authority.
  * The request digest is SHA-256 over the canonical, key-sorted JSON request;
- * use digestHistoryRequest to validate and calculate it.
+ * use digestHistoryRequest to validate and calculate it. Treat the request
+ * and all nested data as read-only. The host can receive the same immutable
+ * request captured by planning, never a reference to the caller's draft.
  */
 export interface WorkspaceHistoryStore {
+  /** Opt-in internal encoding for new publications. Default remains expanded v2. */
+  readonly compactHistory?:boolean;
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;
+  /**
+   * Optional process-local hint from this store's inspected receipt or read.
+   * Planning may reuse that exact snapshot. compareAndSwap must independently
+   * read and verify the authoritative bytes and receipt at publication.
+   */
+  reuseRead?(workspaceId:string,hint:object,requestId?:string):{readonly revision:number;readonly serialized:string}|undefined;
   create(workspaceId:string,serialized:string):Promise<void>;
   /** Stores without checkpoints must omit this capability and reject restore requests. */
   readCheckpoint?:WorkspaceHistoryCheckpointReader;
@@ -80,9 +90,10 @@ export interface WorkspaceHistoryStore {
 
 export interface WorkspaceHistoryApi {
   startWorkspaceSession(workspaceId:string,workspace:unknown):Promise<WorkspaceSession>;
-  loadWorkspaceSession(workspaceId:string):Promise<WorkspaceSession>;
+  /** The optional receipt inspection selects its snapshot for one transaction. */
+  loadWorkspaceSession(workspaceId:string,inspection?:object):Promise<WorkspaceSession>;
   prepareHistoryAction(session:WorkspaceSession,request:HistoryRequest):Promise<PreparedHistoryAction>;
-  commitHistoryAction(session:WorkspaceSession,prepared:PreparedHistoryAction):Promise<HistoryCommitResult>;
+  commitHistoryAction(session:WorkspaceSession,prepared:PreparedHistoryAction,inspection?:object):Promise<HistoryCommitResult>;
   serializeWorkspaceSession(session:WorkspaceSession):string;
   restoreWorkspaceSession(serialized:string):Promise<WorkspaceSession>;
 }

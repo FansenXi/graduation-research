@@ -1,4 +1,5 @@
-import type {AuthoredStylesConfig,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
+import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
+import type {AuthoredStylesConfig,AuthoredViewNodeDisplay,AuthoredRelationBranch} from '../../core-model/src/index.js';
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles,type ViewOp} from '../../view-engine/src/index.js';
 import {previewNodeDisplayDeletion} from './node-display-deletion.js';
@@ -7,11 +8,12 @@ import {createIdentityReservations,type AllocatedIdentityKind} from './identity-
 import type {CutPasteTarget} from './cut-clipboard.js';
 
 export interface CrossViewTransitionImpact {id:string;upperNodeDisplayId:string;lowerNodeDisplayId:string;upperLayer:string;lowerLayer:string;upperName:string;lowerName:string;reason:'cross-view'|'same-layer';}
+type BranchEnd=Pick<AuthoredRelationBranch,'role'|'participantId'|'nodeDisplayId'|'semanticId'>;
 export interface CrossViewCutPlan {
   duplicates:{nodeDisplayId:string;existingDisplayIds:string[]}[];
   transitions:CrossViewTransitionImpact[];
   relations:{displayId:string;relationId:string;label:string;branchIds:string[];partial:boolean;incomplete:boolean;
-    moved:{role:string;participantId:string;nodeDisplayId:string}[];remaining:{role:string;participantId:string;nodeDisplayId:string}[]}[];
+    moved:BranchEnd[];remaining:BranchEnd[]}[];
   canCommit:boolean;
   operations?:{type:'view.edit';viewId:string;operations:ViewOp[]}[];
   nodeIds:Record<string,string>;displayIds:Record<string,string>;transitionIds:Record<string,string>;
@@ -45,8 +47,12 @@ export async function planCrossViewCut(input:unknown,sourceViewId:string,targetV
   const duplicates=targets.flatMap(t=>{const node=nodes.find(n=>n.id===t.id)!,existing=dst.nodeDisplays.filter(n=>n.entityId===node.entityId).map(n=>n.id);return existing.length&&t.duplicate!=='keep-both'?[{nodeDisplayId:t.id,existingDisplayIds:existing}]:[];});
   const relations=src.relationDisplays.flatMap(display=>{const branches=display.branches.filter(b=>ids.has(b.nodeDisplayId));if(!branches.length)return [];
     const relation=decoded.editor.snapshot.relations.get(display.relationId);if(!relation)throw Error('关联的共享关系不存在。');
-    const identity=(branch:typeof display.branches[number])=>({role:branch.role,participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
-    const expected=Object.entries(relation.roles).flatMap(([role,participants])=>participants.map(id=>JSON.stringify([role,id]))).sort(),actual=display.branches.map(b=>JSON.stringify([b.role,b.participantId])).sort();
+    const identity=({role,participantId,nodeDisplayId,semanticId}:AuthoredRelationBranch):BranchEnd=>
+      ({role,participantId,nodeDisplayId,...(semanticId!==undefined?{semanticId}:{})});
+    const meanings=relation.mailuoSemantics?.items;
+    const expected=(meanings?.length?meanings:[{id:undefined,roles:relation.roles}]).flatMap(item=>
+      Object.entries(item.roles).flatMap(([role,participants])=>participants.map(id=>JSON.stringify([item.id,role,id])))).sort();
+    const actual=display.branches.map(b=>JSON.stringify([b.semanticId??meanings?.[0]?.id,b.role,b.participantId])).sort();
     return [{displayId:display.id,relationId:display.relationId,label:String(relation.fields.alias??relation.typeId),branchIds:branches.map(b=>b.id),partial:branches.length!==display.branches.length,incomplete:JSON.stringify(expected)!==JSON.stringify(actual),moved:branches.map(identity),remaining:display.branches.filter(b=>!ids.has(b.nodeDisplayId)).map(identity)}];});
   const basic={duplicates,transitions,relations,nodeIds:Object.create(null) as Record<string,string>,displayIds:Object.create(null) as Record<string,string>,transitionIds:Object.create(null) as Record<string,string>};
   if(duplicates.length||transitions.some(t=>!removeTransitions.includes(t.id)))return {...basic,canCommit:false};
@@ -76,7 +82,7 @@ export async function planCrossViewCut(input:unknown,sourceViewId:string,targetV
   const movedEdgeStyles=(beforeStyles?.edge?.displays??[]).flatMap(s=>{const effect=relations.find(r=>r.displayId===s.displayId);if(!effect)return [];return [{...clone(s),displayId:displayIds[s.displayId]!,...(s.branches?{branches:s.branches.filter(b=>effect.branchIds.includes(b.branchId)).map(b=>({...clone(b),branchId:movedBranchIds.get(JSON.stringify([s.displayId,b.branchId]))!}))}:{})}];});
   if(!supportsExistingLayerStyleCopy({format:'mailuo-authored-styles',version:1,node:{displays:movedNodeStyles},edge:{displays:movedEdgeStyles}}))throw Error('受影响的显示样式含未知扩展，无法安全移动。');
   const transferred=touched.filter(t=>!invalid.includes(t)).map(t=>{const id=unique(t.id,'transition');transitionIds[t.id]=id;return {...clone(t),id,upperNodeDisplayId:nodeIds[t.upperNodeDisplayId]!,lowerNodeDisplayId:nodeIds[t.lowerNodeDisplayId]!};});
-  const targetConfig={...dst,nodeDisplays:[...dst.nodeDisplays,...movedNodes],relationDisplays:[...dst.relationDisplays,...movedDisplays],...(transferred.length?{transitions:[...dst.transitions??[],...transferred]}:{})};
+  const targetConfig={...dst,nodeDisplays:[...dst.nodeDisplays,...retainTopicParents(movedNodes,new Map(Object.entries(nodeIds)))],relationDisplays:[...dst.relationDisplays,...movedDisplays],...(transferred.length?{transitions:[...dst.transitions??[],...transferred]}:{})};
   const targetOps:ViewOp[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:targetConfig}];
   if(movedNodeStyles.length||movedEdgeStyles.length){
     const next={...styles,...(movedNodeStyles.length?{node:{...styles.node,displays:[...styles.node?.displays??[],...movedNodeStyles]}}:{}),

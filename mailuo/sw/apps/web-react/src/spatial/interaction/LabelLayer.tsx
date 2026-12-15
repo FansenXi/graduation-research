@@ -1,14 +1,16 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
 import {Vector3} from 'three';
 import type {PerspectiveCamera} from 'three';
 import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingContext, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
-import {spatialReading} from '../../preview-reading.js';
+import {layeredReading,spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
+import {readingStop} from '../pyramid.js';
+import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,LabelLineIndex,placeNodeTitle,titleAttention} from './label-placement.js';
+import {controlRects,draggedTitleRect,LabelLineIndex,markerLabelGap,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -49,6 +51,7 @@ export interface LabelLayerProps {
   reducedMotion:boolean;
   /** Shared table filled every update; pointer picking / verification can read it without React state. */
   screenPositions:{current:ScreenPositionTable};
+  draggedTitle?:{current:ScreenPositionEntry|undefined};
   onVisibleCount?:(count:number)=>void;
 }
 
@@ -59,7 +62,7 @@ interface LabelElement {
   sub:HTMLSpanElement;
   record:LabelRecord;
   node:SpatialNode;
-  widths:Map<number,number>;
+  widths:Map<number,{text:string;width:number}>;
 }
 
 const MARGIN=8;
@@ -87,10 +90,10 @@ function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,hei
 
 let measureCanvas:HTMLCanvasElement|null=null;
 let measureContext:CanvasRenderingContext2D|null=null;
-function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxWidth:number,weight=400):number{
+function measureLabelWidth(element:LabelElement|undefined,text:string,fontSize:number,maxWidth:number,weight=400):number{
   const key=fontSize*1000+weight;
-  const cached=element.widths.get(key);
-  if(cached!==undefined)return Math.min(cached,maxWidth);
+  const cached=element?.widths.get(key);
+  if(cached?.text===text)return Math.min(cached.width,maxWidth);
   let width=text.length*fontSize*.62;
   try{
     if(!measureCanvas){measureCanvas=document.createElement('canvas');measureContext=measureCanvas.getContext('2d');}
@@ -101,19 +104,34 @@ function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxW
     }
   }catch{/* text metrics are best effort */}
   width=Math.max(12,Math.ceil(width)+2*TITLE_PADDING_X+1);
-  element.widths.set(key,width);
+  element?.widths.set(key,{text,width});
   return Math.min(width,maxWidth);
 }
 
 const LABEL_MAX_WIDTH_PX=190;
 const READING_MAX_WIDTH_PX=300;
 
+function titleHeightFor(fontSize:number,fullWidth:number,titleWidth:number,wrapped:boolean){
+  const rows=wrapped?Math.min(3,Math.ceil(fullWidth/Math.max(1,titleWidth-2*TITLE_PADDING_X-fontSize*2))):1;
+  return Math.ceil(fontSize*1.3*rows)+2*TITLE_PADDING_Y;
+}
+
+/** The new display may not have a DOM label yet. Use the same selected-title
+ * metrics as placement, without forcing a synchronous DOM measurement. */
+export function selectedTitleMargin(label:string,root:boolean,width:number){
+  const fontSize=root?17:15;
+  const fullWidth=measureLabelWidth(undefined,label,fontSize,Infinity,600);
+  const titleWidth=Math.min(fullWidth,READING_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
+  const height=titleHeightFor(fontSize,fullWidth,titleWidth,fullWidth>titleWidth);
+  return {x:MARGIN+Math.ceil(titleWidth/2),y:MARGIN+markerLabelGap(10)+height};
+}
+
 /**
  * DOM label overlay for the spatial canvas.
  *
  * Labels are plain DOM elements (constant screen size) positioned imperatively from the camera projection.
- * The layout pass is throttled to roughly 30 Hz and never touches React state, so the WebGL scene and the
- * camera can run at 60 fps without re-rendering the React tree. Priority ordering, greedy overlap
+ * Continuous reading uses the configured title throttle. Editing runs on demand
+ * against the current geometry, including the final camera or drag position. Priority ordering, greedy overlap
  * suppression, edge avoidance and layer-weight dimming keep the picture readable. Reading titles can wrap
  * to fit, while context-only labels outside reading mode use an ellipsis.
  *
@@ -123,32 +141,16 @@ const READING_MAX_WIDTH_PX=300;
 export function LabelLayer(props:LabelLayerProps){
   const containerRef=useRef<HTMLDivElement|null>(null);
   const propsRef=useRef(props);
-  propsRef.current=props;
+  useLayoutEffect(()=>{propsRef.current=props;});
   const elementsRef=useRef(new Map<string,LabelElement>());
-  const signatureRef=useRef<string|null>(null);
 
-  // (Re)build one DOM node per label when the projection node set or label content changes.
-  useEffect(()=>{
+  // The first WebGL frame for this projection may also be its last. Install
+  // the matching node and label inputs before it can consume the overlay.
+  useLayoutEffect(()=>{
     const container=containerRef.current;
     if(!container)return;
     const {projection,labels}=props;
     const elements=elementsRef.current;
-    const signature=projection&&labels
-      ?projection.nodes.map(node=>node.renderId).join('|')
-        +'##'+Array.from(labels.values()).map(record=>`${record.renderId}:${record.label}:${record.subLabel??''}:${record.priority}`).join('|')
-      : '';
-    if(signatureRef.current===signature){
-      if(projection&&labels){
-        for(const node of projection.nodes){
-          const element=elements.get(node.renderId);
-          if(element)element.node=node;
-          const record=labels.get(node.renderId);
-          if(element&&record)element.record=record;
-        }
-      }
-      return;
-    }
-    signatureRef.current=signature;
     const renderIds=new Set<string>();
     if(projection&&labels){
       for(const node of projection.nodes){
@@ -157,17 +159,18 @@ export function LabelLayer(props:LabelLayerProps){
         renderIds.add(node.renderId);
         const existing=elements.get(node.renderId);
         if(existing){
+          const old=existing.record;
           existing.node=node;
           existing.record=record;
-          if(existing.text.textContent!==record.label){
-            existing.text.textContent=record.label;
+          if(old.kind!==record.kind)existing.el.dataset.kind=record.kind;
+          if(old.layerId!==record.layerId)existing.el.dataset.layer=record.layerId;
+          if(old.dateLabel!==record.dateLabel)existing.widths.clear();
+          if(old.label!==record.label||old.subLabel!==record.subLabel){
+            if(old.label!==record.label)existing.text.textContent=record.label;
+            if(old.subLabel!==record.subLabel)existing.sub.textContent=record.subLabel??'';
+            existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
             existing.widths.clear();
           }
-          if(existing.sub.textContent!==(record.subLabel??'')){
-            existing.sub.textContent=record.subLabel??'';
-            existing.widths.clear();
-          }
-          existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
           continue;
         }
         const el=document.createElement('div');
@@ -207,12 +210,12 @@ export function LabelLayer(props:LabelLayerProps){
     }
   },[props.projection,props.labels]);
 
-  // Placement loop: rAF + wall-clock throttle, all DOM writes imperative.
+  // Run after the GL camera and routes. Reading mode throttles title placement;
+  // editing sees each requested frame, including the final one after a drag.
   useEffect(()=>{
     const container=containerRef.current;
     if(!container)return;
-    let frameHandle=0;
-    let disposed=false;
+
     let lastUpdate=0;
 
     const update=()=>{
@@ -223,8 +226,12 @@ export function LabelLayer(props:LabelLayerProps){
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
-      const pyramid=reading?.scope==='pyramid';
+      const pyramid=reading&&layeredReading(reading.scope);
       const stacked=!!reading&&spatialReading(reading.scope);
+      const planes=current.adapter?.readingPlanes;
+      const magnification=pyramid&&planes&&camera
+        ?readingMagnification(readingStop(planes,reading.layerId).distance,camera.getState()):1;
+      const trail=new Set(reading?.trailRenderIds);
       const truncation=Math.min(LABEL_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const readingWidth=Math.min(READING_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const minWeight=quality.labelMinWeight;
@@ -255,7 +262,9 @@ export function LabelLayer(props:LabelLayerProps){
         fontSize:number;
         radius:number;
         wrapped:boolean;
-        showSub:boolean;
+        detail?:string;
+        titleWidth:number;
+        titleHeight:number;
         width:number;
         height:number;
       }
@@ -265,6 +274,7 @@ export function LabelLayer(props:LabelLayerProps){
       const bodies=new LabelCollisionIndex(1);
       const points=new Map<string,NonNullable<ReturnType<typeof projectToCanvas>>>();
       const lines=new LabelLineIndex(height);
+      const foreground=pyramid?new LabelLineIndex(height):undefined;
       // A WebGL ring occupies screen space even when its node is very small.
       // Reserve its outer boundary for every title, including neighbouring labels.
       const radiusFor=(node:SpatialNode)=>{
@@ -272,41 +282,53 @@ export function LabelLayer(props:LabelLayerProps){
         const body=node.renderId===current.selectedNodeRenderId?size.nodeSelectedPx:
           size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1);
         return Math.max(body,node.renderId===reading?.subjectRenderId?size.subjectRingPx:
-          node.renderId===reading?.previousRenderId||node.renderId===hoveredRenderId?size.previousRingPx:0);
+          trail.has(node.renderId)||node.renderId===reading?.previousRenderId||node.renderId===hoveredRenderId?size.previousRingPx:0);
       };
+      let viewportRecords=0;
       if(perspective)for(const node of projection?.nodes??[]){
         const frame=frames.get(node.renderId);
         const point=projectToCanvas(perspective,frame?.position??node.position,width,height);
         if(!point||Math.abs(point.ndcZ)>1)continue;
         points.set(node.renderId,point);
         if(!point.visible||frame&&!frame.visible||node.kind!=='record')continue;
+        // Projected visibility uses a small overscan for motion. Count only
+        // marker centres inside the actual canvas rectangle in the HUD.
+        if(point.x>=0&&point.x<width&&point.y>=0&&point.y<height)viewportRecords++;
         // Reserve the future highlight on every available destination. Adding
         // it on hover would displace neighbouring titles under the next click.
         const destination=reading?.targetRenderIds.has(node.renderId)||reading?.localRenderIds?.has(node.renderId);
         const radius=Math.max(radiusFor(node),destination?visualTokens.size.previousRingPx:0);
         bodies.add({x:point.x-radius,y:point.y-radius,width:2*radius,height:2*radius});
       }
-      const addSegment=(a:string,b:string)=>{
+      runtime.viewportRecordCount=current.adapter?.authoredLayers&&perspective?viewportRecords:undefined;
+      const addSegment=(a:string,b:string,index=lines)=>{
         const from=points.get(a),to=points.get(b);
-        if(from&&to&&frames.get(a)?.visible&&frames.get(b)?.visible)lines.add(from,to);
+        if(from&&to&&frames.get(a)?.visible&&frames.get(b)?.visible)index.add(from,to);
       };
       for(const edge of current.adapter?.semanticGeometry?.edges??projection?.edges??[]){
         addSegment(edge.endpointRenderIds[0],edge.endpointRenderIds[1]);
       }
-      for(const link of runtime.readingLinks){
-        if(!link.via?.length||!perspective){
-          addSegment(link.fromRenderId,link.toRenderId);
-          continue;
+      const steps=new Map<string,{x:number;y:number}[]>();
+      for(const link of [...runtime.readingLinks,...runtime.readingTrail]){
+        const id=link.toRenderId;
+        const highlighted=trail.has(id)||id===reading?.previousRenderId||id===reading?.nextRenderId||
+          id===hoveredRenderId||reading?.relatedRenderIds?.has(id);
+        const index=highlighted&&foreground?foreground:lines;
+        const start=points.get(link.fromRenderId),target=points.get(id);
+        if(!start||!target||!perspective)continue;
+        const path=[start];
+        for(const waypoint of link.via??[]){
+          const point=projectToCanvas(perspective,waypoint,width,height);
+          if(point)path.push(point);
         }
-        // Reserve the actual curved route, not the empty chord between its endpoints.
-        let start=points.get(link.fromRenderId);
-        for(const waypoint of link.via){
-          const end=projectToCanvas(perspective,waypoint,width,height)??undefined;
-          if(start&&end)lines.add(start,end);
-          start=end;
-        }
-        const target=points.get(link.toRenderId);
-        if(start&&target)lines.add(start,target);
+        path.push(target);
+        for(let i=1;i<path.length;i++)index.add(path[i-1],path[i]);
+        if(!pyramid)continue;
+        // Direct links run out of the subject. The arrival travelled the
+        // other way. Historical segments are already in traversal order.
+        if(trail.has(link.fromRenderId))steps.set(link.fromRenderId,path);
+        else if(id===reading.previousRenderId)steps.set(id,path.reverse());
+        else if(id===reading.nextRenderId)steps.set(link.fromRenderId,path);
       }
       const authored=!!current.adapter?.authoredLayers;
       const currentLayerId=pyramid?reading.layerId:current.adapter?.layers.find(layer=>layer.weightTarget===1)?.id;
@@ -316,6 +338,10 @@ export function LabelLayer(props:LabelLayerProps){
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
+        const receding=reading?.scope==='overhead'&&node.layerId!==reading.layerId&&!reading.targetRenderIds.has(key);
+        // Fade the names already on the departing layer without opening new
+        // ones or giving them an interactive hit box during the handoff.
+        if(receding&&(element.el.dataset.visible!=='true'||!(runtime.overheadFocus.get(node.layerId)?.sharp)))continue;
         const record=element.record;
         const frame=frames.get(node.renderId);
         const entityId=node.entityId;
@@ -328,11 +354,11 @@ export function LabelLayer(props:LabelLayerProps){
         const isRelationEndpoint=!!frame?.relationEndpoint;
         const isFocusContext=!!current.focusContextRenderIds?.has(node.renderId);
         const readingTarget=attention==='route'||attention==='local';
-        const peer=stacked&&node.layerId===reading.layerId;
+        const peer=receding||stacked&&node.layerId===reading.layerId;
         const readingContextNode=attention==='context'&&!isSelected&&!isHovered&&!isEmphasized&&!isRelationEndpoint;
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
         let opacity=clamp(frame?.opacity??1,0,1);
-        const visible=frame?.visible??true;
+        const visible=receding||(frame?.visible??true);
         const layerFactor=clamp(.28+.72*layerWeight,0,1);
         opacity*=layerFactor;
         // Macro context labels in the research layer: keep only the anchor/selected labels and push them
@@ -349,8 +375,8 @@ export function LabelLayer(props:LabelLayerProps){
         let weight=isRelationEndpoint||isFocusContext?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
         if(isSelected||isHovered)weight=1;
         else if(readingTarget)weight=Math.min(Math.max(weight,READING_TARGET_LABEL_WEIGHT),.8);
-        else if(peer)weight=subject?.visible ? .68 : 1;
-        else if(stacked&&readingContextNode)weight=pyramid ? .6 : .37;
+        else if(peer)weight=subject?.visible ? clamp(.68+.16*(magnification-1),.68,.84) : 1;
+        else if(stacked&&readingContextNode)weight=pyramid ? (subject?.visible ? .5 : .6) : .37;
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
@@ -375,32 +401,39 @@ export function LabelLayer(props:LabelLayerProps){
         if(node.state==='related')priority+=120;
         if(node.semanticLevel>0)priority+=10;
         // Reading targets win label collisions; unrelated text yields to the current layer.
-        if(key===reading?.previousRenderId)priority+=650;
-        if(key===reading?.nextRenderId)priority+=600;
+        if(key===reading?.previousRenderId)priority+=700;
+        else if(trail.has(key))priority+=650;
+        else if(key===reading?.nextRenderId)priority+=600;
+        else if(reading?.relatedRenderIds?.has(key))priority+=550;
         if(readingTarget)priority+=attention==='route'?460:350;
         else if(peer){
           // Nearby siblings remain discoverable when the subject changes.
           // Projected distance is independent of node insertion order.
-          const distance=subject?Math.hypot(anchorX-subject.x,anchorY-subject.y):0;
+          const distance=subject?(pyramid?peerDistance:Math.hypot)(anchorX-subject.x,anchorY-subject.y):0;
           priority+=110+150/(1+distance/32);
         }else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
         priority+=weight*20;
         // Keep the same type metrics under the pointer. Colour and a keyline
         // carry hover, so hovering a title cannot move it out from under a click.
-        const fontSize=isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
-        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected?600:400);
+        const root=!!node.topic&&!node.topic.parentRenderId;
+        const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400);
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=allowWrapping&&fullWidth>titleWidth;
-        const rows=wrapped?Math.min(3,Math.ceil(fullWidth/Math.max(1,titleWidth-2*TITLE_PADDING_X-fontSize*2))):1;
-        // Authored details, dates and types are already in the inspector.
-        const showSub=!authored&&isSelected&&!!record.subLabel;
-        const measured=showSub?Math.max(titleWidth,measureLabelWidth(element,record.subLabel!,10,truncation)):titleWidth;
-        const labelHeight=Math.ceil(fontSize*1.3*rows)+2*TITLE_PADDING_Y+(showSub?14:0);
+        const titleHeight=titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
+        const detail=node.topic?.collapsed?'已折叠 · '+node.topic.foldedCount:pyramid?readingDate(record,magnification,isSelected,peer)
+          :!authored&&isSelected?record.subLabel:undefined;
+        const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity):0;
+        // Never abbreviate a date or drop its uncertainty to fit a title.
+        const showDetail=!!detail&&(!pyramid||detailWidth<=truncation);
+        const measured=showDetail?Math.max(titleWidth,Math.min(truncation,detailWidth)):titleWidth;
+        const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
-          readingTarget,peer,fontSize,wrapped,width:measured,height:labelHeight,radius:radiusFor(node),showSub,
+          readingTarget,peer,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
+          radius:radiusFor(node),...(showDetail&&{detail}),
         });
       }
       candidates.sort((left,right)=>{
@@ -415,7 +448,7 @@ export function LabelLayer(props:LabelLayerProps){
       for(const rect of controlRects(container,false))occupied.add(rect);
       // Every title belongs to a projected plane. Hide a caption when orbit
       // or zoom leaves no clear margin, never cover a record to keep it.
-      const planes=current.adapter?.readingPlanes;
+      const rules:{el:HTMLElement;x:number;y:number;end:number}[]=[];
       if(planes&&perspective){
         for(const el of container.querySelectorAll<HTMLElement>('[data-reading-plane]')){
           const plane=planes[Number(el.dataset.readingPlane)];
@@ -429,15 +462,16 @@ export function LabelLayer(props:LabelLayerProps){
             if(y>14&&y<height-14&&!bodies.collides(bounds)&&!occupied.collides(bounds)){
               occupied.add(bounds);visible=true;
               el.style.transform='translateY('+Math.round(y-10)+'px)';
-              el.style.setProperty('--rule',Math.max(0,Math.round(corner.x-left-tw-15))+'px');
+              rules.push({el,x:left+tw+7,y:Math.round(y),end:corner.x-4});
             }
           }
           el.style.visibility=visible?'visible':'hidden';
         }
       }
-      const space={width,height,occupied,bodies,lines};
+      const space={width,height,occupied,bodies,lines,foreground};
       const markers=new LabelCollisionIndex(0);
       let visibleCount=0;
+      const held=current.draggedTitle?.current;
       const lastHover=hoveredRenderId?table.get(hoveredRenderId):undefined;
       const focusingRoute=hoveredRenderId&&reading?.targetRenderIds.has(hoveredRenderId);
       table.clear();
@@ -450,40 +484,40 @@ export function LabelLayer(props:LabelLayerProps){
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
         const layer=candidate.node.layerId;
-        const allowance=remaining?.get(layer)??width*(candidate.peer?1.25:.6);
+        const allowance=remaining?.get(layer)??titleAllowance(width,candidate.peer,magnification);
         const sparse=pyramid&&allowance<=0&&!active&&!candidate.relationEndpoint&&!candidate.readingTarget&&
           !candidate.emphasized&&!(candidate.peer&&overview);
         const important=active||candidate.relationEndpoint||candidate.readingTarget||candidate.peer||!stacked&&overview;
-        const pinned=candidate.hovered&&!candidate.selected&&lastHover?.visible&&
+        const pinned=held&&held.renderId===candidate.key&&held.entityId===candidate.node.entityId&&held.layerId===layer
+          ?draggedTitleRect(held,candidate)
+          :candidate.hovered&&!candidate.selected&&lastHover?.visible&&
           Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
-        const available=sparse||markers.collides(anchor)?undefined:placeNodeTitle({
+        const placement={
           pinned,stacked,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
           preferred:candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
-          // Leave room for the hover ring before the pointer arrives.
-          gap:Math.max(visualTokens.size.previousRingPx+2,Math.ceil(candidate.radius)+4),
-        },space);
+          gap:markerLabelGap(candidate.radius),
+        };
+        const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
+        const available=sparse||markers.collides(anchor)?undefined:placeNodeTitle(placement,space,compact);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
-        const allowed=!!available;
+        const optical=reading?.scope==='overhead'&&!candidate.selected&&!reading.targetRenderIds.has(candidate.key)
+          ? runtime.overheadFocus.get(layer)?.sharp??1 : 1;
+        const allowed=!!available&&optical>0;
         table.set(candidate.key,{
           renderId:candidate.key,
           entityId:candidate.node.entityId,
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,markerRadius:candidate.radius,
-          visible:allowed,priority:candidate.priority,
+          visible:allowed&&(reading?.scope!=='overhead'||!!frames.get(candidate.key)?.visible),priority:candidate.priority,
           layerId:candidate.record.layerId,kind:candidate.record.kind,relationEndpoint:candidate.relationEndpoint,
         });
         const {el,sub}=candidate.element;
         const collision=String(!available);
         if(el.dataset.collision!==collision)el.dataset.collision=collision;
-        if(!allowed){
-          if(el.style.display!=='none')el.style.display='none';
-          candidate.element.leader.style.display='none';
-          if(el.dataset.visible!=='false')el.dataset.visible='false';
-          continue;
-        }
+        if(!allowed)continue;
         visibleCount++;
-        remaining?.set(layer,allowance-Math.max(candidate.width,96)-2*OVERLAP_PADDING);
+        remaining?.set(layer,allowance-Math.max(rect.width,titleCellWidth)-2*OVERLAP_PADDING);
         occupied.add(rect);
         markers.add(anchor);
         placedKeys.add(candidate.key);
@@ -496,14 +530,18 @@ export function LabelLayer(props:LabelLayerProps){
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
         const freeLength=length-candidate.radius;
         if(freeLength>8){
-          const role=stacked?(candidate.selected?'subject':candidate.hovered?'hover':candidate.readingTarget?'route':'peer'):'';
+          const role=!stacked?'':candidate.selected?'subject':candidate.hovered?'hover':
+            trail.has(candidate.key)?'trail':candidate.key===reading?.nextRenderId?'next':
+            reading?.relatedRenderIds?.has(candidate.key)?'related':candidate.readingTarget?'route':'peer';
           if(leader.dataset.titleLeader!==role)leader.dataset.titleLeader=role;
           leader.style.display='block';leader.style.width=`${freeLength.toFixed(1)}px`;
           leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
         }else leader.style.display='none';
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.readingTarget?1.23:candidate.emphasized?1.05:.95;
-        const fade=focusingRoute&&candidate.readingTarget&&!active&&candidate.key!==reading?.previousRenderId ? .63 : 1;
-        const opacity=clamp(candidate.weight*opacityScale*fade,0,1).toFixed(3);
+        const onTrail=trail.has(candidate.key);
+        const fade=focusingRoute&&candidate.readingTarget&&!active&&!onTrail&&candidate.key!==reading?.previousRenderId ? .63 : 1;
+        const opacity=(clamp(candidate.weight*opacityScale*fade,0,1)*optical).toFixed(3);
+        leader.style.opacity=optical<1?String(optical):'';
         if(el.style.opacity===''||Number(el.style.opacity)!==Number(opacity))el.style.opacity=opacity;
         const foregroundBlur=authored||candidate.node.semanticLevel>0||candidate.relationEndpoint||current.focusContextRenderIds?.has(candidate.key)?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
         const filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
@@ -515,6 +553,10 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.style.whiteSpace!==wrap)el.style.whiteSpace=wrap;
         const hover=String(candidate.hovered&&!candidate.selected);
         if(el.dataset.hovered!==hover)el.dataset.hovered=hover;
+        const path=String(onTrail);
+        if(el.dataset.readingTrail!==path)el.dataset.readingTrail=path;
+        const related=String(!!reading?.relatedRenderIds?.has(candidate.key));
+        if(el.dataset.readingRelated!==related)el.dataset.readingRelated=related;
         const previous=String(candidate.key===reading?.previousRenderId);
         if(el.dataset.readingPrevious!==previous)el.dataset.readingPrevious=previous;
         const next=String(candidate.key===reading?.nextRenderId);
@@ -530,9 +572,16 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.emphasized!==isEmphasized)el.dataset.emphasized=isEmphasized;
         const relationEndpoint=String(candidate.relationEndpoint);
         if(el.dataset.relationEndpoint!==relationEndpoint)el.dataset.relationEndpoint=relationEndpoint;
+        const topic=candidate.node.topic;
+        if(topic){
+          const role=topic.parentRenderId?(topic.childCount?'branch':'leaf'):'root';
+          if(el.dataset.topic!==role)el.dataset.topic=role;
+        }else if(el.dataset.topic)delete el.dataset.topic;
         const fontSize=`${candidate.fontSize}px`;
         if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
-        const subDisplay=candidate.showSub?'block':'none';
+        const showDetail=rect.height>candidate.titleHeight&&candidate.detail;
+        if(showDetail&&sub.textContent!==showDetail)sub.textContent=showDetail;
+        const subDisplay=showDetail?'block':'none';
         if(sub.style.display!==subDisplay)sub.style.display=subDisplay;
         const zIndex=String(10+Math.round(candidate.priority));
         if(el.style.zIndex!==zIndex)el.style.zIndex=zIndex;
@@ -540,35 +589,47 @@ export function LabelLayer(props:LabelLayerProps){
       // Hide labels that were filtered out this frame (faded layers, context suppression, overlap).
       for(const [key,element] of elements){
         if(placedKeys.has(key))continue;
+        // A label can leave the viewport before its selection changes.
         if(element.el.style.display!=='none'){
+          const data=element.el.dataset;
+          data.selected=data.hovered=data.readingTrail=data.readingPrevious=data.readingRelated=data.readingNext=data.readingTarget='false';
           element.el.style.display='none';
           element.leader.style.display='none';
           element.el.dataset.visible='false';
           element.el.style.opacity='0';
         }
       }
+      for(const el of container.querySelectorAll<HTMLElement>('[data-reading-step]')){
+        const path=steps.get(el.dataset.readingStep!);
+        const cue=path&&stepDirection(path,space);
+        el.hidden=!cue;
+        if(!cue)continue;
+        occupied.add(cue.box);
+        el.style.transform=`translate(${cue.x}px,${cue.y}px) rotate(${cue.angle}rad)`;
+      }
+      for(const {el,x,y,end} of rules){
+        const width=planeRuleWidth(x,y,end,space)+'px';
+        if(el.style.getPropertyValue('--rule')!==width)el.style.setProperty('--rule',width);
+      }
       runtime.metrics.labels=visibleCount;
       current.onVisibleCount?.(visibleCount);
     };
 
-    const loop=(now:number)=>{
-      if(disposed)return;
+    const detach=props.runtime.overlays.register('titles',(now,continuous)=>{
       const interval=clamp(finite(propsRef.current.motion.labelThrottleMs,33),MIN_INTERVAL_MS,MAX_INTERVAL_MS);
-      if(now-lastUpdate>=interval){
+      if(!continuous||now-lastUpdate>=interval){
         lastUpdate=now;
         try{update();}catch{/* labels must never break the canvas */}
       }
-      frameHandle=requestAnimationFrame(loop);
-    };
-    frameHandle=requestAnimationFrame(loop);
+    });
+    props.runtime.requestFrame();
     return ()=>{
-      disposed=true;
-      cancelAnimationFrame(frameHandle);
+      detach();
       container.textContent='';
       elementsRef.current.clear();
-      signatureRef.current=null;
       propsRef.current.screenPositions.current.clear();
       propsRef.current.runtime.metrics.labels=0;
+      propsRef.current.runtime.viewportRecordCount=undefined;
     };
   },[]);
 
@@ -580,7 +641,12 @@ export function LabelLayer(props:LabelLayerProps){
     aria-hidden="true"
     style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
   >
-    {props.adapter?.readingPlanes?.map((plane,index)=>
+    {props.readingContext&&layeredReading(props.readingContext.scope)&&<>
+      {props.readingContext.trailRenderIds?.map(id=><i key={id} data-reading-step={id} hidden/>)}
+      {props.readingContext.nextRenderId&&props.readingContext.subjectRenderId&&
+        <i data-reading-step={props.readingContext.subjectRenderId} data-forward hidden/>}
+    </>}
+    {props.readingContext?.scope!=='overhead'&&props.adapter?.readingPlanes?.map((plane,index)=>
       <span className="reading-plane-title" key={plane.id} data-reading-plane={index}
         data-current={props.readingContext?.layerId===plane.id}>
         {props.adapter?.spatialConfig.layers.find(item=>item.id===plane.id)?.label}

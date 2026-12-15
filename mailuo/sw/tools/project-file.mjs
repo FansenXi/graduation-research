@@ -3,7 +3,7 @@ import {lstat,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {basename,resolve} from 'node:path';
 import {parseExactJson} from '../dist/package-io/src/index.js';
-import {createEmptyProject,convertWorkspaceToCurrentProject,decodeProject,encodeProject,migrateProjectToCurrent,replaceProjectWorkspace,validateProjectForWrite,openProjectSession,ProjectSourceChangedError,ProjectWriteError} from '../dist/project-files/src/index.js';
+import {createEmptyProject,convertWorkspaceToCurrentProject,decodeProject,encodeProject,migrateProjectToCurrent,replaceEditedProjectWorkspace,validateProjectForWrite,openProjectSession,ProjectSourceChangedError,ProjectWriteError} from '../dist/project-files/src/index.js';
 import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 import {projectFileTarget} from './project-file-io.mjs';
@@ -88,8 +88,7 @@ async function main(){
   const prepared=await prepareAnyWorkspaceBatch(project.workspace,operations,{preview:mode==='preview'});
   if(mode==='preview')return {ok:true,sourceSha256,unverifiedResources:project.unverifiedResources,changes:prepared.changes,...(prepared.blocked?{blocked:true}:{}),...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{})};
   if(prepared.blocked)throw Error('project edit is blocked by unresolved conflicts');
-  const workspaceBytes=new TextEncoder().encode(JSON.stringify(prepared.workspace));
-  const updated=await replaceProjectWorkspace(project,workspaceBytes),bytes=await encodeProject(updated);
+  const updated=await replaceEditedProjectWorkspace(project,prepared.workspace),bytes=await encodeProject(updated);
   if(mode==='save'){
     const session=await openProjectSession(inputBytes,{validate:async value=>{await validateProjectForWrite(value);},source:projectFileTarget(input)});
     await session.setDraft(bytes,0);const saved=await session.save();

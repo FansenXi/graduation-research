@@ -2,6 +2,7 @@ import type {AuthoredViewNodeDisplay,GraphSnapshot,RecordEntity,RelationEntity,V
 import {inspectAuthoredDisplay,previewNodeDisplayBatchMove,ViewEditor,type NodeDisplayMoveConflict,
   type NodeDisplayMoveOp,type NodeDisplayMovePolicy,type NodeDisplayMovePreview,type NodeDisplayMoveTransitionEffect,
   type ViewOp,type ViewSession} from '../../view-engine/src/index.js';
+import {hasFrozenJsonProof} from '../../core-model/src/json-data.js';
 import {sameValue} from './value-equality.js';
 import type {CrossViewCutPlan} from './cross-view-cut.js';
 import {analyzeSelectedDisplays} from './selection-facts.js';
@@ -29,6 +30,7 @@ export interface CutPasteStage {viewEditor:ViewEditor;command:NonNullable<CutPas
 type PendingCut={projectId:string;workspaceVersion:CutWorkspaceVersion;viewId:string;nodes:AuthoredViewNodeDisplay[];records:[string,RecordEntity][];token:object};
 type TargetInput={projectId:string;workspaceVersion:string;viewEditor:ViewEditor;graph:GraphSnapshot;targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy};
 type Plan=Omit<CutPastePreview,'token'>;
+type PasteInput=Pick<TargetInput,'projectId'|'workspaceVersion'|'viewEditor'|'graph'>&{preview:CutPastePreview};
 type PreviewState={pending:object;baselineView:ViewSession;baselineGraph:ReturnType<typeof graphBaseline>;
   targets:CutPasteTarget[];policy?:NodeDisplayMovePolicy;plan:Plan};
 type StageState={pending:object;projectId:string;view:ViewSession;graph:ReturnType<typeof graphBaseline>};
@@ -42,8 +44,21 @@ function workspaceVersion(value:unknown):asserts value is CutWorkspaceVersion{
 function graphBaseline(graph:GraphSnapshot){
   if(!graph||!Number.isSafeInteger(graph.revision)||graph.revision<0||!(graph.records instanceof Map)||
     !(graph.relations instanceof Map)||!(graph.sources instanceof Map))throw Error('a current graph snapshot is required');
-  return structuredClone({revision:graph.revision,records:[...graph.records],
-    relations:[...graph.relations],sources:[...graph.sources]});
+  // The maps remain mutable even for a frozen document. Always capture
+  // their current membership and order. Only proven frozen JSON rows can
+  // be compared by reference later, including rows outside the selection.
+  let immutable=true;
+  function entries<T>(items:ReadonlyMap<string,T>){
+    const rows:[string,T][]=[];
+    for(const [id,item] of items){
+      if(immutable&&(typeof id!=='string'||!hasFrozenJsonProof(item)))immutable=false;
+      rows.push([id,item]);
+    }
+    return rows;
+  }
+  const snapshot={revision:graph.revision,records:entries(graph.records),
+    relations:entries(graph.relations),sources:entries(graph.sources)};
+  return immutable?snapshot:structuredClone(snapshot);
 }
 function selectedNodes(view:ViewDefinition,ids:readonly string[]):AuthoredViewNodeDisplay[]{
   const inspection=inspectAuthoredDisplay(view);
@@ -153,8 +168,7 @@ export class CutClipboardController {
     return {...structuredClone(plan),token};
   }
 
-  /** Stage on a new editor; the caller publishes it and confirms only after persistence succeeds. */
-  stagePaste(input:{projectId:string;workspaceVersion:string;viewEditor:ViewEditor;graph:GraphSnapshot;preview:CutPastePreview}):CutPasteStage{
+  private recheck(input:PasteInput){
     const saved=input.preview?.token&&this.previews.get(input.preview.token);
     if(!saved||!this.pending||saved.pending!==this.pending.token)throw Error('cut preview is invalid or stale');
     workspaceVersion(input.workspaceVersion);
@@ -165,12 +179,26 @@ export class CutClipboardController {
     if(!saved.plan.canCommit||!saved.plan.command)throw Error('cut preview has unresolved conflicts');
     const fresh=this.plan({projectId:input.projectId,workspaceVersion:input.workspaceVersion,viewEditor:input.viewEditor,graph:input.graph,
       targets:saved.targets,policy:saved.policy});
-    if(!fresh.canCommit||!fresh.command||!sameValue(fresh.command,saved.plan.command))throw Error('cut preview changed or has unresolved conflicts');
+    if(saved.pending!==this.pending?.token||!fresh.canCommit||!fresh.command||!sameValue(fresh.command,saved.plan.command))throw Error('cut preview changed or has unresolved conflicts');
+    return {saved,command:fresh.command};
+  }
+
+  /** A workspace history plan already staged the whole transaction. Recheck the
+   * live policy, graph and exact move it is about to publish without creating a
+   * second editor, local undo stack or independent publication receipt. */
+  assertPreparedPaste(input:PasteInput,preparedCommand:unknown):void{
+    const {command}=this.recheck(input);
+    if(!sameValue(command,preparedCommand))throw Error('cut preview does not match the prepared command');
+  }
+
+  /** Stage on a new editor; the caller publishes it and confirms only after persistence succeeds. */
+  stagePaste(input:PasteInput):CutPasteStage{
+    const {saved,command}=this.recheck(input);
     const editor=ViewEditor.restoreSession(saved.baselineView);
-    editor.transact(fresh.command.operations,input.graph);
-    const receipt={};this.stages.set(receipt,{pending:this.pending.token,projectId:input.projectId,
+    editor.transact(command.operations,input.graph);
+    const receipt={};this.stages.set(receipt,{pending:saved.pending,projectId:input.projectId,
       view:editor.exportSession(),graph:graphBaseline(input.graph)});
-    return {viewEditor:editor,command:structuredClone(fresh.command),receipt};
+    return {viewEditor:editor,command:structuredClone(command),receipt};
   }
 
   /** Clear the mark only when the caller presents the published staged view and matching graph. */

@@ -17,6 +17,36 @@ async function initial(){
 }
 const draft=base=>({...structuredClone(base.relations[0]),roles:{...structuredClone(base.relations[0].roles),recipient:['person:c']}});
 
+test('participant planning checks every view without copying unrelated displays, and owns results',async t=>{
+  const w=await initial(),update=draft(w),display=w.views[0].authoredDisplay;
+  const other=structuredClone(w.views[0]);other.id='no-related-display';
+  other.authoredDisplay.relationDisplays=[];delete other.authoredStyles;
+  w.views.unshift(other);
+  display.nodeDisplays.push({...structuredClone(display.nodeDisplays.at(-1)),id:'alternate'});
+  const before=structuredClone(w);
+  const clone=globalThis.structuredClone,irrelevant=other.authoredDisplay;
+  let copies=0;
+  t.mock.method(globalThis,'structuredClone',value=>{
+    if(value===irrelevant||value===w||value===w.views||value===other)copies++;
+    return clone(value);
+  });
+  const pending=commands.planRelationParticipantEdit(w,update);
+  assert.equal(pending.ready,false);assert.equal(pending.impacts.length,1);
+  const {key,targets}=pending.impacts[0];
+  targets[0].position.x=999;
+  const plan=commands.planRelationParticipantEdit(w,update,{[key]:'alternate'});
+  assert.equal(plan.ready,true);assert.equal(plan.operations.length,2);
+  const value=plan.operations[1].operations[0].value;
+  assert.equal(value.relationDisplays[1].branches.find(b=>b.role==='recipient').nodeDisplayId,'alternate');
+  value.nodeDisplays.at(-1).position.x=777;
+  value.layers[0].name='changed';value.relationDisplays[0].branches[0].participantId='changed';
+  plan.operations[0].value.roles.recipient[0]='changed';
+  assert.deepEqual(w,before);assert.deepEqual(update,draft(w));
+  assert.equal(copies,0);
+  other.authoredDisplay={vendor:true};
+  assert.throws(()=>commands.planRelationParticipantEdit(w,update),/显示内容无法核验/);
+});
+
 test('two-layer automatic replacement and one atomic undo/redo',async()=>{
   const before=await initial(),untouched=structuredClone(before),update=draft(before);
   const plan=commands.planRelationParticipantEdit(before,update);assert.equal(plan.ready,true);assert.deepEqual(plan.impacts,[]);

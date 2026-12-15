@@ -72,3 +72,31 @@ test('a second pointer cancels the pending node drag before a pinch can start',(
   win.fire('pointerup',event(2,80));win.fire('pointerup',event(1,40));
   assert.deepEqual(calls,['move',['end',false]]);handle.dispose();
 });
+
+test('only a consecutive pair of nearby taps within the input-time interval requests centering',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({wheelZoomSpeed:1}),callbacks:{
+    zoom:()=>{},pan:()=>{},orbit:()=>{},interrupt:()=>{},tap:()=>calls.push('pick'),doubleTap:()=>calls.push('center')}});
+  const click=(timeStamp,x=10,release='pointerup')=>{
+    const event={target:host,pointerType:'mouse',pointerId:1,button:0,clientX:x,clientY:20,ctrlKey:false,metaKey:false,shiftKey:false,timeStamp};
+    host.fire('pointerdown',event);win.fire(release,{...event,timeStamp:timeStamp+10});
+  };
+  click(100);click(260);
+  click(400);click(950);
+  click(1000,100);
+  click(1050,100,'pointercancel');click(1100,100);
+  host.fire('wheel',{target:host,preventDefault(){},deltaMode:0,deltaY:30,clientX:100,clientY:20,timeStamp:1150});
+  click(1200,100);
+  assert.deepEqual(calls,['pick','center','pick','pick','pick','pick','pick']);
+  handle.dispose();
+});
+
+test('a drag uses the release coordinates if the browser coalesced the last movement',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>{},pan:()=>{},orbit:()=>{},interrupt:()=>{},
+    beginNodeDrag:()=>true,moveNodeDrag:p=>calls.push(p.x),endNodeDrag:commit=>calls.push(commit)}});
+  const event=x=>({target:host,pointerType:'mouse',pointerId:1,button:0,clientX:x,clientY:20});
+  host.fire('pointerdown',event(20));win.fire('pointermove',event(40));win.fire('pointerup',event(45));
+  host.fire('pointerdown',event(45));win.fire('pointerup',event(62));
+  assert.deepEqual(calls,[40,45,true,62,true]);handle.dispose();
+});

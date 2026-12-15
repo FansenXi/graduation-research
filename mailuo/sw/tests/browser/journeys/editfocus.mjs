@@ -1,3 +1,4 @@
+import {checkCanvasCount} from './canvas-count.mjs';
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}){
@@ -7,7 +8,7 @@ export async function run({page,step,button,openProject}){
   const people=button('选择「人物」',layers);
   const search=page.getByLabel('搜索知识对象');
   const canvas=page.getByRole('main');
-  const count=n=>canvas.getByText(new RegExp('^'+n+' 个可见节点')).waitFor({timeout:20000});
+  const count=n=>checkCanvasCount(page,n);
   const showLayers=()=>page.getByRole('tab',{name:'图层',exact:true}).click();
   const travel=async()=>{
     await page.getByRole('button',{name:/^前往 小事件 · 1705 年预言彗星回归/}).click();

@@ -2,7 +2,7 @@ import {Vector3,type Camera} from 'three';
 import type {SpatialNode,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
-import type {ReadingLinkSegment} from './reading-links.js';
+import type {ReadingLinkSegment,RingRole} from './reading-links.js';
 
 export const PYRAMID_LINK_STEPS=16;
 const MAX_BEND=80;
@@ -68,9 +68,11 @@ function bendFor(a:Body,b:Body,bodies:Iterable<Body>,view:Viewport,last?:number)
  * frames. Interpolating NDC depth before unprojection keeps the curved line
  * between the actual planes even for a tilted, offset perspective camera. */
 export function pyramidLinkPaths(links:readonly ReadingLinkSegment[],nodes:readonly Pick<SpatialNode,'kind'|'renderId'>[],
-  frames:ReadonlyMap<string,RuntimeNodeFrame>,camera:Camera,view:Viewport,previous?:string,
-  lastBends?:Map<string,number>):Map<string,Vec3[]>{
-  const paths=new Map<string,Vec3[]>();
+  frames:ReadonlyMap<string,RuntimeNodeFrame>,camera:Camera,view:Viewport,rings?:ReadonlyMap<string,RingRole>,
+  lastBends?:Map<string,number>):Map<ReadingLinkSegment,Vec3[]>{
+  // A shortcut from the subject and a step in the trail can end at the
+  // same display. Their chords and bend histories are independent.
+  const paths=new Map<ReadingLinkSegment,Vec3[]>();
   if(!links.length||view.width<=0||view.height<=0)return paths;
   const bodies=new Map<string,Body>(),point=new Vector3();
   for(const node of nodes){
@@ -79,14 +81,16 @@ export function pyramidLinkPaths(links:readonly ReadingLinkSegment[],nodes:reado
     if(!frame?.visible)continue;
     point.set(...frame.position).project(camera);
     if(!(point.z>=-1&&point.z<=1))continue;
-    const radius=(node.renderId===previous?visualTokens.size.previousRingPx:visualTokens.size.nodeBasePx)+CLEARANCE_PX;
+    const ring=rings?.get(node.renderId);
+    const radius=(ring==='subject'?visualTokens.size.subjectRingPx:ring?visualTokens.size.previousRingPx:visualTokens.size.nodeBasePx)+CLEARANCE_PX;
     bodies.set(node.renderId,{x:(1+point.x)*.5*view.width,y:(1-point.y)*.5*view.height,z:point.z,radius});
   }
   for(const link of links){
     const a=bodies.get(link.fromRenderId),b=bodies.get(link.toRenderId);
     if(!a||!b)continue;
-    const bend=bendFor(a,b,bodies.values(),view,lastBends?.get(link.toRenderId));
-    lastBends?.set(link.toRenderId,bend?.offset??0);
+    const key=JSON.stringify([link.fromRenderId,link.toRenderId]);
+    const bend=bendFor(a,b,bodies.values(),view,lastBends?.get(key));
+    lastBends?.set(key,bend?.offset??0);
     if(!bend)continue;
     const via:Vec3[]=[];
     for(let i=1;i<PYRAMID_LINK_STEPS;i++){
@@ -95,7 +99,7 @@ export function pyramidLinkPaths(links:readonly ReadingLinkSegment[],nodes:reado
       point.set(2*x/view.width-1,1-2*y/view.height,a.z+(b.z-a.z)*t).unproject(camera);
       via.push([point.x,point.y,point.z]);
     }
-    paths.set(link.toRenderId,via);
+    paths.set(link,via);
   }
   return paths;
 }

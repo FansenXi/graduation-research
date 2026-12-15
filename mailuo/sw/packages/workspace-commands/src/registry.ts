@@ -91,6 +91,9 @@ export const recordFusionCommand=operation('record.fuse','Preview and fuse two r
   });
 export const contextVersionRestoreCommand=operation('context.version.restore','Restore a context version with explicit, previewed fusion identity mappings.',
   ['contextId','version','timestamp'],{contextId:identifier,version,timestamp:{type:'string'},expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
+export const schemaTypeRemovalCommand=operation('schema.type.remove',
+  'Remove one unused record or relation type after checking all V3 workspace references.',
+  ['target','id','expectedVersion'],{target:{enum:['record','relation']},id:identifier,expectedVersion:version,clearCanvasDefault:{type:'boolean'}});
 export const recordSeparationCommand=operation('record.separation.set','Remember or restore similarity suggestions for an unordered pair of records.',
   ['recordIds','separate'],{recordIds:{type:'array',minItems:2,maxItems:2,items:identifier,uniqueItems:true},separate:{type:'boolean'}});
 export const nodeDeletionBatchCommand=operation('record.delete-linked.batch',
@@ -155,12 +158,19 @@ export const viewCommandRegistry={
       type:{const:'node-display.move'},id:identifier,targetLayerId:identifier,x:{type:'number'},y:{type:'number'},expectedEntityId:identifier,
       duplicate:{const:'keep-both'},removeTransitions:{type:'array',items:identifier,uniqueItems:true}}}},
   }),
+  'layer.visibility.set':operation('layer.visibility.set','Show or hide an existing layer in this view.', ['id','visible'],{id:identifier,visible:{type:'boolean'}}),
   'layer.move':operation('layer.move','Move a layer to a zero-based position in this view.', ['id','index'],{id:identifier,index:revision}),
   'layer.depth.set':operation('layer.depth.set','Set a layer depth in world units in a validated V3 workspace.', ['id','depth'],{id:identifier,depth:{type:'number'}}),
   'layer.remove':operation('layer.remove','Remove a layer and its displays, including branches that reference its node displays. Shared records and relations remain.', ['id'],{id:identifier}),
   'view.setting':operation('view.setting','Set a property on the view.', ['key','value'],{
     key:{...identifier,not:{enum:['id','positions','__proto__']}},value:{},
   }),
+};
+export const viewCollectionCommands={
+  'view.create':operation('view.create','Create an empty view with one editable layer.', ['viewId','label'],{viewId:identifier,label:identifier}),
+  'view.copy':operation('view.copy','Duplicate the layout of a view while sharing its graph.', ['viewId','sourceViewId','label'],{viewId:identifier,sourceViewId:identifier,label:identifier}),
+  'view.rename':operation('view.rename','Rename one view without changing its identity.', ['viewId','label'],{viewId:identifier,label:identifier}),
+  'view.delete':operation('view.delete','Remove one view and its local displays while keeping all records and relations.', ['viewId'],{viewId:identifier}),
 };
 export const viewEditCommand=operation('view.edit','Apply an ordered list of edits to an existing view or the implicit default view.', ['viewId','operations'],{
   viewId:identifier,
@@ -222,3 +232,24 @@ export const contextUpsertCommand=operation(
 export function hasCommand<T extends object>(registry:T,type:unknown):type is keyof T{
   return typeof type==='string'&&Object.hasOwn(registry,type);
 }
+
+const topicBase={viewId:identifier,displayId:identifier};
+const parentId={anyOf:[identifier,{type:'null'}]};
+const topicCommand=operation('topic.edit','Edit the hierarchy of displays in one authored view.', ['viewId','displayId','action'],{
+  ...topicBase,action:{enum:['child','sibling','parent','collapse']},name:identifier,recordId:identifier,nodeId:identifier,
+  typeId:identifier,parentId,collapsed:{type:'boolean'},
+});
+export const topicCommands={
+  'topic.edit':{...topicCommand,input:{...topicCommand.input,oneOf:[
+    operation('topic.edit','',['action','name','recordId','nodeId','typeId'],{...topicBase,action:{enum:['child','sibling']},
+      name:identifier,recordId:identifier,nodeId:identifier,typeId:identifier}).input,
+    operation('topic.edit','',['action','parentId'],{...topicBase,action:{const:'parent'},parentId}).input,
+    operation('topic.edit','',['action','collapsed'],{...topicBase,action:{const:'collapse'},collapsed:{type:'boolean'}}).input,
+  ]}},
+  'branch.copy':operation('branch.copy','Copy selected displays as independent records or shared references, resolving partial relations.',
+    ['viewId','displayIds','mode','seed','decisions'],{
+      viewId:identifier,displayIds:{type:'array',minItems:1,uniqueItems:true,items:identifier},
+      mode:{enum:['duplicate','reference']},seed:identifier,parentId,
+      decisions:{type:'object',additionalProperties:{enum:['keep','skip']}},
+    }),
+};

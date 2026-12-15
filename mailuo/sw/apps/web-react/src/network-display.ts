@@ -34,10 +34,11 @@ type BranchTarget={displayId:string;participantId:string};
 /** A direct link has two pick segments. At their shared hub neither role was specifically chosen.
  * Never infer this from coordinates or relation ID alone: views can contain multiple appearances. */
 export function sharedDirectHit(lines:readonly RelationLineHit[],branchFor:(id:string)=>BranchTarget|undefined,
-  isDirect:(id:string)=>boolean):string|undefined {
+  isDirect:(id:string)=>boolean):{relationId:string;displayId:string}|undefined {
   if(lines.length!==2)return;
   const [a,b]=lines;
   if(a.relationId!==b.relationId||!isDirect(a.relationId))return;
   const left=branchFor(a.renderId),right=branchFor(b.renderId);
-  if(left&&right&&left.displayId===right.displayId&&left.participantId!==right.participantId)return a.relationId;
+  if(left&&right&&left.displayId===right.displayId&&left.participantId!==right.participantId)
+    return {relationId:a.relationId,displayId:left.displayId};
 }

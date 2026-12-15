@@ -57,3 +57,33 @@ test('named checkpoint forks the selected revision with its attachments and pres
   assert.equal(output.manifest.name,saved.name);assert.deepEqual(output.workspace,firstDraft);
   assert.deepEqual(output.resources.get('attachments/页.bin'),attachment);assert.equal((await store.inspect()).record.serialized,history);
 });
+
+test('the shelf and a one-checkpoint comparison never request copies of unrelated checkpoint workspaces',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-checkpoint-read-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
+  const store=createNodeWorkspaceHistoryStore(join(root,'history'),{compactHistory:true});
+  const project={manifest:{projectId:'checkpoint-reader'},workspace,unverifiedResources:[]};
+  await createWorkspaceHistoryApi(store).startWorkspaceSession(project.manifest.projectId,workspace);
+  const requests=[];
+  const reader=createProjectCheckpoints({project,store:{...store,
+    inspect(){assert.fail('requested a copy of the entire checkpoint catalog');},
+    inspectCheckpoint(id){requests.push(id);return store.inspectCheckpoint(id);},
+  }});
+  const save=n=>reader.create({requestId:'read-'+n,name:'保存 '+n,expectedRevision:0});
+  const first=await save(1),last=await save(2);
+  const list=await reader.list();
+  assert.deepEqual(list,[last,first]);assert.deepEqual(requests,[]);
+  list[0].name='edited copy';
+  assert.deepEqual(await reader.preview({id:last.id,expectedRevision:0}),{id:last.id,revision:0,snapshot:last,changes:[]});
+  assert.deepEqual(requests,[last.id]);
+  const selected=await store.inspectCheckpoint(last.id);
+  selected.checkpoint.workspace.records.pop();
+  assert.deepEqual((await store.inspectCheckpoint(first.id)).checkpoint.workspace,workspace);
+  assert.deepEqual((await store.inspectCheckpoint(last.id)).checkpoint.workspace,workspace);
+  const wrong=createProjectCheckpoints({store,project,documentId:'foreign'});
+  await assert.rejects(wrong.list(),/不属于/);
+  await assert.rejects(wrong.preview({expectedRevision:0,id:last.id}),/不属于/);
+  await assert.rejects(reader.preview({expectedRevision:1,id:'unknown'}),/重新预览/);
+  await assert.rejects(reader.preview({expectedRevision:0,id:'unknown'}),/找不到/);
+});

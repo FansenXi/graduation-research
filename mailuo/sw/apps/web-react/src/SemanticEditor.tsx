@@ -3,6 +3,8 @@ import type {FieldDefinition,GraphSnapshot,RelationEntity,RelationSemantic,Relat
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 import {directPair,initialRoleIndex,roleAssignments,semanticValue} from './relation-semantic-form';
 import {disambiguateOptions} from './ReferenceSelect';
+import {createEditActivity} from './edit-activity';
+import {EditButton,useEditPending} from './EditButton';
 import './semantics.css';
 
 export type SemanticDraft={
@@ -45,7 +47,8 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const [typeId,setTypeId]=useState(initial);
   const [inputs,setInputs]=useState<Record<string,Record<string,string>>>({});
   const [directions,setDirections]=useState<Record<string,number>>({});
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [activity]=useState(createEditActivity),[error,setError]=useState('');
+  const busy=useEditPending(activity);
   const [discard,setDiscard]=useState(false);
   const publish=typeId===newId;
   const choice=publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
@@ -57,7 +60,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
-    if(busy)return;
+    if(activity.pending())return;
     if(!discard&&(titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
     onCancel();
   };
@@ -68,14 +71,14 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const roleError=!start.trim()||!end.trim()||start.trim()===end.trim()?'请填写两个不同的角色名称。':'';
   const typeError=checkType&&publish&&(titleError||roleError);
   async function submit(){
-    if(busy)return;
-    setError('');
+    if(activity.pending())return;
     if(publish&&(titleError||roleError)){
+      setError('');
       setCheckType(true);
       (titleError?titleField:startField).current?.focus();
       return;
     }
-    setBusy(true);
+    const release=activity.acquire();if(!release)return;
     try{
       if(remove&&item){await onSave(item);return;}
       if(!type||!roles)throw Error('请选择符合这两个节点类型的角色组合。');
@@ -86,7 +89,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       await onSave(semanticValue(type,roles,fields,item),publish?type:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
-    }finally{setBusy(false);}
+    }finally{release();}
   }
   return <dialog className="semantic-dialog semantic-editor" ref={dialog} role="dialog" aria-label={title}
     onKeyDown={event=>event.stopPropagation()} onCancel={event=>{event.preventDefault();cancel();}}>
@@ -127,10 +130,11 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
         })}
       </fieldset>}
     </div>
-    {(typeError||error)&&<p role="alert">{typeError||error}</p>}
+    {/* Keep the retry button under the pointer while the previous error clears. */}
+    {(typeError||error)&&<p role="alert" style={busy?{visibility:'hidden'}:undefined}>{typeError||error}</p>}
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
       <footer><button type="button" disabled={busy} onClick={cancel}>取消</button>
-        <button type="button" className={remove?'destructive-action':'primary'} disabled={busy||(!remove&&!roles)} onClick={()=>void submit()}>
-          {busy?'处理中…':remove?'确认移除':'保存语义'}</button></footer>}
+        <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={!remove&&!roles} onAction={submit}>
+          {remove?'确认移除':'保存语义'}</EditButton></footer>}
   </dialog>;
 }

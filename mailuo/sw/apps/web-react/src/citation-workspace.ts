@@ -1,6 +1,6 @@
 import {parseCitations, parseSourceVersions, sourceVersionMap, type CitationEntity, type CitationLocator, type SourceVersionEntity} from '../../../packages/citation-engine/src/index.js';
 import type {GraphSnapshot} from '../../../packages/core-model/src/index.js';
-import type {Workspace} from './workspace.js';
+import {readExchange,type Workspace} from './workspace.js';
 
 export type CitationEdit =
   | {type: 'source.version.upsert'; value: SourceVersionEntity}
@@ -10,8 +10,9 @@ export type CitationEdit =
 export function readWorkspaceCitations(exchange: Workspace['exchangeState'] | undefined, graph: GraphSnapshot) {
   if (!exchange) return undefined;
   try {
-    const versions = parseSourceVersions(exchange.raw.sourceVersions ?? []);
-    const citations = parseCitations(exchange.raw.citations ?? []);
+    const document=readExchange(exchange);
+    const versions = parseSourceVersions(document.sourceVersions ?? []);
+    const citations = parseCitations(document.citations ?? []);
     return {evidence: {
       sources: graph.sources,
       sourceVersions: sourceVersionMap(versions),

@@ -5,7 +5,7 @@ import {mkdtemp,readFile,readdir,realpath,rmdir,unlink,writeFile} from 'node:fs/
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ViewEditor,diagnoseAuthoredStyleTargets,inspectAuthoredStyles} from '../../dist/view-engine/src/index.js';
+import {ViewEditor,diagnoseAuthoredStyleTargets,inspectAuthoredStyles,inspectAuthoredStyleTargets} from '../../dist/view-engine/src/index.js';
 import {importPack,exportPackArchive,importPackArchive} from '../../dist/package-io/src/index.js';
 import {executeViewBatch,prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {colorAtLightness,prepareAuthoredStyles} from '../../dist/presentation-engine/src/index.js';
@@ -56,6 +56,65 @@ const ready=(input=view,snapshot=graph,options)=>{
   const result=prepareAuthoredStyles(input,snapshot,options);assert.equal(result.status,'ready');return result;
 };
 const edge=(resolver,displayId='display:letter:letters',branchId='sender')=>resolver.resolveEdge({displayId,branchId});
+
+test('a prepared style retains only stable display references while inspectors keep the complete detached extension',()=>{
+  const input=clone(view),display=input.authoredDisplay.relationDisplays[0],branch=display.branches[0];
+  const originalId=display.id,branchId=branch.id;
+  branch.extra={items:new Set(['author'])};
+  const inspection=inspectAuthoredStyleTargets(input,input.authoredStyles,graph);
+  const inspected=inspection.displays.get(originalId);
+  let copied=0,prepared;
+  globalThis.structuredClone=(value,options)=>{
+    if(value===input.authoredDisplay)copied++;
+    return clone(value,options);
+  };
+  try{
+    prepared=ready(input);
+    assert.deepEqual(diagnoseAuthoredStyleTargets(input,input.authoredStyles,graph),inspection.issues);
+  }finally{globalThis.structuredClone=clone;}
+  branch.extra.items.clear();
+  display.layerId='changed';display.relationId='removed';branch.role='retired';branch.id='other';
+  input.authoredDisplay.nodeDisplays[0].entityId='replaced';
+  assert.deepEqual(inspected.branches[0].extra.items,new Set(['author']));
+  assert.deepEqual(edge(prepared,originalId,branchId),edge(ready(),originalId,branchId));
+  assert.equal(prepared.resolveNode({nodeDisplayId:'node:a:letters',stage:'overview'}).entityId,'person:a');
+  assert.equal(copied,0);
+});
+
+test('style preparation isolates live fields and direction roles without copying the two complete entity maps',()=>{
+  const input=clone(view),snapshot=clone(graph);
+  const record=snapshot.records.get('person:a'),relation=snapshot.relations.get('relation:letter');
+  record.fields.measure={unit:'kg',value:14};
+  Object.defineProperty(record.fields,'__proto__',{value:false,enumerable:true,writable:true});
+  input.authoredStyles.node.rules.push({id:'mark',priority:2,match:{field:{fieldId:'__proto__',equals:false}},
+    style:{fill:'#117766',labels:{selected:{fields:[{fieldId:'measure'}]}}}});
+  input.authoredStyles.edge.displays[0].branches[0].style.widthPx={
+    fieldId:'weight',domain:[0,5],rangePx:[1,6],fallback:2};
+  relation.fields.weight=3;
+  const schema={recordTypes:[{id:record.typeId,fields:[{id:'measure',dataType:'quantity'}]}]};
+  let full=0,prepared;
+  globalThis.structuredClone=(value,options)=>{
+    if(value===snapshot.records||value===snapshot.relations)full++;
+    return clone(value,options);
+  };
+  try{prepared=ready(input,snapshot,{schema});}finally{globalThis.structuredClone=clone;}
+  record.fields.measure.value=100;
+  record.fields.__proto__=true;
+  relation.fields.weight=0;
+  relation.roles.sender.length=0;
+  snapshot.records.delete('person:b');
+  snapshot.relations.clear();
+  const node=prepared.resolveNode({nodeDisplayId:'node:b:letters',stage:'selected'});
+  assert.equal(node.status,'resolved');
+  const selected=prepared.resolveNode({nodeDisplayId:'node:a:people',stage:'selected'});
+  assert.equal(selected.label.text,'14 kg');
+  assert.equal(selected.style.fill,'#117766');
+  const sender=edge(prepared);
+  assert.equal(sender.style.widthPx,4);
+  assert.deepEqual(sender.direction.from,['person:a']);
+  assert.deepEqual(sender.direction.to,['person:b']);
+  assert.equal(full,0);
+});
 
 test('standalone style example applies to the two-layer fixture',async()=>{
   const example=JSON.parse(await readFile(new URL('../fixtures/authored-styles-example.json',import.meta.url),'utf8'));

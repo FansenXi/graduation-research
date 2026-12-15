@@ -139,13 +139,13 @@ async function main(){
     const fileBytes=Buffer.from(await active.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
     assert.equal((await codec.decodeProject(fileBytes)).workspace.records[0].fields.name,'页面修改');
     const backupDownload=active.waitForEvent('download');
-    await active.getByRole('button',{name:'下载最近保留的备份',exact:true}).click();
+    await active.getByRole('button',{name:'下载写回前的备份',exact:true}).click();
     assert.deepEqual(await fs.readFile(await (await backupDownload).path()),project);
     await active.getByRole('button',{name:'修改对象名称'}).click();
     await active.getByText('有未保存修改',{exact:true}).waitFor();
     await active.evaluate(async bytes=>{const stream=await window.testProjectHandle.createWritable();await stream.write(Uint8Array.from(bytes));await stream.close();},Array.from(project));
     await active.getByRole('button',{name:'保存项目',exact:true}).click();
-    await active.getByText(/源文件已被其他程序修改/).waitFor();
+    await active.getByText(/原文件已被其他程序修改/).waitFor();
     if(process.env.MAILUO_PROJECT_UI_EVIDENCE)await active.screenshot({path:path.join(process.env.MAILUO_PROJECT_UI_EVIDENCE,'save-conflict.png')});
     assert.equal(await active.getByLabel('当前对象').textContent(),'再次修改');
     assert.deepEqual(Buffer.from(await active.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer())))),project);
@@ -157,7 +157,7 @@ async function main(){
       }finally{db.close();}
     },'/@fs/'+path.join(root,'packages/project-files/src/index.ts').replaceAll('\\','/'));
     assert.deepEqual(recovered,{dirty:true,name:'再次修改'});
-    assert.equal(await active.getByRole('button',{name:'下载最近保留的备份',exact:true}).isVisible(),true);
+    assert.equal(await active.getByRole('button',{name:'下载写回前的备份',exact:true}).isVisible(),true);
     await picked.context.close();
     const uncertain=await pageWithPicker(true),uncertainPage=uncertain.page;
     await uncertainPage.evaluate(async()=>{
@@ -177,7 +177,7 @@ async function main(){
     const uncertainFile=Buffer.from(await uncertainPage.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
     assert.equal((await codec.decodeProject(uncertainFile)).workspace.records[0].fields.name,'页面修改');
     const uncertainBackup=uncertainPage.waitForEvent('download');
-    await uncertainPage.getByRole('button',{name:'下载最近保留的备份',exact:true}).click();
+    await uncertainPage.getByRole('button',{name:'下载写回前的备份',exact:true}).click();
     assert.deepEqual(await fs.readFile(await (await uncertainBackup).path()),project);
     await uncertain.context.close();
     const changing=await pageWithPicker(true),changingPage=changing.page;

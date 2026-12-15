@@ -150,7 +150,7 @@ async function verifyNamedSnapshot(page,sourceFile){
   const restored=await (await opened).json();
   assert.deepEqual(restored.workspace,modified);
   assert.notEqual(restored.sessionId,new URL(sourceUrl).searchParams.get('project-session'));
-  const link=menu.getByRole('link',{name:'打开恢复的工作区（新标签页）'});
+  const link=menu.getByRole('link',{name:'打开导入的工作区（新标签页）'});
   assert.equal(new URL(await link.getAttribute('href'),origin).searchParams.get('project-session'),restored.sessionId);
 
   // Each compressed member is valid; the service must detect a changed attachment

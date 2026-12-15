@@ -363,3 +363,31 @@ test('one command works through CLI and store concurrency without partial public
     assert.ok(basename(actual).startsWith('mailuo-cut-paste-'));await rm(actual,{recursive:true,force:true});
   }
 });
+
+test('staging detects changed map membership and order even when every row is frozen',async()=>{
+  const {assertFrozenJsonData}=await import('../../dist/core-model/src/json-data.js');
+  const freeze=value=>{
+    if(value&&typeof value==='object'&&!Object.isFrozen(value)){Object.values(value).forEach(freeze);Object.freeze(value);}
+    return value;
+  };
+  const s=setup({withRelations:false}),clipboard=controller();
+  for(const map of [s.graph.records,s.graph.relations,s.graph.sources])for(const value of map.values())assertFrozenJsonData(freeze(value));
+  cut(clipboard,s);
+  const plan=preview(clipboard,s,targets);
+  const stage=()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan});
+  const original=[...s.graph.records];
+  assert.ok(original.length>1);
+  const [id,row]=original[0];
+  s.graph.records.delete(id);s.graph.records.set(id,row);
+  assert.throws(stage,/stale/);
+  s.graph.records.clear();
+  for(const [id,row] of original)s.graph.records.set(id,row);
+  const extra={...row,id:'extra'};
+  assertFrozenJsonData(freeze(extra));s.graph.records.set(extra.id,extra);
+  assert.throws(stage,/stale/);
+  s.graph.records.delete(extra.id);
+  const result=stage();
+  s.graph.sources.clear();
+  assert.throws(()=>clipboard.confirmPaste({projectId,workspaceVersion,viewEditor:result.viewEditor,graph:s.graph,receipt:result.receipt}),/match/);
+  assert.ok(clipboard.selection);
+});

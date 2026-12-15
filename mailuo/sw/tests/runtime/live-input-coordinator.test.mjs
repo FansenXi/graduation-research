@@ -93,3 +93,143 @@ test('a field-scoped input keeps unrelated changes and rejects a real conflict',
   assert.throws(()=>mergeLiveInput(base,desired,conflict,equal),/字段已被修改/);
   assert.deepEqual(mergeLiveInput(base,desired,{...current,sections:desired.sections},equal),{sections:desired.sections,note:'other'});
 });
+
+test('a burst of forty field values keeps only the in-flight and final writes, then releases the focus',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('project','record','person','name');
+  const calls=[],promises=[];
+  const hold=Promise.withResolvers();
+  for(let i=1;i<=40;i++){
+    const receipt=inputs.accept(field,'focus','x'.repeat(i));
+    inputs.captureBaseline(receipt,{name:'before'});
+    promises.push(inputs.scheduleLatest(receipt,async()=>{
+      calls.push(i);
+      if(i===1)await hold.promise;
+      assert.deepEqual(inputs.captureBaseline(receipt,{}),{name:'before'});
+      inputs.settle(receipt,'applied');
+    }));
+  }
+  inputs.close('focus');
+  assert.equal(inputs.latest(field).value.length,40);
+  assert.deepEqual(calls,[1]);
+  hold.resolve();
+  await Promise.all(promises);
+  assert.deepEqual(calls,[1,40]);
+  assert.equal(inputs.group('focus'),undefined);
+  assert.equal(inputs.hasUnprocessed('project'),false);
+});
+
+test('compaction preserves other fields, explicit commands, focus boundaries and final validation errors',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('project','source','book','title'),calls=[];
+  const hold=Promise.withResolvers();
+  const queue=(value,group='a',other=field,method='scheduleLatest')=>{
+    const r=inputs.accept(other,group,value);
+    return inputs[method](r,async()=>{
+      calls.push(value);
+      await hold.promise;
+      if(value===''){inputs.settle(r,'failed');throw new LiveInputValidationError('required');}
+      inputs.settle(r,'applied');
+    });
+  };
+  const jobs=[queue('A'),queue('AB'),queue('other','b',target('project','record','book','title')),
+    queue('ABC'),queue('command','a',field,'schedule'),queue('ABCD'),queue('next focus','c'),queue('','d')];
+  hold.resolve();
+  await assert.rejects(Promise.all(jobs),/required/);
+  assert.deepEqual(calls,['A','AB','other','ABC','command','ABCD','next focus','']);
+  assert.equal(inputs.latest(field).value,'');
+  assert.equal(inputs.state(field),'failed');
+});
+
+test('an uncertain first write stops a compacted focus until the receipt is reconciled',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('project','relation','work','name'),calls=[];
+  const unknown=Object.assign(Error('check publication'),{name:'ProjectEditOutcomeError'});
+  const jobs=['1','12','123'].map(value=>{
+    const r=inputs.accept(field,'focus',value);
+    return inputs.scheduleLatest(r,async()=>{
+      calls.push(value);
+      if(value==='1')throw unknown;
+      inputs.settle(r,'applied');
+    });
+  });
+  const results=await Promise.allSettled(jobs);
+  assert.deepEqual(results.map(item=>item.status),['rejected','fulfilled','rejected']);
+  assert.deepEqual(calls,['1']);
+  const first=inputs.uncertain('project');
+  assert.equal(first.value,'1');
+  inputs.settle(first,'applied');inputs.resume('project',first,'committed');
+  await inputs.idle();
+  assert.deepEqual(calls,['1','123']);
+});
+
+test('panel state and rebased history aliases live through recovery, then release on the final settlement',()=>{
+  const inputs=new LiveInputCoordinator(),entries=new Map();
+  const field=target('project','context','topic','heading');
+  for(let i=0;i<100;i++){
+    const group='focus-'+i;
+    const r=inputs.accept(field,group,'new'),doc={base:'old'};
+    inputs.bindFocus(group,entries,group,doc);
+    inputs.bindFocus(group,entries,'alias-'+i,doc);
+    inputs.close(group);
+    assert.equal(entries.size,2);
+    inputs.settle(r,'unknown');
+    assert.equal(entries.get(group),doc);
+    inputs.settle(r,'applied');
+    assert.equal(entries.size,0);
+    inputs.bindFocus(group,entries,group,doc);
+    assert.equal(entries.size,0);
+  }
+});
+
+test('a definite rejection leaves the final compacted text retryable, including after blur',async()=>{
+  const input=new LiveInputCoordinator(),field=target('project','record','book','title');
+  const hold=Promise.withResolvers(),calls=[],jobs=[];
+  for(const value of ['E','Eq','Equ','Equipment']){
+    const receipt=input.accept(field,'focus',value);
+    jobs.push(input.scheduleLatest(receipt,async()=>{
+      calls.push(value);
+      if(value==='E'){await hold.promise;throw Error('写入已拒绝');}
+      input.settle(receipt,'applied');
+    },()=>input.settle(receipt,'failed')));
+  }
+  input.close('focus');
+  hold.resolve();
+  const outcomes=await Promise.allSettled(jobs);
+  assert.deepEqual(calls,['E']);
+  assert.deepEqual(outcomes.map(item=>item.status),['rejected','fulfilled','fulfilled','rejected']);
+  assert.match(outcomes.at(-1).reason.message,/写入已拒绝/);
+  const retry=input.latest(field);
+  assert.equal(retry.value,'Equipment');
+  assert.equal(input.canRetryScheduled(retry),true);
+  assert.equal(input.retryScheduled(retry),true);
+  await input.idle();
+  assert.deepEqual(calls,['E','Equipment']);
+  assert.equal(input.pending('project').length,0);
+  assert.equal(input.group('focus'),undefined);
+});
+
+test('correcting an invalid intermediate value can complete without an artificial earlier-input failure',async()=>{
+  const input=new LiveInputCoordinator(),field=target('project','record','book','title');
+  const hold=Promise.withResolvers(),empty=input.accept(field,'focus','');
+  const invalid=input.scheduleLatest(empty,async()=>{await hold.promise;throw new LiveInputValidationError('required');},
+    ()=>input.settle(empty,'failed'));
+  const valid=input.accept(field,'focus','ok');
+  const saved=input.scheduleLatest(valid,async()=>input.settle(valid,'applied'));
+  hold.resolve();
+  const result=await Promise.allSettled([invalid,saved]);
+  assert.deepEqual(result.map(it=>it.status),['rejected','fulfilled']);
+  assert.equal(input.pending('project').length,0);
+});
+
+test('a different focus stays blocked by a failed write and reports the original reason',async()=>{
+  const input=new LiveInputCoordinator(),field=target('project','record','book','title');
+  const hold=Promise.withResolvers(),first=input.accept(field,'one','A');
+  const earlier=input.scheduleLatest(first,async()=>{await hold.promise;throw Error('文档已只读');},
+    ()=>input.settle(first,'failed'));
+  input.close('one');
+  const second=input.accept(field,'two','AB');
+  const later=input.scheduleLatest(second,async()=>assert.fail('blocked focus must not write'));
+  hold.resolve();
+  const result=await Promise.allSettled([earlier,later]);
+  assert.match(result[1].reason.message,/较早.*文档已只读/);
+  assert.equal(input.canRetryScheduled(first),true);
+  assert.equal(input.canRetryScheduled(second),false);
+});

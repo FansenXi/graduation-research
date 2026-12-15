@@ -1,4 +1,4 @@
-import {readFieldSources} from '../../core-model/src/field-sources.js';
+import {isFieldSources} from '../../core-model/src/field-sources.js';
 import {readFusionAliases} from './fusion-alias.js';
 import {readRecordSeparation} from './record-separation.js';
 export type IdentityDomain='record'|'relation'|'relation-type'|'source'|'citation'|'view'|'layer'|'node-display'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule'|'other';
@@ -53,7 +53,7 @@ function knownPath(path:string[],isKey:boolean):boolean{
     if(p[2]==='authoredDisplay'){
       if(p.length===4&&one(p[3],['format','version']))return true;
       if(one(p[3],['layers','nodeDisplays','relationDisplays','transitions'])&&n(p[4])){
-        if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
+        if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed','mailuoParentDisplayId','mailuoCollapsed']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
         if(p[3]==='nodeDisplays'&&p[5]==='position'&&(p.length===6&&isKey||p.length===7&&one(p[6],['x','y'])))return true;
         if(p[3]==='relationDisplays'&&p[5]==='branches'&&n(p[6])&&p.length===8&&one(p[7],['id','role','participantId','nodeDisplayId']))return true;
         if(p[3]==='layers'&&p[5]==='mailuoLayerDepth'&&p.length===7&&one(p[6],['format','version','depth']))return true;
@@ -148,30 +148,53 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
   const view=p[0]==='views'&&num(p[1])?list(workspace.views)[Number(p[1])]:undefined,viewId=typeof view?.id==='string'?view.id:undefined;
   if(view&&p.length>3&&p[2]==='authoredDisplay'&&(!obj(view.authoredDisplay)||view.authoredDisplay.format!=='mailuo-authored-display'||view.authoredDisplay.version!==1))return opaque;
   if(view&&p.length>3&&p[2]==='authoredStyles'&&(!obj(view.authoredStyles)||view.authoredStyles.format!=='mailuo-authored-styles'||view.authoredStyles.version!==1))return opaque;
-  // An exact declared field name is schema, not a reference; array primitives
-  // are values, while objects nested in arrays retain their opaque content.
-  if(one(p[0],['records','relations'])&&num(p[1])&&p[2]==='fields'&&p.length>=4){
-    const owner=list(workspace[p[0]!])[Number(p[1])],types=list(workspace.schema?.[p[0]==='records'?'recordTypes':'relationTypes']),type=types.find(x=>x?.id===owner?.typeId),field=list(type?.fields).find(x=>x?.id===p[3]);
+  // Interpret the fields on each semantic with its own schema. Do not
+  // propagate the primary relation's role names to the other semantics.
+  const declaredField=(owner:Obj,type:Obj,parts:string[]):IdentityOccurrence=>{
+    const field=list(type?.fields).find(x=>x?.id===parts[0]);
     if(field){
-      if(p.length===4){if(isKey)return value;if(field.dataType==='record-reference')return result('reference','record');if(field.dataType==='source-reference')return result('reference','source');
+      if(parts.length===1){if(isKey)return value;if(field.dataType==='record-reference')return result('reference','record');if(field.dataType==='source-reference')return result('reference','source');
         if(one(field.dataType,['string','text','enum']))return value;}
-      if(p.length===5&&(field.dataType==='quantity'&&one(p[4],['value','unit'])||field.dataType==='date-range'&&one(p[4],['start','end'])))return value;
-      if(p.length>4&&one(field.dataType,['array','source-reference-list'])){
-        let item=owner?.fields?.[p[3]!],arrayOnly=true;for(const part of p.slice(4)){if(!Array.isArray(item)||!num(part)){arrayOnly=false;break;}item=item[Number(part)];}
+      if(parts.length===2&&(field.dataType==='quantity'&&one(parts[1],['value','unit'])||field.dataType==='date-range'&&one(parts[1],['start','end'])))return value;
+      if(parts.length>1&&one(field.dataType,['array','source-reference-list'])){
+        let item=owner?.fields?.[parts[0]!],arrayOnly=true;for(const part of parts.slice(1)){if(!Array.isArray(item)||!num(part)){arrayOnly=false;break;}item=item[Number(part)];}
         if(arrayOnly&&!isKey&&(item===null||typeof item!=='object'))return field.dataType==='source-reference-list'?result('reference','source'):value;
       }
     }
+    return opaque;
+  };
+  if(one(p[0],['records','relations'])&&num(p[1])&&p[2]==='fields'&&p.length>=4){
+    const owner=list(workspace[p[0]!])[Number(p[1])],types=list(workspace.schema?.[p[0]==='records'?'recordTypes':'relationTypes']);
+    return declaredField(owner,types.find(x=>x?.id===owner?.typeId),p.slice(3));
+  }
+  if(p[0]==='relations'&&num(p[1])&&p[2]==='mailuoSemantics'&&p[3]==='items'&&num(p[4])){
+    const collection=list(workspace.relations)[Number(p[1])]?.mailuoSemantics;
+    if(!obj(collection)||collection.format!=='mailuo-relation-semantics'||collection.version!==1)return opaque;
+    const item=list(collection.items)[Number(p[4])];
+    if(!obj(item)||typeof item.id!=='string'||!item.id.trim()||typeof item.relationTypeId!=='string')return opaque;
+    const type=list(workspace.schema?.relationTypes).find(t=>t?.id===item.relationTypeId);
+    if(!type)return opaque;
+    if(p[5]==='roles'&&p[6]&&obj(type.roles)&&Object.hasOwn(type.roles,p[6])&&obj(item.roles)){
+      const ids=item.roles[p[6]];
+      if(!Array.isArray(ids)||!ids.every(id=>typeof id==='string'&&id.trim()))return opaque;
+      if(isKey&&p.length===7)return value;
+      if(!isKey&&p.length===8&&num(p[7]))return result('reference','record');
+    }
+    if(p[5]==='fields'&&p.length>=7&&obj(item.fields))return declaredField(item,type,p.slice(6));
+    if(!isKey&&p[5]==='sourceIds'&&Array.isArray(item.sourceIds)&&p.length===7&&num(p[6]))return result('reference','source');
+    if(!isKey&&p.length===6&&p[5]==='relationTypeId')return result('reference','relation-type');
+    return opaque;
   }
   if(p[0]==='records'&&num(p[1])&&p[2]==='mailuoFieldSources'&&p[3]==='fields'&&num(p[4])){
     const record=list(workspace.records)[Number(p[1])],type=list(workspace.schema?.recordTypes).find(x=>x?.id===record?.typeId);
-    if(type&&readFieldSources(record.mailuoFieldSources,type.fields)){
+    if(type&&isFieldSources(record.mailuoFieldSources,type.fields)){
       if(p.length===6&&p[5]==='fieldId'||isKey&&p.length===6&&p[5]==='sourceIds')return value;
       if(!isKey&&p.length===7&&p[5]==='sourceIds'&&num(p[6]))return result('reference','source');
     }
   }
   if(p[0]==='records'&&num(p[1])&&p[2]==='mailuoFieldSources'&&p.length===4&&one(p[3],['format','version','fields'])&&(isKey||p[3]!=='fields')){
     const record=list(workspace.records)[Number(p[1])],type=list(workspace.schema?.recordTypes).find(x=>x?.id===record?.typeId);
-    if(type&&readFieldSources(record.mailuoFieldSources,type.fields))return value;
+    if(type&&isFieldSources(record.mailuoFieldSources,type.fields))return value;
   }
   if(p[0]==='relations'&&num(p[1])&&p[2]==='mailuoRelationCompletion'&&p[3]==='missing'&&num(p[4])&&p.length===6&&p[5]==='role'&&!isKey)return value;
   if(p[0]==='relations'&&num(p[1])&&p[2]==='mailuoRelationCompletion'&&obj(list(workspace.relations)[Number(p[1])]?.mailuoRelationCompletion)&&
@@ -234,6 +257,7 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
       if(p.length===6&&!isKey){
         if(field==='id'&&one(section,['layers','nodeDisplays','relationDisplays','transitions']))return result('identity',section==='layers'?'layer':section==='nodeDisplays'?'node-display':section==='relationDisplays'?'relation-display':'transition',scope);
         if(field==='layerId'&&one(section,['nodeDisplays','relationDisplays']))return result('reference','layer',scope);
+        if(section==='nodeDisplays'&&field==='mailuoParentDisplayId')return result('reference','node-display',scope);
         if(section==='nodeDisplays'&&field==='entityId')return result('reference','record');
         if(section==='relationDisplays'&&field==='relationId')return result('reference','relation');
         if(section==='transitions'&&one(field,['upperNodeDisplayId','lowerNodeDisplayId']))return result('reference','node-display',scope);

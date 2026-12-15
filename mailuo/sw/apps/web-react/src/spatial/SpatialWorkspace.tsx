@@ -1,12 +1,11 @@
 import {semanticGeometry} from '../authored-edge-semantics.js';
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {SpatialWorkspaceProps, QualityTier, SpatialHandle} from './contracts.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
-import {webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
-import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
+import {buildAuthoredCanvasEdgeStyles,resolveAuthoredEdgePaint} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
 
 /**
@@ -14,29 +13,54 @@ import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.
  * Camera / gesture / WebGL details live in `interaction/` and `scene/`.
  */
 export function SpatialWorkspace(props:SpatialWorkspaceProps){
+  // The first useful scene never waits for a scheduled task. When the
+  // editor opens empty, let the project controls commit and paint first.
+  const [mounted,setMounted]=useState(()=>!props.dormant);
+  useEffect(()=>{
+    if(mounted)return;
+    if(!props.dormant){setMounted(true);return;}
+    if(!window.requestIdleCallback)return;
+    const id=window.requestIdleCallback(()=>setMounted(true));
+    return ()=>window.cancelIdleCallback(id);
+  },[mounted,props.dormant]);
+  if(!mounted&&props.dormant)return null;
+  return <WorkspaceScene {...props}/>;
+}
+
+function WorkspaceScene(props:SpatialWorkspaceProps){
   const motion=useMotionConfig();
   const reducedMotion=useReducedMotion();
   const [attempt,setAttempt]=useState(0);
-  const webgl=useMemo(()=>webglSupport(),[attempt]);
   const qualityTier:QualityTier='lite';
   const [fallback,setFallback]=useState<string|null>(null);
-  const [adapterError,setAdapterError]=useState<string|null>(null);
+  const previousError=useRef<string|null>(null);
   const handleRef=useRef<SpatialHandle|null>(null);
   const previousAdapter=useRef<{scope:string|undefined;value:SpatialAdapterResult}|undefined>(undefined);
   const relationIds=useMemo(()=>new Set(props.relations.map(relation=>relation.id)),[props.relations]);
 
-  // Styles can change independently of the prepared geometry; never re-run layout just to render them.
+  // A registry owns all style targets, including temporarily hidden edges.
+  // Without one, the unprepared view, records and relations are the inputs.
+  const registry=props.authoredRegistry;
   const authoredStyles=useMemo(()=>{
     if(!props.authoredProjection)return undefined;
-    try{return {value:buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations,props.roleName)};}
+    try{return {value:registry?resolveAuthoredEdgePaint(registry,props.roleName):
+      buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations,props.roleName)};}
     catch(error){return {error:String(error)};}
-  },[props.view,props.records,props.relations,props.roleName,!!props.authoredProjection]);
+  },[registry?.projection??props.view,registry?.styles??props.records,registry?undefined:props.relations,props.roleName,!!props.authoredProjection]);
 
-  const adapter=useMemo(()=>{
+  // Authored geometry bypasses scale-based graph projection. Its adapter
+  // only consumes zoom at the label threshold. The rig and overlays still
+  // receive the exact value on every change.
+  const detailAt=.8;
+  const adapterZoom=props.authoredProjection?props.semanticZoom>=detailAt:props.semanticZoom;
+  const outcome=useMemo<{adapter:SpatialAdapterResult|null;error:string|null}>(()=>{
     // Keep the same WebGL canvas mounted while a new projection is prepared. The parent
     // hides and disables it during this interval, and never reuses it for another scope.
     const previous=previousAdapter.current;
-    if(props.projectionPending)return previous&&previous.scope===props.viewScopeId?previous.value:null;
+    if(props.projectionPending)return {
+      adapter:previous&&previous.scope===props.viewScopeId?previous.value:null,
+      error:previousError.current,
+    };
     try{
       if(authoredStyles?.error)throw Error(`作者样式无法解析：${authoredStyles.error}`);
       const result=buildSpatialAdapter({
@@ -69,34 +93,39 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
               typeof title==='string'&&title.trim()?title.trim():'未命名记录';
             const layerName=(counts.get(node.entityId)??0)>1?result.layers.find(layer=>layer.id===node.layerId)?.label:undefined;
             // The 3D rig's overview is 0.52; its distance limit can keep a small scene below 1.35.
-            const stage=authoredNodeLabelStage(props.semanticZoom,node.renderId,props.selectedNodeRenderId,.8);
+            const stage=authoredNodeLabelStage(props.semanticZoom,node.renderId,props.selectedNodeRenderId,detailAt);
             result.labels.set(node.renderId,{...label,label:authoredNodeLabel(style,stage,name,layerName)});
           }
         }
         if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');
         if(authoredStyles.value.warning)result.warnings.push(authoredStyles.value.warning);
       }
-      setAdapterError(null);
-      previousAdapter.current={scope:props.viewScopeId,value:result};
-      return result;
+      return {adapter:result,error:null};
     }catch(error){
-      setAdapterError(String(error));
-      return null;
+      return {adapter:null,error:String(error)};
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,adapterZoom,props.relationTypeName,authoredStyles,attempt]);
 
+  const {adapter,error:adapterError}=outcome;
+  // Only committed results may serve as the placeholder for a later pending
+  // projection. Updating state during render caused an extra render even when
+  // a successful build merely cleared an already-empty error.
+  useLayoutEffect(()=>{
+    if(props.projectionPending)return;
+    previousError.current=adapterError;
+    if(adapter)previousAdapter.current={scope:props.viewScopeId,value:adapter};
+  },[adapter,adapterError,props.projectionPending,props.viewScopeId]);
 
-  useEffect(()=>{
-    if(!webgl.webgl)setFallback('当前浏览器没有可用的 WebGL 上下文');
-  },[webgl]);
-
+  // The real renderer reports initialization failure through CanvasErrorBoundary.
+  // A second context on a throwaway canvas cannot guarantee that this one works.
   const onFallback=useCallback((reason:string)=>{
     setFallback(reason);
     props.onFallback(reason);
   },[props]);
 
-  const retry=()=>{setFallback(null);setAdapterError(null);setAttempt(value=>value+1);};
+  const retry=()=>{setFallback(null);previousError.current=null;setAttempt(value=>value+1);};
 
+  if(props.dormant&&(adapterError||fallback||!adapter))return null;
   if(adapterError){
     return <div className="spatial-fallback" data-spatial-fallback="adapter" role="alert">
       <p>三维画布暂不可用</p>
@@ -104,7 +133,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     </div>;
   }
 
-  if(fallback||!webgl.webgl){
+  if(fallback){
     return <div className="spatial-fallback" data-spatial-fallback="webgl" role="alert">
       <p>三维画布暂不可用</p>
       <button type="button" className="primary" onClick={retry}>重试</button>
@@ -116,10 +145,12 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   }
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
-    <SpatialCanvas key={attempt}
+    <SpatialCanvas key={attempt} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
       projectionPending={props.projectionPending}
       viewId={props.view.id}
       viewScopeId={props.viewScopeId}
+      dragPreview={props.dragPreview}
+      authoredUnitScale={props.authoredUnitScale}
       temporaryNavigation={props.temporaryNavigation}
       adapter={adapter}
       selectedNodeRenderId={props.selectedNodeRenderId}
@@ -145,6 +176,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       resolveMacroTarget={props.resolveMacroTarget}
       contextEntryId={props.contextEntryId}
       onSelect={props.onSelect}
+      displayPick={props.displayPick}
       placement={props.placement}
       blankCreation={props.blankCreation}
       nodeDrag={props.nodeDrag}

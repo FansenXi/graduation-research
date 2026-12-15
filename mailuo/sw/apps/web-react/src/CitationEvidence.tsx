@@ -35,7 +35,9 @@ export function versionName(versions:readonly SourceVersionEntity[],versionId:st
 }
 export function pageName(version:SourceVersionEntity|undefined,pageId:string){
   const index=version?.pages?.findIndex(page=>page.pageId===pageId)??-1;
-  const label=index>=0?version?.pages?.[index]?.label:undefined;
+  return pageLabel(pageId,index>=0?version?.pages?.[index]?.label:undefined,index);
+}
+export function pageLabel(pageId:string,label:unknown,index:number){
   return typeof label==='string'&&label.trim()?label:/^(p\s*)?\d+$/i.test(pageId)?`第 ${pageId.replace(/^p\s*/i,'')} 页`:
     index>=0?`第 ${index+1} 页`:'原页';
 }

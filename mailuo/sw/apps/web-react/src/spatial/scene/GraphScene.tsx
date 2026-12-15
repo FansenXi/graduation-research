@@ -1,22 +1,28 @@
-import {useEffect,useMemo,useRef} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef} from 'react';
 import {useFrame,useThree} from '@react-three/fiber';
-import {TransitionCoordinator, type SpatialEdge, type SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
+import {ProjectionTransitions} from './projection-transitions.js';
+import type {SpatialEdge, SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
+import {TopicLinkField,type TopicLink} from './TopicLinkField.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
 import {AuthoredNodeField,type AuthoredNodeFieldHandle} from './AuthoredNodeField.js';
 import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
+import {overheadFocus} from '../overhead-focus.js';
+import {overheadLanding} from '../overhead.js';
+import {OverheadPlanes} from './OverheadPlanes.js';
 import {ReadingPlanes} from './ReadingPlanes.js';
 import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
-import {readingOpacity,spaceOpacity} from './reading-links.js';
-import {visualTokens} from '../visual-tokens.js';
+import {focusedRoleGroups,previewRoleHub} from '../authored-edge-visibility.js';
+import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
+import {useFirstRecordMaterials} from './useFirstRecordMaterials.js';
 
 const lerp3 = (from: Vec3, to: Vec3, t: number): Vec3 => [
   from[0] + (to[0] - from[0]) * t,
@@ -38,16 +44,28 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const localAuthoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
   const readyRef = useRef(false);
-  const nodeTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 260, reducedMotion }), []);
-  const layerTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 240, reducedMotion }), []);
+  const transitions=useMemo(()=>new ProjectionTransitions(),[]);
+  const directEdit=!!props.dormant||!!adapter.authoredLayers&&!props.readingContext;
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
+  const currentIds=useMemo(()=>new Set(projection.nodes.map(node=>node.renderId)),[projection.nodes]);
+  const topicLinks=useMemo(()=>{
+    const links:TopicLink[]=[];
+    for(const node of projection.nodes){
+      const parent=node.topic?.parentRenderId;
+      if(parent&&currentIds.has(parent))links.push({parent,child:node.renderId});
+    }
+    return links;
+  },[projection.nodes,currentIds]);
   const propsRef = useRef(props);
   propsRef.current = props;
   const nodeCache = useRef(new Map<string, SpatialNode>());
   const edgeCache = useRef(new Map<string, SpatialEdge>());
-  const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
+  const focusSubject=props.readingContext?.scope==='focus'?props.readingContext.subjectRenderId:undefined;
+  const roleGroups=useMemo(()=>focusSubject&&adapter.authoredEdgeStyles
+    ?focusedRoleGroups(adapter.semanticGeometry?.edges??projection.edges,focusSubject,adapter.authoredEdgeStyles):undefined,
+    [focusSubject,adapter.authoredEdgeStyles,adapter.semanticGeometry,projection.edges]);
   const relationBranches=useMemo(()=>{
     // A projected relation display has a shared hub; distinct displays of the same relation stay separate.
     const groups=new Map<string,SpatialEdge[]>(),byBranch=new Map<string,SpatialEdge[]>();
@@ -55,9 +73,19 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       const key=JSON.stringify([edge.relationId,edge.endpointRenderIds[0]]);
       const group=groups.get(key)??[];group.push(edge);groups.set(key,group);
     }
-    for(const group of groups.values())for(const edge of group)byBranch.set(edge.renderId,group);
+    for(const group of groups.values()){
+      // An authored midpoint selects the display hub itself. Highlight both
+      // segments of that occurrence without giving either branch priority.
+      if(adapter.authoredLayers)byBranch.set(group[0]!.endpointRenderIds[0],group);
+      for(const edge of group)byBranch.set(edge.renderId,group);
+    }
     return byBranch;
-  },[projection.edges]);
+  },[projection.edges,adapter.authoredLayers]);
+  const decks=useMemo(()=>{
+    const planes=adapter.readingPlanes;
+    if(!planes?.[0]?.overhead||planes.length<2)return;
+    return {byLayer:new Map(planes.map(p=>[p.id,p])),spacing:planes[0].corners[0][2]-planes[1].corners[0][2]};
+  },[adapter.readingPlanes]);
   const layerOrder=useMemo(()=>new Map(projection.layers.map((layer,index)=>[layer.id,index])),[projection.layers]);
   const activeHubs=useMemo(()=>{
     const subject=(props.readingContext??adapter.editAttention)?.subjectRenderId;
@@ -80,29 +108,17 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     }
     return participants;
   },[projection.edges]);
-  const { gl, size } = useThree();
+  const { gl, size, invalidate } = useThree();
 
-  useEffect(() => {
-    nodeTransitions.setOptions({ tauMs: motion.detailEnterMs * .45, reducedMotion });
-    layerTransitions.setOptions({ tauMs: motion.layerFadeMs, reducedMotion });
-  }, [nodeTransitions, layerTransitions, motion.detailEnterMs, motion.layerFadeMs, reducedMotion]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     runtime.reducedMotion = reducedMotion;
     runtime.camera = camera;
     runtime.setProjection(projection, adapter);
-    const current = new Set(projection.nodes.map(node => node.renderId));
-    for (const renderId of nodeCache.current.keys()) if (!current.has(renderId)) nodeTransitions.setNodeTarget(renderId, 0);
-    for (const node of projection.nodes) { nodeTransitions.setNodeTarget(node.renderId, 1); nodeCache.current.set(node.renderId, node); }
-    for (const layer of projection.layers) layerTransitions.setLayerTarget(layer.id, layer.weightTarget);
+    transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit,reducedMotion,performance.now());
+    for (const node of projection.nodes) nodeCache.current.set(node.renderId, node);
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
-    if (previousLevel.current !== projection.level) {
-      // Entering expands gently, leaving retracts faster so the macro context returns promptly.
-      const leaving = projection.level === 'overview' && previousLevel.current !== '';
-      nodeTransitions.setOptions({tauMs: (leaving ? motion.detailExitMs * .22 : motion.detailEnterMs * .45)});
-      previousLevel.current = projection.level;
-    }
-  }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions]);
+    invalidate();
+  }, [runtime, projection, adapter, camera, reducedMotion, motion, transitions, directEdit, invalidate, currentIds]);
 
   useEffect(()=>{
     runtime.pickRelation=(point,accept)=>adapter.authoredLayers
@@ -127,19 +143,30 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     return () => observer?.disconnect();
   }, []);
 
-  useFrame((_state, delta) => {
-    const rawDelta = Math.min(1, Math.max(.0005, delta));
-    const dt = Math.min(.08, rawDelta);
+  useFrame((state, delta) => {
+    const dragPositions=runtime.dragFrames.forFrame(projection);
+    const demand=state.frameloop==='demand';
+    // On first paint after sleep R3F reports the idle interval as delta.
+    const waking=demand&&!runtime.continuing;
+    const rawDelta=Math.min(1,Math.max(.0005,delta));
+    const dt=Math.min(waking?1/60:.08,rawDelta);
     elapsedRef.current += dt;
     camera.update(dt);
     if (!readyRef.current) { readyRef.current = true; propsRef.current.onReady?.(); }
 
-    nodeTransitions.step(dt * 1000);
-    layerTransitions.step(dt * 1000);
-    const currentIds = new Set(projection.nodes.map(node => node.renderId));
+    transitions.stepTo(performance.now());
+    let transitioning=false;
+    // Exponential approaches have an infinite tail. Clamp to the exact
+    // target within 0.0001, well below an 8-bit opacity increment.
+    const settle=(value:number,target:number)=>{
+      if(!demand)return value;
+      if(Math.abs(value-target)<.0001)return target;
+      transitioning=true;
+      return value;
+    };
     const frames = new Map<string, RuntimeNodeFrame>();
     const layerWeights = runtime.layerWeights;
-    for (const layer of projection.layers) layerWeights.set(layer.id, layerTransitions.layerWeight(layer.id));
+    for (const layer of projection.layers) layerWeights.set(layer.id, settle(transitions.layerWeight(layer.id),layer.weightTarget));
 
     const researchLayerId = projection.layers.find(layer => layer.semanticLevel === 'research')?.id;
     const detailWeight=researchLayerId?(layerWeights.get(researchLayerId)??0):0;
@@ -149,14 +176,27 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const selectedEndpoints=selectedEdges?.length?new Set(selectedEdges.flatMap(edge=>edge.endpointRenderIds)):
       runtime.selectedRelationId&&!selectedBranch?relationEndpoints.get(runtime.selectedRelationId):undefined;
     const selectedBranches=selectedEdges?new Set(selectedEdges.map(edge=>edge.renderId)):undefined;
+    const hoveredBranch=runtime.hoveredBranchRenderId;
+    const hoveredHub=hoveredBranch?relationBranches.get(hoveredBranch)?.[0]?.endpointRenderIds[0]:undefined;
+    const roleHub=roleGroups&&!selectedBranches?.size?previewRoleHub(roleGroups,hoveredHub):undefined;
+    const competing=roleGroups&&roleGroups.size>1?roleGroups:undefined;
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
     const reading = propsRef.current.readingContext;
     const context=reading??adapter.editAttention;
     const spaceLayer=reading&&spatialReading(reading.scope)?layerOrder.get(reading.layerId):undefined;
+    const cameraState = camera.getState();
+    const overhead=reading?.scope==='overhead'?reading:undefined;
+    const optics=runtime.overheadFocus;
+    optics.clear();
+    if(overhead&&decks){
+      const depth=cameraState.readingDepth??decks.byLayer.get(overhead.layerId)?.corners[0][2]??0;
+      for(const [id,plane] of decks.byLayer)
+        optics.set(id,overheadFocus((depth-plane.corners[0][2])/decks.spacing));
+    }
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
-      const weight = nodeTransitions.nodeWeight(node.renderId);
+      const weight = settle(transitions.nodeWeight(node.renderId),currentIds.has(node.renderId)?1:0);
       if (weight <= .02) return null;
       const expanded = smooth(clamp01(weight));
       const layerWeight = layerWeights.get(node.layerId) ?? 0;
@@ -177,7 +217,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       opacity = readingOpacity(opacity, node, readingExempt?undefined:reading);
       const attention=attentionFor(node.renderId,context);
       if(spaceLayer!==undefined&&!selected&&!relationEndpoint){
-        const distance=Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
+        const distance=overhead?0:Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
         opacity=expanded*spaceOpacity(distance,node.kind==='aggregate'?'aggregate':'record',
           !!reading?.subjectRenderId,attention,activeHubs.has(node.renderId),hovered);
         if(adapter.readingPlanes){
@@ -194,13 +234,32 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         // endpoint. Every original branch remains present and pickable.
         if(node.kind==='aggregate'){
           const incident=activeHubs.has(node.renderId);
-          opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
+          if(competing?.has(node.renderId)){
+            // One opacity per junction keeps all spokes of a hyperedge together.
+            // Even dimmed neighbours can be inspected directly on the canvas.
+            opacity=expanded*(roleHub===node.renderId?1:(roleHub||selectedBranches?.size) ? .14 : .40);
+          }else opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
         }else if(hovered||attention==='subject')opacity=expanded;
         else if(attention==='context')opacity=expanded*.36;
         else opacity=expanded*(attention==='route'?.91:.78);
       }
-      let position = lerp3(node.anchorPosition, node.position, expanded);
-      let anchorPosition = node.anchorPosition;
+      // Only the subject and one exposed destination stay sharp throughout
+      // the dive. A departing layer remains painted but cannot take input.
+      const destination=overhead?.targetRenderIds.has(node.renderId);
+      const pinned=destination||node.renderId===overhead?.subjectRenderId;
+      const sharp=optics.get(node.layerId)?.sharp??1;
+      if(overhead){
+        if(node.kind==='aggregate'&&crossLayerHubs.has(node.renderId))opacity=0;
+        else if(destination)opacity=expanded;
+        else if(!pinned)opacity*=sharp;
+      }
+      const drag=dragPositions?.get(node.renderId);
+      let position = drag??lerp3(node.anchorPosition, node.position, expanded);
+      if(decks&&overhead&&pinned){
+        const plane=decks.byLayer.get(node.layerId);
+        if(plane)position=overheadLanding(position,plane,cameraState.readingDepth??position[2],decks.spacing);
+      }
+      let anchorPosition = drag??node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){
         const [cx,cy,cz]=researchCenter;
         position=[cx+(position[0]-cx)*layerGain,cy+(position[1]-cy)*layerGain,cz+(position[2]-cz)*layerGain];
@@ -212,7 +271,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         weight: expanded,
         opacity: clamp01(opacity),
         emphasis: Math.min(1, emphasis + (selected||relationEndpoint ? .4 : 0)),
-        visible: opacity > .02,
+        visible: opacity > .02&&(!overhead||pinned||node.layerId===overhead.layerId&&sharp>.15),
         relationEndpoint,attention,
       };
     };
@@ -234,18 +293,19 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       if(edge.endpointRenderIds.some(endpoint=>!currentIds.has(endpoint))&&edge.endpointRenderIds.every(endpoint=>frames.has(endpoint)))fadingEdges.push(edge);
       else edgeCache.current.delete(renderId);
     }
-    runtime.frames = frames;
-    runtime.frameSerial++;
+    if(demand&&transitioning)state.invalidate();
+    runtime.continuing=transitioning||!!camera.isMoving?.();
+    runtime.publishFrames(projection,frames);
 
-    const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
     const allNodes=fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes;
     const selectedRender=propsRef.current.selectedNodeRenderId;
     const selectedRenders=propsRef.current.selectedNodeRenderIds;
-    const nodes=selectedRenders?.size?allNodes.map(node=>selectedRenders.has(node.renderId)?
+    const foreground=overhead?allNodes.filter(node=>(frames.get(node.renderId)?.opacity??0)>0):allNodes;
+    const nodes=selectedRenders?.size?foreground.map(node=>selectedRenders.has(node.renderId)?
       {...node,state:'selected' as const}:node.state==='selected'?{...node,state:'default' as const}:node):
-      adapter.authoredLayers?allNodes.map(node=>
-        node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):allNodes;
+      adapter.authoredLayers?foreground.map(node=>
+        node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):foreground;
     const styled=adapter.authoredNodeStyles?nodes.filter(node=>{
       const style=adapter.authoredNodeStyles?.get(node.renderId);
       return node.kind==='record'&&!!style&&(style.shape!==undefined||style.fill!==undefined||style.stroke!==undefined);
@@ -257,14 +317,17 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const drawn=adapter.semanticGeometry?.edges??projection.edges;
     const edges=fadingEdges.length?[...drawn,...fadingEdges]:drawn;
     const recordRenderIds=new Set(allNodes.filter(node=>node.kind==='record').map(node=>node.renderId));
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds);
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds,roleHub,competing);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;
     const now = performance.now();
-    stats.samples.push({ t: now, ms: rawDelta * 1000 });
+    // A sleep gap is not a slow frame. Keep diagnostics based on measured
+    // render intervals instead of the capped simulation step above.
+    if(waking)stats.samples.length=0;
+    else stats.samples.push({ t: now, ms: rawDelta * 1000 });
     if (stats.samples.length > 180) stats.samples.shift();
-    if (now - stats.lastPublish > 500) {
+    if (stats.samples.length>1 && now - stats.lastPublish > 500) {
       stats.lastPublish = now;
       const sorted = stats.samples.map(sample => sample.ms).sort((a, b) => a - b);
       const pickRatio = (ratio: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * ratio))]! : 0;
@@ -292,23 +355,30 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   }, -1000);
 
   const accent=props.readingContext??adapter.editAttention;
-  return <>
-    {accent?.subjectRenderId&&<SelectionRing runtime={runtime} id={accent.subjectRenderId}/>}
-    {accent?.previousRenderId&&<SelectionRing runtime={runtime} id={accent.previousRenderId} previous/>}
-    {accent?.nextRenderId&&accent.nextRenderId!==accent.previousRenderId&&accent.nextRenderId!==hoveredId&&
-      <SelectionRing runtime={runtime} id={accent.nextRenderId} destination/>}
-    {adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId&&
-      <SelectionRing runtime={runtime} id={hoveredId} highlighted/>}
-    <color attach="background" args={[visualTokens.color.background]} />
-    {adapter.readingPlanes&&<ReadingPlanes planes={adapter.readingPlanes} current={props.readingContext?.layerId}/>}
-    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)&&
-      <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
-    <StemField adapter={adapter} runtime={runtime} />
-    {adapter.authoredLayers
+  const rings=useMemo(()=>readingRings(accent),[accent]);
+  const hoverRing=adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId
+    ?hoveredId:undefined;
+  const preparing=useFirstRecordMaterials(!!props.dormant&&!!props.preparingFirstRecord);
+  if(props.dormant&&!preparing)return null;
+  return <group visible={!props.dormant}>
+    {/* The primary outline belongs to the scene. Retarget its transform
+        instead of discarding the final user of the WebGL program. */}
+    <SelectionRing runtime={runtime} id={accent?.subjectRenderId} role="subject"/>
+    {!preparing&&<>
+      {[...rings].map(([id,role])=>role!=='subject'&&id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
+      {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
+      <OverheadPlanes planes={adapter.readingPlanes} adapter={adapter} reading={props.readingContext} runtime={runtime}/>
+      <ReadingPlanes planes={props.readingContext?.scope==='overhead'?undefined:adapter.readingPlanes} current={props.readingContext?.layerId}/>
+    </>}
+    <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} preparing={preparing}
+      visible={!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)}/>
+    {!preparing&&<StemField adapter={adapter} runtime={runtime} />}
+    {!preparing&&!!topicLinks.length&&<TopicLinkField links={topicLinks} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
+    {preparing||adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
-    <ReadingLinkField readingContext={accent} highlightedRenderId={hoveredId} runtime={runtime} />
+    {!preparing&&<ReadingLinkField readingContext={accent} rings={rings} highlightedRenderId={hoveredId} runtime={runtime} />}
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
-    {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
-  </>;
+    {!preparing&&adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
+  </group>;
 }

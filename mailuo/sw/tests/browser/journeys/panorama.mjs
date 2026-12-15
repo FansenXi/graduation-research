@@ -7,7 +7,7 @@ export async function run({page,step,button,openProject}){
   const heading=name=>page.getByRole('region',{name:'选中节点操作'}).getByRole('heading',{name,exact:true});
   const gravity='用引力解释天体运动',event='1686 年呈交与印刷决定';
   const halley='埃德蒙·哈雷',book='《原理》1687 初版',newton='艾萨克·牛顿';
-  const label=name=>main.getByText(name,{exact:true}).filter({visible:true}).first();
+  const label=name=>main.locator('.spatial-label:visible').getByText(name,{exact:true}).filter({visible:true}).first();
   const bounds=async name=>{
     const box=await label(name).boundingBox();
     assert.ok(box,'画布标题不可见 '+name);

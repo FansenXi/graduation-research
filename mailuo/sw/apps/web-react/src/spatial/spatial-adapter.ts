@@ -208,11 +208,15 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
       const title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
       const name=recordLabel&&recordLabel!==node.entityId?recordLabel:title||'未命名记录';
       const subParts=[shared?undefined:layerName,formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)].filter(Boolean);
+      const rawDate=record?.fields[presentation.fieldRoles.date];
+      const dateLabel=typeof rawDate==='string'?rawDate.trim():
+        typeof rawDate==='number'&&Number.isFinite(rawDate)?String(rawDate):'';
       labels.set(node.renderId,{
         renderId:node.renderId,
         entityId:node.entityId,
         label:shared&&layerName?`${name} · ${layerName}`:name,
         subLabel:subParts.join(' · '),
+        ...(dateLabel&&{dateLabel}),
         priority:node.priority,
         layerId:node.layerId,
         kind:'record',

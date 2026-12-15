@@ -58,6 +58,8 @@ export interface MotionConfig {
 }
 
 export interface CameraStateSnapshot {
+  /** Optical focus on the overhead stack. Independent of the aim point while panning. */
+  readingDepth?:number;
   position:Vec3;
   target:Vec3;
   distance:number;
@@ -87,6 +89,7 @@ export interface CameraRigLike {
   readonly camera:PerspectiveCamera;
   getState():CameraStateSnapshot;
   update(dtSeconds:number):void;
+  isMoving?():boolean;
   resize(width:number,height:number):void;
   fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void;
   animateTo(target:{position?:Vec3;target?:Vec3;distance?:number;yaw?:number;pitch?:number;duration?:number}):void;
@@ -104,6 +107,8 @@ export interface LabelRecord {
   entityId?:string;
   label:string;
   subLabel?:string;
+  /** Original date as written in the project, including ranges and uncertain years. */
+  dateLabel?:string;
   priority:number;
   layerId:string;
   kind:'record'|'aggregate'|'portal'|'group';
@@ -164,7 +169,12 @@ export interface ReadingContext {
   scope?:import('../preview-reading.js').ReadingScope;
   inwardRenderIds?:ReadonlySet<string>;
   previousRenderId?:string;
+  /** Loop-erased actual route, from its origin through the immediate predecessor. */
+  trailRenderIds?:readonly string[];
+  /** Direct lower targets also reachable from a concrete display on this route. */
+  relatedRenderIds?:ReadonlySet<string>;
   nextRenderId?:string;
+  /** In-view marker for the last reading stop, independent of authored links. */
   upRenderId?:string;
   localRenderIds?:ReadonlySet<string>;
   layerId:string;
@@ -173,7 +183,14 @@ export interface ReadingContext {
   mappingRenderIds?:ReadonlySet<string>;
 }
 
-export interface SpatialSceneProps {
+interface EmptyWorkspace {
+  /** A blank canvas never exposes scene content, controls or a completed frame. */
+  dormant?:boolean;
+  /** Only a real first-record draft may request idle preparation of drawing materials. */
+  preparingFirstRecord?:boolean;
+}
+
+export interface SpatialSceneProps extends EmptyWorkspace {
   projection:SpatialProjection;
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
@@ -219,6 +236,9 @@ export interface SpatialRuntimeSnapshot {
 }
 
 export interface SpatialHandle {
+  hasDisplayFrame(renderId:string):boolean;
+  /** Return false until the requested occurrence is in the installed editing projection. */
+  revealDisplayInView(renderId:string):boolean;
   focus(recordId:string):void;
   /** Temporary search navigation and cross-layer route landings use the real adapter and preserve the caller's
    *  camera snapshot. `framingRenderIds` are real connected displays of a neighbouring author layer that must
@@ -226,6 +246,7 @@ export interface SpatialHandle {
   locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[];distance?:number}):boolean;
   listVisibleRelations():readonly Pick<SpatialEdge,'renderId'|'relationId'>[];
   restoreCamera(snapshot:CameraStateSnapshot):void;
+  openEditingView():void;
   fitMacro():void;
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;
@@ -273,7 +294,7 @@ export interface CanvasBlankCreation {
   depth:number;
   /** Author layer whose local→world transform maps the returned layout XY back into the world. */
   layerId?:string;
-  onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number})=>void;
+  onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number},project?:()=>{x:number;y:number}|null)=>void;
 }
 export interface CanvasNodeDrag {
   begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;
@@ -281,13 +302,24 @@ export interface CanvasNodeDrag {
   end:(commit:boolean)=>void;
 }
 
+/** An accepted user pick, scoped to a particular occurrence. Explicit
+ * navigation (search, following a route, history) supplies no pick. */
+export interface DisplayPick {
+  renderId:string;
+  center:boolean;
+  /** One-hop focus view holds the displayed neighbourhood during a selection. */
+  layout?:ReadingContext;
+}
 interface ReadingInteraction {
+  displayPick?:DisplayPick;
   highlightedRenderId?:string;
   onHighlightDisplay?:(renderId?:string)=>void;
   onReadingLink?:(targetRenderId:string)=>void;
 }
 
-export interface SpatialCanvasProps extends ReadingInteraction {
+export interface SpatialCanvasProps extends ReadingInteraction,EmptyWorkspace {
+  dragPreview?:import('./drag-preview.js').DragPreview;
+  authoredUnitScale?:number;
   projectionPending?:boolean;
   visibleCount:number;
   hiddenCount:number;
@@ -315,7 +347,7 @@ export interface SpatialCanvasProps extends ReadingInteraction {
   reducedMotion:boolean;
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
-  onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
+  onSelect:(recordId:string|null,renderId?:string,additive?:boolean,center?:boolean)=>void;
   placement?:CanvasPlacement;
   blankCreation?:CanvasBlankCreation;
   nodeDrag?:CanvasNodeDrag;
@@ -335,7 +367,7 @@ export interface SpatialCanvasProps extends ReadingInteraction {
   onReady?:()=>void;
 }
 
-export interface SpatialWorkspaceProps extends ReadingInteraction {
+export interface SpatialWorkspaceProps extends ReadingInteraction,EmptyWorkspace {
   editAttention?:ReadingContext;
   viewScopeId?:string;
   projectionPending?:boolean;
@@ -351,6 +383,9 @@ export interface SpatialWorkspaceProps extends ReadingInteraction {
   organization?:DataOrganization;
   graph:GraphProjection;
   authoredProjection?:SpatialProjection;
+  dragPreview?:import('./drag-preview.js').DragPreview;
+  authoredUnitScale?:number;
+  authoredRegistry?:import('../../../../packages/spatial-engine/src/index.js').AuthoredRenderRegistry;
   authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
@@ -369,7 +404,7 @@ export interface SpatialWorkspaceProps extends ReadingInteraction {
   inspectorOpen:boolean;
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
-  onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
+  onSelect:(recordId:string|null,renderId?:string,additive?:boolean,center?:boolean)=>void;
   placement?:CanvasPlacement;
   blankCreation?:CanvasBlankCreation;
   nodeDrag?:CanvasNodeDrag;

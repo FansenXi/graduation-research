@@ -1,0 +1,279 @@
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
+import type {FormEvent,KeyboardEvent} from 'react';
+import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
+import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
+import type {TopicEdit} from '../../../packages/workspace-commands/src/topic-edit.js';
+import {analyzeBranchCopy,copiedDisplayId,type BranchCopy} from '../../../packages/workspace-commands/src/branch-copy.js';
+import {ProjectEditOutcomeError} from './project-service';
+import {GuardedButton,useEditOwner} from './EditButton';
+import type {EditActivity} from './edit-activity';
+import './topic-tools.css';
+
+type Mode=BranchCopy['mode'];
+type CopyData=Pick<BranchCopy,'mode'|'displayIds'|'decisions'>;
+type PartialLink=ReturnType<typeof analyzeBranchCopy>['partial'][number];
+type Dialog=({action:'child'|'sibling'|'parent';target:AuthoredViewNodeDisplay}|
+  {action:'copy';data:CopyData;partial:PartialLink[]}) & {revision:number;scope:string};
+export type TopicCommand=TopicEdit|BranchCopy;
+interface Props {
+  activity:EditActivity;
+  config?:AuthoredDisplayConfig;
+  workspace?:Record<string,unknown>;
+  scope?:string;
+  viewId?:string;
+  revision:number;
+  selection:readonly CanvasSelectionItem[];
+  enabled:boolean;
+  recordName:(id:string)=>string;
+  relationName:(id:string)=>string;
+  roleName:(id:string,role:string)=>string;
+  onNotice:(message:string)=>void;
+  onCopy:()=>void;
+  onCommit:(op:TopicCommand)=>Promise<number>;
+  onCommitted:(op:TopicCommand,selectId:string)=>void;
+  recovery?:{
+    busy:boolean;message:string;
+    run:(fail:(text:string)=>void)=>Promise<{outcome:'committed'|'not-committed';revision:number;config?:AuthoredDisplayConfig}|undefined>;
+  };
+}
+
+// Descendants belong to concrete occurrences. A second occurrence of the same
+// record, or a neighbour linked by an ordinary relation, stays outside the set.
+function topicSelection(config:AuthoredDisplayConfig,selection:Props['selection']){
+  const nodes=new Map(config.nodeDisplays.map(n=>[n.id,n])),children=topicChildren(config.nodeDisplays);
+  const ids=new Set<string>();
+  for(const item of selection){
+    const node=item.nodeDisplayId?nodes.get(item.nodeDisplayId):undefined;
+    if(!node||node.entityId!==item.recordId)return;
+    ids.add(node.id);
+  }
+  for(const id of ids)for(const child of children.get(id)??[])ids.add(child);
+  const target=selection.length===1?nodes.get(selection[0].nodeDisplayId!):undefined;
+  return {ids,target,nodes};
+}
+
+function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recover}:{
+  dialog:Dialog;nodes:Map<string,AuthoredViewNodeDisplay>;ids:Set<string>;activity:EditActivity;error:string;
+  props:Props;recover:()=>void;cancel:()=>void;submit:(name:string,choices:CopyData['decisions'])=>void;
+}){
+  const {recovery}=props;
+  const owner=useEditOwner(activity);
+  const busy=!!owner,saving=owner?.control===dialog;
+  const ref=useRef<HTMLDialogElement>(null);
+  const target=dialog.action==='copy'?undefined:dialog.target;
+  const stale=!recovery&&!!target&&(dialog.revision!==props.revision||nodes.get(target.id)?.entityId!==target.entityId);
+  const alert=stale?'原主题已变化，请返回画布重新选择。':error||recovery?.message;
+  const [name,setName]=useState(target?.mailuoParentDisplayId&&dialog.action==='parent'?target.mailuoParentDisplayId:'');
+  const [choices,setChoices]=useState<CopyData['decisions']>({});
+  const [composing,setComposing]=useState(false);
+  useLayoutEffect(()=>{
+    const el=ref.current!;
+    el.showModal();
+    el.querySelector<HTMLElement>('input[type=text],select')?.focus();
+    return ()=>el.close();
+  },[]);
+  const heading=dialog.action==='copy'?'多方关系中有未选节点':dialog.action==='parent'?'更改上级主题':
+    dialog.action==='child'?'添加子主题':'添加同级主题';
+  const ready=dialog.action==='copy'?dialog.partial.every(p=>Object.hasOwn(choices,p.relationId)):
+    dialog.action==='parent'?name!==(target?.mailuoParentDisplayId??''):!!name.trim();
+  function confirm(event:FormEvent){
+    event.preventDefault();
+    if(busy||composing||stale)return;
+    if(recovery)recover();
+    else if(ready)submit(name,choices);
+  }
+  return <dialog ref={ref} className="topic-dialog" role="dialog" aria-labelledby="topic-heading"
+    onCancel={event=>{event.preventDefault();if(!busy)cancel();}}>
+    <form onSubmit={confirm}>
+      <h2 id="topic-heading">{heading}</h2>
+      {target&&!stale&&<strong>{props.recordName(target.entityId)}</strong>}
+      {dialog.action==='copy'?dialog.partial.map(item=>{
+        const missing=item.missing.map(({recordId,role})=>props.recordName(recordId)+'（'+props.roleName(item.relationId,role)+'）');
+        const keepDisabled=dialog.data.mode==='duplicate'&&item.incomplete&&props.workspace?.formatVersion!=='0.5.3';
+        return <fieldset key={item.relationId} disabled={busy||!!recovery}>
+          <legend>{props.relationName(item.relationId)}</legend>
+          <p>未选中　{missing.join('、')}</p>
+          <div className="topic-choices">{(['keep','skip'] as const).map(value=>
+            <label key={value}><input type="radio" name={'choice-'+item.relationId} value={value}
+              disabled={value==='keep'&&keepDisabled} checked={choices[item.relationId]===value}
+              onChange={()=>setChoices(previous=>({...previous,[item.relationId]:value}))}/>
+              {value==='keep'?'保留选中部分':'跳过此关系'}</label>)}</div>
+          {keepDisabled?<p>当前项目版本无法保存待补关系，可跳过或返回补选。</p>:
+            dialog.data.mode==='reference'?<p>仅显示选中分支，仍引用原关系。</p>:
+            item.incomplete&&<p>保留后，缺少必需角色的副本会标为“待补”。</p>}
+        </fieldset>;
+      }):dialog.action==='parent'?<select aria-label="上级主题" value={name} disabled={busy||stale||!!recovery} onChange={event=>setName(event.target.value)}>
+        <option value="">无上级</option>
+        {[...nodes.values()].filter(n=>n.layerId===target!.layerId&&!ids.has(n.id)).map(n=>
+          <option key={n.id} value={n.id}>{props.recordName(n.entityId)}</option>)}
+      </select>:<input type="text" aria-label="主题名称" placeholder="主题名称" value={name} disabled={busy} readOnly={stale||!!recovery}
+        onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}
+        onKeyDown={e=>{if(e.key==='Enter'&&(e.repeat||e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault();}}
+        onChange={event=>setName(event.target.value)}/>}
+      {alert&&<p role="alert">{alert}</p>}
+      <footer><button type="button" disabled={busy} onClick={cancel}>{recovery||stale?'关闭':dialog.action==='copy'?'取消复制':'取消'}</button>
+        {!stale&&<button className="primary" type="submit" disabled={busy||composing||(recovery?recovery.busy:!ready)}
+          aria-busy={saving||undefined} data-edit-pending={saving||undefined}>
+          {recovery?(saving?'正在核对…':'重新读取项目'):saving?'正在保存…':dialog.action==='copy'?'确认复制':dialog.action==='parent'?'确定':'添加'}</button>}</footer>
+    </form>
+  </dialog>;
+}
+
+export function useTopicTools(props:Props){
+  const {scope,revision,viewId,config,workspace,selection,enabled}=props;
+  const [clipboard,setClipboard]=useState<CopyData&{scope:string;revision:number}>();
+  const [prompt,setPrompt]=useState<Dialog>();
+  // A command locks only its own controls. Do not render the entire
+  // workbench and enqueue the old scene while a save is in flight.
+  const {activity}=props;
+  const [error,setError]=useState('');
+  const interrupted=useRef<{dialog:Dialog;op:TopicCommand;selectId:string}|undefined>(undefined);
+  const group=useMemo(()=>config&&selection.length?topicSelection(config,selection):undefined,[config,selection]);
+  const target=group?.target;
+  const clip=clipboard&&clipboard.scope===scope&&clipboard.revision===revision?clipboard:undefined;
+  const dialog=prompt&&prompt.scope===scope?prompt:undefined;
+  const pasteControl=useMemo(()=>clip?{}:undefined,[clip,target,viewId]);
+  function close(){interrupted.current=undefined;setPrompt(undefined);setError('');}
+  async function recover(){
+    if(!dialog||!props.recovery||props.recovery.busy)return;
+    const release=activity.acquire(dialog);
+    if(!release)return;
+    try{
+      const result=await props.recovery.run(setError);
+      if(!result)return;
+      const pending=interrupted.current;
+      if(pending?.dialog!==dialog){setError('项目已更新，请返回画布重新选择。');return;}
+      if(result.outcome==='committed'){
+        props.onCommitted(pending.op,pending.selectId);
+        close();
+        return;
+      }
+      // Keep the draft, never silently reapply it to a changed hierarchy.
+      interrupted.current=undefined;
+      const next=dialog.action!=='copy'&&result.config?.nodeDisplays.find(n=>n.id===dialog.target.id);
+      const op=pending.op;
+      const parentId=op.type==='topic.edit'&&op.action==='parent'&&op.parentId;
+      const parent=parentId&&result.config?.nodeDisplays.find(n=>n.id===parentId);
+      if(dialog.action!=='copy'&&next&&next.entityId===dialog.target.entityId&&
+        (!parentId||parent&&parent.layerId===next.layerId&&parent.entityId===group?.nodes.get(parentId)?.entityId)&&
+        next.layerId===dialog.target.layerId&&next.mailuoParentDisplayId===dialog.target.mailuoParentDisplayId){
+        setPrompt({...dialog,target:next,revision:result.revision});
+        setError('操作未提交。请核对内容后再提交。');
+      }
+    }finally{release();}
+  }
+  function open(action:'child'|'sibling'|'parent'){
+    if(target&&scope&&enabled&&!activity.pending()){setError('');setPrompt({action,target,revision,scope});}
+  }
+  function remember(data:CopyData){
+    if(!scope)return;
+    props.onCopy();setClipboard({...data,scope,revision});close();
+    props.onNotice((data.mode==='reference'?'已复制引用':'已复制副本')+' · '+data.displayIds.length+' 个节点');
+  }
+  function copy(mode:Mode){
+    if(!scope||!workspace||!viewId||!group||!enabled||activity.pending())return;
+    const data={displayIds:[...group.ids],mode,decisions:{}};
+    try{
+      const {partial}=analyzeBranchCopy(workspace,viewId,data.displayIds);
+      if(!partial.length)return remember(data);
+      setError('');setPrompt({action:'copy',data,partial,revision,scope});
+    }catch(e){props.onNotice(e instanceof Error?e.message:String(e));}
+  }
+  async function commit(op:TopicCommand,selectId:string){
+    if(!enabled)return;
+    const release=activity.acquire(op.type==='branch.copy'?pasteControl:op.action==='collapse'?target:dialog);
+    if(!release)return;
+    if(error)setError('');
+    try{
+      const nextRevision=await props.onCommit(op);
+      props.onCommitted(op,selectId);
+      // A paste or a newly created destination only adds occurrences and may
+      // unfold ancestors. Keep exactly the IDs selected at copy time. Other
+      // edits, undo and external revisions still invalidate the clipboard.
+      if(clip&&(op.type==='branch.copy'||op.action==='child'||op.action==='sibling')){
+        setClipboard({...clip,revision:nextRevision});
+      }
+      close();
+    }catch(e){
+      const text=e instanceof Error?e.message:String(e);
+      if(dialog){
+        if(e instanceof ProjectEditOutcomeError&&e.originating)interrupted.current={dialog,op,selectId};
+        setError(text);
+      }else props.onNotice(text);
+    }finally{release();}
+  }
+  function submit(name:string,decisions:CopyData['decisions']){
+    if(!dialog||!viewId||props.recovery)return;
+    if(dialog.revision!==revision||!enabled){setError('当前视图已变化，请返回画布重新选择。');return;}
+    if(dialog.action==='copy'){
+      if(!workspace)return;
+      try{
+        analyzeBranchCopy(workspace,viewId,dialog.data.displayIds,{mode:dialog.data.mode,decisions});
+        remember({...dialog.data,decisions});
+      }catch(e){setError(e instanceof Error?e.message:String(e));}
+      return;
+    }
+    const displayId=dialog.target.id;
+    if(dialog.action==='parent'){
+      void commit({type:'topic.edit',viewId,displayId,action:'parent',parentId:name||null},displayId);
+    }else{
+      const nodeId='node-display:'+crypto.randomUUID();
+      void commit({type:'topic.edit',viewId,displayId,action:dialog.action,name:name.trim(),
+        recordId:'user:'+crypto.randomUUID(),nodeId,typeId:'record.default.'+crypto.randomUUID()},nodeId);
+    }
+  }
+  function paste(){
+    if(!clip||!viewId||!enabled||activity.pending())return;
+    const {mode,displayIds,decisions}=clip,seed=crypto.randomUUID();
+    const parentId=target&&!displayIds.includes(target.id)?target.id:undefined;
+    void commit({type:'branch.copy',viewId,mode,displayIds,decisions,seed,...(parentId?{parentId}:{})},
+      copiedDisplayId(seed,displayIds[0]));
+  }
+  function shortcut(event:KeyboardEvent,transition?:(run:()=>void)=>void){
+    if(!enabled||activity.pending()||dialog||event.shiftKey||event.altKey)return false;
+    let run:()=>void;
+    if(event.metaKey||event.ctrlKey){
+      if(event.key.toLowerCase()==='c'&&group)run=()=>copy('duplicate');
+      else if(event.key.toLowerCase()==='v'&&clip)run=paste;
+      else return false;
+    }else if(event.key==='Tab'&&target)run=()=>open('child');
+    else if(event.key==='Enter'&&target)run=()=>open('sibling');
+    else return false;
+    event.preventDefault();
+    if(transition)transition(run);else run();
+    return true;
+  }
+  const pasteLabel=clip?.mode==='reference'?'粘贴引用':'粘贴副本';
+  const destination=target&&!clip?.displayIds.includes(target.id)?'到「'+props.recordName(target.entityId)+'」下':'';
+  const pasteAction=clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
+    {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
+  const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
+  const tools=group&&viewId&&<div className="topic-actions">
+    {target&&<>
+      <div className="topic-row">
+        <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>open('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
+        <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>open('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
+      </div>
+      <div className="topic-row">
+        {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
+          title="更改上级主题">{parent?'上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
+        {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
+          aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
+          onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>
+          {target.mailuoCollapsed?'展开分支':'折叠分支'} · {group.ids.size-1}</GuardedButton>}
+      </div>
+    </>}
+    <div className="topic-row">
+      <GuardedButton blockedBy={activity} type="button" aria-label="复制副本" disabled={!enabled} onClick={()=>copy('duplicate')}
+        title="独立编辑副本（Ctrl / ⌘ + C）">复制副本{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
+      <GuardedButton blockedBy={activity} type="button" aria-label="复制引用" disabled={!enabled} onClick={()=>copy('reference')}
+        title="与原记录共享内容">复制引用{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
+    </div>
+    {pasteAction}
+  </div>;
+  return {tools,pasteAction,shortcut,clear:()=>setClipboard(undefined),
+    // A peer can undo or remove the target. The author still owns the
+    // text until they close the dialog, even with no selection left.
+    prompt:dialog&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={group?.ids??new Set()} cancel={close}/>};
+}

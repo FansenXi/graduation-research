@@ -245,7 +245,7 @@
 button.authoring-layer-list__visibility:hover:not(:disabled),
 .authoring-layer-list__more:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
 }
 .authoring-layer-list__visibility[aria-pressed="false"] { color:var(--ml-text-dim); }
 .authoring-layer-list__visibility.is-temporary { color:var(--ml-accent); }
@@ -311,11 +311,17 @@ button.authoring-layer-list__visibility:hover:not(:disabled),
 .authoring-layer-list__preview[aria-current="true"] .authoring-layer-list__shown {
   color:var(--ml-accent);
 }
-.authoring-layer-list__preview-row + .authoring-layer-list__contents li {
+.authoring-layer-list__preview-row + .authoring-layer-list__contents li button {
+  height:auto;
   white-space:normal;
   overflow-wrap:anywhere;
   line-height:1.5;
-  padding:4px 0;
+  padding:4px 5px;
+  cursor:pointer;
+}
+.authoring-layer-list__preview-row + .authoring-layer-list__contents li button:focus-visible {
+  outline:1px solid var(--ml-accent);
+  outline-offset:-1px;
 }
 
 /* ── 更多操作菜单 ──────────────────────── */

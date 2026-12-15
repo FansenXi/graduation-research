@@ -161,7 +161,7 @@ test('automatic positions are deterministic and selection or filtering reuses on
   }finally{layeredLayout.layout=original;}
 });
 
-test('unchanged text footprint reuses layout; text footprint, topology and positions invalidate it',async()=>{
+test('physical changes rerun refinement but ELK only sees changes to its own layer problem',async()=>{
   const original=layeredLayout.layout;let calls=0;
   layeredLayout.layout=async input=>{calls++;return original(input);};
   try{
@@ -173,12 +173,24 @@ test('unchanged text footprint reuses layout; text footprint, topology and posit
     const hidden=clone(view);hidden.authoredDisplay.layers[0].visible=false;
     const third=await prepareAuthoredSpatial({view:hidden,snapshot:renamed,reuseLayoutFrom:second});assert.equal(calls,2,'visibility does not run layout');
     const longer=clone(renamed);longer.records.get(record.id).fields.name='更长的名称';
-    const fourth=await prepareAuthoredSpatial({view:hidden,snapshot:longer,reuseLayoutFrom:third});assert.equal(calls,4,'a changed title footprint triggers a bounded new layout');
+    const fourth=await prepareAuthoredSpatial({view:hidden,snapshot:longer,reuseLayoutFrom:third});assert.equal(calls,2,'a changed title footprint cannot change ELK inputs');
+    assert.notEqual(fourth.layout,third.layout,'caption placement must still be refined');
     const moved=clone(hidden);moved.authoredDisplay.nodeDisplays[0].position={x:233,y:117};
-    const fifth=await prepareAuthoredSpatial({view:moved,snapshot:longer,reuseLayoutFrom:fourth});assert.equal(calls,6,'position changes invalidate layout');
+    const fifth=await prepareAuthoredSpatial({view:moved,snapshot:longer,reuseLayoutFrom:fourth});assert.equal(calls,3,'fixed coordinate change invalidates one automatic placement');
     assert.deepEqual(fifth.layout.nodePositions.get(moved.authoredDisplay.nodeDisplays[0].id),{x:233,y:117});
     const relinked=clone(moved);relinked.authoredDisplay.relationDisplays[0].branches.pop();
-    await prepareAuthoredSpatial({view:relinked,snapshot:longer,reuseLayoutFrom:fifth});assert.equal(calls,8,'branch changes invalidate layout');
+    const sixth=await prepareAuthoredSpatial({view:relinked,snapshot:longer,reuseLayoutFrom:fifth});
+    assert.equal(calls,3,'removing a duplicate arm does not remove the ELK edge');
+    assert.notEqual(sixth.layout,fifth.layout);
+    assert.equal(composePreparedAuthoredSpatial(sixth,{sessionRevealedLayerIds:new Set(['layer:letters'])}).projection.edges.length,5);
+    relinked.authoredDisplay.relationDisplays[0].branches.pop();
+    const seventh=await prepareAuthoredSpatial({view:relinked,snapshot:longer,reuseLayoutFrom:sixth});
+    assert.equal(calls,4,'removing the last arm at a participant changes only its layer');
+    for(const warm of [fourth,fifth,sixth,seventh]){
+      const cold=await prepareAuthoredSpatial({view:warm.view,snapshot:longer});
+      assert.deepEqual(warm.layout,cold.layout);
+      assert.deepEqual(composePreparedAuthoredSpatial(warm),composePreparedAuthoredSpatial(cold));
+    }
   }finally{layeredLayout.layout=original;}
 });
 

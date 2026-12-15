@@ -1,5 +1,6 @@
 import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import './record-reading.css';
+import {titleContainsDate} from './title-date.js';
 import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '../../../packages/core-model/src/index.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
@@ -17,9 +18,12 @@ function fieldValue(field:FieldDefinition,value:unknown,recordName:(id:string)=>
 }
 
 /** Clamp only the introductory text. Keep every field and the complete value accessible. */
-function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:string;lines:number}){
+function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
+  as:'h2'|'p';value:string;label:string;lines:number;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
+}){
   const text=useRef<HTMLDivElement>(null),id=useId();
-  const [overflow,setOverflow]=useState(false),[expanded,setExpanded]=useState(false);
+  const [overflow,setOverflow]=useState(false),[local,setLocal]=useState(false);
+  const expanded=open??local;
   useLayoutEffect(()=>{
     const node=text.current;
     if(!node||expanded)return;
@@ -31,17 +35,18 @@ function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:stri
   },[value,lines,expanded]);
   return <div className="record-excerpt">
     <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:lines}}><Tag>{value}</Tag></div>
-    {overflow&&<button type="button" aria-controls={id} aria-expanded={expanded}
-      onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
+    {(expanded||overflow)&&<button type="button" aria-controls={id} aria-expanded={expanded} aria-describedby={describedBy}
+      onClick={()=>(onExpand??setLocal)(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
-  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
+  expanded?:boolean;onExpand?:(open:boolean)=>void;
+  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
 }){
   const reader=useRef<HTMLElement>(null);
   const identity=JSON.stringify([record.id,displayId]);
@@ -79,27 +84,30 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
     })}</ul>;
   }
   const date=fields.find(({field})=>field.id===dateField);
+  const name=record.fields[labelField];
+  const dateInTitle=date&&typeof name==='string'&&title.includes(name)&&titleContainsDate(name,date.value);
   const summary=fields.find(({field})=>field.id!==dateField&&field.id==='description')??
     fields.find(({field})=>field.id!==dateField&&field.dataType==='text');
   const category=[...new Set([type?.label||'记录',layer,visibility].filter(Boolean))].join(' · ');
+  const summaryHeading=useId();
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
   return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
-    {onBack&&<div className="record-history"><button type="button" className="record-return" onClick={onBack}>
-      <span aria-hidden="true">←</span>返回上一视点</button>{history}</div>}
+    {back&&<div className="record-history">{back}{history}</div>}
     <div key={identity} className="record-identity">
       <div className="record-heading">
         <Excerpt as="h2" lines={2} label="名称" value={title}/>
         {onEdit&&<button type="button" className="record-edit" aria-description="各层共享" title="各层共享" onClick={onEdit}>编辑记录</button>}
       </div>
       <div className="record-meta">
-        {date&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
+        {date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
         <span>{category}</span>
         {review?.label&&<strong>{review.label}</strong>}
       </div>
       {summary&&<div className="record-lead">
-        {showLabel&&<h3>{summaryLabel}</h3>}
-        <Excerpt as="p" lines={4} label="全文" value={summary.value}/>
+        {showLabel&&<h3 id={summaryHeading}>{summaryLabel}</h3>}
+        <Excerpt as="p" lines={4} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}
+          value={summary.value} open={expanded} onExpand={onExpand}/>
       </div>}
     </div>
     {tools}

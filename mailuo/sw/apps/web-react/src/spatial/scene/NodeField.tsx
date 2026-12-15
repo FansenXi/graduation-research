@@ -1,11 +1,14 @@
-import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
+import {forwardRef,useCallback,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
 import * as THREE from 'three';
 import type {QualitySettings, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {resolveNodeToneColor} from '../../presentation.js';
 import {visualTokens} from '../visual-tokens.js';
+import {makeField, grow, type FieldBuffers} from './node-field-buffers.js';
 import {shouldPaintStructuralMarker} from './node-markers.js';
+import {EmptyField} from './empty-field.js';
+import {sameFloat32,updateRange} from './attribute-updates.js';
 
 export interface NodeFieldHandle {
   update: (nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, quality: QualitySettings, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number}, searchMatches?:ReadonlySet<string>) => void;
@@ -17,123 +20,18 @@ interface NodeFieldProps {
   quality: QualitySettings;
 }
 
-interface FieldBuffers {
-  capacity: number;
-  geometry: THREE.InstancedBufferGeometry;
-  material: THREE.ShaderMaterial;
-  offsets: THREE.InstancedBufferAttribute;
-  scales: THREE.InstancedBufferAttribute;
-  colors: THREE.InstancedBufferAttribute;
-  opacities: THREE.InstancedBufferAttribute;
-  emphasis: THREE.InstancedBufferAttribute;
-  levels: THREE.InstancedBufferAttribute;
-  highlight: THREE.InstancedBufferAttribute;
-}
-
 const hexToRgb = (hex: string): [number, number, number] => {
   const value = Number.parseInt(hex.replace('#', ''), 16);
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 };
 
-const VERTEX_SHADER = `
-  attribute vec3 aOffset;
-  attribute float aScale;
-  attribute vec3 aColor;
-  attribute float aOpacity;
-  attribute float aEmphasis;
-  attribute float aSemanticLevel;
-  attribute float aHighlight;
-  uniform float uFocusDepth;
-  varying vec3 vColor;
-  varying float vOpacity;
-  varying float vEmphasis;
-  varying vec3 vNormalView;
-  varying vec3 vViewDir;
-  varying float vHighlight;
-  void main(){
-    // Keep a roughly constant screen size: nodes on the near macro plane must not balloon
-    // when the camera dives to the deeper research layer.
-    vec4 baseView = modelViewMatrix * vec4(aOffset, 1.0);
-    float viewDepth = max(-baseView.z, .01);
-    float perspectiveFactor = viewDepth / max(uFocusDepth, .01);
-    vec3 transformed = position * (aScale * perspectiveFactor) + aOffset;
-    vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
-    vNormalView = normalize(normalMatrix * normal);
-    vViewDir = normalize(-mvPosition.xyz);
-    vColor = aColor;
-    vOpacity = aOpacity;
-    vEmphasis = aEmphasis;
-    vHighlight = aHighlight;
-    // Context nodes from a shallower layer can pass within ~2 units of the camera after a dive;
-    // hide them instead of drawing screen-filling spheres.
-    // Context nodes may pass near the camera after a dive; the active detail layer is what the user is
-    // reading and must stay visible. aSemanticLevel>=2 identifies research records.
-    float contextFade = smoothstep(3.4, 6.2, viewDepth);
-    vOpacity *= mix(contextFade, 1.0, step(1.5, aSemanticLevel));
-    if(aHighlight > 0.5) vOpacity = 1.0;
-    gl_Position = projectionMatrix * mvPosition;
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  varying vec3 vColor;
-  varying float vOpacity;
-  varying float vEmphasis;
-  varying vec3 vNormalView;
-  varying vec3 vViewDir;
-  varying float vHighlight;
-  void main(){
-    float facing = abs(dot(normalize(vNormalView), normalize(vViewDir)));
-    float rim = pow(1.0 - facing, 2.4);
-    vec3 warm = vec3(0.835, 0.722, 0.494);
-    vec3 base = vColor * (0.30 + 0.70 * facing);
-    base += vColor * rim * 0.18;
-    vec3 color = mix(base, warm, clamp(vEmphasis, 0.0, 1.0) * 0.55);
-    color += warm * rim * (0.10 + 0.85 * vEmphasis);
-    if(vHighlight > 0.5) color = vColor;
-    float alpha = vOpacity;
-    if (alpha < 0.008) discard;
-    gl_FragColor = vec4(color, alpha);
-  }
-`;
-
-const makeField = (geometry: THREE.BufferGeometry, capacity = 64): FieldBuffers => {
-  const space = new THREE.InstancedBufferGeometry();
-  if (geometry.index) space.setIndex(geometry.index.clone());
-  space.setAttribute('position', geometry.getAttribute('position').clone());
-  space.setAttribute('normal', geometry.getAttribute('normal')!.clone());
-  const attribute = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage);
-  const offsets = attribute(3), scales = attribute(1), colors = attribute(3), opacities = attribute(1), emphasis = attribute(1), levels = attribute(1);
-  space.setAttribute('aOffset', offsets);
-  space.setAttribute('aScale', scales);
-  space.setAttribute('aColor', colors);
-  space.setAttribute('aOpacity', opacities);
-  space.setAttribute('aEmphasis', emphasis);
-  space.setAttribute('aSemanticLevel', levels);
-  const highlight = attribute(1); space.setAttribute('aHighlight',highlight);
-  space.instanceCount = 0;
-  const material = new THREE.ShaderMaterial({
-    vertexShader: VERTEX_SHADER,
-    fragmentShader: FRAGMENT_SHADER,
-    transparent: true,
-    uniforms: {uFocusDepth:{value:45}},
-    // The depth-of-field pass needs geometry depth; transparent nodes still write it.
-    depthWrite: true,
-    depthTest: true,
-  });
-  return {capacity, geometry: space, material, offsets, scales, colors, opacities, emphasis, levels,highlight};
-};
-
-const grow = (field: FieldBuffers, needed: number, geometry: THREE.BufferGeometry): FieldBuffers => {
-  if (needed <= field.capacity) return field;
-  const capacity = Math.max(needed, Math.ceil(field.capacity * 1.6));
-  field.geometry.dispose();
-  field.material.dispose();
-  return makeField(geometry, capacity);
-};
-
 function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, adapter: SpatialAdapterResult, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number},searchMatches?:ReadonlySet<string>) {
   const count = Math.min(nodes.length, field.capacity);
+  const offsets = field.offsets.array as Float32Array, scales = field.scales.array as Float32Array;
+  const colors = field.colors.array as Float32Array, opacities = field.opacities.array as Float32Array;
+  const emphasisValues = field.emphasis.array as Float32Array, levels = field.levels.array as Float32Array, highlight = field.highlight.array as Float32Array;
+  let offsetFirst = count, offsetLast = -1, scaleFirst = count, scaleLast = -1, colorFirst = count, colorLast = -1;
+  let opacityFirst = count, opacityLast = -1, emphasisFirst = count, emphasisLast = -1, levelFirst = count, levelLast = -1, highlightFirst = count, highlightLast = -1;
   for (let index = 0; index < count; index++) {
     const node = nodes[index]!;
     const frame = frames.get(node.renderId);
@@ -161,24 +59,45 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
     if (node.state === 'dimmed'&&!frame?.relationEndpoint) opacity *= .48;
     if (selected) opacity = Math.min(1, opacity + .18);
     if(selected||match)opacity=1;
-    field.offsets.setXYZ(index, position[0], position[1], position[2]);
     // Faded context nodes shrink so a dived camera is not blocked by the macro plane.
     const contextScale = .55 + .45 * Math.min(1, opacity);
-    field.scales.setX(index, (desiredPx / Math.max(.5, view.pxPerWorld)) * (.9 + .2 * weight) * contextScale);
-    field.colors.setXYZ(index, red, green, blue);
-    field.opacities.setX(index, Math.max(0, Math.min(1, opacity)));
-    field.emphasis.setX(index, Math.min(1, emphasis + (selected ? .45 : related ? .18 : 0)));
-    field.levels.setX(index, node.semanticLevel);
-    field.highlight.setX(index,selected||match?1:0);
+    const scale = (desiredPx / Math.max(.5, view.pxPerWorld)) * (.9 + .2 * weight) * contextScale;
+    const alpha = Math.max(0, Math.min(1, opacity));
+    const emphasisValue = Math.min(1, emphasis + (selected ? .45 : related ? .18 : 0));
+    const isHighlighted = selected || match ? 1 : 0, at = index * 3;
+    if (!sameFloat32(offsets[at]!, position[0]) || !sameFloat32(offsets[at + 1]!, position[1]) || !sameFloat32(offsets[at + 2]!, position[2])) {
+      field.offsets.setXYZ(index, position[0], position[1], position[2]);
+      if (offsetLast < 0) offsetFirst = index;
+      offsetLast = index;
+    }
+    if (!sameFloat32(scales[index]!, scale)) {
+      field.scales.setX(index, scale); if (scaleLast < 0) scaleFirst = index; scaleLast = index;
+    }
+    if (!sameFloat32(colors[at]!, red) || !sameFloat32(colors[at + 1]!, green) || !sameFloat32(colors[at + 2]!, blue)) {
+      field.colors.setXYZ(index, red, green, blue); if (colorLast < 0) colorFirst = index; colorLast = index;
+    }
+    if (!sameFloat32(opacities[index]!, alpha)) {
+      field.opacities.setX(index, alpha); if (opacityLast < 0) opacityFirst = index; opacityLast = index;
+    }
+    if (!sameFloat32(emphasisValues[index]!, emphasisValue)) {
+      field.emphasis.setX(index, emphasisValue); if (emphasisLast < 0) emphasisFirst = index; emphasisLast = index;
+    }
+    if (!sameFloat32(levels[index]!, node.semanticLevel)) {
+      field.levels.setX(index, node.semanticLevel); if (levelLast < 0) levelFirst = index; levelLast = index;
+    }
+    if (!sameFloat32(highlight[index]!, isHighlighted)) {
+      field.highlight.setX(index, isHighlighted); if (highlightLast < 0) highlightFirst = index; highlightLast = index;
+    }
   }
   field.geometry.instanceCount = count;
-  field.offsets.needsUpdate = true;
-  field.scales.needsUpdate = true;
-  field.colors.needsUpdate = true;
-  field.opacities.needsUpdate = true;
-  field.emphasis.needsUpdate = true;
-  field.levels.needsUpdate = true;
-  field.highlight.needsUpdate = true;
+  if (!count) return count;
+  updateRange(field.offsets, offsetFirst, offsetLast);
+  updateRange(field.scales, scaleFirst, scaleLast);
+  updateRange(field.colors, colorFirst, colorLast);
+  updateRange(field.opacities, opacityFirst, opacityLast);
+  updateRange(field.emphasis, emphasisFirst, emphasisLast);
+  updateRange(field.levels, levelFirst, levelLast);
+  updateRange(field.highlight, highlightFirst, highlightLast);
   return count;
 }
 
@@ -191,11 +110,15 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
 export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function NodeField({adapter, quality}, ref) {
   const recordBase = useMemo(() => new THREE.IcosahedronGeometry(1, 0), []);
   const structuralBase = useMemo(() => new THREE.BoxGeometry(1.6, 1.6, 1.6), []);
-  const records = useRef<FieldBuffers>(makeField(recordBase, 64));
-  const structural = useRef<FieldBuffers>(makeField(structuralBase, 12));
+  const records=useMemo(()=>({current:makeField(recordBase,64)}),[recordBase]);
+  const structural=useMemo(()=>({current:makeField(structuralBase,12)}),[structuralBase]);
   const counts = useRef({records: 0, structural: 0});
   const recordMesh = useRef<THREE.Mesh | null>(null);
   const structuralMesh = useRef<THREE.Mesh | null>(null);
+  const recordEmpty=useMemo(()=>new EmptyField(),[]);
+  const structuralEmpty=useMemo(()=>new EmptyField(),[]);
+  const recordRendered=useCallback(()=>recordEmpty.afterRender(recordMesh.current),[recordEmpty]);
+  const structuralRendered=useCallback(()=>structuralEmpty.afterRender(structuralMesh.current),[structuralEmpty]);
 
   useEffect(() => () => {
     recordBase.dispose(); structuralBase.dispose();
@@ -221,13 +144,17 @@ export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function No
         structural.current = grownStructural;
         if (structuralMesh.current) structuralMesh.current.geometry = grownStructural.geometry;
       }
-      counts.current = {records: writeField(records.current, recordNodes, frames, adapter, view,searchMatches), structural: writeField(structural.current, structuralNodes, frames, adapter, view)};
+      const recordCount=writeField(records.current,recordNodes,frames,adapter,view,searchMatches);
+      const structuralCount=writeField(structural.current,structuralNodes,frames,adapter,view);
+      recordEmpty.update(recordMesh.current,recordCount);
+      structuralEmpty.update(structuralMesh.current,structuralCount);
+      counts.current={records:recordCount,structural:structuralCount};
     },
     counts: () => ({...counts.current}),
-  }), [adapter, recordBase, structuralBase]);
+  }), [adapter, recordBase, structuralBase,recordEmpty,structuralEmpty]);
 
   return <>
-    <mesh ref={recordMesh} geometry={records.current.geometry} material={records.current.material} frustumCulled={false} renderOrder={1} />
-    <mesh ref={structuralMesh} geometry={structural.current.geometry} material={structural.current.material} frustumCulled={false} renderOrder={1} />
+    <mesh ref={recordMesh} geometry={records.current.geometry} material={records.current.material} onAfterRender={recordRendered} frustumCulled={false} renderOrder={1} />
+    <mesh ref={structuralMesh} geometry={structural.current.geometry} material={structural.current.material} onAfterRender={structuralRendered} frustumCulled={false} renderOrder={1} />
   </>;
 });

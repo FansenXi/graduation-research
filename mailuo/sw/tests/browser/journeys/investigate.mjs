@@ -3,7 +3,7 @@ import {readingMap,gravity,printing,halley,letter} from './linked.mjs';
 
 export async function run(context){
   const {page,step,button,openProject}=context;
-  const {main,panel,heading,destination,count,center,fullTitle,selected,click}=readingMap(context);
+  const {main,panel,heading,destination,count,center,fullTitle,selected,click,focus}=readingMap(context);
   const hooke='罗伯特·胡克';
   const mode=name=>page.getByRole('button',{name,exact:true,pressed:true}).waitFor();
   const choice=page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^罗伯特·胡克/}).first();
@@ -20,9 +20,9 @@ export async function run(context){
     await button('聚焦').click();
     await mode('聚焦');await count(3);await page.waitForTimeout(1100);
   });
-  await step('点引力，展开第一圈去向',()=>click(gravity,10));
-  await step('进入印刷决定，核对哈雷也在画布上',async()=>{
-    await click(printing,6);await center(halley);
+  await step('双击引力，展开第一圈去向',()=>focus(gravity,10));
+  await step('双击印刷决定，核对哈雷也在画布上',async()=>{
+    await focus(printing,6);await center(halley);
   });
   await step('拖动画布，记下印刷决定和哈雷的位置',async()=>{
     const before=await center(printing);

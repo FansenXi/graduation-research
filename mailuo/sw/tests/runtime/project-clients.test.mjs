@@ -363,10 +363,15 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   const positionRequest={...resumedIdentity,expectedRevision:redone.revision,requestId:randomUUID(),viewId:view.id,
     nodeDisplayIds:[overviewDisplay],delta:{x:5,y:0}};
   const positionPreview=await cli(env,'layer_move',{...positionRequest,mode:'preview'});
-  assert.deepEqual(positionPreview.requiresConfirmation.map(layer=>layer.id),[overview]);
-  await assert.rejects(()=>cli(env,'layer_move',{...positionRequest,mode:'commit',previewId:positionPreview.previewId}),/确认/);
-  const positioned=await cli(env,'layer_move',{...positionRequest,mode:'commit',previewId:positionPreview.previewId,confirmManualLayout:true});
-  assert.equal(positioned.workspace.views[0].authoredDisplay.layers.find(layer=>layer.id===overview).mailuoLayoutMode,'manual');
+  assert.equal(updatedTargets.views[0].layers.find(layer=>layer.id===overview).layoutMode,'manual');
+  assert.deepEqual(positionPreview.requiresConfirmation,[]);
+  const positioned=await cli(env,'layer_move',{...positionRequest,mode:'commit',previewId:positionPreview.previewId});
+  const moved=positioned.workspace.views[0].authoredDisplay;
+  assert.equal(moved.layers.find(layer=>layer.id===overview).mailuoLayoutMode,
+    expectedConfig.layers.find(layer=>layer.id===overview).mailuoLayoutMode);
+  assert.deepEqual(moved.nodeDisplays.find(item=>item.id===overviewDisplay).position,{x:65,y:0});
+  assert.deepEqual(moved.nodeDisplays.filter(item=>item.id!==overviewDisplay),
+    expectedConfig.nodeDisplays.filter(item=>item.id!==overviewDisplay));
   const reversed=await cli(env,'undo',{...resumedIdentity,expectedRevision:positioned.revision,requestId:randomUUID()});
   assert.deepEqual(reversed.workspace,expected);
 });

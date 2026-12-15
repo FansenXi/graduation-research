@@ -1,3 +1,5 @@
+import {decodeBase64,encodeBase64} from '../../package-io/src/base64.js';
+
 /** Format-independent editing session. The supplied codec validates complete bytes. */
 export interface ProjectFileTarget {
   /** Return null when the source has been removed. */
@@ -47,15 +49,8 @@ async function sha256(value:Uint8Array):Promise<string>{
   const bytes=Uint8Array.from(value);
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-function base64(value:Uint8Array):string{
-  let text='';for(let i=0;i<value.length;i+=8192)text+=String.fromCharCode(...value.subarray(i,i+8192));
-  return btoa(text);
-}
 function unbase64(value:unknown,label:string):Uint8Array{
-  if(typeof value!=='string'||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))throw Error(`invalid ${label} base64`);
-  let text:string;try{text=atob(value);}catch{throw Error(`invalid ${label} base64`);}
-  if(btoa(text)!==value)throw Error(`invalid ${label} base64`);
-  return Uint8Array.from(text,char=>char.charCodeAt(0));
+  return decodeBase64(value,`invalid ${label} base64`);
 }
 function checkVersion(value:unknown,label:string):asserts value is string{
   if(typeof value!=='string'||!/^[0-9a-f]{64}$/.test(value))throw Error(`invalid ${label} checksum`);
@@ -117,8 +112,8 @@ export class ProjectSession {
   async exportDraft():Promise<ProjectDraftRecord>{
     const baseline=bytesCopy(this.baseline),draft=bytesCopy(this.draft),revision=this.revision;
     return {format:'mailuo-project-draft',version:1,revision,
-      baselineBase64:base64(baseline),baselineSha256:await sha256(baseline),
-      draftBase64:base64(draft),draftSha256:await sha256(draft)};
+      baselineBase64:encodeBase64(baseline),baselineSha256:await sha256(baseline),
+      draftBase64:encodeBase64(draft),draftSha256:await sha256(draft)};
   }
   /** Prepare a checked copy without changing the source, baseline or dirty state. */
   async exportCopy():Promise<{bytes:Uint8Array;revision:number}>{

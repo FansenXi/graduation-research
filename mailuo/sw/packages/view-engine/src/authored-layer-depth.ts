@@ -11,7 +11,7 @@ const validDepth=(value:unknown):value is number=>typeof value==='number'&&Numbe
 const data=(layer:AuthoredLayer)=>layer as unknown as Record<string,unknown>;
 
 /** Unrecognized values stay opaque; callers can display the issue and keep the layer usable at depth 0. */
-export function inspectAuthoredLayerDepths(config:AuthoredDisplayConfig):AuthoredLayerDepthInspection {
+export function inspectAuthoredLayerDepths<T extends Pick<AuthoredDisplayConfig,'layers'>>(config:T):AuthoredLayerDepthInspection {
   const depths=new Map<string,number>(),issues:AuthoredLayerDepthIssue[]=[];
   for(const layer of config.layers){
     const item=data(layer);

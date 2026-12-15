@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observationSources,compareNeighbors,neighbors,observedRecords,recordedDate,timeline} from '../../apps/web-react/src/reading-observations.ts';
+import {observationSources,comparisonChoices,compareNeighbors,neighbors,observedRecords,recordedDate,timeline} from '../../apps/web-react/src/reading-observations.ts';
 
 function fixture(){
   const people=['author','editor','printer','unplaced'];
@@ -69,4 +69,72 @@ test('Shared historical sources do not become individual semantic evidence',()=>
   assert.deepEqual(refs('relation','r','writing'),['letter']);
   assert.deepEqual(refs('relation','r','editing'),[]);
   assert.deepEqual(refs('record','r'),['portrait']);
+});
+
+test('Expanded evidence shows explanations before one bibliography, preserving each attribution and shared scope',async()=>{
+  const {build}=await import('esbuild');
+  const {createRequire}=await import('node:module');
+  const {fileURLToPath}=await import('node:url');
+  const src=new URL('../../apps/web-react/src/ReadingObservations.tsx',import.meta.url);
+  const require=createRequire(src),module={exports:{}};
+  const bundle=await build({entryPoints:[fileURLToPath(src)],bundle:true,platform:'node',jsx:'automatic',
+    format:'cjs',packages:'external',write:false,loader:{'.css':'empty'},logLevel:'silent'});
+  new Function('module','exports','require',bundle.outputFiles[0].text)(module,module.exports,require);
+  const anchor={id:'a',fields:{}},book={id:'b',fields:{sources:['exhibit','edition']},
+    mailuoFieldSources:{format:'mailuo-field-sources',version:1,fields:[{fieldId:'description',sourceIds:['edition']}]}};
+  const fields=[{id:'sources',dataType:'source-reference-list'},{id:'description',label:'说明'}];
+  const roles={from:['a'],to:['b']};
+  const relation={id:'r',roles,mailuoSemantics:{items:[
+    {id:'first',roles,fields:{name:'载于',description:'记载了预测',sources:['exhibit','edition']},sourceIds:['edition']},
+    {id:'second',roles,fields:{name:'对照',description:'再次观测'},sourceIds:['exhibit']},
+  ]}};
+  const sourceIds=['exhibit','edition','context','observation'];
+  const props={
+    mode:'time',record:anchor,dateField:'date',recordName:id=>id,sourceName:()=> '同名来源',
+    snapshot:{records:new Map([['a',anchor],['b',book]]),relations:new Map([['r',relation]]),
+      sources:new Map(sourceIds.map(id=>[id,{url:'https://example.org/'+id}]))},
+    config:{layers:[{id:'l'}],nodeDisplays:['a','b'].map(id=>({id,entityId:id,layerId:'l'}))},
+    schema:{getRecordType:()=>({fields}),getRelationType:()=>({fields,roles:{}})},
+    contexts:[{claims:[{evidence:{relationIds:['r'],sourceIds:['context']}}]}],
+    citations:{citations:new Map([['c',{target:{kind:'relation',id:'r',semanticId:'second'},locator:{sourceId:'observation'}}]])},
+  };
+  const html=require('react-dom/server').renderToStaticMarkup(require('react').createElement(module.exports.ReadingObservations,props));
+  assert.match(html,/记载了预测.*再次观测.*同名来源/);
+  assert.deepEqual(Array.from(html.matchAll(/href="https:\/\/example.org\/(\w+)"/g),m=>m[1]),sourceIds);
+  const plain=html.replace(/<[^>]+>/g,'');
+  for(const scope of ['载于[1][2]','整条关系的来源[3]','对照[1][4]','记录[1][2]','说明[2]'])assert.ok(plain.includes(scope),plain);
+  const refs=Array.from(html.matchAll(/aria-describedby="([^"]+)"[^>]*>\[(\d+)\]/g));
+  assert.equal(refs.length,8);
+  for(const [,target,n] of refs){
+    assert.ok(html.includes('id="'+target+'" href="https://example.org/'+sourceIds[n-1]+'"'));
+  }
+});
+
+test('the comparison picker ranks directly linked peers before other layers and searches every record once',()=>{
+  const {config,snapshot}=fixture(),records=observedRecords(snapshot,config);
+  const links=neighbors(snapshot,records,'edition');
+  const choices=query=>comparisonChoices(records,'edition','works',links,id=>id,query,'date');
+  const list=choices('');
+  assert.deepEqual(list.map(c=>c.id),['author','editor','proposal','letter','printer']);
+  assert.equal(list[0].display.id,'w-author');
+  assert.deepEqual(list.filter(c=>c.direct).map(c=>c.id),['author','editor']);
+  assert.deepEqual(choices('  PRI ').map(c=>c.id),['printer']);
+  assert.deepEqual(choices('edition'),[]);
+  assert.deepEqual(choices('unplaced'),[]);
+});
+
+test('comparison matches a letter by its configured date without repeating dates in titles',()=>{
+  const {config,snapshot}=fixture();
+  snapshot.records.get('letter').fields={sent:'1686-10-18',date:'1999'};
+  snapshot.records.get('author').fields={sent:{start:'1642',end:'1727'}};
+  snapshot.records.get('proposal').fields={sent:'1686/7-02-13'};
+  const records=observedRecords(snapshot,config);
+  const choices=query=>comparisonChoices(records,'edition','works',neighbors(snapshot,records,'edition'),
+    id=>id==='proposal'?'1686/7 年的提议':id,query,'sent').map(({id,matchedDate})=>[id,matchedDate]);
+  assert.deepEqual(choices('1686-10-18'),[['letter','1686-10-18']]);
+  assert.deepEqual(choices('1999'),[]);
+  assert.deepEqual(choices('1727'),[['author','1642 – 1727']]);
+  assert.deepEqual(choices('1686/7'),[['proposal','']]);
+  assert.deepEqual(choices('02-13'),[['proposal','1686/7-02-13']]);
+  assert.ok(choices('').every(([,date])=>!date));
 });

@@ -29,45 +29,65 @@ function pointDistanceSquared(p:Point,a:Point,b:Point){
   return (p.x-a.x-t*x)**2+(p.y-a.y-t*y)**2;
 }
 export function lineIntersectsRect(line:LabelLine,box:LabelRect){
-  let lo=0,hi=1;const x=line.to.x-line.from.x,y=line.to.y-line.from.y;
-  for(const [p,q] of [[-x,line.from.x-box.x],[x,box.x+box.width-line.from.x],[-y,line.from.y-box.y],[y,box.y+box.height-line.from.y]]){
-    if(p===0&&q<0)return false;
-    if(p!==0){const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return false;}
+  // Liang–Barsky clipping, with no temporary arrays per obstacle. The
+  // rectangle boundary is inclusive, including zero-length segments.
+  const {from,to}=line;
+  const dx=to.x-from.x,dy=to.y-from.y,right=box.x+box.width,bottom=box.y+box.height;
+  let lo=0,hi=1;
+  if(dx===0){if(from.x<box.x||from.x>right)return false;}
+  else{
+    lo=Math.max(0,((dx>0?box.x:right)-from.x)/dx);
+    hi=Math.min(1,((dx>0?right:box.x)-from.x)/dx);
+    if(lo>hi)return false;
   }
-  return true;
+  if(dy===0)return from.y>=box.y&&from.y<=bottom;
+  lo=Math.max(lo,((dy>0?box.y:bottom)-from.y)/dy);
+  hi=Math.min(hi,((dy>0?bottom:box.y)-from.y)/dy);
+  return lo<=hi;
 }
 
 /** Place measured relation captions close to their own actual branch, without hiding any. */
 export function placeEdgeLabels(requests:readonly EdgeLabelRequest[],lines:readonly LabelLine[],obstacles:readonly LabelRect[],
   width:number,height:number):Map<string,EdgeLabelPlacement>{
-  const byId=new Map(lines.map(line=>[line.renderId,line]));
+  if(!requests.length)return new Map();
+  const byId=new Map<string,LabelLine>();
+  for(const line of lines)byId.set(line.renderId,line);
   const candidates=requests.flatMap(request=>{
     const line=byId.get(request.renderId);if(!line)return [];
-    const sameDisplay=request.displayId?lines.filter(item=>item.displayId===request.displayId):[];
+    const sameDisplay=request.scope==='relation'&&request.displayId?lines.filter(item=>item.displayId===request.displayId):[];
     const sources=request.scope==='relation'&&sameDisplay.length===2?[line,...sameDisplay.filter(item=>item.renderId!==line.renderId)]:[line];
     const options:{rect:LabelRect;anchor:Point;anchorLineId:string;source:'layout'|'fallback'}[]=[];
-    const seen=new Set<string>();
-    const pushCandidate=(source:LabelLine,t:number,side:'above'|'below',origin:'layout'|'fallback')=>{
-      if(!Number.isFinite(t)||t<0||t>1)return;
-      const key=`${source.renderId}:${t}:${side}`;if(seen.has(key))return;
-      const dx=source.to.x-source.from.x,dy=source.to.y-source.from.y,length=Math.hypot(dx,dy);if(length<1)return;
-      const nx=-dy/length,ny=dx/length,direction=sideDirection(side);
-      const anchor={x:source.from.x+dx*t,y:source.from.y+dy*t};
-      // The nearest edge of the label remains within a short visual distance of its branch.
+    for(const source of sources){
+      const dx=source.to.x-source.from.x,dy=source.to.y-source.from.y,length=Math.hypot(dx,dy);
+      if(length<1)continue;
+      const nx=-dy/length,ny=dx/length;
+      // All anchors on this branch share its unit normal and caption extent.
       const normalExtent=Math.abs(nx)*request.width/2+Math.abs(ny)*request.height/2+7;
-      const center={x:anchor.x+nx*direction*normalExtent,y:anchor.y+ny*direction*normalExtent};
-      const rect={x:center.x-request.width/2,y:center.y-request.height/2,width:request.width,height:request.height};
-      if(rect.x<4||rect.y<4||rect.x+rect.width>width-4||rect.y+rect.height>height-4)return;
-      if(obstacles.some(box=>labelOverlaps(rect,box,2)))return;
-      const own=pointDistanceSquared(center,source.from,source.to);
-      if(lines.some(other=>other.renderId!==source.renderId&&(!source.displayId||other.displayId!==source.displayId)&&
-        (lineIntersectsRect(other,rect)||pointDistanceSquared(center,other.from,other.to)+1<own)))return;
-      seen.add(key);options.push({rect,anchor,anchorLineId:source.renderId,source:origin});
-    };
-    // Preferred is a priority, not a validity bypass: fallback remains available when it is occupied.
-    if(request.preferred)pushCandidate(line,request.preferred.t,request.preferred.side,'layout');
-    for(const source of sources)for(const fallback of fallbackOrder)pushCandidate(source,fallback.t,fallback.side,'fallback');
-    return [{request,line,options}];
+      const preferred=source===line?request.preferred:undefined;
+      const tryAnchor=(t:number,side:'above'|'below',origin:'layout'|'fallback')=>{
+        const direction=sideDirection(side);
+        const anchor={x:source.from.x+dx*t,y:source.from.y+dy*t};
+        const center={x:anchor.x+nx*direction*normalExtent,y:anchor.y+ny*direction*normalExtent};
+        const rect={x:center.x-request.width/2,y:center.y-request.height/2,width:request.width,height:request.height};
+        if(rect.x<4||rect.y<4||rect.x+rect.width>width-4||rect.y+rect.height>height-4)return;
+        for(const box of obstacles)if(labelOverlaps(rect,box,2))return;
+        const own=pointDistanceSquared(center,source.from,source.to);
+        for(const other of lines){
+          if(other.renderId===source.renderId||source.displayId&&other.displayId===source.displayId)continue;
+          if(lineIntersectsRect(other,rect)||pointDistanceSquared(center,other.from,other.to)+1<own)return;
+        }
+        options.push({rect,anchor,anchorLineId:source.renderId,source:origin});
+      };
+      // Fallback pairs are unique per branch. Only a preferred anchor can
+      // duplicate one, and it must pass exactly the same obstacle checks.
+      if(preferred&&Number.isFinite(preferred.t)&&preferred.t>=0&&preferred.t<=1)
+        tryAnchor(preferred.t,preferred.side,'layout');
+      for(const {t,side} of fallbackOrder){
+        if(preferred?.t===t&&preferred.side===side)continue;
+        tryAnchor(t,side,'fallback');
+      }
+    }
+    return options.length?[{request,options}]:[];
   });
   // The fewest available positions gets first choice, then stable IDs break ties.
   candidates.sort((a,b)=>a.options.length-b.options.length||(a.request.renderId<b.request.renderId?-1:a.request.renderId>b.request.renderId?1:0));

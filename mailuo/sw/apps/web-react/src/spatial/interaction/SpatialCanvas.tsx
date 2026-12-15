@@ -1,6 +1,8 @@
+import {publishCanvasFrame} from '../canvas-frames';
+import {dragProjector} from '../drag-preview.js';
 import {semanticHits} from '../../authored-edge-semantics.js';
 import {SemanticBadges} from './SemanticBadges.js';
-import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
@@ -20,17 +22,18 @@ import {visualTokens} from '../visual-tokens.js';
 import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {readingTargetAt} from './reading-targets.js';
-import {stackFrame} from './stack-frame.js';
-import {spaceZoomRatio,layerTravelFraction} from './space-zoom.js';
+import {contentChangeFrame,editingFrame,stackFrame} from './stack-frame.js';
+import {PREVIEW_TRAVEL} from '../overhead-focus.js';
+import {spaceZoomRatio,layerTravelFraction,rewindLayerTravel} from './space-zoom.js';
 import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
-import {LabelLayer} from './LabelLayer.js';
+import {LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
-import type {ScreenPositionTable} from './LabelLayer.js';
+import type {ScreenPositionEntry,ScreenPositionTable} from './LabelLayer.js';
 import {SpatialHud} from './SpatialHud.js';
 import {DebugPanel} from './DebugPanel.js';
 import {SpatialNavigator} from './navigation.js';
@@ -38,8 +41,8 @@ import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {isHitFocusEligible} from '../focus-layer.js';
 import {focusReadingAdapter,READING_DISTANCE,READING_PITCH} from '../reading-layout.js';
-import {readingStop,type ReadingViewport} from '../pyramid.js';
-import {spatialReading} from '../../preview-reading.js';
+import {readingOrbitLimits,readingStop,type ReadingViewport} from '../pyramid.js';
+import {layeredReading,spatialReading,type LayeredScope} from '../../preview-reading.js';
 import {resolveScreenAnchor} from '../anchor.js';
 
 const CAMERA_FOV=40;
@@ -76,10 +79,23 @@ function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number,sp
     if(frame){
       const {target,pitch,distance}=frame;
       rig.restore({...rig.snapshot(),target,yaw:0,pitch,distance,fitDistance:distance,extraZoom:1},duration);
-      return;
+      return frame;
     }
   }
   rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
+}
+
+function openWorkspace(rig:CameraRig,adapter:SpatialAdapterResult,layerId?:string|null,selected?:string|null){
+  const stack=fitCanvas(rig,adapter,0);
+  if(!adapter.authoredLayers)return;
+  const records=adapter.projection.nodes.filter(n=>n.kind==='record');
+  const active=records.filter(n=>n.layerId===layerId);
+  const subject=active.find(n=>n.renderId===selected);
+  const frame=editingFrame(active.map(n=>n.position),point=>rig.projectToScreen(point),
+    rig.element.clientHeight/(2*Math.tan(rig.camera.fov*Math.PI/360)),rig.getVisibleViewport(),
+    stack?.pitch??0,subject?.position);
+  if(frame)rig.restore({...rig.snapshot(),...frame,yaw:0,fitDistance:frame.distance,extraZoom:1},0);
+  else if(subject)rig.revealOutside(subject.position,controlRects(rig.element,false));
 }
 
 function emptyFrameStats():FrameStats{
@@ -122,7 +138,10 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
   render():ReactNode{return this.state.failed?null:this.props.children;}
 }
 
-interface SceneBridgeProps {
+interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'preparingFirstRecord'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
+  // DOM overlays read these inputs when the next frame is published.
+  roleSelectionEnabled:boolean;
+  labelFocusIds?:ReadonlySet<string>;
   runtime: SpatialRuntime;
   rig:CameraRig;
   adapter:SpatialAdapterResult;
@@ -139,10 +158,9 @@ interface SceneBridgeProps {
   selectedId:string|null;
   hoveredRenderId:string|null;
   viewOffset:{x:number;y:number}|null;
-  onFrame:(dtSeconds:number)=>void;
+  onFrame:(dtSeconds:number,scene:SpatialAdapterResult)=>boolean;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
-  onSceneReady?:()=>void;
 }
 
 /**
@@ -154,13 +172,25 @@ interface SceneBridgeProps {
 function SceneBridge(props:SceneBridgeProps){
   const {rig,onFrame}=props;
   const seenSerial=useRef(rig.updateSerial);
-  useFrame((_state,delta)=>{
+  // Commit selection in the same root as the projection that consumes it.
+  // A DOM-only rerender (for example a closed popup) must not wake a stale
+  // scene while R3F is still reconciling its replacement.
+  useLayoutEffect(()=>{
+    const {runtime,selectedId}=props;
+    runtime.selectedRenderId=selectedId?.startsWith('group:')?selectedId:selectedId?`record:${selectedId}`:null;
+    runtime.selectedRelationId=props.selectedRelationId??null;
+    runtime.selectedRelationRenderId=props.selectedRelationRenderId??null;
+    runtime.requestFrame();
+  });
+  useFrame((state,delta)=>{
     const dt=Math.min(Math.max(delta||0,0),.1);
     if(rig.updateSerial===seenSerial.current)rig.update(dt);
     seenSerial.current=rig.updateSerial;
-    onFrame(dt);
+    if(props.dormant||!onFrame(dt,props.adapter))return;
+    const continuous=state.frameloop==='always'||(!!props.readingContext&&props.runtime.continuing);
+    props.runtime.overlays.render(performance.now(),continuous);
   },-800);
-  return <GraphScene
+  return <GraphScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
     runtime={props.runtime}
     projection={props.adapter.projection}
     adapter={props.adapter}
@@ -180,9 +210,12 @@ function SceneBridge(props:SceneBridgeProps){
     viewOffset={props.viewOffset}
     onFrameStats={props.onFrameStats}
     onMetrics={props.onMetrics}
-    onReady={props.onSceneReady}
   />;
 }
+
+// Pointer gestures and camera motion invalidate the runtime independently.
+// Changes to the scene or imperative overlay inputs cross this boundary.
+const CommittedScene=memo(SceneBridge);
 
 /**
  * R3F shell for the spatial workspace.
@@ -225,11 +258,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const gesturesRef=useRef<GestureHandle|null>(null);
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
   const probeRef=useRef<((x:number,y:number)=>{renderId:string|null;blocked:boolean;lines:string[];focusedLines:string[]})|null>(null);
-  const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
   const adapterRef=useRef<SpatialAdapterResult|null>(null);
   const authoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const renderIdToEntityRef=useRef(new Map<string,string|undefined>());
   const screenPositionsRef=useRef<ScreenPositionTable>(new Map());
+  const draggedTitle=useRef<ScreenPositionEntry|undefined>(undefined);
+  useLayoutEffect(()=>{draggedTitle.current=undefined;},[props.viewScopeId,!!props.nodeDrag]);
   const labelsRef=useRef<Map<string,LabelRecord>|null>(null);
   labelsRef.current=props.adapter.labels;
   const visibleLabelsRef=useRef(0);
@@ -284,9 +318,21 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   const [aspect,setAspect]=useState(1);
   const [viewport,setViewport]=useState<ReadingViewport>();
-  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.readingContext,aspect,CAMERA_FOV,viewport),
-    [props.adapter,props.readingContext,aspect,viewport]);
-  adapterRef.current=adapter;
+  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.displayPick?.layout??props.readingContext,aspect,CAMERA_FOV,viewport),
+    [props.adapter,props.readingContext,props.displayPick?.layout,aspect,viewport]);
+  // Pointer events can arrive between React commits and a WebGL frame.
+  // Publish just the newest positions directly to this canvas's runtime.
+  useLayoutEffect(()=>{
+    const store=props.dragPreview;
+    if(!store||!adapter.authoredLayers){runtime.dragFrames.reset();return;}
+    const project=dragProjector(adapter.projection,props.viewScopeId,props.authoredUnitScale??1);
+    const sync=()=>{
+      if(runtime.dragFrames.stage(props.viewScopeId,adapter.projection,project(store.read())))runtime.requestFrame();
+    };
+    const detach=store.subscribe(sync);
+    sync();
+    return detach;
+  },[props.dragPreview,props.viewScopeId,props.authoredUnitScale,adapter,runtime]);
   const requestedHover=pointerRenderId??props.highlightedRenderId;
   const hoveredRenderId=requestedHover&&adapter.projection.nodes.some(node=>node.renderId===requestedHover)?requestedHover:null;
   const publishHover=useCallback((renderId:string|null)=>{
@@ -298,6 +344,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     propsRef.current.onHighlightDisplay?.(renderId??undefined);
   },[]);
   const clearHover=useCallback(()=>{
+    runtimeRef.current.setHoveredBranch(null);
     setHoveredHub(undefined);
     if(containerRef.current)containerRef.current.style.cursor='';
     publishHover(null);
@@ -360,6 +407,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const rect=container.getBoundingClientRect();
     const instance=new CameraRig({
       dom:container,
+      requestFrame:()=>runtimeRef.current.requestFrame(),
       camera:cameraInstance,
       width:Math.max(1,rect.width),
       height:Math.max(1,rect.height),
@@ -432,18 +480,17 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const container=containerRef.current;
     if(!container)return;
     const observer=new ResizeObserver(entries=>{
-      const entry=entries[0];
-      if(!entry)return;
-      const width=Math.max(1,Math.round(entry.contentRect.width));
-      const height=Math.max(1,Math.round(entry.contentRect.height));
+      if(!entries.length)return;
       const instance=rigRef.current;
       if(!instance)return;
-      instance.resize(width,height);
+      // Publish the measured canvas and its unobscured area together.
       applyViewOffset();
       // The canvas is usually measured before the surrounding layout settles (mobile first paint, browser
       // chrome, side panels). Until the user actually grabs the camera, re-fit on the settled size so a
       // narrow viewport gets the correct (wider) fit distance instead of a horizontally cropped scene.
-      if(userInteractedRef.current||fittedRigRef.current!==instance)return;
+      // Authored workspaces measure their own aperture on entry. Sidebars
+      // must not force the author to give up a working camera.
+      if(adapterRef.current?.authoredLayers||userInteractedRef.current||fittedRigRef.current!==instance)return;
       if(refitTimerRef.current!==null)window.clearTimeout(refitTimerRef.current);
       refitTimerRef.current=window.setTimeout(()=>{
         refitTimerRef.current=null;
@@ -474,6 +521,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const {readingContext,focusLayerId}=propsRef.current;
       return readingContext?.scope==='all'||spatialReading(readingContext?.scope)?null:readingContext?.layerId??focusLayerId??null;
     };
+    // Focus keeps the old neighbourhood under the pointer on single click.
+    // Its peers remain interactive even when the selected peer lives on a
+    // different layer and is no longer in its own list of destinations.
+    const focusPeer=(id:string)=>{
+      const {displayPick,readingContext}=propsRef.current;
+      const layout=displayPick?.layout??readingContext;
+      return layout?.scope==='focus'&&(layout.subjectRenderId===id||layout.targetRenderIds.has(id));
+    };
     const resolveTap=(point:{x:number;y:number},inspect=false):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
       if(!rig||!adapter)return {renderId:null,blocked:false};
@@ -487,7 +542,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       // Cross-layer edit targets may be inspected, never dragged on another plane.
       const editableContext=inspect?adapter.editAttention:undefined;
       const eligible=(layerId:string,id:string)=>isHitFocusEligible(layerId,focusLayerId)||
-        reading?.scope==='focus'&&reading.targetRenderIds.has(id)||editableContext?.targetRenderIds.has(id);
+        focusPeer(id)||editableContext?.targetRenderIds.has(id);
       if(reading||editableContext){
         const projectedCentre=new Vector3();
         let centreHit:string|null=null,centreDistance=READING_TAP_CENTER_RADIUS_PX*READING_TAP_CENTER_RADIUS_PX;
@@ -592,6 +647,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const focused=focusEdgesAt({x,y},new Set(raw.map(line=>line.relationId))).focused;
       return {renderId:hit.renderId,blocked:hit.blocked,lines:raw.map(line=>line.renderId),focusedLines:focused.map(line=>line.renderId)};
     };
+    let lastTitle:{renderId:string;x:number;y:number}|undefined;
     let lastTap:string|null=null,dragPlane:Plane|undefined,
       dragLayer:{scale:number;originX:number;originY:number}|undefined;
     // Per-layer local↔world transform: each author layer carries its own scale and world XY origin
@@ -615,7 +671,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const transform=dragLayer??{scale:adapter.spatialConfig.unitScale,originX:0,originY:0};
       return {x:(intersection.x-transform.originX)/transform.scale,y:(transform.originY-intersection.y)/transform.scale};
     };
+    const releaseTitle=()=>{
+      if(!draggedTitle.current)return;
+      draggedTitle.current=undefined;
+      runtimeRef.current.requestFrame();
+    };
     const tap=(point:{x:number;y:number},double=false,additive=false)=>{
+      releaseTitle();
       const current=propsRef.current;
       if(current.placement){
         const {placement}=current;
@@ -633,9 +695,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         return;
       }
       const hit=resolveTap(point);
-      const hitId=hit.renderId;
+      // Selection can move a title before the second pointer-up. Keep the
+      // first title when it moved away from a stationary double click. A
+      // different marker still owns its own click, however close it is.
+      const previous=lastTitle;
+      lastTitle=undefined;
+      const hitId=hit.renderId??(double&&previous&&previous.renderId===current.selectedNodeRenderId&&
+        Math.hypot(previous.x-point.x,previous.y-point.y)<=4?previous.renderId:null);
       const relationHits=focusEdgesAt(point,current.relationIds);
-      const target=!additive&&threadAt(point,hit,relationHits);
+      const target=!additive&&hitId===hit.renderId&&threadAt(point,hit,relationHits);
       if(target){lastTap=null;current.onReadingLink?.(target);return;}
       if(current.blankCreation&&!hitId&&!hit.blocked){
         // A relation line is a real primitive: if one is under the pointer it must decide the
@@ -645,7 +713,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           const transform=layerTransformOf(current.blankCreation.layerId);
           const position=rig&&adapter?screenToLayer3D({client:{x:rect.left+point.x,y:rect.top+point.y},rect,camera:rig.camera,
             layer:{depth:current.blankCreation.depth,origin:{x:transform.originX,y:transform.originY},unitScale:transform.scale}}):null;
-          current.blankCreation.onPlace(position,point);lastTap=null;return;
+          const depth=current.blankCreation.depth;
+          const world:Vec3|undefined=position?[transform.originX+position.x*transform.scale,
+            transform.originY-position.y*transform.scale,depth]:undefined;
+          current.blankCreation.onPlace(position,point,world?()=>{
+            const screen=rigRef.current?.projectToScreen(world);
+            return screen&&screen.ndcZ>-1&&screen.ndcZ<1?{x:screen.x,y:screen.y}:null;
+          }:undefined);lastTap=null;return;
         }
         if(!relationHits.focused.length){lastTap=null;return;}
       }
@@ -664,8 +738,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const aggregate=hitId&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hitId)?.kind==='aggregate';
       if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
-        current.onSelect(entity??null,hitId,additive);
-        if(double&&!spatialReading(current.readingContext?.scope)&&hitId===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
+        const label=screenPositionsRef.current.get(hitId);
+        if(label?.visible&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height)
+          lastTitle={renderId:hitId,...point};
+        const center=double&&hitId===lastTap&&!current.suppressDoubleSelectNavigation;
+        current.onSelect(entity??null,hitId,additive,center);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const hub=hitId?.startsWith('relation-hub:')?hitId.slice('relation-hub:'.length):undefined;
         const hubAllowed=!!hub&&current.relationIds?.has(hub)===true&&relationHasFocusBranch(hub);
@@ -695,18 +772,33 @@ export function SpatialCanvas(props:SpatialCanvasProps){
             },rig.isZoomSettled(),space?before:undefined):undefined;
           requestedRatio.current=space?spaceZoomRatio(before,factor):1;
           const reading=current.readingContext;
-          const destination=space&&reading?.scope==='pyramid'&&(factor<1?reading.nextRenderId:reading.upRenderId);
+          const destination=space&&reading&&layeredReading(reading.scope)&&(factor<1?reading.nextRenderId:reading.upRenderId);
           const scene=adapterRef.current;
           const stop=destination&&scene?.projection.nodes.find(node=>node.renderId===destination);
-          if(stop&&scene?.readingPlanes){
-            rig?.approachReadingStop(readingStop(scene.readingPlanes,stop.layerId),layerTravelFraction(before,requestedRatio.current));
+          const reversing=space&&reading?.scope==='overhead'&&(before>1?reading.nextRenderId:reading.upRenderId)
+            ?rewindLayerTravel(before,factor):undefined;
+          if(reversing&&scene?.readingPlanes&&reading){
+            requestedRatio.current=reversing.ratio;
+            rig?.approachReadingStop(readingStop(scene.readingPlanes,reading.layerId),reversing.fraction);
+          }else if(stop&&scene?.readingPlanes){
+            // The overhead preview stays on the visible rim until the
+            // navigation threshold commits the dive and changes selection.
+            const range=reading?.scope==='overhead'?PREVIEW_TRAVEL:1;
+            rig?.approachReadingStop(readingStop(scene.readingPlanes,stop.layerId),
+              layerTravelFraction(before,requestedRatio.current,range));
           }else rig?.zoomAt(factor,anchor);
           current.onLayerZoomInput?.(factor,anchor,departure?.camera,space?requestedRatio.current:undefined);
         },
         pan:(dx,dy)=>{requestedRatio.current=1;userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
-        orbit:(dx,dy)=>{requestedRatio.current=1;userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
+        orbit:(dx,dy)=>{
+          requestedRatio.current=1;
+          userInteractedRef.current=true;
+          const rig=rigRef.current,planes=adapterRef.current?.readingPlanes;
+          rig?.orbitBy(dx,dy,planes?readingOrbitLimits(planes,propsRef.current.readingContext?.layerId,rig.camera.aspect):undefined);
+        },
         interrupt:()=>{rigRef.current?.interrupt();},
         beginNodeDrag:(point,_pointerType,modifiers)=>{
+          releaseTitle();
           if(modifiers.additive)return false;
           const drag=propsRef.current.nodeDrag,hit=drag&&resolveTap(point);
           const renderId=hit?hit.renderId:null;
@@ -717,19 +809,45 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           dragLayer=layerTransformOf(node.layerId);
           const position=onDragPlane(point);
           if(!position||!drag.begin(node.entityId,renderId,position)){dragPlane=undefined;dragLayer=undefined;return false;}
+          const label=screenPositionsRef.current.get(renderId);
+          if(label?.visible&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
+            draggedTitle.current=label;
+          }
           return true;
         },
         moveNodeDrag:point=>{const position=onDragPlane(point);if(position)propsRef.current.nodeDrag?.move(position);},
-        endNodeDrag:commit=>{dragPlane=undefined;dragLayer=undefined;propsRef.current.nodeDrag?.end(commit);},
+        endNodeDrag:commit=>{if(!commit)releaseTitle();dragPlane=undefined;dragLayer=undefined;propsRef.current.nodeDrag?.end(commit);},
         tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
         onGestureState:kind=>{departure=undefined;container.dataset.gesture=kind;},
       },
     });
+    // A newly published projection can temporarily make the canvas inert.
+    // Browsers send pointerleave even for a stationary mouse in that case.
+    // Only a real departure from the canvas should unpin the last title.
+    const leaveCanvas=(event:PointerEvent)=>{
+      if(!draggedTitle.current||event.buttons)return;
+      const rect=container.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientY<rect.top||event.clientX>=rect.right||event.clientY>=rect.bottom)releaseTitle();
+    };
     // Hover and tap use one ordered hit test. A second mesh-only picker would
     // continually clear a highlighted thread or caption between pointer moves.
     const hover=(event:PointerEvent)=>{
       const current=propsRef.current,adapter=adapterRef.current;
+      // Keep a title available for the next pickup at release, even
+      // while the service is committing the previous drag. An ordinary
+      // pointer move off the title restores normal edge avoidance.
+      if(draggedTitle.current&&!event.buttons){
+        const label=screenPositionsRef.current.get(draggedTitle.current.renderId);
+        const rect=container.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+        if(!label?.visible||x<label.x||x>label.x+label.width||y<label.y||y>label.y+label.height)releaseTitle();
+      }
+      // Crossing onto a role button must not make that very button disappear.
+      const button=(event.target as Element).closest<HTMLButtonElement>('button[data-authored-edge-label]');
+      if(button&&current.readingContext?.scope==='focus'){
+        runtimeRef.current.setHoveredBranch(button.dataset.authoredEdgeLabel??null);
+        return;
+      }
       if(!adapter||event.buttons||event.pointerType==='touch'||current.nodeDrag||current.placement||current.blankCreation||
         current.suppressDoubleSelectNavigation||(event.target as Element).closest('[data-spatial-ui]'))return clearHover();
       const rect=container.getBoundingClientRect();
@@ -741,18 +859,23 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const line=edges.focused[0];
       const hub=!target&&!record&&line?adapter.semanticGeometry?.bySegment.get(line.renderId)?.hub:undefined;
       const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
-        current.readingContext?.targetRenderIds.has(record));
+        focusPeer(record)||current.readingContext?.targetRenderIds.has(record));
       container.style.cursor=target||line||selectable?'pointer':'';
+      runtimeRef.current.setHoveredBranch(current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null);
       setHoveredHub(hub);
       publishHover(target??record);
     };
     container.addEventListener('pointermove',hover);
     container.addEventListener('pointerleave',clearHover);
+    container.addEventListener('pointerleave',leaveCanvas);
+    container.addEventListener('wheel',releaseTitle);
     container.addEventListener('wheel',clearHover);
     gesturesRef.current=handle;
     return ()=>{
       container.removeEventListener('pointermove',hover);
       container.removeEventListener('pointerleave',clearHover);
+      container.removeEventListener('pointerleave',leaveCanvas);
+      container.removeEventListener('wheel',releaseTitle);
       container.removeEventListener('wheel',clearHover);
       probeRef.current=null;
       gesturesRef.current=null;
@@ -771,13 +894,19 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   // ------------------------------------------------------------------ adapter / navigation state
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    adapterRef.current=adapter;
     const instance=runtimeRef.current;
     instance.reducedMotion=reducedMotionRef.current;
     instance.setProjection(adapter.projection,adapter);
     renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
+  },[adapter]);
+
+  useEffect(()=>{
     const rigInstance=rigRef.current;
-    if(!rigInstance)return;
+    // A hidden renderer can prepare the GPU, but its empty projection
+    // cannot choose the working scale for the first visible scene.
+    if(!rigInstance||props.dormant||props.projectionPending)return;
     if(fittedRigRef.current!==rigInstance||fittedViewScopeRef.current!==props.viewScopeId){
       fittedRigRef.current=rigInstance;
       if(fittedViewScopeRef.current!==props.viewScopeId){
@@ -787,23 +916,28 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         detailArmedRef.current=false;
       }
       // The camera starts with a 1:1 placeholder aspect; measure the container before fitting so a
-      // wide/narrow viewport does not get an over-conservative fit distance. Re-apply once on the
-      // next frame because the first paint may not have settled (StrictMode/mobile layout).
+      // wide/narrow viewport does not get an over-conservative fit distance.
+      // Recheck the settled size next frame. Fitting an unchanged authored
+      // view a second time would wake the renderer and undo a recent reveal.
+      let fittedViewport:number|undefined;
       const applyFrame=()=>{
         const container=containerRef.current;
         const width=Math.max(1,container?.clientWidth??0);
         const height=Math.max(1,container?.clientHeight??0);
         if(width>2&&height>2)rigInstance.resize(width,height);
+        if(adapter.authoredLayers&&fittedViewport===rigInstance.viewportRevision)return;
         // A reading preview opened on this adapter already owns its framing (the entry framing is a one-shot
         // on the selected subject), so a late fit must not replace the reading frame.
         if(propsRef.current.readingContext)return;
-        if(adapter.macroBounds)fitCanvas(rigInstance,adapter,0);
+        fittedViewport=rigInstance.viewportRevision;
+        if(adapter.macroBounds)openWorkspace(rigInstance,adapter,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
         const requestedZoom=propsRef.current.semanticZoom;
         if(!adapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
       };
       applyFrame();
       requestAnimationFrame(()=>{
-        if(!userInteractedRef.current&&fittedViewScopeRef.current===props.viewScopeId&&rigRef.current===rigInstance&&!propsRef.current.readingContext)applyFrame();
+        if(!userInteractedRef.current&&fittedViewScopeRef.current===props.viewScopeId&&rigRef.current===rigInstance&&
+          adapterRef.current===adapter&&!propsRef.current.dormant&&!propsRef.current.projectionPending&&!propsRef.current.readingContext)applyFrame();
       });
       if(propsRef.current.level!==overviewLevelRef.current){
         navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
@@ -814,7 +948,31 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // The entry animation already targets the research cluster; never start a second camera
     // animation mid-flight (it would add velocity and make 50ms continuity sampling look jumpy).
     if(pendingDetailFocusRef.current)pendingDetailFocusRef.current=null;
-  },[adapter,navigator,overviewLevel,props.viewScopeId]);
+  },[adapter,navigator,overviewLevel,props.viewScopeId,props.dormant,props.projectionPending]);
+
+  // A rig can be ready while its new view is still empty. Observe settled
+  // population changes separately from setup, including the first layout with
+  // nonzero extent. Never reframe a click placed at a canvas coordinate.
+  const editedDisplays=useRef<{view?:string;count:number}|undefined>(undefined);
+  useEffect(()=>{
+    if(!adapter.authoredLayers||props.readingContext){editedDisplays.current=undefined;return;}
+    if(props.projectionPending||!rig)return;
+    const last=editedDisplays.current;
+    const records=adapter.projection.nodes.filter(n=>n.kind==='record');
+    editedDisplays.current={view:props.viewScopeId,count:records.length};
+    if(!last||last.view!==props.viewScopeId||last.count===records.length||!records.length||props.blankCreation||props.placement)return;
+    // The caller reveals the new branch after this projection settles.
+    // Fitting the whole tree first would discard the author's working zoom.
+    if(last.count<records.length&&records.some(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId))return;
+    const action=contentChangeFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
+      point=>rig.projectToScreen(point),rig.getVisibleViewport());
+    if(action?.reveal){
+      const survivor=records.length<last.count?records.find(n=>n.position===action.reveal):undefined;
+      const margin=survivor?selectedTitleMargin(adapter.labels.get(survivor.renderId)?.label??'',
+        !!survivor.topic&&!survivor.topic.parentRenderId,rig.getVisibleViewport().width):undefined;
+      rig.revealOutside(action.reveal,controlRects(rig.element,false),margin);
+    }else if(action?.fit)openWorkspace(rig,adapter,props.focusLayerId,props.selectedNodeRenderId);
+  },[adapter,rig,props.viewScopeId,props.projectionPending,props.readingContext,props.blankCreation,props.placement]);
 
   useEffect(()=>{
     const previous=levelRef.current;
@@ -854,7 +1012,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const readingLayer=stableLayout?undefined:props.readingContext?.layerId;
   const spaceSubject=spatialReading(readingScope)?props.readingContext?.subjectRenderId:undefined;
   const spaceLayer=spatialReading(readingScope)?props.readingContext?.layerId:undefined;
-  const spaceVisit=useRef<{rig:CameraRig;view?:string;subject?:string;layer?:string;scope:'space'|'pyramid'}|undefined>(undefined);
+  const spaceVisit=useRef<{rig:CameraRig;view?:string;subject?:string;layer?:string;scope:'space'|LayeredScope}|undefined>(undefined);
   const layerZoomEnabled=!!props.onLayerZoomInput;
   useEffect(()=>{requestedRatio.current=1;},[readingScope,spaceSubject,props.viewScopeId,layerZoomEnabled]);
   const frameFocus=useCallback((instance:CameraRig,duration:number)=>{
@@ -871,7 +1029,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[readingActive,rig]);
   useEffect(()=>{
     const instance=rigRef.current,current=adapterRef.current;
-    if(!instance||!current||!readingScope||spatialReading(readingScope))return;
+    if(!instance||!current||!readingScope||spatialReading(readingScope)||props.displayPick)return;
     if(readingScope==='all'||readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
     else if(current.macroBounds)instance.fitBounds(authoredFitBounds(current.macroBounds),{duration:motionRef.current.focusMs,padding:1.3});
   },[readingScope,readingSubjectId,readingLayer,rig,frameFocus]);
@@ -881,10 +1039,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   useEffect(()=>{
     if(!spatialReading(readingScope)){spaceVisit.current=undefined;return;}
     const current=adapterRef.current;
-    if(!rig||!current||props.projectionPending)return;
+    if(!rig||!current||props.projectionPending||!viewport)return;
     const last=spaceVisit.current;
     const entering=last?.rig!==rig||last.view!==props.viewScopeId||last.scope!==readingScope;
-    if(readingScope==='pyramid'&&(entering||last?.layer!==spaceLayer)){
+    spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject,layer:spaceLayer,scope:readingScope};
+    if(!entering&&props.displayPick)return;
+    if(layeredReading(readingScope)&&(entering||last?.layer!==spaceLayer)){
       const frame=readingStop(current.readingPlanes??[],spaceLayer);
       rig.restore({...rig.snapshot(),...frame},entering?0:motionRef.current.focusMs);
     }else if(entering){
@@ -893,8 +1053,40 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const node=current.projection.nodes.find(node=>node.renderId===spaceSubject);
       if(node)rig.revealOutside(node.position,controlRects(rig.element,false));
     }
-    spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject,layer:spaceLayer,scope:readingScope};
-  },[readingScope,spaceSubject,spaceLayer,props.viewScopeId,props.projectionPending,rig]);
+  },[readingScope,spaceSubject,spaceLayer,props.viewScopeId,props.projectionPending,rig,viewport]);
+
+  // When a resized aperture needs a different number of terraces, follow
+  // the same layer only while still at rest there. Preserve manual framing.
+  const priorStop=useRef<{layer?:string;stop:ReturnType<typeof readingStop>;view:ReadingViewport}|undefined>(undefined);
+  useEffect(()=>{
+    if(readingScope!=='pyramid'||!viewport){priorStop.current=undefined;return;}
+    const prior=priorStop.current;
+    const stop=readingStop(adapterRef.current?.readingPlanes??[],spaceLayer);
+    priorStop.current={stop,layer:spaceLayer,view:viewport};
+    if(!prior||prior.view===viewport||prior.layer!==spaceLayer||!rig||rig.isAnimating())return;
+    const last=prior.stop;
+    const camera=rig.snapshot();
+    if(stop.target.some((v,i)=>v!==last.target[i])&&camera.target.every((v,i)=>v===last.target[i])&&
+      camera.pitch===last.pitch&&camera.yaw===last.yaw&&camera.distance===last.distance)
+      rig.restore({...camera,...stop},0);
+  },[rig,viewport,spaceLayer,readingScope]);
+
+  // A double click is a pan to one concrete display. Wait for the selected
+  // projection (including a temporarily revealed layer) before resolving its
+  // position. The rig already centres the camera's target in the usable area.
+  const lastCentered=useRef<SpatialCanvasProps['displayPick']>(undefined);
+  useEffect(()=>{
+    const pick=props.displayPick;
+    if(!pick?.center||lastCentered.current===pick||!rig||props.projectionPending)return;
+    const node=adapter.projection.nodes.find(n=>n.renderId===pick.renderId);
+    if(!node)return;
+    lastCentered.current=pick;
+    userInteractedRef.current=true;
+    manualCameraAtRef.current=performance.now();
+    const camera=rig.snapshot();
+    const depth=readingScope==='overhead'?node.position[2]:camera.readingDepth;
+    rig.restore({...camera,target:node.position,readingDepth:depth},motionRef.current.focusMs);
+  },[props.displayPick,props.projectionPending,adapter,rig,readingScope]);
 
   // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
 
@@ -946,7 +1138,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const zoom=rigInstance.getState().zoom;
     const now=performance.now();
     const last=lastSemanticPublishRef.current;
-    if(!force&&now-last.at<SEMANTIC_PUBLISH_MS)return;
+    if(!force&&now-last.at<SEMANTIC_PUBLISH_MS&&rigInstance.isMoving())return;
     if(!force&&Number.isFinite(last.zoom)&&Math.abs(zoom-last.zoom)/Math.max(.2,Math.abs(last.zoom))<SEMANTIC_PUBLISH_RATIO)return;
     lastSemanticPublishRef.current={zoom,at:now};
     propsRef.current.onSemanticZoom(zoom,rigInstance.isInputMagnification());
@@ -973,20 +1165,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return points;
   },[]);
 
-  const onFrame=useCallback((dtSeconds:number)=>{
-    frameCountRef.current++;
-    meterRef.current?.mark(dtSeconds*1000);
+  const onFrame=useCallback((dtSeconds:number,scene:SpatialAdapterResult)=>{
+    // Only a matching frame can publish readiness, update semantic zoom
+    // or retire the marker for an in-flight creation.
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     const instance=runtimeRef.current;
-    const selected=propsRef.current.selectedId;
-    instance.selectedRenderId=selected?.startsWith('group:')?selected:selected?`record:${selected}`:null;
-    instance.selectedRelationId=propsRef.current.selectedRelationId??null;
-    instance.selectedRelationRenderId=propsRef.current.selectedRelationRenderId??null;
-    if(!rigInstance||!currentAdapter){
-      markReady();
-      return;
-    }
+    if(!rigInstance||!currentAdapter||propsRef.current.dormant||!instance.ownsFrame(scene,currentAdapter))return false;
+    publishCanvasFrame(propsRef.current.handleRef);
+    frameCountRef.current++;
+    meterRef.current?.mark(dtSeconds*1000);
     const cameraState=rigInstance.getState();
     const now=performance.now();
     if(fittedRigRef.current===rigInstance&&currentAdapter.semantic.detailTiers.length>0){
@@ -1006,6 +1194,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       propsRef.current.onStats?.(stats);
     }
     markReady();
+    return true;
   },[markReady,publishSemanticZoom,requestLevel]);
 
   // ------------------------------------------------------------------ scene callbacks
@@ -1020,10 +1209,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   useEffect(()=>()=>detachContextEvents.current?.(),[]);
-  const handleOnCreated=useCallback((state:{gl:WebGLRenderer})=>{
+  const handleOnCreated=useCallback((state:{gl:WebGLRenderer;invalidate:()=>void})=>{
     detachContextEvents.current?.();
     const gl=state.gl;
     glRef.current=gl;
+    runtimeRef.current.requestFrame=state.invalidate;
     const canvas=gl.domElement;
     canvas.dataset.spatialCanvas='1';
     const onLost=(event:Event)=>{
@@ -1039,7 +1229,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     detachContextEvents.current=()=>{
       canvas.removeEventListener('webglcontextlost',onLost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      if(glRef.current===gl)glRef.current=null;
+      if(glRef.current===gl){glRef.current=null;runtimeRef.current.requestFrame=()=>{};}
       detachContextEvents.current=undefined;
     };
   },[reportFallback]);
@@ -1132,19 +1322,22 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     if(!rigInstance||!currentAdapter?.macroBounds)return;
-    suppressRemapFor(motionRef.current.detailExitMs);
+    const reading=propsRef.current.readingContext;
+    // The editor's explicit fit is a framing command. Do not run the
+    // return-from-detail flight or block the next edit for its duration.
+    const duration=currentAdapter.authoredLayers&&!reading&&!rigInstance.isReadingView()?0:motionRef.current.detailExitMs;
+    suppressRemapFor(duration);
     navigator.markDetail(false);
     runtimeRef.current.emphasizedIds.clear();
-    const reading=propsRef.current.readingContext;
-    if(reading?.scope==='pyramid'){
-      rigInstance.restore({...rigInstance.snapshot(),...readingStop(currentAdapter.readingPlanes??[],reading.layerId)},motionRef.current.detailExitMs);
+    if(reading&&layeredReading(reading.scope)){
+      rigInstance.restore({...rigInstance.snapshot(),...readingStop(currentAdapter.readingPlanes??[],reading.layerId)},duration);
       return;
     }
     if(reading?.scope==='all'||reading?.scope==='focus'&&reading.subjectRenderId){
-      frameFocus(rigInstance,motionRef.current.detailExitMs);
+      frameFocus(rigInstance,duration);
       return;
     }
-    fitCanvas(rigInstance,currentAdapter,motionRef.current.detailExitMs,reading?.scope==='space');
+    fitCanvas(rigInstance,currentAdapter,duration,reading?.scope==='space');
   },[navigator,suppressRemapFor,frameFocus]);
 
   /** Research-layer target precomputed from the bundle anchors so entering needs only one animation. */
@@ -1242,7 +1435,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const {scope,subjectRenderId,layerId}=current.readingContext;
       spaceVisit.current={rig:rigInstance,view:current.viewScopeId,subject:subjectRenderId,layer:layerId,scope};
     }
-    rigInstance.restore(snapshot,0);
+    const from=rigInstance.getState().readingDepth;
+    const moveDepth=current.readingContext?.scope==='overhead'&&from!==undefined&&
+      snapshot.readingDepth!==undefined&&from!==snapshot.readingDepth;
+    rigInstance.restore(snapshot,moveDepth?motionRef.current.focusMs:0);
     lastSemanticPublishRef.current={zoom:snapshot.zoom,at:performance.now()};
   },[suppressRemapFor]);
 
@@ -1301,7 +1497,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // The level change is published by the frame loop once the camera actually crosses `enterZoom`;
     // publishing it here makes the parent rebuild at the old zoom and can trigger an immediate re-map back.
   },[detailFocusFor,focusPositionFor,handleFocus,navigator]);
-  enterDetailRef.current=handleEnterDetail;
 
   const handleZoomTo=useCallback((zoom:number)=>{
     const rigInstance=rigRef.current;
@@ -1360,6 +1555,21 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
   const handle=useMemo<SpatialHandle>(()=>({
+    hasDisplayFrame:renderId=>{
+      const scene=adapterRef.current,instance=runtimeRef.current;
+      return !!scene&&!propsRef.current.projectionPending&&instance.frameSerialFor(scene.projection)!==null&&
+        instance.frames.get(renderId)?.visible===true;
+    },
+    revealDisplayInView:renderId=>{
+      const camera=rigRef.current,scene=adapterRef.current;
+      if(!camera||!scene?.authoredLayers||propsRef.current.projectionPending||propsRef.current.readingContext)return false;
+      const node=scene.projection.nodes.find(n=>n.kind==='record'&&n.renderId===renderId);
+      if(!node||!scene.projection.layers.some(layer=>layer.id===node.layerId&&layer.weightTarget>0))return false;
+      const label=scene.labels.get(renderId)?.label??'';
+      const margin=selectedTitleMargin(label,!!node.topic&&!node.topic.parentRenderId,camera.getVisibleViewport().width);
+      camera.revealOutside(node.position,controlRects(camera.element,false),margin);
+      return true;
+    },
     focus:handleFocus,
     locate:handleLocate,
     listVisibleRelations:()=>{
@@ -1371,6 +1581,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       return adapterRef.current?.authoredLayers?visibleAuthoredBranches(edges):edges;
     },
     restoreCamera:handleRestoreCamera,
+    openEditingView:()=>{
+      const camera=rigRef.current,scene=adapterRef.current;
+      if(!camera||!scene)return;
+      // Switching from the reader opens editor panels in the same commit.
+      // ResizeObserver still describes the previous, wider aperture here.
+      applyViewOffset();
+      openWorkspace(camera,scene,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
+    },
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,
@@ -1378,7 +1596,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     snapshot:handleSnapshot,
     screenAnchorForDisplay:handleScreenAnchorForDisplay,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
+  }),[applyViewOffset,handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;
@@ -1402,7 +1620,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         setMotion:partial=>{motionStore.update(partial);},
         setViewOffset:handleSetViewOffset,
         simulateContextLoss:handleSimulateContextLoss,
-        setGuides:(visible:boolean)=>{runtimeRef.current.showGuides=visible;},
+        setGuides:(visible:boolean)=>{runtimeRef.current.showGuides=visible;runtimeRef.current.requestFrame();},
       },
       diagnose:()=>{
         const adapterNow=adapterRef.current;
@@ -1423,11 +1641,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         });
         return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,
           // Actual GPU reading endpoints (world space) plus the concrete displays they join.
+          readingPlanes:adapterNow.readingPlanes?.map(({id,corners})=>({id,optics:runtimeRef.current.overheadFocus.get(id),corners:corners.map(project),
+            worldWidth:Math.hypot(...corners[0].map((v,i)=>v-corners[1][i]))})),
           readingLinks:runtimeRef.current.readingLinks.map(link=>({layerId:link.layerId,fromRenderId:link.fromRenderId,toRenderId:link.toRenderId,from:link.from,to:link.to,...(link.via?{via:link.via}:{})})),
           readingLayerId:propsRef.current.readingContext?.layerId??null,
           readingSubjectRenderId:propsRef.current.readingContext?.subjectRenderId??null,
           readingTargetRenderIds:propsRef.current.readingContext?[...propsRef.current.readingContext.targetRenderIds]:[],
-          nodes};
+          readingTrail:runtimeRef.current.readingTrail.map(({fromRenderId,toRenderId,from,to})=>({fromRenderId,toRenderId,from,to})),
+          trailRenderIds:propsRef.current.readingContext?.trailRenderIds??[],
+          relatedRenderIds:[...(propsRef.current.readingContext?.relatedRenderIds??[])],
+          nextRenderId:propsRef.current.readingContext?.nextRenderId??null,
+          currentFrameSerial:runtimeRef.current.frameSerialFor(adapterNow.projection),
+          firstPublishedAt:runtimeRef.current.firstPublishedAtFor(adapterNow.projection),nodes};
       },
       hitAt:(x,y)=>probeRef.current?.(x,y)??null,
       errors:errorsRef.current,
@@ -1450,12 +1675,19 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // ------------------------------------------------------------------ render
 
   const showCanvas=!fallback;
+  // Only the legacy time-driven edge shader and live diagnostics need
+  // continuous frames. A reading camera and authored transitions wake
+  // their own frames until they settle, just like editing gestures.
+  // The empty editor is the same working canvas as the first node and
+  // its undo. It has no time-driven edges and can sleep between commands.
+  const demand=props.dormant||adapter.authoredLayers&&!debugOpen;
   // Reading preview: the HUD names the single layer the reading focus lives in (its label, never the bare id).
   const readingLayerId=props.readingContext?.layerId??null;
+  const roleSelection=readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined;
   const readingLayerLabel=readingLayerId?adapter.spatialConfig.layers.find(layer=>layer.id===readingLayerId)?.label:undefined;
 
   return <div
-    className="spatial-canvas-host"
+    className="spatial-canvas-host" inert={props.dormant||undefined}
     ref={containerRef}
     data-spatial-host="1"
     data-quality={props.qualityTier}
@@ -1465,12 +1697,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         camera={cameraInstance}
         dpr={quality.pixelRatio}
         gl={{antialias:quality.antialias,alpha:false,stencil:false,depth:true,powerPreference:'high-performance'}}
-        frameloop="always"
+        frameloop={demand?'demand':'always'}
         onCreated={handleOnCreated}
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<SceneBridge
+        {rig&&<CommittedScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
+          selectedRelationId={props.selectedRelationId}
+          selectedRelationRenderId={props.selectedRelationRenderId}
+          roleSelectionEnabled={!!roleSelection}
+          labelFocusIds={props.focusContextRenderIds}
+          level={props.level}
+          semanticZoom={props.semanticZoom}
           runtime={runtime}
           rig={rig}
           adapter={adapter}
@@ -1488,11 +1726,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           onFrame={onFrame}
           onFrameStats={handleFrameStats}
           onMetrics={handleMetrics}
-          onSceneReady={markReady}
         />}
       </Canvas>
     </CanvasErrorBoundary>}
 
+    {!props.dormant&&<>
     <LabelLayer
       projection={adapter.projection}
       adapter={adapter}
@@ -1508,15 +1746,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       hoveredRenderId={hoveredRenderId}
       reducedMotion={reducedMotion}
       screenPositions={screenPositionsRef}
+      draggedTitle={props.nodeDrag?draggedTitle:undefined}
       onVisibleCount={count=>{visibleLabelsRef.current=count;}}
     />
 
     {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
+      focusedSelection={readingScope==='focus'&&!!props.selectedRelationId}
+      onSelectRole={roleSelection}
       selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}
       runtime={runtime} camera={cameraInstance} screenPositions={screenPositionsRef}
-      focusLayerId={stableLayout?null:readingLayerId??props.focusLayerId} selectedRelationId={props.selectedRelationId}
+      focusLayerId={stableLayout&&readingScope!=='overhead'?null:readingLayerId??props.focusLayerId} selectedRelationId={props.selectedRelationId}
       hoveredHub={hoveredHub} onSelect={props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}/>}
 
     {showCanvas&&<SpatialHud
@@ -1564,6 +1805,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       onSimulateContextLoss={handleSimulateContextLoss}
     />}
 
+    </>}
     {fallback&&<div className="spatial-fallback" role="alert" data-spatial-fallback="1">
       <p>三维画布暂不可用</p>
     </div>}

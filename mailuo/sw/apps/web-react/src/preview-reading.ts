@@ -3,9 +3,13 @@ import type {AuthoredReadingRoute} from '../../../packages/view-engine/src/autho
 import type {ReadingContext} from './spatial/contracts';
 
 export type {ReadingContext};
-export type ReadingScope='space'|'pyramid'|'focus'|'all';
-export function spatialReading(scope?:ReadingScope):scope is 'space'|'pyramid'{
-  return scope==='space'||scope==='pyramid';
+export type LayeredScope='pyramid'|'overhead';
+export type ReadingScope='space'|LayeredScope|'focus'|'all';
+export function layeredReading(scope?:ReadingScope):scope is LayeredScope{
+  return scope==='pyramid'||scope==='overhead';
+}
+export function spatialReading(scope?:ReadingScope):scope is 'space'|LayeredScope{
+  return scope==='space'||layeredReading(scope);
 }
 
 /** Only populated layers occupy terraces. A single populated layer retains its authored camera. */
@@ -14,14 +18,15 @@ export function hasReadingStack(config:AuthoredDisplayConfig):boolean{
   return config.nodeDisplays.some(node=>node.layerId!==first);
 }
 
-/** The highlighted step, the buttons and the wheel must agree. A skipped
- * layer is still an explicit destination, never an automatic step. */
-export function adjacentRoute(config:AuthoredDisplayConfig,sourceLayerId:string,
-  routes:readonly AuthoredReadingRoute[],direction:'enter'|'exit'){
+/** Only a neighbouring authored step can take the reader deeper. Explicit
+ * links to other layers remain clickable, irrespective of the history. */
+export function nextReadingRoute(config:AuthoredDisplayConfig,sourceLayerId:string,
+  routes:readonly AuthoredReadingRoute[]){
   const index=config.layers.findIndex(layer=>layer.id===sourceLayerId);
-  const neighbour=index<0?undefined:config.layers[index+(direction==='enter'?1:-1)];
-  return neighbour&&routes.find(route=>route.mappingIds.length&&route.direction===direction&&route.layer.id===neighbour.id);
+  const neighbour=index<0?undefined:config.layers[index+1];
+  return neighbour&&routes.find(route=>route.mappingIds.length&&route.direction==='enter'&&route.layer.id===neighbour.id);
 }
+
 export const EMPTY_READING_LAYERS:ReadonlySet<string>=new Set();
 
 export function nodeDisplayRenderId(viewId:string,displayId:string):string{
@@ -49,7 +54,7 @@ export interface PreviewReadingPlan {
  * A reading neighbourhood is one hop from an actual display, never the transitive
  * closure of a layer. Local relations stay whole (including multi-role hubs).
  * Only authored routes can cross a layer. Full view projects every display, including
- * partial relations. Both spatial views reveal the same complete set of displays.
+ * partial relations. All spatial views reveal the same complete set of displays.
  * Only the canvas adapter decides whether to expand the reading planes.
  */
 export function planPreviewReading(input:{
@@ -57,6 +62,8 @@ export function planPreviewReading(input:{
   readonly viewId:string;
   readonly selectedDisplayId?:string|undefined;
   readonly enteredLayerId?:string|undefined;
+  /** A visit in another view may restore its camera but has no marker here. */
+  readonly returnDisplayId?:string|undefined;
   readonly routes?:readonly AuthoredReadingRoute[];
   readonly scope?:ReadingScope;
 }):PreviewReadingPlan{
@@ -69,11 +76,11 @@ export function planPreviewReading(input:{
     layers.has(route.layer.id)&&byId.get(route.node.id)?.layerId===route.layer.id):[];
   const toRender=(target:AuthoredReadingRoute)=>nodeDisplayRenderId(viewId,target.node.id);
   const targetRenderIds=new Set(targets.map(toRender));
-  const next=scope==='pyramid'&&layerId&&adjacentRoute(config,layerId,targets,'enter');
-  const up=scope==='pyramid'&&layerId&&adjacentRoute(config,layerId,targets,'exit');
+  const next=layeredReading(scope)&&layerId&&nextReadingRoute(config,layerId,targets);
+  const up=layeredReading(scope)&&input.returnDisplayId&&byId.get(input.returnDisplayId);
   const identity={
     scope,...(layerId&&layers.has(layerId)?{layerId}:{}),
-    ...(next&&{nextRenderId:toRender(next)}),...(up&&{upRenderId:toRender(up)}),
+    ...(next&&{nextRenderId:toRender(next)}),...(up&&{upRenderId:nodeDisplayRenderId(viewId,up.id)}),
     ...(selected?{subjectDisplayId:selected.id,subjectRenderId:nodeDisplayRenderId(viewId,selected.id)}:{}),
     targetDisplayIds:targets.map(route=>route.node.id),targetRenderIds,mappingRenderIds:targetRenderIds,
     inwardRenderIds:new Set(targets.filter(route=>route.direction==='enter').map(toRender)),
@@ -83,8 +90,11 @@ export function planPreviewReading(input:{
   const relationDisplayIds=new Set<string>();
   const local=layerId?layers.get(layerId):undefined;
   if(local){
-    if(selected)local.add(selected.id);
-    else for(const node of config.nodeDisplays)if(node.layerId===layerId)local.add(node.id);
+    if(selected){
+      local.add(selected.id);
+      if(selected.mailuoParentDisplayId)local.add(selected.mailuoParentDisplayId);
+      for(const node of config.nodeDisplays)if(node.mailuoParentDisplayId===selected.id)local.add(node.id);
+    }else for(const node of config.nodeDisplays)if(node.layerId===layerId)local.add(node.id);
     for(const relation of config.relationDisplays){
       if(relation.layerId!==layerId||!relation.branches.length||
         selected&&!relation.branches.some(branch=>branch.nodeDisplayId===selected.id))continue;
@@ -105,4 +115,15 @@ export function readingContextOf(plan:PreviewReadingPlan|undefined):ReadingConte
   return {layerId:plan.layerId,subjectRenderId:plan.subjectRenderId,targetRenderIds:plan.targetRenderIds,
     ...(plan.nextRenderId&&{nextRenderId:plan.nextRenderId}),...(plan.upRenderId&&{upRenderId:plan.upRenderId}),
     mappingRenderIds:plan.mappingRenderIds,localRenderIds:plan.localRenderIds,inwardRenderIds:plan.inwardRenderIds,scope:plan.scope};
+}
+
+/** The inspector retains all authored destinations. The up step is history.
+ * Only the exposed route is a live part of the overhead canvas. An explicit
+ * preview can replace it temporarily without changing travel order. */
+export function canvasReading(context:ReadingContext|undefined,preview?:string|null):ReadingContext|undefined{
+  if(context?.scope!=='overhead')return context;
+  const exposed=preview&&context.targetRenderIds.has(preview)?preview:context.nextRenderId;
+  const targets=new Set(exposed?[exposed]:[]);
+  return {...context,targetRenderIds:targets,mappingRenderIds:targets,
+    previousRenderId:undefined,trailRenderIds:undefined,relatedRenderIds:undefined};
 }

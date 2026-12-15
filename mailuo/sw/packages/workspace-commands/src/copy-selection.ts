@@ -1,3 +1,4 @@
+import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
 import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
@@ -266,7 +267,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     if(upperLayer===lowerLayer){conflicts.push({kind:'transition-same-target',transitionId:route.id});return [];}
     return [{...structuredClone(route),id:nextId('transition',route.id),upperNodeDisplayId:upper,lowerNodeDisplayId:lower}];
   });
-  const next=assignNewManualLayerPositions(config,{...config,layers:[...config.layers,...[...targets.values()].filter(target=>target.isNew).map(target=>target.layer)],nodeDisplays:[...config.nodeDisplays,...newNodes],
+  const next=assignNewManualLayerPositions(config,{...config,layers:[...config.layers,...[...targets.values()].filter(target=>target.isNew).map(target=>target.layer)],nodeDisplays:[...config.nodeDisplays,...retainTopicParents(newNodes,nodeMap,config.nodeDisplays)],
     relationDisplays:[...config.relationDisplays,...relationDisplays],
     ...(config.transitions!==undefined||transitions.length?{transitions:[...config.transitions??[],...transitions]}:{})});
   for(const node of nodes)if(!node.reused){

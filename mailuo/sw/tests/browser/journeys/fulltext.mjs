@@ -29,15 +29,15 @@ export async function run({page,step,button,openProject}){
     await target.waitFor();
     start=await position(target);
     assert.ok(start<340,'首个去向离开阅读区域');
-    await button('展开全文',panel).waitFor();
+    await button('展开说明',panel).waitFor();
   });
   await step('展开完整正文，检查去向跟在正文之后',async()=>{
-    await button('展开全文',panel).click();
-    await button('收起全文',panel).waitFor();
+    await button('展开说明',panel).click();
+    await button('收起说明',panel).waitFor();
     assert.ok((await position(target))>start+100);
   });
   await step('收起正文，通过键盘进入《原理》初版',async()=>{
-    await button('收起全文',panel).click();
+    await button('收起说明',panel).click();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await panel.getByRole('heading',{name:'《原理》1687 初版',exact:true}).waitFor();
@@ -45,7 +45,7 @@ export async function run({page,step,button,openProject}){
   });
   await step('返回哈雷，长文恢复折叠并保留来源',async()=>{
     await button('返回上一视点').click();
-    await button('展开全文',panel).waitFor();
+    await button('展开说明',panel).waitFor();
     assert.equal(await panel.getByRole('link').count(),2);
   });
 }

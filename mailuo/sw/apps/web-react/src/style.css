@@ -102,13 +102,14 @@ button {
   border-radius:var(--ml-radius);
   cursor:pointer;
 }
+/* Hover must preserve an active command’s progress indicator. */
 button:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
   border-color:var(--ml-line-strong);
 }
 button:disabled { opacity:.45; cursor:not-allowed; }
-button:active:not(:disabled) { background:var(--ml-panel-hover); }
+button:active:not(:disabled) { background-color:var(--ml-panel-hover); }
 
 button.primary,
 .primary {
@@ -120,7 +121,7 @@ button.primary,
 button.primary:hover:not(:disabled),
 .primary:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
   border-color:var(--ml-accent);
 }
 
@@ -232,7 +233,7 @@ summary:hover { color:var(--ml-text); }
 }
 .zoom-chip:hover:not(:disabled) {
   color:var(--ml-text);
-  background:var(--ml-panel-hover);
+  background-color:var(--ml-panel-hover);
   border-color:var(--ml-line-strong);
 }
 .zoom-chip[aria-pressed="true"] {
@@ -409,47 +410,41 @@ button.primary:only-child,
 }
 
 /* ── 画布：标题 / 空态 / 提示 ──────────── */
+/* 连线状态在属性栏内变化，保留已看到的画布落点。 */
 .canvas-link-status {
+  position:sticky;
+  top:0;
+  z-index:3;
   display:flex;
-  align-items:center;
-  gap:8px;
-  min-height:30px;
-  max-width:min(560px,100%);
-  padding:3px 10px;
-  font-size:11px;
+  flex:none;
+  flex-direction:column;
+  gap:6px;
+  padding:9px 10px;
+  font-size:12px;
   color:var(--ml-text-muted);
   background:var(--ml-panel);
-  border:1px solid var(--ml-line-strong);
-  border-radius:var(--ml-radius);
-  white-space:nowrap;
+  border-bottom:1px solid var(--ml-line-strong);
 }
+.workbench .canvas-link-status + .properties-head { position:static; }
 .canvas-link-status__text {
   display:flex;
-  align-items:center;
-  gap:6px;
-  min-width:0;
+  flex-direction:column;
+  gap:3px;
 }
 .canvas-link-status__origin {
-  max-width:150px;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-  font-weight:600;
   color:var(--ml-text);
 }
-.canvas-link-status__actions {
-  display:flex;
-  align-items:center;
-  gap:4px;
-}
+.canvas-link-status__actions,
 .canvas-link-status__retry {
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   gap:4px;
-  padding-left:8px;
-  color:var(--ml-danger);
-  border-left:1px solid var(--ml-line);
 }
+.canvas-link-status__retry { color:var(--ml-danger); overflow-wrap:anywhere; }
 .canvas-link-status__retry button { min-height:22px; padding:1px 6px; font-size:11px; }
 
 .canvas-reveal-banner {
@@ -613,38 +608,62 @@ button.primary:only-child,
 .relation-participants button:hover:not(:disabled) { background:transparent; color:var(--ml-text); }
 
 .relation-draft-fields { min-width:0; margin:0; padding:0; border:0; }
+.relation-endpoints {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  color:var(--ml-text-muted);
+  overflow-wrap:anywhere;
+}
+.relation-endpoints strong { margin-left:3px; color:var(--ml-text); }
 .relation-role {
-  display:flex;
-  flex-direction:column;
-  gap:5px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
   margin:8px 0;
   padding:8px;
   border:1px solid var(--ml-line);
   border-radius:var(--ml-radius);
   background:var(--ml-panel-raised);
 }
-.relation-role h3 { margin:0; font-size:12px; font-weight:600; }
-.relation-role h3 small { margin-left:5px; font-size:10px; font-weight:400; color:var(--ml-text-dim); }
-.relation-role .field { margin-bottom:2px; }
-.relation-role button[aria-pressed="true"] {
+.relation-role-head {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:2px 8px;
+  overflow-wrap:anywhere;
+}
+.relation-role-head span { color:var(--ml-text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.relation-role-head strong { color:var(--ml-text); font-weight:600; }
+.relation-role-pick {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:6px;
+}
+.relation-role-pick .reference-select { min-width:0; display:grid; gap:4px; }
+.relation-role-pick .field,.relation-role-participants .field { margin:0; }
+.relation-role-pick button { font-size:11px; }
+.relation-role-pick button[aria-pressed="true"] {
   color:var(--ml-accent);
   background:var(--ml-accent-bg);
   border-color:var(--ml-accent);
 }
-.relation-role-participants { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3px; }
+.relation-role-participants { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
 .relation-role-participants li {
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
-  justify-content:space-between;
-  gap:8px;
-  min-width:0;
-  font-size:11px;
+  gap:4px 8px;
+  padding:3px 5px 3px 8px;
+  color:var(--ml-text);
+  background:var(--ml-accent-bg);
+  border-radius:var(--ml-radius);
 }
-.relation-role-participants li > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.relation-role-participants .field { flex:1; min-width:0; }
-.relation-role-participants button { flex:none; }
-
-.relation-pick-hint { margin:2px 0 0; }
+.relation-role-participants li > span { overflow-wrap:anywhere; }
+.relation-role-participants .field { grid-column:1/-1; padding-bottom:3px; }
+.relation-role-participants button { grid-area:1/2; margin:0; }
 .relation-save-footer {
   position:sticky;
   bottom:0;
@@ -657,7 +676,7 @@ button.primary:only-child,
   background:var(--ml-panel);
   border-top:1px solid var(--ml-line);
 }
-.relation-save-footer .primary { margin:0; }
+.relation-save-footer .primary { flex:1; min-height:30px; margin:0; }
 .relation-save-footer p { flex-basis:100%; margin:0; font-size:11px; color:var(--ml-danger); }
 
 .relation-field-authoring { margin:8px 0; }
@@ -867,6 +886,29 @@ button.primary:only-child,
   border-radius:var(--ml-radius);
   background:var(--ml-panel-raised);
 }
+.source-entry > summary,
+.source-version-pages > summary {
+  padding:3px 0;
+  font-size:12px;
+  color:var(--ml-text);
+  overflow-wrap:anywhere;
+}
+:is(.source-entry,.source-version-pages) > summary::before {
+  content:"";
+  display:inline-block;
+  width:6px;
+  height:6px;
+  margin:0 8px 2px 3px;
+  border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg);
+}
+:is(.source-entry,.source-version-pages)[open] > summary::before { transform:rotate(45deg); }
+:is(.source-entry,.source-version-pages) > summary:hover { color:var(--ml-accent); }
+.source-version-pages[open] summary { margin-bottom:6px; color:var(--ml-accent); }
+.source-version-pages select { width:100%; }
+.source-version-pages .citation-page { margin:5px 0 0; user-select:text; line-height:1.65; font-size:13px; color:var(--ml-text); }
+
 .source-version-editor h2,
 .source-version-editor h3 { margin:0; }
 .source-version-editor dl { margin:4px 0; }
@@ -1421,6 +1463,11 @@ button.primary:only-child,
   color:var(--ml-text-muted);
   background:var(--ml-bg);
 }
+/* An edit keeps the current canvas visible and noninteractive through the
+   handoff. Only a longer layout needs a visible progress indicator. */
+.spatial-loading.spatial-refresh { background:transparent;align-items:flex-start; }
+.spatial-refresh progress { width:100%;height:3px;opacity:0;animation:reveal-progress .12s .18s forwards; }
+@keyframes reveal-progress { to { opacity:1; } }
 .canvas-frame[data-projection-pending="true"] .spatial-workspace { pointer-events:none; }
 .canvas-frame[data-projection-pending="true"] > .spatial-loading { z-index:10; }
 .canvas-frame > .loading { position:absolute; inset:0; z-index:9; background:var(--ml-bg); }
@@ -1502,54 +1549,6 @@ button.primary:only-child,
 .canvas-frame[data-placing-node] canvas,
 .canvas-frame[data-creating-node] canvas { cursor:crosshair; }
 
-/* ── 画布节点命名浮层（辅助样式兜底） ───── */
-.canvas-node-name-editor {
-  position:absolute;
-  top:50%;
-  left:50%;
-  z-index:40;
-  display:flex;
-  flex-direction:column;
-  gap:6px;
-  width:min(280px,calc(100% - 24px));
-  padding:10px;
-  font-size:11px;
-  color:var(--ml-text);
-  background:var(--ml-panel);
-  border:1px solid var(--ml-line-strong);
-  border-radius:var(--ml-radius);
-  transform:translate(-50%,-50%);
-}
-.canvas-node-name-editor__label { font-size:11px; font-weight:600; color:var(--ml-text); }
-.canvas-node-name-editor input {
-  width:100%;
-  padding:4px 6px;
-  font-size:12px;
-  color:var(--ml-text);
-  background:var(--ml-bg);
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-}
-.canvas-node-name-editor input::placeholder { color:var(--ml-text-dim); }
-.canvas-node-name-editor__actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.canvas-node-name-editor__actions span { flex:1; font-size:10px; color:var(--ml-text-dim); }
-.canvas-node-name-editor__actions button {
-  padding:3px 8px;
-  font-size:11px;
-  color:var(--ml-text);
-  background:transparent;
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-}
-.canvas-node-name-editor__actions button:hover:not(:disabled) { background:var(--ml-panel-hover); }
-.canvas-node-name-editor__actions button[type="submit"] {
-  color:var(--ml-accent);
-  background:var(--ml-accent-bg);
-  border-color:var(--ml-accent);
-}
-.canvas-node-name-editor :is(input,button):focus-visible { outline:1px solid var(--ml-accent); outline-offset:1px; }
-.canvas-node-name-editor__error { margin:0; font-size:11px; color:var(--ml-danger); }
-
 /* ── 工作区起始页 ──────────────────────── */
 .workspace-start {
   height:100dvh;
@@ -1605,7 +1604,7 @@ button.primary:only-child,
 .workspace-start-content [role="alert"] { margin:0 0 8px; font-size:11px; color:var(--ml-danger); overflow-wrap:anywhere; }
 .workspace-start-content [role="status"] { font-size:11px; color:var(--ml-text-muted); }
 .workspace-start-content details { font-size:11px; color:var(--ml-text-muted); overflow-wrap:anywhere; }
-.workspace-start-actions { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; }
+.workspace-start-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0 0 14px; }
 .workspace-start-actions button { min-height:28px; padding:3px 10px; }
 .workspace-start-import {
   min-height:28px;
@@ -1789,5 +1788,27 @@ details.project-row[open] > summary::before { content:"▾"; }
   .workspace-start-content h1 { font-size:14px; }
   .workspace-start-actions button { padding:3px 8px; font-size:11px; }
   .empty-workspace h1 { font-size:14px; }
-  .canvas-link-status { max-width:100%; }
+}
+
+/* Keep the caption, focus ring and hit box. A solid stripe paints once
+   for short edits. Only the stripe moves if the service takes longer. */
+button[data-edit-pending][aria-busy="true"] {
+  position:relative;
+  cursor:progress;
+}
+button[data-edit-pending][aria-busy="true"]::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  inset:auto 3px 1px;
+  height:2px;
+  background:currentColor;
+}
+@keyframes edit-activity {
+  to {transform:scaleX(.32)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  button[data-edit-pending][aria-busy="true"]::after {
+    animation:edit-activity 800ms ease-in-out 220ms infinite alternate;
+  }
 }

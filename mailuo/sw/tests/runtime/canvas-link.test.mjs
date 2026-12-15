@@ -15,6 +15,19 @@ function plan(pair,overrides={}){
   return commands.planCanvasLink(pair.editor,pair.viewEditor.view,{...input,...overrides});
 }
 
+test('planning a canvas link borrows the checked display and returns only independent endpoints',t=>{
+  const {editor,viewEditor}=setup(),view=viewEditor.view,config=view.authoredDisplay;
+  const clone=globalThis.structuredClone;
+  let copies=0;
+  t.mock.method(globalThis,'structuredClone',v=>{if(v===config)copies++;return clone(v);});
+  const planned=commands.planCanvasLink(editor,view,input);
+  config.nodeDisplays[0].entityId='changed';
+  assert.equal(planned.display.branches[0].participantId,'person:a');
+  planned.display.branches[0].nodeDisplayId='changed';
+  assert.equal(config.nodeDisplays[0].id,input.sourceDisplayId);
+  assert.equal(copies,0);
+});
+
 test('linking two visible displays creates one relation and one corresponding layer display',()=>{
   const pair=setup(),beforeGraph=pair.editor.exportSession(),beforeView=pair.viewEditor.exportSession();
   const planned=plan(pair),staged=commands.stageLayerAuthoring(pair.editor,pair.viewEditor,planned);
