@@ -35,7 +35,7 @@ add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研�
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut'])add('edit',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
-for(const name of ['snapshots','fusioncycle','importdata','writeback'])add('data',name);
+for(const name of ['snapshots','fusioncycle','importdata','writeback','sessionupdates'])add('data',name);
 
 for(const width of [1440,1024]){
   add('camera','wheel'+width,'reading',{width});

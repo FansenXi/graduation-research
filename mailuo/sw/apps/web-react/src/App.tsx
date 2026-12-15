@@ -1,4 +1,5 @@
 import {createEditActivity} from './edit-activity';
+import {useSessionRevision} from './useSessionRevision';
 import {EditButton,GuardedButton} from './EditButton';
 import {createPanelReader,displayLabels,type EditorPanelData} from './editor-panel-data';
 import {recoveryFieldValues} from './recovery-field-values';
@@ -4371,28 +4372,15 @@ function App(){
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
   const explicitRecordLayer=recordLayerId?authoredConfig?.layers.find(layer=>layer.id===recordLayerId):undefined;
-  useEffect(()=>{
-    // A revision poll cannot resolve a lost reply. Only the original
-    // request can do that. Resume polling once its receipt is settled.
-    if(!projectSessionId||startPage||historyOutcome)return;
-    let active=true,checking=false;
-    const check=async()=>{
-      if(checking||layerActivity.pending()||writingWorkspace.current||livePendingRef.current)return;
-      checking=true;
-      try{
-        const changed=await projectService.hasNewRevision();
-        if(!active||layerActivity.pending()||writingWorkspace.current||livePendingRef.current)return;
-        setServiceUnavailable(false);setExternalRevision(changed);
-        if(changed&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
-          !canvasCreateDraft&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing)
-          await refreshProjectFromService();
-      }catch{if(active)setServiceUnavailable(true);}
-      finally{checking=false;}
-    };
-    void check();const timer=window.setInterval(()=>void check(),3000);
-    return ()=>{active=false;window.clearInterval(timer);};
-  },[projectSessionId,startPage,historyOutcome,historyDraftBlocked,recoveredLiveDraft,hasBatchPositionDraft,fusionDraftDirty,
-    canvasCreateDraft,layerActivity,stylePanelOpen,nodeStyleOpen,copyPanelOpen,projectPreparing,projectService]);
+  const canRefreshSession=!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
+    !canvasCreateDraft&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!projectPreparing;
+  useSessionRevision(projectService,{
+    // Only the original request can resolve a lost reply.
+    session:startPage||historyOutcome?undefined:projectSessionId,
+    busy:()=>layerActivity.pending()||writingWorkspace.current||!!livePendingRef.current,
+    canRefresh:canRefreshSession,refresh:refreshProjectFromService,
+    onChange:setExternalRevision,onUnavailable:setServiceUnavailable,
+  });
   contextRestoreDraftGuard.current=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||
     hasBatchPositionDraft||!!canvasCreateDraft||projectPreparing;
   const hasContextRestoreDraft=(session:string)=>{
@@ -4677,7 +4665,7 @@ function App(){
   const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
   return <>{historyOutcome?.session===draftSession&&!topicDialogOpen&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
-    {externalRevision&&!historyOutcome&&<div role="status">当前会话有新修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取会话更新。':'正在读取会话更新。'}</div>}
+    {externalRevision&&!historyOutcome&&<div role="status">当前会话有新修改。{canRefreshSession?'正在读取会话更新。':'请先处理当前输入，再读取会话更新。'}</div>}
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
       {pendingBannerItems.map((item,index)=>{
         const id=typeof item.target.path[0]==='string'?item.target.path[0]:'',field=typeof item.target.path[1]==='string'?item.target.path[1]:'';

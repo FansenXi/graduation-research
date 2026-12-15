@@ -24,8 +24,9 @@ export async function run(ctx){
     assert.equal(await field.inputValue(),title);
     await field.click();await page.keyboard.press('Control+a');
   });
-  const writes=[];
+  const writes=[],polls=[];
   page.on('request',request=>{
+    if(new URL(request.url()).pathname.endsWith('/revision'))polls.push(performance.now());
     if(request.method()!=='POST')return;
     const op=new URL(request.url()).pathname.split('/').at(-1);
     if(!['preview','commit','preview-field-intent','commit-field-intent'].includes(op))return;
@@ -34,6 +35,7 @@ export async function run(ctx){
       cancel:body.action?.cancelGroup===true,direct:body.direct===true});
   });
   await step('保持焦点，每次写入完成后再键入下一个字母',async()=>{
+    const start=performance.now();
     let value='';
     for(const key of text){
       value+=key;
@@ -43,6 +45,11 @@ export async function run(ctx){
       assert.equal(await field.inputValue(),value);
       assert.ok(await field.evaluate(el=>document.activeElement===el));
     }
+    const ms=performance.now()-start,checks=polls.filter(t=>t>=start).map(t=>t-start);
+    await writeFile(join(dir,'revision-requests.json'),JSON.stringify({ms,checks},null,2));
+    // Allow a poll on the boundary and one delayed notification. Each
+    // completed input must not restart the session's three-second timer.
+    assert.ok(checks.length<=1+Math.ceil(ms/3000),checks.length+' revision requests in '+Math.round(ms)+' ms');
     await writeFile(join(dir,'field-requests.json'),JSON.stringify(writes,null,2));
     const commits=writes.filter(w=>w.op==='commit-field-intent');
     assert.equal(commits.length,text.length);
