@@ -51,6 +51,7 @@ import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
+import {WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
@@ -288,7 +289,9 @@ function App(){
   const [topicHost,setTopicHost]=useState<HTMLDivElement|null>(null);
   const [semanticEditHost,setSemanticEditHost]=useState<HTMLSpanElement|null>(null);
   const [saveHost,setSaveHost]=useState<HTMLSpanElement|null>(null);
-  const [editorHierarchy,setEditorHierarchy]=useState(()=>window.innerWidth>=800);
+  const [hierarchyPlace,setHierarchyPlace]=useState<PanelPlace>(()=>window.innerWidth>=800?'docked':'hidden');
+  const [inspectorPlace,setInspectorPlace]=useState<PanelPlace>('docked');
+  const editorHierarchy=hierarchyPlace!=='hidden';
   const [dockTab,setDockTab]=useState<ReadingDock['dockTab']>('layers');
   const liveInputs=useRef(new LiveInputCoordinator());
   const [liveInputRevision,setLiveInputRevision]=useState(0);
@@ -4760,8 +4763,27 @@ function App(){
       undefined,undefined,undefined,undefined,undefined,{kind:'writer',id:item.id});
     finishWriting(item.id,writing,edit);
   }
-  const shelfOpen=editors.shelf.length>0&&detailsOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection;
+  // A placement preference cannot cover an editing tool or a confirmation.
+  // Return to the previous arrangement when that interaction finishes.
+  const replacingPanel=stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection;
+  const inspecting=mode!=='explore'||layerEditorOpen||!!selectionDelete||!!deletePrompt||!!pendingDraftAction||
+    canvasLinkMode||canvasCreateMode||!!reveal||batchPositionOpen||!!activeRelationRole||!!historyDraftBlocked;
+  const shelfOpen=editors.shelf.length>0&&!previewReading&&!replacingPanel&&!inspecting;
   const visibleDock=shelfOpen?editors.current:undefined;
+  const hierarchy=useWorkspacePanel({name:'层级',side:'left',place:previewReading?'docked':hierarchyPlace,
+    move:setHierarchyPlace,canHide:true},editors.stack.at(-1)==='hierarchy',()=>editors.raise('hierarchy'));
+  const panelPlace=previewReading||replacingPanel||shelfOpen||inspecting&&inspectorPlace==='hidden'?'docked':inspectorPlace;
+  const inspector=useWorkspacePanel({name:'属性',side:'right',place:panelPlace,canHide:!inspecting,
+    move:place=>{
+      if(place==='docked')editors.showSelection();
+      else for(const window of editors.shelf)editors.place(window.id,'floating');
+      setInspectorPlace(place);
+    }},editors.stack.at(-1)==='inspector',()=>editors.raise('inspector'));
+  function resetPanels(){
+    setHierarchyPlace(window.innerWidth>=800?'docked':'hidden');setInspectorPlace('docked');
+    for(const item of editors.pinned)editors.place(item.id,'docked');
+    editors.showSelection();
+  }
   function editorTitle(item:WritingWindow){
     return (!item.dirty&&item.session.record&&referenceRecordNames.get(item.session.record.id))||item.session.title||'未命名记录';
   }
@@ -4952,7 +4974,7 @@ function App(){
       })}</section>}
     {historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
-  <div className="workspace workbench" data-shelf={shelfOpen||undefined} data-hierarchy={hierarchyOpen} data-details={detailsOpen} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending||projectPreparing?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
+  <div className="workspace workbench" data-shelf={shelfOpen||undefined} data-hierarchy={hierarchyOpen&&hierarchy.panel.place==='docked'} data-details={detailsOpen&&panelPlace==='docked'} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending||projectPreparing?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
     if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
     onKeyDownCapture={event=>{
       const target=event.target as HTMLElement;
@@ -5000,8 +5022,10 @@ function App(){
         {!previewReading?.fromFile&&<button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button>}</>}
     </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
-      <button className="hierarchy-switch" aria-pressed={hierarchyOpen} aria-controls="structure-dock" aria-expanded={hierarchyOpen}
-        onClick={()=>previewReading?showReadingDock('hierarchy',!hierarchyOpen):setEditorHierarchy(value=>!value)}>层级</button>
+      {!previewReading&&<WindowMenu panels={[hierarchy.panel,inspector.panel]} windows={editors.pinned}
+        title={editorTitle} reveal={editors.reveal} reset={resetPanels}/>}
+      <button className="hierarchy-switch"  aria-pressed={hierarchyOpen} aria-controls="structure-dock" aria-expanded={hierarchyOpen}
+        onClick={()=>previewReading?showReadingDock('hierarchy',!hierarchyOpen):setHierarchyPlace(editorHierarchy?'hidden':'docked')}>层级</button>
       {previewReading&&<button type="button" className="reader-details" aria-expanded={detailsOpen} aria-controls="properties-dock"
         onClick={()=>{
           if(detailsOpen){inspection.reset();clearRelationSelection();}
@@ -5170,7 +5194,8 @@ function App(){
           onAction={confirmParticipantEdit}>确认修改</EditButton>
       </footer>
     </RelationChoiceDialog>}
-    <aside id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+    <aside {...hierarchy.props} id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+      {hierarchy.handle}
       <div className="dock-title"><strong>层级</strong>
         {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor(true)}>新建图层</button>
         <button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor()}>编辑图层</button></>}
@@ -5284,6 +5309,7 @@ function App(){
           onReorderLayer={(id,index)=>void reorderAuthoringLayer(id,index)}/>
       </div>}
       {!authoredConfig&&<p className="dock-hint">当前视图还没有图层。</p>}
+      {hierarchy.grip}
     </aside>
     <main ref={topicCanvas} className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>
@@ -5499,7 +5525,8 @@ function App(){
         onReset={()=>setCanvasCreateConfirmed(false)} onEmpty={()=>setCanvasCreateDraft(undefined)}/>}
       <div className="topic-host" ref={setTopicHost}/>
     </main>
-    <aside id="properties-dock" className="properties-dock" data-covered={!!visibleDock||undefined} aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+    <aside {...inspector.props} id="properties-dock" className="properties-dock" data-covered={!!visibleDock||undefined} aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||panelPlace==='hidden'||replacingPanel} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+      {inspector.handle}
       {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具" inert={spatialProjectionPending||undefined}>
         <div className="canvas-link-status__text" role="status">
           {canvasLinkStart&&<strong className="canvas-link-status__origin" title={canvasLinkStart.name}>起点：{canvasLinkStart.name}</strong>}
@@ -6072,6 +6099,7 @@ function App(){
         </details>)}
       </div>}
     </section>}
+      {inspector.grip}
     </aside>
     {layerWorkspaceMode!=='preview'&&<ProjectShelf disabled={!ws||mode!=='explore'||projectPreparing||projectReadOnly||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal||!!participantReview||!!canvasTypeChoice||relationChoiceBusy} collections={[
       {label:'资料',count:fieldReferences['source-reference'].length,entries:()=>fieldReferences['source-reference'],select:id=>changeMode('source',false,()=>loadSource(id))},

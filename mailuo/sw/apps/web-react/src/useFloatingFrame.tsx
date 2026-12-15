@@ -32,7 +32,7 @@ function paint(element:HTMLElement,{x,y,width,height}:Frame) {
   element.style.height=height+'px';
 }
 
-export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,index:number,onDock:()=>void) {
+export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,index:number,onDock:()=>void,side:'left'|'right'='right') {
   const saved=useRef<Frame|null>(null);
   const drag=useRef<Drag|null>(null);
 
@@ -102,7 +102,7 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     const frame=resize
       ?fit({...start,width:start.width+dx,height:start.height+dy},true)
       :fit({...start,x:start.x+dx,y:start.y+dy});
-    const dock=!resize&&dx>3&&event.clientX>=window.innerWidth-28;
+    const dock=!resize&&(side==='left'?dx< -3&&event.clientX<=28:dx>3&&event.clientX>=window.innerWidth-28);
     if(event.type==='pointermove'){
       element.toggleAttribute('data-dock-preview',dock);
       paint(element,frame);
