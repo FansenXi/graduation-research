@@ -45,6 +45,31 @@ test('native fragments and the oversized fallback hash the same captured content
   }
 });
 
+test('large private session digests retain their fragments across the Web Crypto threshold',async t=>{
+  if(!process.getBuiltinModule)return;
+  const {createPrivateHistoryDigest,prepareHistoryWire,historyWireLimit,reopenedWireBytes}=
+    await import('../../dist/workspace-commands/src/workspace-validation.js');
+  const limit=16*1024*1024;
+  const raw='𠮷语'.repeat(Math.ceil(limit/7));
+  const chunks=Object.freeze([raw,'🍎','\n']);
+  const size=Buffer.byteLength(chunks.join(''));
+  assert.ok(raw.length<limit&&size>limit);
+  const expected=sha(chunks.join('')),block=Buffer.from(raw);
+  const digest=t.mock.method(crypto.subtle,'digest');
+  const canonical=createPrivateHistoryDigest();
+  assert.equal(await canonical([block,Buffer.from('🍎'),10],size),expected);
+  const ordered=await prepareHistoryWire(chunks,raw.length+3);
+  assert.equal(ordered.bytes,size);
+  assert.equal(await ordered.value,expected);
+  assert.equal(digest.mock.callCount(),0);
+  assert.equal(reopenedWireBytes(chunks.join('')),size);
+  assert.ok(historyWireLimit()>limit);
+  // The mutable, public hashing API still captures bytes before yielding.
+  const pending=native([block],block.length),before=sha(block);
+  block.fill(0);
+  assert.equal(await pending,before);
+});
+
 test('a private history can extend and alternate verified SHA prefixes without changing any canonical digest',async()=>{
   const {createPrivateHistoryDigest}=await import('../../dist/workspace-commands/src/workspace-validation.js');
   const local=createPrivateHistoryDigest(),independent=createPrivateHistoryDigest();

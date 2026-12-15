@@ -1,5 +1,5 @@
 import {createHistoryPrefixIndex,type HistoryPrefix} from './history-hash-prefix.js';
-import {largeHistorySpace,normalHistorySpace} from './history-cache-space.js';
+import {historyGraphLimit,largeHistorySpace,normalHistorySpace} from './history-cache-space.js';
 import {tryBackgroundHash,type HashInput} from './history-hash-thread.js';
 import {maxWireParts,type WireRanges} from './history-wire-parts.js';
 import {assertFrozenJsonData} from '../../package-io/src/json-data.js';
@@ -18,6 +18,10 @@ const maxSynchronousHashLength=1024*1024;
 // When native publishing already owns the input in fragments it can hash
 // those bytes in place. Still bound synchronous work for oversized images.
 const maxFragmentBytes=16*1024*1024;
+// An admitted compact store already budgets a session and its image.
+// Keep their private ordered and canonical encodings fragmented up to
+// that admission ceiling. Public byte inputs keep their capture policy.
+const privateStreamLimit=historyGraphLimit/2;
 const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('node:buffer') as {Buffer?:{byteLength(text:string):number}})?.Buffer:undefined;
 // Keep large digests on Web Crypto. The native host can measure and
 // encode its segments directly into one contiguous input without first
@@ -25,7 +29,7 @@ const nativeBuffer=nativeCrypto&&host?.getBuiltinModule?(host.getBuiltinModule('
 export function historyWireLimit(){
   // The writer budgets UTF-16 code units. Check the actual byte count
   // separately before selecting the bounded native hashing path.
-  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?maxFragmentBytes:0;
+  return globalThis.crypto?.subtle&&nativeCrypto?.createHash&&nativeBuffer?.byteLength?privateStreamLimit:0;
 }
 // A compact publication often differs in just the ends of a few blocks.
 // Encoding every unchanged multilingual block twice (byteLength + update)
@@ -155,7 +159,7 @@ const backgroundWireUnits=2*1024*1024;
 export function reopenedWireBytes(text:string){
   if(!nativeBuffer||text.length<backgroundWireUnits||text.length>historyWireLimit())return;
   const bytes=nativeBuffer.byteLength(text);
-  if(bytes<=maxFragmentBytes)return bytes;
+  if(bytes<=privateStreamLimit)return bytes;
 }
 
 // The reader already compared the entire local encoding with the stored
@@ -175,7 +179,7 @@ export async function prepareHistoryWire(parts:readonly string[],units:number){
   }
   const share=units>=backgroundWireUnits&&parts.length<=maxWireParts&&Object.isFrozen(parts)&&typeof SharedArrayBuffer==='function';
   const {input,bytes}=wireInput(parts,nativeBuffer.byteLength,share);
-  if(bytes<=maxFragmentBytes){
+  if(bytes<=privateStreamLimit){
     const pending=share?tryBackgroundHash(input):undefined;
     const value=pending?pending.then(result=>result??hashWireInput(input)):hashWireInput(input);
     return {bytes,value};
@@ -216,7 +220,8 @@ export function digestHistoryParts(parts:HashParts,length:number):Promise<string
 // bounded batches to Node's synchronous hash instead of making a second full
 // image. Other hosts retain the existing contiguous Web Crypto input.
 async function hashParts(parts:HashParts,length:number,index?:PrefixIndex,prefix?:HistoryPrefix):Promise<string>{
-  if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&length<=maxFragmentBytes){
+  const limit=index?privateStreamLimit:maxFragmentBytes;
+  if(globalThis.crypto?.subtle&&nativeCrypto&&typeof nativeCrypto.createHash==='function'&&length<=limit){
     const point=prefix&&length>=maxSynchronousHashLength?index?.(parts,prefix):undefined;
     const hash=point?.hash?.copy()??nativeCrypto.createHash('sha256');
     const buffer=new Uint8Array(Math.min(length,64*1024));
