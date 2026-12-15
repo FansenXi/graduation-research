@@ -138,7 +138,7 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
   render():ReactNode{return this.state.failed?null:this.props.children;}
 }
 
-interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
+interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'preparingFirstRecord'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
   // DOM overlays read these inputs when the next frame is published.
   roleSelectionEnabled:boolean;
   labelFocusIds?:ReadonlySet<string>;
@@ -190,7 +190,7 @@ function SceneBridge(props:SceneBridgeProps){
     const continuous=state.frameloop==='always'||(!!props.readingContext&&props.runtime.continuing);
     props.runtime.overlays.render(performance.now(),continuous);
   },-800);
-  return <GraphScene dormant={props.dormant}
+  return <GraphScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
     runtime={props.runtime}
     projection={props.adapter.projection}
     adapter={props.adapter}
@@ -1702,7 +1702,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<CommittedScene dormant={props.dormant}
+        {rig&&<CommittedScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
           selectedRelationId={props.selectedRelationId}
           selectedRelationRenderId={props.selectedRelationRenderId}
           roleSelectionEnabled={!!roleSelection}

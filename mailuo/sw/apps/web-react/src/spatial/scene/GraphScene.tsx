@@ -22,7 +22,7 @@ import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
 import {focusedRoleGroups,previewRoleHub} from '../authored-edge-visibility.js';
 import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
-import {visualTokens} from '../visual-tokens.js';
+import {useFirstRecordMaterials} from './useFirstRecordMaterials.js';
 
 const lerp3 = (from: Vec3, to: Vec3, t: number): Vec3 => [
   from[0] + (to[0] - from[0]) * t,
@@ -358,25 +358,27 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const rings=useMemo(()=>readingRings(accent),[accent]);
   const hoverRing=adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId
     ?hoveredId:undefined;
-  if(props.dormant)return null;
-  return <>
+  const preparing=useFirstRecordMaterials(!!props.dormant&&!!props.preparingFirstRecord);
+  if(props.dormant&&!preparing)return null;
+  return <group visible={!props.dormant}>
     {/* The primary outline belongs to the scene. Retarget its transform
         instead of discarding the final user of the WebGL program. */}
     <SelectionRing runtime={runtime} id={accent?.subjectRenderId} role="subject"/>
-    {[...rings].map(([id,role])=>role!=='subject'&&id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
-    {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
-    <color attach="background" args={[visualTokens.color.background]} />
-    <OverheadPlanes planes={adapter.readingPlanes} adapter={adapter} reading={props.readingContext} runtime={runtime}/>
-    <ReadingPlanes planes={props.readingContext?.scope==='overhead'?undefined:adapter.readingPlanes} current={props.readingContext?.layerId}/>
-    <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime}
+    {!preparing&&<>
+      {[...rings].map(([id,role])=>role!=='subject'&&id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
+      {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
+      <OverheadPlanes planes={adapter.readingPlanes} adapter={adapter} reading={props.readingContext} runtime={runtime}/>
+      <ReadingPlanes planes={props.readingContext?.scope==='overhead'?undefined:adapter.readingPlanes} current={props.readingContext?.layerId}/>
+    </>}
+    <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} preparing={preparing}
       visible={!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)}/>
-    <StemField adapter={adapter} runtime={runtime} />
-    {!!topicLinks.length&&<TopicLinkField links={topicLinks} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
-    {adapter.authoredLayers
+    {!preparing&&<StemField adapter={adapter} runtime={runtime} />}
+    {!preparing&&!!topicLinks.length&&<TopicLinkField links={topicLinks} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
+    {preparing||adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
-    <ReadingLinkField readingContext={accent} rings={rings} highlightedRenderId={hoveredId} runtime={runtime} />
+    {!preparing&&<ReadingLinkField readingContext={accent} rings={rings} highlightedRenderId={hoveredId} runtime={runtime} />}
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
-    {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
-  </>;
+    {!preparing&&adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
+  </group>;
 }

@@ -10,6 +10,7 @@ import {visualTokens} from '../visual-tokens.js';
 
 interface LayerPlanesProps {
   visible:boolean;
+  preparing?:boolean;
   adapter:SpatialAdapterResult;
   layers:SpatialLayerState[];
   runtime:SpatialRuntime;
@@ -24,11 +25,13 @@ const hexToRgb=(hex:string):[number,number,number]=>{
  * Soft, restrained stacked planes + dashed vertical anchors. This is what makes the space read as
  * three deliberate knowledge layers instead of a force-directed cloud with a random Z coordinate.
  */
-export function LayerPlanes({adapter,layers,runtime,visible}:LayerPlanesProps){
+export function LayerPlanes({adapter,layers,runtime,visible,preparing}:LayerPlanesProps){
   // One outline material per scene, independent of layer count, visibility
   // and ordering. The geometry owns each layer's colour and opacity.
   const material=useMemo(()=>new THREE.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}),[]);
   useEffect(()=>()=>material.dispose(),[material]);
+  // The hidden scene needs the same vertex layout as a real outline.
+  if(preparing)return <EmptyOutline material={material}/>;
   const bounds=adapter.macroBounds;
   if(!visible||!bounds)return null;
   return <group renderOrder={0}>
@@ -36,10 +39,7 @@ export function LayerPlanes({adapter,layers,runtime,visible}:LayerPlanesProps){
   </group>;
 }
 
-function LayerOutline({layer,bounds,runtime,material}:{
-  material:THREE.LineBasicMaterial;
-  layer:SpatialLayerState;bounds:NonNullable<SpatialAdapterResult['macroBounds']>;runtime:SpatialRuntime;
-}){
+function useOutlineGeometry(){
   const geometry=useMemo(()=>{
     const value=new THREE.BufferGeometry();
     value.setAttribute('position',new THREE.BufferAttribute(new Float32Array(5*3),3).setUsage(THREE.DynamicDrawUsage));
@@ -47,6 +47,20 @@ function LayerOutline({layer,bounds,runtime,material}:{
     return value;
   },[]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
+  return geometry;
+}
+
+function EmptyOutline({material}:{material:THREE.LineBasicMaterial}){
+  const geometry=useOutlineGeometry();
+  useLayoutEffect(()=>{geometry.setDrawRange(0,0);},[geometry]);
+  return <lineSegments geometry={geometry} material={material}/>;
+}
+
+function LayerOutline({layer,bounds,runtime,material}:{
+  material:THREE.LineBasicMaterial;
+  layer:SpatialLayerState;bounds:NonNullable<SpatialAdapterResult['macroBounds']>;runtime:SpatialRuntime;
+}){
+  const geometry=useOutlineGeometry();
   const [left,bottom]=bounds.min,[right,top]=bounds.max,z=layer.depth;
   useLayoutEffect(()=>{
     const minX=left-1.6,maxX=right+1.6,minY=bottom-1.6,maxY=top+1.6;

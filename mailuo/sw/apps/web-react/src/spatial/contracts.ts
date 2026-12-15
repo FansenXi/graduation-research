@@ -183,9 +183,14 @@ export interface ReadingContext {
   mappingRenderIds?:ReadonlySet<string>;
 }
 
-export interface SpatialSceneProps {
-  /** Empty author workspace. Keep the renderer without scene content or controls. */
+interface EmptyWorkspace {
+  /** A blank canvas never exposes scene content, controls or a completed frame. */
   dormant?:boolean;
+  /** Only a real first-record draft may request idle preparation of drawing materials. */
+  preparingFirstRecord?:boolean;
+}
+
+export interface SpatialSceneProps extends EmptyWorkspace {
   projection:SpatialProjection;
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
@@ -312,9 +317,7 @@ interface ReadingInteraction {
   onReadingLink?:(targetRenderId:string)=>void;
 }
 
-export interface SpatialCanvasProps extends ReadingInteraction {
-  /** Empty author workspace. Keep the renderer without scene content or controls. */
-  dormant?:boolean;
+export interface SpatialCanvasProps extends ReadingInteraction,EmptyWorkspace {
   dragPreview?:import('./drag-preview.js').DragPreview;
   authoredUnitScale?:number;
   projectionPending?:boolean;
@@ -364,9 +367,7 @@ export interface SpatialCanvasProps extends ReadingInteraction {
   onReady?:()=>void;
 }
 
-export interface SpatialWorkspaceProps extends ReadingInteraction {
-  /** Empty author workspace. Keep the renderer without scene content or controls. */
-  dormant?:boolean;
+export interface SpatialWorkspaceProps extends ReadingInteraction,EmptyWorkspace {
   editAttention?:ReadingContext;
   viewScopeId?:string;
   projectionPending?:boolean;

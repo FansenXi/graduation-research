@@ -145,7 +145,7 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
   }
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
-    <SpatialCanvas key={attempt} dormant={props.dormant}
+    <SpatialCanvas key={attempt} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
       projectionPending={props.projectionPending}
       viewId={props.view.id}
       viewScopeId={props.viewScopeId}
