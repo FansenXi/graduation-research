@@ -98,3 +98,11 @@ test('explicit display and branch styles survive transfer; inherited styles and 
   const missing=clone(s);missing.sources=[];
   assert.throws(()=>prepareBranchTransfer(missing,viewId,ids,{}),/找不到来源/);
 });
+
+test('schema defaults and opaque selected fields cannot leave source identities in the target',()=>{
+  const s=source();s.schema.recordTypes[0].fields.push({id:'mentor',dataType:'record-reference',defaultValue:'private:third'});
+  assert.throws(()=>prepareBranchTransfer(s,viewId,ids,{}),/类型定义.*引用/);
+  delete s.schema.recordTypes[0].fields.at(-1).defaultValue;
+  s.schema.recordTypes[0].fields.push({id:'notes',dataType:'object'});s.records[0].fields.notes={related:'private:third'};
+  assert.throws(()=>prepareBranchTransfer(s,viewId,ids,{}),/字段.*引用/);
+});
