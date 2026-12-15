@@ -5,7 +5,7 @@ import {mkdtemp,readFile,readdir,realpath,rmdir,unlink,writeFile} from 'node:fs/
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ViewEditor,diagnoseAuthoredStyleTargets,inspectAuthoredStyles} from '../../dist/view-engine/src/index.js';
+import {ViewEditor,diagnoseAuthoredStyleTargets,inspectAuthoredStyles,inspectAuthoredStyleTargets} from '../../dist/view-engine/src/index.js';
 import {importPack,exportPackArchive,importPackArchive} from '../../dist/package-io/src/index.js';
 import {executeViewBatch,prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {colorAtLightness,prepareAuthoredStyles} from '../../dist/presentation-engine/src/index.js';
@@ -56,6 +56,30 @@ const ready=(input=view,snapshot=graph,options)=>{
   const result=prepareAuthoredStyles(input,snapshot,options);assert.equal(result.status,'ready');return result;
 };
 const edge=(resolver,displayId='display:letter:letters',branchId='sender')=>resolver.resolveEdge({displayId,branchId});
+
+test('a prepared style retains only stable display references while inspectors keep the complete detached extension',()=>{
+  const input=clone(view),display=input.authoredDisplay.relationDisplays[0],branch=display.branches[0];
+  const originalId=display.id,branchId=branch.id;
+  branch.extra={items:new Set(['author'])};
+  const inspection=inspectAuthoredStyleTargets(input,input.authoredStyles,graph);
+  const inspected=inspection.displays.get(originalId);
+  let copied=0,prepared;
+  globalThis.structuredClone=(value,options)=>{
+    if(value===input.authoredDisplay)copied++;
+    return clone(value,options);
+  };
+  try{
+    prepared=ready(input);
+    assert.deepEqual(diagnoseAuthoredStyleTargets(input,input.authoredStyles,graph),inspection.issues);
+  }finally{globalThis.structuredClone=clone;}
+  branch.extra.items.clear();
+  display.layerId='changed';display.relationId='removed';branch.role='retired';branch.id='other';
+  input.authoredDisplay.nodeDisplays[0].entityId='replaced';
+  assert.deepEqual(inspected.branches[0].extra.items,new Set(['author']));
+  assert.deepEqual(edge(prepared,originalId,branchId),edge(ready(),originalId,branchId));
+  assert.equal(prepared.resolveNode({nodeDisplayId:'node:a:letters',stage:'overview'}).entityId,'person:a');
+  assert.equal(copied,0);
+});
 
 test('style preparation isolates live fields and direction roles without copying the two complete entity maps',()=>{
   const input=clone(view),snapshot=clone(graph);

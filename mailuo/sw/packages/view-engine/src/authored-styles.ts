@@ -1,6 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredEdgeDisplayStyle,AuthoredEdgeStyle,AuthoredNodeDisplayStyle,AuthoredStyleLayer,AuthoredStyleMatch,
   AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
+import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 
 export const AUTHORED_STYLES_KEY='authoredStyles';
 export const AUTHORED_STYLES_FORMAT='mailuo-authored-styles';
@@ -137,15 +137,41 @@ export function inspectAuthoredStyles(view:ViewDefinition):AuthoredStylesInspect
 /** Report stale targets, retaining the original overrides for later deletion or explicit reattachment. */
 export function diagnoseAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,
   graph?:AuthoredDisplayGraph):AuthoredStyleIssue[]{
-  return inspectAuthoredStyleTargets(view,styles,graph).issues;
+  return indexTargets(checkedDisplay(view),styles,graph,false).issues;
 }
 
-/** One checked display index drives both target diagnostics and style resolution. */
+function checkedDisplay(view:ViewDefinition){
+  if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))return;
+  const display=view[AUTHORED_DISPLAY_KEY];
+  return checkAuthoredDisplay(display)?display:undefined;
+}
+
+/** Inspectors receive the whole detached display, including future fields. */
 export function inspectAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,graph?:AuthoredDisplayGraph){
-  const inspected=inspectAuthoredDisplay(view),authored=inspected.status==='authored'?inspected.config:undefined;
+  const inspected=inspectAuthoredDisplay(view);
+  return indexTargets(inspected.status==='authored'?inspected.config:undefined,styles,graph,false);
+}
+
+/** Capture only validated scalar bindings for deferred style reads. The
+ * original configuration is used synchronously for complete diagnostics. */
+export function captureAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,graph:AuthoredDisplayGraph){
+  return indexTargets(checkedDisplay(view),styles,graph,true);
+}
+
+function indexTargets(authored:AuthoredDisplayConfig|undefined,styles:AuthoredStylesConfig,
+  graph:AuthoredDisplayGraph|undefined,bindingsOnly:boolean){
   const layers=new Set(authored?.layers.map(layer=>layer.id)??[]);
-  const displays=new Map(authored?.relationDisplays.map(display=>[display.id,display])??[]);
-  const nodes=new Map(authored?.nodeDisplays.map(node=>[node.id,node])??[]);
+  const displays=new Map<string,AuthoredDisplayConfig['relationDisplays'][number]>();
+  const nodes=new Map<string,AuthoredDisplayConfig['nodeDisplays'][number]>();
+  for(const display of authored?.relationDisplays??[]){
+    const {id,relationId,layerId,branches}=display;
+    displays.set(id,bindingsOnly?{id,relationId,layerId,
+      branches:branches.map(({id,role,participantId,nodeDisplayId,semanticId})=>({id,role,participantId,nodeDisplayId,semanticId}))}:display);
+  }
+  for(const node of authored?.nodeDisplays??[]){
+    const {id,entityId,layerId}=node;
+    nodes.set(id,bindingsOnly?{id,entityId,layerId}:node);
+  }
   const targetIssues=authored?diagnoseAuthoredDisplay(authored,graph):[];
   const issues:AuthoredStyleIssue[]=[];
   for(const kind of ['edge','node'] as const){

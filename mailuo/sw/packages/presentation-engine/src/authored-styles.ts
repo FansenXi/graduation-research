@@ -1,6 +1,6 @@
 import type {AuthoredDirection,AuthoredEdgeStyle,AuthoredLabelSpec,AuthoredLabelStage,AuthoredNodeStyle,DomainSchema,
   AuthoredStyleMatch,AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {authoredStyleTargetKey,inspectAuthoredStyleTargets,inspectAuthoredStyles,
+import {authoredStyleTargetKey,captureAuthoredStyleTargets,inspectAuthoredStyles,
   type AuthoredDisplayGraph,type AuthoredDisplayIssue,type AuthoredStyleIssue,type AuthoredStyleTarget} from '../../view-engine/src/index.js';
 import {captureStyleGraph} from './style-graph.js';
 
@@ -106,7 +106,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const inspection=inspectAuthoredStyles(view);
   if(inspection.status!=='authored')return inspection;
   const styles=inspection.config;
-  const {displays,nodes,targetIssues,issues}=inspectAuthoredStyleTargets(view,styles,graph);
+  const {displays,nodes,targetIssues,issues}=captureAuthoredStyleTargets(view,styles,graph);
   const snapshot=captureStyleGraph(styles,graph,nodes.values(),displays.values());
   const knownTargets=styleTargets(styles),invalidated=new Map<string,AuthoredStyleTarget>();
   for(const target of options.invalidatedTargets??[]){
