@@ -5,6 +5,7 @@ import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
+import {readSamples,responseStats,timingFile} from './response-summary.mjs';
 
 const titles={
   editactivity:'日常编辑与画布操作',topicresponse:'连续添加主题',editresponse:'图层显隐和历史',
@@ -33,13 +34,27 @@ const titles={
   endpointmove:'跨层剪切的边界',clipboardcycle:'批量字段、位移、复制、剪切和删除',styles:'连续编辑节点、关系和分支样式',
   contextrestore:'专题版本恢复、局部布局和固定坐标 · 人物层隐藏',contextvisible:'专题固定坐标对照 · 人物层可见',
   writeback:'写回、备份与外部修改冲突 · 临时文件句柄',
+  sessionupdates:'两窗口更新与草稿保留',
   snapshots:'命名版本、导出、恢复和历史分支',fusioncycle:'同名记录的区分与融合',importdata:'类型、实例、来源与字段迁移'
 };
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+function timingTable(groups){
+  const labels={main:'常规操作',create:'连续建点',drag:'拖动与松手',held:'暂扣响应时输入'};
+  const count=summary=>summary.measured?summary.within50+' / '+summary.measured:'—';
+  const rows=Object.entries(labels).filter(([key])=>groups[key]).map(([key,title])=>{
+    const {count:n,feedbackMs,readyMs,trigger}=groups[key];
+    return '<tr><th scope="row">'+title+'</th><td>'+n+'</td><td>'+count(feedbackMs)+'</td><td>'+count(readyMs)+'</td>'+
+      [trigger.within,trigger.boundary,trigger.over,trigger.unknown].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
+  });
+  return '<section><table><caption><a href="response-summary.json">50 ms 响应记录</a></caption><thead><tr><th rowspan="2">操作</th>'+
+    '<th rowspan="2">次数</th><th colspan="2">应用达标 / 已测</th><th colspan="4">浏览器触发事件呈现</th></tr>'+
+    '<tr><th>首次反馈</th><th>结果就绪</th><th>≤ 40 ms</th><th>48 ms</th><th>≥ 56 ms</th><th>未知</th></tr></thead>'+
+    '<tbody>'+rows.join('')+'</tbody></table></section><p>应用在绘制前检查反馈和结果。拖动的结果从松手起算。浏览器按 8 ms 取整，48 ms 的记录可能跨过 50 ms。</p>';
+}
 export async function indexSuite(root){
   const {scenarios}=JSON.parse(await readFile(join(root,'suite.json'),'utf8'));
-  const sections=[],sites=new Set();
+  const sections=[],sites=new Set(),samples=[];
   let steps=0,files=0,passed=0;
   for(const run of scenarios){
     const {key,journey,width,outcome}=run;
@@ -71,7 +86,13 @@ export async function indexSuite(root){
       rows.push('<a class="shot" href="'+link+'"><img loading="lazy" src="'+link+'" alt=""><span>'+entry.image.split('.')[0]+'　'+escape(entry.action)+'</span></a>');
     }
     const links=[];
-    for(const file of (await readdir(path)).filter(f=>/\.(mlproj|json)$/.test(f)).sort()){
+    const entries=await readdir(path),timing=timingFile(entries);
+    if(ok&&timing){
+      const load=async file=>JSON.parse(await readFile(join(path,file),'utf8'));
+      const events=entries.includes('event-timing.json')?await load('event-timing.json'):undefined;
+      samples.push(...readSamples(key,timing,await load(timing),events));
+    }
+    for(const file of entries.filter(f=>/\.(mlproj|json)$/.test(f)).sort()){
       if(file.endsWith('.mlproj'))files++;
       links.push('<a href="'+prefix+encodeURIComponent(file)+'">'+escape(file)+'</a>');
     }
@@ -92,16 +113,21 @@ export async function indexSuite(root){
     }
     sections.push('<details id="'+key+'"><summary>'+title+' <b>'+report.width+' × '+report.height+'　'+rows.length+' 步　'+(ok?'通过':'未通过')+'</b></summary>'+note+'<nav>'+links.join(' ')+'</nav><div>'+rows.join('')+'</div></details>');
   }
+  const summary=responseStats(samples);
+  if(samples.length)await writeFile(join(root,'response-summary.json'),JSON.stringify({...summary,samples},null,2));
   const body=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>脉络 · 编辑验收</title><style>
   *{box-sizing:border-box}body{margin:36px auto;padding:0 4%;max-width:1320px;font:16px/1.6 system-ui;color:#172934;background:#f4f5f2}h1{letter-spacing:.03em;margin-bottom:4px}
   p{margin:4px 0 22px}a{color:#095d61;text-decoration:none}a:hover{text-decoration:underline}
+  section{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}
+  caption{text-align:left;font-weight:650}td,th{border-bottom:1px solid #c7cfcd;padding:5px 10px;text-align:center}tbody th{text-align:left}
   details{border-top:1px solid #c7cfcd}summary{padding:15px 0;cursor:pointer;font-weight:600}summary:hover{color:#006060}
   b{float:right;font-size:14px;color:#53676f;font-weight:400}nav{display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px;margin-bottom:14px}
   div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:18px 14px;margin:0 0 26px}
   img{display:block;width:100%;margin-bottom:6px}span{font-size:14px}footer{padding:18px 0;font-size:13px}
   @media(max-width:720px){b{float:none;display:block}}
   </style><h1>脉络 · 编辑验收</h1><p>${passed} / ${scenarios.length} 个流程通过　${steps} 张步骤截图　${files} 份项目文件　${sites.size} 个站点版本</p>
+  ${samples.length?timingTable(summary.groups):''}
   ${sections.join('')}<footer><a href="suite.json">运行记录与文件摘要</a></footer></html>`;
   await writeFile(join(root,'index.html'),body);
   return {passed,flows:scenarios.length,steps,files,sites:[...sites]};
