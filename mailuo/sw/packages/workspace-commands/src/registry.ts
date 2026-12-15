@@ -246,6 +246,8 @@ export const topicCommands={
     operation('topic.edit','',['action','parentId'],{...topicBase,action:{const:'parent'},parentId}).input,
     operation('topic.edit','',['action','collapsed'],{...topicBase,action:{const:'collapse'},collapsed:{type:'boolean'}}).input,
   ]}},
+  'branch.transfer':operation('branch.transfer','Paste a detached branch selection from another workspace.',
+    ['data','seed','viewId'],{data:{type:'object'},seed:identifier,viewId:identifier,targetLayerId:identifier,parentId}),
   'branch.copy':operation('branch.copy','Copy selected displays as independent records or shared references, resolving partial relations.',
     ['viewId','displayIds','mode','seed','decisions'],{
       viewId:identifier,displayIds:{type:'array',minItems:1,uniqueItems:true,items:identifier},

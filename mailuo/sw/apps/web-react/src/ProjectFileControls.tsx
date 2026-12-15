@@ -104,6 +104,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
   const canWrite=!disabled&&!busy&&!model.pendingDraft&&active&&service.isReady();
   const fileName=active?binding?.fileName:undefined;
   const issue=active?binding?.issue:undefined;
+  const downloadOnly=!!fileName&&!issue&&!binding?.canSave&&!binding?.readOnly;
   const sourceStatus=binding?.readOnly?'只读':issue==='unknown'?'待核对':dirty?'未写回':binding?.written?'已写回':'已打开';
   const canRefresh=canWrite&&!refreshDisabled&&!switchRequest;
   const openProject=<button type="button" disabled={disabled||busy} onClick={()=>requestOpen()}>打开项目</button>;
@@ -112,7 +113,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
     {binding&&active&&<div className="project-file-state">
       <strong>{binding.name}</strong>
       <div className="project-file-versions" role="status" aria-label="文件状态">
-        {fileName&&<div><span>原文件</span><span>{fileName}</span><b>{sourceStatus}</b></div>}
+        {fileName&&<div><span>原文件</span><span>{fileName}</span><b><span>{sourceStatus}</span>{downloadOnly&&<span className="project-save-mode" title="当前会话没有原文件的写入权限">仅可下载副本</span>}</b></div>}
         {!fileName&&<div><span>项目</span><span>{binding.readOnly?'只读':'未绑定原文件'}</span></div>}
         {copy&&<div data-copy={copy.status}><span>副本</span><span>{copy.name}</span>
           <b>{copy.status==='current'?'当前内容 · 已请求下载':copy.status==='changed'?'请求下载后有改动':'修改待确认'}</b></div>}
@@ -123,7 +124,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
       <button type="button" disabled={!canWrite} onClick={()=>void downloadCurrent()}>下载项目副本</button>
       {issue==='missing'?openProject:issue
         ?<button type="button" disabled={!canWrite} onClick={()=>setSwitchRequest({kind:'source',expected:service.choice()})}>重新打开原文件</button>
-        :<button type="button" disabled={!canWrite||!binding?.canSave} onClick={()=>void saveCurrent()}>写回原文件</button>}
+        :<button type="button" disabled={!canWrite||!binding?.canSave} title={downloadOnly?'当前会话没有原文件的写入权限':undefined} onClick={()=>void saveCurrent()}>写回原文件</button>}
     </div>
     {model.pendingDraft&&<p>编辑面板中有尚未生效的内容，请先处理。</p>}
     {switchRequest&&<section className="project-file-confirm" role="dialog" aria-label={switchRequest.kind==='source'?'重新打开原文件':'未保存的修改'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setSwitchRequest(undefined);}}}>

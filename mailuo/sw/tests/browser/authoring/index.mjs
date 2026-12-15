@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {readSamples,responseStats,timingFile} from './response-summary.mjs';
 
 const titles={
+  canvaskeys:'重命名和移除显示',projectbranch:'跨项目粘贴分支',branchpartial:'复制部分多方关系',relationpanel:'关系表单与语义草稿',
+  topiccontrast:'主题对比度、移除影响与图片中的长标题',
   editactivity:'日常编辑与画布操作',topicresponse:'连续添加主题',editresponse:'图层显隐和历史',
   formfieldsresponse:'字段编辑与提交',edgetopicresponse:'主题分支操作',edgeorderresponse:'图层排序',
   formparticipantsresponse:'参与者与角色',formlayerresponse:'图层表单与取景',formtypedresponse:'不同类型的字段',
@@ -26,7 +28,7 @@ const titles={
   proofs:'复核档案 · 12 个节点',checks:'档案中的 11 条关系',routes:'新增、修改、去重和删除层间对应',
   read1440:'逐层展开与俯视 · 宽窗',read1024:'逐层展开与俯视 · 窄窗',picks:'逐个点选 36 个节点和 44 条连线',prune:'单点与中间层删除后的完整恢复',
   picks1024:'窄窗 · 逐个点选 36 个节点和 44 条连线',prune1024:'窄窗 · 单点与中间层删除后的完整恢复',
-  positions:'手动坐标、画布放置和自动排布',crossviewcut:'跨视图迁移书稿、撤销和重做',
+  positions:'手动坐标、画布放置和自动排布',crossviewcut:'跨视图迁移书稿、撤销和重做',directselect:'选择模式下拖动节点',
   six:'牛顿副本 · 新增手动图层',newtonLinks:'牛顿副本 · 新类型与 5 条关系',
   existingrecord:'原有记录、证据与新命题',study:'原文版本与引文定位',studycontext:'专题与研究单元',pyramidedit:'预览、拖动、重开',
   create:'从空项目建点、连线和移动',semanticcycle:'语义与参与者的修改和移除',semanticroundtrip:'在已有关系上增加第四种语义',
@@ -79,8 +81,9 @@ export async function indexSuite(root){
       const bytes=await readFile(join(path,entry.image));
       if(ok)assert.equal(entry.status,'ok');
       assert.equal(bytes.readUInt32BE(0),0x89504e47);
-      assert.equal(bytes.readUInt32BE(16),report.width);
-      assert.equal(bytes.readUInt32BE(20),report.height);
+      const viewport=entry.viewport??report;
+      assert.equal(bytes.readUInt32BE(16),viewport.width);
+      assert.equal(bytes.readUInt32BE(20),viewport.height);
       steps++;
       const link=prefix+entry.image;
       rows.push('<a class="shot" href="'+link+'"><img loading="lazy" src="'+link+'" alt=""><span>'+entry.image.split('.')[0]+'　'+escape(entry.action)+'</span></a>');

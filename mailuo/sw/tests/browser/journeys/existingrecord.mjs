@@ -185,6 +185,7 @@ export async function run(context){
   });
   await step('从项目文件打开刚下载的副本',async()=>{
     await files.waitFor();assert.ok(await button('写回原文件',files).isDisabled());
+    await files.getByText('仅可下载副本',{exact:true}).waitFor();
     await button('打开项目',files).click();await guard.waitFor();
     const pending=page.waitForEvent('filechooser');
     await button('切换并打开',guard).click();await (await pending).setFiles(output);

@@ -13,6 +13,7 @@ import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} f
 import {planViewCollection} from './view-collection.js';
 import {topicCommands,viewCollectionCommands} from './registry.js';
 import {applyBranchCopy} from './branch-copy.js';
+import {applyBranchTransfer} from './branch-transfer.js';
 import {applyTopicEdit} from './topic-edit.js';
 import {prepareSchemaTypeRemoval,type SchemaTypeRemovalPreview} from './schema-type-removal.js';
 import {previewContextVersionRestore} from './fusion-context.js';
@@ -289,7 +290,11 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     if(workspaceText!==undefined)await validateWorkspaceJson(workspaceText,workspace.formatVersion);
     const op=operations[0];
-    const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):applyBranchCopy(workspace,op);
+    if(op.type==='branch.transfer'){
+      if(!object(op.data)||!object(op.data.workspace))throw Error('跨项目复制数据无效。');
+      await validateWorkspaceJson(requireJsonValue(op.data.workspace,'branch transfer source'),'0.5.3');
+    }
+    const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):op.type==='branch.transfer'?applyBranchTransfer(workspace,op):applyBranchCopy(workspace,op);
     const result={workspace:await checkedOutput(next,workspace.formatVersion),changes:[{kind:op.type,viewId:op.viewId}]};
     validatedOutputs.add(result);
     return result;

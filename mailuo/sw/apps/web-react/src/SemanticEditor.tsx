@@ -61,7 +61,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
+    if(!discard&&(typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);

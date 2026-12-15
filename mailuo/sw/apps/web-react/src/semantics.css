@@ -3,7 +3,7 @@
   display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap;
 }
 .semantic-add { margin-block:10px; color:var(--ml-text-muted); }
-.semantic-list > header { margin-block:12px 4px; }
+.semantic-list > header { margin-block:8px 4px; }
 .semantic-list > details { border-block-start:1px solid var(--ml-line-strong); }
 .semantic-list > details:last-of-type { border-block-end:1px solid var(--ml-line-strong); }
 .semantic-list > details > summary { padding:10px 4px; cursor:pointer; font-weight:600; color:var(--ml-text); }
@@ -14,7 +14,7 @@
 .semantic-list > details[open] > summary { color:var(--ml-accent); }
 .semantic-list > details .form.relation-details { padding:0 10px 10px; }
 .semantic-actions { padding:4px 10px 12px; justify-content:flex-start; }
-.semantic-dialog { width:min(440px,94vw); max-height:88dvh; padding:20px; background:var(--ml-panel); color:var(--ml-text);
+.semantic-dialog { box-sizing:border-box; width:min(440px,calc(100vw - 24px)); max-height:min(88dvh,calc(100dvh - 16px)); padding:16px; background:var(--ml-panel); color:var(--ml-text);
   border:1px solid var(--ml-line-strong); border-radius:8px; font-size:13px; }
 .semantic-editor[open] { display:flex; flex-direction:column; }
 .semantic-editor > :not(.semantic-body) { flex-shrink:0; }
@@ -36,7 +36,7 @@
 .semantic-scope summary:hover { text-decoration:underline; }
 .semantic-scope ul { margin:4px 0; padding-inline-start:20px; color:var(--ml-text-muted); }
 .semantic-dialog [role=alert] { color:var(--ml-danger); }
-.semantic-dialog footer { margin-top:18px; border-top:1px solid var(--ml-line); padding-top:14px; justify-content:flex-end; }
+.semantic-dialog footer { margin-top:14px; border-top:1px solid var(--ml-line); padding-top:12px; justify-content:flex-end; }
 .semantic-dialog footer button { min-height:32px; padding-inline:14px; }
 .semantic-list > details > summary { display:grid; grid-template-columns:12px minmax(0,1fr); align-items:center; gap:3px 6px; }
 .semantic-list summary::before { content:'›'; justify-self:center; color:var(--ml-accent); font-size:16px; line-height:1; }

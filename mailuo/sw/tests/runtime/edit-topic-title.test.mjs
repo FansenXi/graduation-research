@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {build} from 'esbuild';
+
+const result=await build({stdin:{contents:`
+  export {editingTopicTitleWidth,placeEditingTopicTitle,LabelLineIndex} from './apps/web-react/src/spatial/interaction/label-placement.ts';
+  export {LabelCollisionIndex} from './apps/web-react/src/spatial/interaction/label-collision.ts';`,resolveDir:process.cwd()},
+  bundle:true,platform:'node',format:'esm',write:false});
+const {editingTopicTitleWidth,placeEditingTopicTitle,LabelLineIndex,LabelCollisionIndex}=
+  await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+
+const options={authored:true,reading:false,topic:true,active:false,layerId:'home',currentLayerId:'home',
+  fullWidth:450,singleWidth:190,maxWidth:300,fontSize:14};
+const room=()=>({width:530,height:370,occupied:new LabelCollisionIndex(3),
+  bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(370)});
+const label={anchorX:240,anchorY:150,width:editingTopicTitleWidth(options),height:41,
+  preferred:'above',gap:14,active:true,important:true};
+const compact={width:190,height:23};
+
+test('an unselected topic uses two lines where its full title fits',()=>{
+  assert.ok(label.width<=300);
+  assert.ok(options.fullWidth<=2*(label.width-10-2*options.fontSize));
+  const space=room(),result=placeEditingTopicTitle(label,space,compact);
+  assert.ok(result?.wrapped);
+  assert.equal(result.rect.width,label.width);
+  assert.equal(result.rect.height,label.height);
+  assert.ok(!space.occupied.collides(result.rect)&&!space.bodies.collides(result.rect));
+});
+
+test('crowding falls back to the compact title and never overlaps another title',()=>{
+  const space=room();
+  space.occupied.add({x:0,y:0,width:530,height:108});
+  space.occupied.add({x:0,y:140,width:530,height:230});
+  const result=placeEditingTopicTitle(label,space,compact);
+  assert.equal(result?.wrapped,false);
+  assert.equal(result.rect.width,compact.width);
+  assert.equal(result.rect.height,compact.height);
+  assert.ok(!space.occupied.collides(result.rect));
+  space.occupied.add({x:0,y:108,width:530,height:32});
+  assert.equal(placeEditingTopicTitle(label,space,compact),undefined);
+});
+
+test('reading, other layers, non-topics and active titles retain their existing behavior',()=>{
+  for(const change of [{reading:true},{authored:false},{topic:false},{active:true},
+    {layerId:'far'},{currentLayerId:undefined},{fullWidth:120},{fullWidth:900}])
+    assert.equal(editingTopicTitleWidth({...options,...change}),undefined);
+});

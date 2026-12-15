@@ -150,4 +150,30 @@ export async function run(ctx){
     assert.deepEqual(reference.relations,base.relations);
     assert.deepEqual(await readFile(file),Buffer.from(bytes));
   });
+  await step('撤销引用粘贴，改为复制两人及部分递送关系，回到首页',async()=>{
+    await undo();await selectPair();await copy('副本');
+    await dialog.getByText('保留选中部分',{exact:true}).click();
+    await button('确认复制',dialog).click();await button('粘贴副本').waitFor();
+    await button('返回工作区首页').click();
+    const unsaved=page.getByRole('dialog',{name:'未保存的修改'});
+    await unsaved.or(button('新建项目')).first().waitFor();
+    if(await unsaved.isVisible())await button('返回首页',unsaved).click();
+    await button('新建项目').waitFor();
+  });
+  await step('空项目按 Ctrl+V，核对缺失角色、选中参与者以及外部关系',async()=>{
+    await button('新建项目').click();await button('粘贴跨项目副本').waitFor();
+    await page.keyboard.press('Control+v');await button('适配视图').waitFor();
+    await settle(page);
+    const w=await save('跨项目待补关系');
+    assert.deepEqual(w.records.map(r=>r.fields.name).sort(),[sender,recipient].sort());
+    const id=name=>w.records.find(r=>r.fields.name===name).id;
+    assert.equal(w.relations.length,1);
+    const [letter]=w.relations;
+    assert.equal(letter.typeId,'delivery');
+    assert.deepEqual(letter.roles,{sender:[id(sender)],recipient:[id(recipient)],carrier:[]});
+    assert.equal(letter.mailuoRelationCompletion.status,'incomplete');
+    assert.deepEqual(letter.mailuoRelationCompletion.missing,[{role:'carrier',minimum:1,actual:0}]);
+    assert.deepEqual(config(w).relationDisplays[0].branches.map(b=>b.role).sort(),['recipient','sender']);
+    assert.deepEqual(await readFile(file),Buffer.from(bytes));
+  });
 }

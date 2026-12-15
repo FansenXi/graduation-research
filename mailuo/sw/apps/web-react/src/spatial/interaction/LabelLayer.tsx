@@ -5,12 +5,13 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingC
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
+import {editTopicLabelWeight,isEditTopicContext} from '../topic-readability.js';
 import {layeredReading,spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,LabelLineIndex,markerLabelGap,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
+import {controlRects,draggedTitleRect,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -133,7 +134,7 @@ export function selectedTitleMargin(label:string,root:boolean,width:number){
  * Continuous reading uses the configured title throttle. Editing runs on demand
  * against the current geometry, including the final camera or drag position. Priority ordering, greedy overlap
  * suppression, edge avoidance and layer-weight dimming keep the picture readable. Reading titles can wrap
- * to fit, while context-only labels outside reading mode use an ellipsis.
+ * to fit; editor topics also get a two-line attempt before falling back to an ellipsis.
  *
  * The component also fills a shared screen-position table, so pointer tooling and verification scripts can
  * address labels without going through React.
@@ -262,6 +263,7 @@ export function LabelLayer(props:LabelLayerProps){
         fontSize:number;
         radius:number;
         wrapped:boolean;
+        compactTopic?:{width:number;height:number;titleHeight:number};
         detail?:string;
         titleWidth:number;
         titleHeight:number;
@@ -380,7 +382,8 @@ export function LabelLayer(props:LabelLayerProps){
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
-          weight=.43*clamp(frame?.weight??1,0,1);
+          weight=isEditTopicContext(node,attention,current.readingContext,current.adapter?.editAttention)
+            ?editTopicLabelWeight(frame?.weight??1,layerWeight):.43*clamp(frame?.weight??1,0,1);
         }
         const candidateMinWeight=readingContextNode?Math.min(minWeight,READING_CONTEXT_LABEL_MIN_WEIGHT):minWeight;
         if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
@@ -419,8 +422,11 @@ export function LabelLayer(props:LabelLayerProps){
         const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400);
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
-        const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
-        const wrapped=allowWrapping&&fullWidth>titleWidth;
+        const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
+          active:isSelected||isHovered||readingTarget||isRelationEndpoint||isFocusContext,
+          layerId:node.layerId,currentLayerId,fullWidth,singleWidth:truncation,maxWidth:readingWidth,fontSize});
+        const titleWidth=topicWidth??Math.min(fullWidth,allowWrapping?readingWidth:truncation);
+        const wrapped=topicWidth!==undefined||allowWrapping&&fullWidth>titleWidth;
         const titleHeight=titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
         const detail=node.topic?.collapsed?'已折叠 · '+node.topic.foldedCount:pyramid?readingDate(record,magnification,isSelected,peer)
           :!authored&&isSelected?record.subLabel:undefined;
@@ -429,11 +435,14 @@ export function LabelLayer(props:LabelLayerProps){
         const showDetail=!!detail&&(!pyramid||detailWidth<=truncation);
         const measured=showDetail?Math.max(titleWidth,Math.min(truncation,detailWidth)):titleWidth;
         const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
+        const compactTitleHeight=titleHeightFor(fontSize,fullWidth,truncation,false);
+        const compactTopic=topicWidth===undefined?undefined:{width:truncation,
+          height:compactTitleHeight+(showDetail?14:0),titleHeight:compactTitleHeight};
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
           readingTarget,peer,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
-          radius:radiusFor(node),...(showDetail&&{detail}),
+          radius:radiusFor(node),...(compactTopic&&{compactTopic}),...(showDetail&&{detail}),
         });
       }
       candidates.sort((left,right)=>{
@@ -499,7 +508,10 @@ export function LabelLayer(props:LabelLayerProps){
           gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
-        const available=sparse||markers.collides(anchor)?undefined:placeNodeTitle(placement,space,compact);
+        const topicPlacement=sparse||markers.collides(anchor)||!candidate.compactTopic?undefined:
+          placeEditingTopicTitle(placement,space,candidate.compactTopic);
+        const available=candidate.compactTopic?topicPlacement?.rect:
+          sparse||markers.collides(anchor)?undefined:placeNodeTitle(placement,space,compact);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
         const optical=reading?.scope==='overhead'&&!candidate.selected&&!reading.targetRenderIds.has(candidate.key)
           ? runtime.overheadFocus.get(layer)?.sharp??1 : 1;
@@ -549,7 +561,7 @@ export function LabelLayer(props:LabelLayerProps){
         const boxWidth=`${rect.width}px`,boxHeight=`${rect.height}px`;
         if(el.style.width!==boxWidth)el.style.width=boxWidth;
         if(el.style.height!==boxHeight)el.style.height=boxHeight;
-        const wrap=candidate.wrapped?'normal':'nowrap';
+        const wrap=candidate.wrapped&&topicPlacement?.wrapped!==false?'normal':'nowrap';
         if(el.style.whiteSpace!==wrap)el.style.whiteSpace=wrap;
         const hover=String(candidate.hovered&&!candidate.selected);
         if(el.dataset.hovered!==hover)el.dataset.hovered=hover;
@@ -579,7 +591,8 @@ export function LabelLayer(props:LabelLayerProps){
         }else if(el.dataset.topic)delete el.dataset.topic;
         const fontSize=`${candidate.fontSize}px`;
         if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
-        const showDetail=rect.height>candidate.titleHeight&&candidate.detail;
+        const titleHeight=topicPlacement?.wrapped===false?candidate.compactTopic!.titleHeight:candidate.titleHeight;
+        const showDetail=rect.height>titleHeight&&candidate.detail;
         if(showDetail&&sub.textContent!==showDetail)sub.textContent=showDetail;
         const subDisplay=showDetail?'block':'none';
         if(sub.style.display!==subDisplay)sub.style.display=subDisplay;

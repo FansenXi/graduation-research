@@ -1,0 +1,10 @@
+.canvas-rename-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(0,0,0,.28)}
+.canvas-rename-dialog{box-sizing:border-box;width:min(320px,calc(100vw - 32px));padding:16px;color:var(--ml-text);background:var(--ml-panel);border:1px solid var(--ml-line-strong);border-radius:var(--ml-radius);font:13px/1.4 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+.canvas-rename-dialog label{display:block}
+.canvas-rename-dialog input{box-sizing:border-box;display:block;width:100%;margin-top:6px;padding:7px;color:var(--ml-text);background:var(--ml-bg);border:1px solid var(--ml-line-strong);border-radius:var(--ml-radius);font:inherit}
+.canvas-rename-dialog p{margin:8px 0;color:var(--ml-text-muted)}
+.canvas-rename-dialog [role="alert"]{color:var(--ml-danger);overflow-wrap:anywhere}
+.canvas-rename-dialog div{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.canvas-rename-dialog button{padding:5px 10px;color:var(--ml-text);background:var(--ml-panel-raised);border:1px solid var(--ml-line-strong);border-radius:var(--ml-radius);font:inherit;cursor:pointer}
+.canvas-rename-dialog button[type="submit"]{color:var(--ml-bg);background:var(--ml-accent);border-color:var(--ml-accent)}
+.canvas-rename-dialog :focus-visible{outline:1px solid var(--ml-accent);outline-offset:2px}

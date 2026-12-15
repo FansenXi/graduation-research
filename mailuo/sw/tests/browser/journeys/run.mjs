@@ -45,6 +45,9 @@ try{
     finally{
       entry.ms=Date.now()-start;
       await page.waitForTimeout(250);
+      // A responsive journey can resize its window midway through a session.
+      const viewport=page.viewportSize();
+      if(viewport&&(viewport.width!==width||viewport.height!==height))entry.viewport=viewport;
       await page.screenshot({path:join(dir,entry.image),timeout:12000});
       if(timings)timings.push(await page.evaluate(()=>globalThis.__journeyTiming.drain()));
       console.log(entry.image,entry.status,action);

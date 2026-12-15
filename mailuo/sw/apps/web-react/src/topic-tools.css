@@ -39,3 +39,6 @@
 /* Reserve the width of the saving label so the adjacent cancel button stays put. */
 .topic-dialog button[type=submit] { min-inline-size:calc(5em + 30px); }
 .topic-dialog button[aria-busy=true] { opacity:1; }
+
+.topic-transfer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; min-width:0; max-width:100%; }
+.empty-workspace-actions .topic-transfer { max-width:min(340px,100%); }

@@ -236,6 +236,8 @@ export interface SpatialRuntimeSnapshot {
 }
 
 export interface SpatialHandle {
+  /** Copy the current scene and its visible text into a PNG without moving the camera. */
+  capturePng():Promise<Blob>;
   hasDisplayFrame(renderId:string):boolean;
   /** Return false until the requested occurrence is in the installed editing projection. */
   revealDisplayInView(renderId:string):boolean;
@@ -297,6 +299,8 @@ export interface CanvasBlankCreation {
   onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number},project?:()=>{x:number;y:number}|null)=>void;
 }
 export interface CanvasNodeDrag {
+  tool:'select'|'move';
+  canBegin:(recordId:string,renderId:string)=>boolean;
   begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;
   move:(point:{x:number;y:number})=>void;
   end:(commit:boolean)=>void;

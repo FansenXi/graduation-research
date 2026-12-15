@@ -62,6 +62,7 @@ export async function run({page,button,step,dir}){
     },filename);
     await button('打开项目').click();
     await button('写回原文件').waitFor(wait);
+    assert.equal(await page.getByText('仅可下载副本',{exact:true}).count(),0);
     await button('展开「通信」的内容').waitFor(wait);
     assert.deepEqual(await readFileOnDisk(),original);
   });

@@ -5,6 +5,8 @@ import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.
 import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import type {TopicEdit} from '../../../packages/workspace-commands/src/topic-edit.js';
 import {analyzeBranchCopy,copiedDisplayId,type BranchCopy} from '../../../packages/workspace-commands/src/branch-copy.js';
+import type {BranchTransfer} from '../../../packages/workspace-commands/src/branch-transfer.js';
+import {copyPortableBranch,forgetPortableBranch,readPortableBranch} from './branch-clipboard';
 import {ProjectEditOutcomeError} from './project-service';
 import {GuardedButton,useEditOwner} from './EditButton';
 import type {EditActivity} from './edit-activity';
@@ -15,12 +17,15 @@ type CopyData=Pick<BranchCopy,'mode'|'displayIds'|'decisions'>;
 type PartialLink=ReturnType<typeof analyzeBranchCopy>['partial'][number];
 type Dialog=({action:'child'|'sibling'|'parent';target:AuthoredViewNodeDisplay}|
   {action:'copy';data:CopyData;partial:PartialLink[]}) & {revision:number;scope:string};
-export type TopicCommand=TopicEdit|BranchCopy;
+export type TopicCommand=TopicEdit|BranchCopy|BranchTransfer;
 interface Props {
   activity:EditActivity;
   config?:AuthoredDisplayConfig;
   workspace?:Record<string,unknown>;
   scope?:string;
+  session?:string;
+  empty:boolean;
+  layerId?:string;
   viewId?:string;
   revision:number;
   selection:readonly CanvasSelectionItem[];
@@ -123,6 +128,7 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
 export function useTopicTools(props:Props){
   const {scope,revision,viewId,config,workspace,selection,enabled}=props;
   const [clipboard,setClipboard]=useState<CopyData&{scope:string;revision:number}>();
+  const [portable,setPortable]=useState(readPortableBranch);
   const [prompt,setPrompt]=useState<Dialog>();
   // A command locks only its own controls. Do not render the entire
   // workbench and enqueue the old scene while a save is in flight.
@@ -132,8 +138,9 @@ export function useTopicTools(props:Props){
   const group=useMemo(()=>config&&selection.length?topicSelection(config,selection):undefined,[config,selection]);
   const target=group?.target;
   const clip=clipboard&&clipboard.scope===scope&&clipboard.revision===revision?clipboard:undefined;
+  const foreign=!clip&&props.session&&portable?.sourceSession!==props.session?portable:undefined;
   const dialog=prompt&&prompt.scope===scope?prompt:undefined;
-  const pasteControl=useMemo(()=>clip?{}:undefined,[clip,target,viewId]);
+  const pasteControl=useMemo(()=>clip||foreign?{}:undefined,[clip,foreign,target,viewId]);
   function close(){interrupted.current=undefined;setPrompt(undefined);setError('');}
   async function recover(){
     if(!dialog||!props.recovery||props.recovery.busy)return;
@@ -166,10 +173,24 @@ export function useTopicTools(props:Props){
   function open(action:'child'|'sibling'|'parent'){
     if(target&&scope&&enabled&&!activity.pending()){setError('');setPrompt({action,target,revision,scope});}
   }
+  function clear(){
+    setClipboard(undefined);setPortable(undefined);forgetPortableBranch();
+  }
   function remember(data:CopyData){
-    if(!scope)return;
-    props.onCopy();setClipboard({...data,scope,revision});close();
-    props.onNotice((data.mode==='reference'?'已复制引用':'已复制副本')+' · '+data.displayIds.length+' 个节点');
+    if(!scope||!workspace||!viewId)return;
+    props.onCopy();
+    clear();
+    setClipboard({...data,scope,revision});close();
+    let message=(data.mode==='reference'?'已复制引用':'已复制副本')+' · '+data.displayIds.length+' 个节点';
+    if(data.mode==='duplicate'&&props.session){
+      const first=group?.nodes.get(data.displayIds[0]);
+      try{
+        setPortable(copyPortableBranch(workspace,viewId,props.session,data,first?props.recordName(first.entityId):''));
+      }catch(error){
+        message+=' · 仅当前图可粘贴。'+(error instanceof Error?error.message:'');
+      }
+    }
+    props.onNotice(message);
   }
   function copy(mode:Mode){
     if(!scope||!workspace||!viewId||!group||!enabled||activity.pending())return;
@@ -182,7 +203,7 @@ export function useTopicTools(props:Props){
   }
   async function commit(op:TopicCommand,selectId:string){
     if(!enabled)return;
-    const release=activity.acquire(op.type==='branch.copy'?pasteControl:op.action==='collapse'?target:dialog);
+    const release=activity.acquire(op.type!=='topic.edit'?pasteControl:op.action==='collapse'?target:dialog);
     if(!release)return;
     if(error)setError('');
     try{
@@ -191,7 +212,7 @@ export function useTopicTools(props:Props){
       // A paste or a newly created destination only adds occurrences and may
       // unfold ancestors. Keep exactly the IDs selected at copy time. Other
       // edits, undo and external revisions still invalidate the clipboard.
-      if(clip&&(op.type==='branch.copy'||op.action==='child'||op.action==='sibling')){
+      if(clip&&op.type!=='branch.transfer'&&(op.type==='branch.copy'||op.action==='child'||op.action==='sibling')){
         setClipboard({...clip,revision:nextRevision});
       }
       close();
@@ -224,18 +245,41 @@ export function useTopicTools(props:Props){
     }
   }
   function paste(){
-    if(!clip||!viewId||!enabled||activity.pending())return;
-    const {mode,displayIds,decisions}=clip,seed=crypto.randomUUID();
+    if(!viewId||!enabled||activity.pending())return;
+    const seed=crypto.randomUUID();
+    if(foreign){
+      const targetLayerId=target?.layerId??props.layerId;
+      const op:BranchTransfer={type:'branch.transfer',data:foreign.data,viewId,seed,
+        ...(targetLayerId?{targetLayerId}:{}),...(target?{parentId:target.id}:{})};
+      void commit(op,copiedDisplayId(seed,foreign.data.displayIds[0]));
+      return;
+    }
+    if(!clip)return;
+    const {mode,displayIds,decisions}=clip;
     const parentId=target&&!displayIds.includes(target.id)?target.id:undefined;
     void commit({type:'branch.copy',viewId,mode,displayIds,decisions,seed,...(parentId?{parentId}:{})},
       copiedDisplayId(seed,displayIds[0]));
   }
+  // The empty canvas is intentionally inert, so it cannot own shortcuts.
+  useLayoutEffect(()=>{
+    if(!foreign||!props.empty||!enabled||dialog)return;
+    function onPaste(event:globalThis.KeyboardEvent){
+      if(!event.defaultPrevented&&!event.isComposing&&!event.repeat&&!event.shiftKey&&!event.altKey&&
+         (event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='v'&&
+         (event.target===document.body||event.target instanceof Element&&event.target.closest('.empty-workspace'))&&
+         ![...document.querySelectorAll('[role="dialog"],dialog[open]')].some(el=>el.getClientRects().length)){
+        event.preventDefault();paste();
+      }
+    }
+    window.addEventListener('keydown',onPaste);
+    return ()=>window.removeEventListener('keydown',onPaste);
+  });
   function shortcut(event:KeyboardEvent,transition?:(run:()=>void)=>void){
     if(!enabled||activity.pending()||dialog||event.shiftKey||event.altKey)return false;
     let run:()=>void;
     if(event.metaKey||event.ctrlKey){
       if(event.key.toLowerCase()==='c'&&group)run=()=>copy('duplicate');
-      else if(event.key.toLowerCase()==='v'&&clip)run=paste;
+      else if(event.key.toLowerCase()==='v'&&(clip||foreign))run=paste;
       else return false;
     }else if(event.key==='Tab'&&target)run=()=>open('child');
     else if(event.key==='Enter'&&target)run=()=>open('sibling');
@@ -246,7 +290,15 @@ export function useTopicTools(props:Props){
   }
   const pasteLabel=clip?.mode==='reference'?'粘贴引用':'粘贴副本';
   const destination=target&&!clip?.displayIds.includes(target.id)?'到「'+props.recordName(target.entityId)+'」下':'';
-  const pasteAction=clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
+  const layer=config?.layers.find(l=>l.id===props.layerId);
+  const pasteAction=foreign?<span className="topic-transfer">
+    <GuardedButton blockedBy={activity} type="button" control={pasteControl} className="topic-paste"
+      aria-label="粘贴跨项目副本" title={foreign.title+' · '+foreign.data.displayIds.length+' 个节点（Ctrl / ⌘ + V）'}
+      disabled={!enabled} onClick={paste}>
+      粘贴副本「{foreign.title}」{destination||(!props.empty&&layer?'到「'+layer.name+'」':'')} · {foreign.data.displayIds.length}
+    </GuardedButton>
+    <GuardedButton type="button" blockedBy={activity} aria-label="清除跨项目副本" title="清除跨项目副本" onClick={clear}>×</GuardedButton>
+  </span>:clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
     {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
   const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
   const tools=group&&viewId&&<div className="topic-actions">
@@ -266,13 +318,13 @@ export function useTopicTools(props:Props){
     </>}
     <div className="topic-row">
       <GuardedButton blockedBy={activity} type="button" aria-label="复制副本" disabled={!enabled} onClick={()=>copy('duplicate')}
-        title="独立编辑副本（Ctrl / ⌘ + C）">复制副本{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
+        title="复制独立副本，可在本标签页切换项目后粘贴（Ctrl / ⌘ + C）">复制副本{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
       <GuardedButton blockedBy={activity} type="button" aria-label="复制引用" disabled={!enabled} onClick={()=>copy('reference')}
         title="与原记录共享内容">复制引用{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
     </div>
     {pasteAction}
   </div>;
-  return {tools,pasteAction,shortcut,clear:()=>setClipboard(undefined),
+  return {tools,pasteAction,shortcut,clear,
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
     prompt:dialog&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={group?.ids??new Set()} cancel={close}/>};
