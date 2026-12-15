@@ -2159,7 +2159,9 @@ function App(){
       if(!tracked||refreshed.outcome==='committed'){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);}
       setNotice((refreshed.outcome==='committed'?'已确认操作提交':'已确认操作未提交')+(refreshed.previewExpired?'；原预览已失效，请重新预览。':liveInputs.current.pending(session).length?'；正在按顺序处理保留的输入。':'，可以继续操作。'));refreshLiveInputs();
       inputResume.current={session,workspace:refreshed.workspace,original:pending?.input??batch?.input??singlePosition?.input??positionDraft?.input??contextDraft?.input??viewDraft?.input??styleDraft?.input??pinDraft?.input,outcome:refreshed.outcome};
-      return {outcome:refreshed.outcome,revision:revisionClock.current,config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
+      return {outcome:refreshed.outcome,revision:revisionClock.current,
+        graphEmpty:refreshed.workspace.editor.snapshot.records.size===0&&refreshed.workspace.editor.snapshot.relations.size===0,
+        config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
     }catch(error){fail(error instanceof Error?error.message:String(error));}
   }
   useLayoutEffect(()=>{
@@ -4647,12 +4649,13 @@ function App(){
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const topicTools=useTopicTools({
-    activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,
+    activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,activeRevealId:wholeEditingLayerId,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
     enabled:!!ws&&(!!authoredConfig||empty)&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
+    recordMatchName:id=>getName(snapshot?.records.get(id),ws?.presentation)||'未命名记录',
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
     onCopy:()=>{if(cutMark){projectService.cancelCut();setCutMark(undefined);}},
     recovery:historyOutcome?.session===draftSession?{busy:livePending,message:historyOutcome.message,run:recoverHistoryOutcome}:undefined,
@@ -5285,6 +5288,7 @@ function App(){
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
         {<div className="empty-workspace-actions">
+          {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
           <button className="primary" disabled={projectReadOnly} onClick={()=>changeMode('record')}>{types.length>0?'创建首条记录':'新建节点'}</button>
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}

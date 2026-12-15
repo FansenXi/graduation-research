@@ -4,20 +4,26 @@ import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packa
 import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import type {TopicEdit} from '../../../packages/workspace-commands/src/topic-edit.js';
+import type {TopicOutline} from '../../../packages/workspace-commands/src/topic-outline.js';
 import {analyzeBranchCopy,copiedDisplayId,type BranchCopy} from '../../../packages/workspace-commands/src/branch-copy.js';
 import type {BranchTransfer} from '../../../packages/workspace-commands/src/branch-transfer.js';
+import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {copyPortableBranch,forgetPortableBranch,readPortableBranch} from './branch-clipboard';
 import {ProjectEditOutcomeError} from './project-service';
 import {GuardedButton,useEditOwner} from './EditButton';
 import type {EditActivity} from './edit-activity';
+import {OutlineDialog} from './OutlineDialog';
+import type {OutlineItem} from './outline-parser';
 import './topic-tools.css';
 
 type Mode=BranchCopy['mode'];
 type CopyData=Pick<BranchCopy,'mode'|'displayIds'|'decisions'>;
 type PartialLink=ReturnType<typeof analyzeBranchCopy>['partial'][number];
-type Dialog=({action:'child'|'sibling'|'parent';target:AuthoredViewNodeDisplay}|
+type TopicDialogState=({action:'child'|'sibling'|'parent';target:AuthoredViewNodeDisplay}|
   {action:'copy';data:CopyData;partial:PartialLink[]}) & {revision:number;scope:string};
-export type TopicCommand=TopicEdit|BranchCopy|BranchTransfer;
+type OutlineDialogState={action:'outline';target?:AuthoredViewNodeDisplay;layerId:string;revision:number;scope:string;invalid?:boolean};
+type Dialog=TopicDialogState|OutlineDialogState;
+export type TopicCommand=TopicEdit|TopicOutline|BranchCopy|BranchTransfer;
 interface Props {
   activity:EditActivity;
   config?:AuthoredDisplayConfig;
@@ -26,11 +32,13 @@ interface Props {
   session?:string;
   empty:boolean;
   layerId?:string;
+  activeRevealId?:string;
   viewId?:string;
   revision:number;
   selection:readonly CanvasSelectionItem[];
   enabled:boolean;
   recordName:(id:string)=>string;
+  recordMatchName?:(id:string)=>string;
   relationName:(id:string)=>string;
   roleName:(id:string,role:string)=>string;
   onNotice:(message:string)=>void;
@@ -39,7 +47,7 @@ interface Props {
   onCommitted:(op:TopicCommand,selectId:string)=>void;
   recovery?:{
     busy:boolean;message:string;
-    run:(fail:(text:string)=>void)=>Promise<{outcome:'committed'|'not-committed';revision:number;config?:AuthoredDisplayConfig}|undefined>;
+    run:(fail:(text:string)=>void)=>Promise<{outcome:'committed'|'not-committed';revision:number;config?:AuthoredDisplayConfig;graphEmpty?:boolean}|undefined>;
   };
 }
 
@@ -59,7 +67,7 @@ function topicSelection(config:AuthoredDisplayConfig,selection:Props['selection'
 }
 
 function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recover}:{
-  dialog:Dialog;nodes:Map<string,AuthoredViewNodeDisplay>;ids:Set<string>;activity:EditActivity;error:string;
+  dialog:TopicDialogState;nodes:Map<string,AuthoredViewNodeDisplay>;ids:Set<string>;activity:EditActivity;error:string;
   props:Props;recover:()=>void;cancel:()=>void;submit:(name:string,choices:CopyData['decisions'])=>void;
 }){
   const {recovery}=props;
@@ -141,6 +149,16 @@ export function useTopicTools(props:Props){
   const foreign=!clip&&props.session&&portable?.sourceSession!==props.session?portable:undefined;
   const dialog=prompt&&prompt.scope===scope?prompt:undefined;
   const pasteControl=useMemo(()=>clip||foreign?{}:undefined,[clip,foreign,target,viewId]);
+  const blankLayer=config?.layers.find(layer=>layer.id===props.layerId&&(layer.visible||layer.id===props.activeRevealId))??
+    config?.layers.find(layer=>layer.visible);
+  const rawView=props.empty&&Array.isArray(workspace?.views)?workspace.views.find(item=>
+    !!item&&typeof item==='object'&&'id' in item&&item.id===viewId):undefined;
+  const hasRawDisplay=!!rawView&&Object.hasOwn(rawView,'authoredDisplay');
+  const canStartOutline=!!props.empty&&!!workspace&&Array.isArray(workspace.records)&&!workspace.records.length&&
+    Array.isArray(workspace.relations)&&!workspace.relations.length&&(!hasRawDisplay||!!blankLayer);
+  const existingNames=useMemo(()=>new Set(dialog?.action==='outline'&&Array.isArray(workspace?.records)?workspace.records.flatMap(record=>
+    record&&typeof record==='object'&&typeof record.id==='string'?[(props.recordMatchName??props.recordName)(record.id).trim()]:[]):[]),
+    [dialog?.action,workspace,props.recordMatchName,props.recordName]);
   function close(){interrupted.current=undefined;setPrompt(undefined);setError('');}
   async function recover(){
     if(!dialog||!props.recovery||props.recovery.busy)return;
@@ -158,6 +176,18 @@ export function useTopicTools(props:Props){
       }
       // Keep the draft, never silently reapply it to a changed hierarchy.
       interrupted.current=undefined;
+      if(dialog.action==='outline'){
+        const next=dialog.target&&result.config?.nodeDisplays.find(n=>n.id===dialog.target!.id);
+        if(sameValue(config,result.config)&&(dialog.target?next&&next.entityId===dialog.target.entityId&&
+          next.layerId===dialog.target.layerId&&next.mailuoParentDisplayId===dialog.target.mailuoParentDisplayId:result.graphEmpty===true)){
+          setPrompt({...dialog,...(next?{target:next}:{}),revision:result.revision});
+          setError('操作未提交。请核对内容后再提交。');
+        }else{
+          setPrompt({...dialog,invalid:true});
+          setError('项目已变化，请返回画布重新选择。');
+        }
+        return;
+      }
       const next=dialog.action!=='copy'&&result.config?.nodeDisplays.find(n=>n.id===dialog.target.id);
       const op=pending.op;
       const parentId=op.type==='topic.edit'&&op.action==='parent'&&op.parentId;
@@ -172,6 +202,14 @@ export function useTopicTools(props:Props){
   }
   function open(action:'child'|'sibling'|'parent'){
     if(target&&scope&&enabled&&!activity.pending()){setError('');setPrompt({action,target,revision,scope});}
+  }
+  function openOutline(place:'selection'|'empty'){
+    if(!scope||!viewId||!enabled||activity.pending())return;
+    if(place==='selection'&&target){
+      setError('');setPrompt({action:'outline',target,layerId:target.layerId,revision,scope});
+    }else if(place==='empty'&&canStartOutline){
+      setError('');setPrompt({action:'outline',layerId:blankLayer?.id??'layer:'+crypto.randomUUID(),revision,scope});
+    }
   }
   function clear(){
     setClipboard(undefined);setPortable(undefined);forgetPortableBranch();
@@ -203,7 +241,8 @@ export function useTopicTools(props:Props){
   }
   async function commit(op:TopicCommand,selectId:string){
     if(!enabled)return;
-    const release=activity.acquire(op.type!=='topic.edit'?pasteControl:op.action==='collapse'?target:dialog);
+    const release=activity.acquire(op.type==='topic.outline'?dialog:
+      op.type!=='topic.edit'?pasteControl:op.action==='collapse'?target:dialog);
     if(!release)return;
     if(error)setError('');
     try{
@@ -212,7 +251,7 @@ export function useTopicTools(props:Props){
       // A paste or a newly created destination only adds occurrences and may
       // unfold ancestors. Keep exactly the IDs selected at copy time. Other
       // edits, undo and external revisions still invalidate the clipboard.
-      if(clip&&op.type!=='branch.transfer'&&(op.type==='branch.copy'||op.action==='child'||op.action==='sibling')){
+      if(clip&&(op.type==='branch.copy'||op.type==='topic.outline'||op.type==='topic.edit'&&(op.action==='child'||op.action==='sibling'))){
         setClipboard({...clip,revision:nextRevision});
       }
       close();
@@ -225,7 +264,7 @@ export function useTopicTools(props:Props){
     }finally{release();}
   }
   function submit(name:string,decisions:CopyData['decisions']){
-    if(!dialog||!viewId||props.recovery)return;
+    if(!dialog||dialog.action==='outline'||!viewId||props.recovery)return;
     if(dialog.revision!==revision||!enabled){setError('当前视图已变化，请返回画布重新选择。');return;}
     if(dialog.action==='copy'){
       if(!workspace)return;
@@ -243,6 +282,18 @@ export function useTopicTools(props:Props){
       void commit({type:'topic.edit',viewId,displayId,action:dialog.action,name:name.trim(),
         recordId:'user:'+crypto.randomUUID(),nodeId,typeId:'record.default.'+crypto.randomUUID()},nodeId);
     }
+  }
+  function submitOutline(items:OutlineItem[]){
+    if(!dialog||dialog.action!=='outline'||!viewId||props.recovery)return;
+    if(dialog.invalid||dialog.revision!==revision||!enabled){setError('当前视图已变化，请返回画布重新选择。');return;}
+    const seed=crypto.randomUUID(),width=String(items.length-1).length;
+    const rows=items.map((item,index)=>{
+      const order=String(index).padStart(width,'0');
+      return {...item,recordId:`user:${seed}:${order}`,nodeId:`node-display:${seed}:${order}`};
+    });
+    if(!rows.length)return;
+    void commit({type:'topic.outline',viewId,parentId:dialog.target?.id??null,layerId:dialog.layerId,
+      typeId:'record.default.'+crypto.randomUUID(),items:rows},rows[0].nodeId);
   }
   function paste(){
     if(!viewId||!enabled||activity.pending())return;
@@ -308,6 +359,9 @@ export function useTopicTools(props:Props){
         <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>open('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
       </div>
       <div className="topic-row">
+        <GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>
+      </div>
+      <div className="topic-row">
         {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
           title="更改上级主题">{parent?'上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
         {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
@@ -324,8 +378,18 @@ export function useTopicTools(props:Props){
     </div>
     {pasteAction}
   </div>;
-  return {tools,pasteAction,shortcut,clear,
+  const emptyOutlineButton=canStartOutline&&viewId&&<GuardedButton blockedBy={activity} type="button" className="zoom-chip"
+    disabled={!enabled} onClick={()=>openOutline('empty')}>从大纲建图</GuardedButton>;
+  const outline=dialog?.action==='outline'?dialog:undefined;
+  const currentTarget=outline?.target&&config?.nodeDisplays.find(node=>node.id===outline.target!.id);
+  const outlineStale=!!outline&&!props.recovery&&(!!outline.invalid||outline.revision!==revision||
+    (outline.target?!currentTarget||currentTarget.entityId!==outline.target.entityId||currentTarget.layerId!==outline.layerId||
+      target?.id!==outline.target.id:!canStartOutline));
+  return {tools,pasteAction,emptyOutlineButton,shortcut,clear,
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
-    prompt:dialog&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={group?.ids??new Set()} cancel={close}/>};
+    prompt:outline?<OutlineDialog control={outline} {...{activity,error,recover,existingNames}} blocked={!enabled} stale={outlineStale}
+      recovery={props.recovery} targetName={outline.target&&props.recordName(outline.target.entityId)} cancel={close}
+      clearError={()=>setError('')} submit={submitOutline}/>:
+      dialog&&dialog.action!=='outline'&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={group?.ids??new Set()} cancel={close}/>};
 }
