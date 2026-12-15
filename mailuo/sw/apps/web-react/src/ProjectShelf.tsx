@@ -12,7 +12,7 @@ export function ProjectShelf({collections,disabled}:{collections:readonly ShelfC
   const popup=useDismissiblePopup<HTMLElement>(!!selected,close);
   useEffect(()=>{if(disabled)setOpen(undefined);},[disabled]);
   return <section className="project-shelf" aria-label="项目资源" ref={popup}>
-    <nav aria-label="资源分类"><strong>项目资源</strong>
+    <nav aria-label="资源分类"><strong>项目总计</strong>
       {collections.map(group=><button type="button" key={group.label} aria-expanded={open===group.label}
         onClick={()=>setOpen(open===group.label?undefined:group.label)}>
         {group.label}<span>{group.count}</span></button>)}

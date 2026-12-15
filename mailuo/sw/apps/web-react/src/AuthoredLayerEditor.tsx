@@ -60,6 +60,7 @@ type Props={
   canUndo:boolean;
   canRedo:boolean;
   initialLayerId?:string;
+  initialRecordId?:string;
   initialDisplay?:AuthoredDisplayConfig;
   focusNewLayerName?:boolean;
   onClose:()=>void;
@@ -76,7 +77,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,positions,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onPositionOtherDraftChange,onUntrackedDraftChange,onDraftInput,outcomePending,inputRevision,canUndo,canRedo,initialLayerId,initialDisplay,focusNewLayerName,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,positions,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onPositionOtherDraftChange,onUntrackedDraftChange,onDraftInput,outcomePending,inputRevision,canUndo,canRedo,initialLayerId,initialRecordId,initialDisplay,focusNewLayerName,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>{const base=inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?(initialDisplay?structuredClone(initialDisplay):initialConfig()):initialConfig();
@@ -85,7 +86,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const [newName,setNewName]=useState('');
   const [newLayerAutoLayout,setNewLayerAutoLayout]=useState(true);
 
-  const [recordId,setRecordId]=useState('');
+  const [recordId,setRecordId]=useState(initialRecordId??'');
   const [nodeId,setNodeId]=useState('');
   const [x,setX]=useState('');
   const [y,setY]=useState('');
@@ -167,7 +168,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     setMoveY(point?String(point.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
   }
   function selectLayer(id:string){
-    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
+    removalGeneration.current++;setLayerId(id);pickNode(undefined);if(recordId!==initialRecordId)setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
   }
   function reorderLayer(id:string,index:number){
     setDraft(moveAuthoredLayer(draft,id,index));
@@ -348,7 +349,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
-            <ReferenceSelect label="引用已有对象" value={recordId} onChange={setRecordId} placeholder="选择对象"
+            {initialRecordId&&recordId===initialRecordId&&<p className="help">将此记录显示在「{layer.name}」{layer.visible?'':'（已隐藏）'}。添加显示会沿用原记录。</p>}
+            <ReferenceSelect label="引用已有对象" autoFocus={!!initialRecordId} value={recordId} onChange={setRecordId} placeholder="选择对象"
               options={recordOptions}/>
             <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>

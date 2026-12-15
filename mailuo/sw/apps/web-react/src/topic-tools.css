@@ -9,6 +9,11 @@
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+.topic-paste {
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
 .topic-row kbd { font:11px system-ui; margin-left:5px; color:var(--ml-text-muted); }
 .topic-row:first-child button[aria-label^="添加"], .topic-paste {
   color:var(--ml-accent); border-color:var(--ml-line-strong); background:var(--ml-accent-bg);

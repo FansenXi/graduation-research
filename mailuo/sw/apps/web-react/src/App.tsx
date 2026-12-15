@@ -402,8 +402,8 @@ function App(){
     latestWorkspace.current=value;
     setWorkspace(value);setRevision(previous=>previous+1);
   };
-  const [layerEditorOpen,setLayerEditorOpen]=useState(false);
-  const [focusNewLayerName,setFocusNewLayerName]=useState(false);
+  const [layerEditor,setLayerEditor]=useState<{focusName?:boolean;recordId?:string}>();
+  const layerEditorOpen=!!layerEditor;
   const [initialLayerPreview,setInitialLayerPreview]=useState<(ProjectInitialLayer&{scope:string})|undefined>();
   const layerEditorOpenRef=useRef(layerEditorOpen);layerEditorOpenRef.current=layerEditorOpen;
   const [layerActivity]=useState(createEditActivity);
@@ -1214,7 +1214,7 @@ function App(){
     cacheKeyRef.current=key;setWorkspaceCacheKey(key);setProjectSessionId(client.sessionId);
     setProjectReadOnly(snapshot.readOnly);
     importedDuringStartup.current=true;setWs(data);
-    clearEditorDraft();clearLiteratureDrafts();setMode('explore');setLayerEditorOpen(false);setStylePanelOpen(false);setNodeStyleOpen(false);setCopyDisplayIds(undefined);
+    clearEditorDraft();clearLiteratureDrafts();setMode('explore');setLayerEditor(undefined);setStylePanelOpen(false);setNodeStyleOpen(false);setCopyDisplayIds(undefined);
     setCanvasLinkMode(false);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setDeletePrompt(undefined);setSelectedNodeRenderId(undefined);
     setActiveRelationRole(null);setEditingRelation(undefined);setRelRoles({});setRelationValues({});loadSource('');
     setSelected('');clearRelationSelection();setSearch('');setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');
@@ -1697,7 +1697,7 @@ function App(){
     let active=true;const scope=viewScopeId,current=ws;
     void projectService.previewInitialLayer(ws.view.id,JSON.parse(JSON.stringify(projection))).then(result=>{
       if(active&&latestWorkspace.current===current)setInitialLayerPreview({...result,scope});
-    },error=>{if(active){setNotice(error instanceof Error?error.message:String(error));setLayerEditorOpen(false);}});
+    },error=>{if(active){setNotice(error instanceof Error?error.message:String(error));setLayerEditor(undefined);}});
     return ()=>{active=false;};
   },[needsInitialLayer,viewScopeId,needsInitialLayer?projectRevision:undefined]);
   useEffect(()=>{
@@ -2693,7 +2693,9 @@ function App(){
       const result=await projectService.commitDeletion(preview.mode==='display'?preview.displayPreview!:preview.sharedPreview!);
       setWs(result.workspace);setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
       canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);clearRelationSelection();setSelectionDelete(undefined);
-      setNotice(preview.mode==='display'?'已移除选中的显示，可撤销。':'已删除选中的共享节点，可撤销。');
+      setNotice(preview.mode==='display'
+        ?'已从图层移除节点显示，项目保留记录和关系。可撤销。'
+        :'已从项目删除共享记录及其各处显示。可撤销。','confirmation');
     }catch(error){setSelectionDelete({...preview,pending:false,error:error instanceof Error?error.message:String(error)});}
     finally{if(writing)writingWorkspace.current=false;selectionDeleteBusy.current=false;}
   }
@@ -3686,6 +3688,7 @@ function App(){
           const committed=await projectService.commitDeletion(plan);
           setWs(committed.workspace);
           setHistoryState({key:committed.state.key,canUndo:committed.state.canUndo,canRedo:committed.state.canRedo});
+          setNotice('已从图层移除关系显示，项目保留关系。可撤销。','confirmation');
         }finally{writingWorkspace.current=false;}
         const result=inspectAuthoredDisplay(latestWorkspace.current!.view);if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');return result.config;
       }
@@ -3706,6 +3709,7 @@ function App(){
       }
       const result=inspectAuthoredDisplay(latestWorkspace.current!.view);
       if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');
+      if(action.type==='remove-node')setNotice('已从图层移除节点显示，项目保留记录和关系。可撤销。','confirmation');
       if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){
         setAuthoringLayerId(action.id);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setRouteReveal(undefined);
         setNotice(`已新建「${action.name}」，并设为当前编辑层。`);
@@ -3805,7 +3809,7 @@ function App(){
         setDeletePrompt(undefined);
         if(operation.type==='record.delete'&&selected===operation.id){setSelected('');setSelectedNodeRenderId(undefined);}
         if(operation.type==='relation.delete'&&selectedRelationId===operation.id)clearRelationSelection();
-        setNotice(`已删除「${label}」，可撤销。`);
+        setNotice(`已删除「${label}」的共享${operation.type==='record.delete'?'记录':'关系'}及其各处显示，可撤销。`);
         return;
       }
       throw Error('请重新生成删除预览。');
@@ -4361,10 +4365,17 @@ function App(){
       {authoredConfig.layers.map(layer=><option key={layer.id} value={layer.id}>{layer.name}{layer.visible?'':'（已隐藏）'}</option>)}
     </select></label>;
   }
-  function openLayerEditor(focusName=false,layerId?:string){
+  function openLayerEditor(focusName=false,layerId?:string,recordId?:string){
     changeMode('explore',false,()=>{
+      if(recordId){
+        const current=latestWorkspace.current,view=current&&inspectAuthoredDisplay(current.view);
+        if(!current||current.view.id!==ws?.view.id||view?.status!=='authored'||!workspaceHas(current,'records',recordId)||
+          view.config.nodeDisplays.some(node=>node.entityId===recordId)){
+          setNotice('记录或视图已变化，请重新搜索。');return;
+        }
+      }
       if(layerId)selectAuthoringLayer(layerId,{additive:false});
-      setFocusNewLayerName(focusName);setLayerEditorOpen(true);
+      setLayerEditor({focusName,recordId});
     });
   }
   function createRecordOnLayer(id:string){
@@ -4396,6 +4407,15 @@ function App(){
         context:item.branches.map(b=>referenceRecordNames.get(b.participantId)).filter(Boolean).join('、')};
     })),
   }])),[authoredConfig,nodeLabels,snapshot,!!previewReading,ws?.presentation,relationTypes,referenceRecordNames]);
+  const layerRelationSummary=useMemo(()=>{
+    if(!authoringLayer||!sceneGraph)return;
+    // Branches of the same display (including multiple semantics) count together.
+    const complete=new Set<string>(),partial=new Set<string>();
+    for(const edge of sceneGraph.edges)if(edge.layerId===authoringLayer.id){
+      (edge.partial?partial:complete).add(edge.displayId);
+    }
+    if(partial.size)return `完整 ${complete.size} · 仅部分角色 ${partial.size}`;
+  },[authoringLayer,sceneGraph]);
   const layerSelectionCounts=new Map<string,number>();
   for(const item of canvasSelection){
     const layer=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId)?.layerId;
@@ -4478,6 +4498,18 @@ function App(){
     }):[];
     return {searchFieldHits,searchMatches};
   },[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
+  const {displayMatches,undisplayedMatches}=useMemo(()=>{
+    const displayMatches:RecordEntity[]=[],undisplayedMatches:RecordEntity[]=[];
+    for(const item of searchMatches){
+      if(searchIndex&&!searchIndex.byRecord.has(item.id))undisplayedMatches.push(item);
+      else displayMatches.push(item);
+    }
+    return {displayMatches,undisplayedMatches};
+  },[searchIndex,searchMatches]);
+  function searchMatchDetail(record:RecordEntity,name:string){
+    if(name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))return;
+    return searchFieldHits.get(record.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、')??'主题笔记';
+  }
   const batchOptions:SearchBatchOption[]=[];
   const pickedIds=new Set(canvasSelection.filter(item=>item.renderId&&searchPicked.includes(item.renderId)).map(item=>item.recordId));
   for(const id of pickedIds)for(const hit of searchFieldHits.get(id)??[]){
@@ -4567,7 +4599,7 @@ function App(){
     const untrackedContext=(contextHistoryDraft||contextDraftDirtyRef.current)&&!currentContextHasInput;
     const untrackedPosition=positionHistoryDraft&&!hasActiveCoordinateInput();
     if(!discardDraft&&(editorDraftDirtyRef.current||untrackedContext||untrackedPosition||layerUntrackedDraft||nodeHistoryDraft||edgeHistoryDraft)){
-      requestDraftAction({kind:'other',session:draftSession},true,'target',()=>{discardEditorDraft();setLayerEditorOpen(false);setStylePanelOpen(false);setNodeStyleOpen(false);showPendingEntity(input,true);});return;
+      requestDraftAction({kind:'other',session:draftSession},true,'target',()=>{discardEditorDraft();setLayerEditor(undefined);setStylePanelOpen(false);setNodeStyleOpen(false);showPendingEntity(input,true);});return;
     }
     if(input.target.kind==='context'){const id=input.target.path[0];if(typeof id==='string'&&ws.contexts?.some(item=>item.context.id===id)){setContextId(id);setMode('context');}else setNotice('原专题已不存在，请保留输入并检查项目。');return;}
     if(input.target.kind==='context-pin'){
@@ -4593,7 +4625,7 @@ function App(){
     if(['position','layer','batch-position','batch-field'].includes(input.target.kind)){
       const viewId=input.target.path[0];if(typeof viewId!=='string')return;
       if(viewId!==ws.view.id){changeWorkspaceView(viewId);setNotice('已请求切换到原视图，请再次选择待处理输入。');return;}
-      if(input.target.kind==='layer'){const layerId=input.target.path[1],config=inspectAuthoredDisplay(ws.view);if(typeof layerId!=='string'||config.status!=='authored'||!config.config.layers.some(item=>item.id===layerId)){setNotice('原图层已不存在，请保留输入。');return;}setFocusContextRenderIds(undefined);setAuthoringLayerId(layerId);setMode('explore');setLayerEditorOpen(true);return;}
+      if(input.target.kind==='layer'){const layerId=input.target.path[1],config=inspectAuthoredDisplay(ws.view);if(typeof layerId!=='string'||config.status!=='authored'||!config.config.layers.some(item=>item.id===layerId)){setNotice('原图层已不存在，请保留输入。');return;}setFocusContextRenderIds(undefined);setAuthoringLayerId(layerId);setMode('explore');setLayerEditor({});return;}
       if(input.target.kind==='position'){const recordId=input.target.path[1],displayId=input.target.path[2],record=typeof recordId==='string'?workspaceRecord(ws,recordId):undefined,config=inspectAuthoredDisplay(ws.view);
         if(!record||typeof displayId==='string'&&(config.status!=='authored'||!config.config.nodeDisplays.some(item=>item.id===displayId&&item.entityId===recordId))){setNotice('原节点显示已不存在，请保留输入。');return;}
         const renderId=typeof displayId==='string'?JSON.stringify(['node-display',viewId,displayId]):undefined,selection=[{recordId:record.id,...(typeof displayId==='string'?{nodeDisplayId:displayId,renderId}:{})}];
@@ -5091,10 +5123,10 @@ function App(){
           {canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}
         </div>{search.trim()&&dockTab==='search'&&<div key={search} className="search-results" role="region" aria-label="搜索结果" tabIndex={0}>
         <div className="search-results-summary" role="status">{searchMatches.length?`共 ${searchMatches.length} 项`:'没有匹配的对象'}</div>
-        {searchMatches.map(r=>{
+        {!!undisplayedMatches.length&&!!displayMatches.length&&<h3 className="search-section-title">当前视图中的记录 · {displayMatches.length}</h3>}
+        {displayMatches.map(r=>{
           const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
-          const fieldNames=searchFieldHits.get(r.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、');
-          const match=name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())?undefined:fieldNames??'主题笔记';
+          const match=searchMatchDetail(r,name);
           const displays=searchIndex?.byRecord.get(r.id)??[];
           if(!displays.length||!authoredCanvas.scene){
             const visibility=searchVisibility(r);
@@ -5125,6 +5157,22 @@ function App(){
             </div>;
           })}</div>;
         })}
+        {!!undisplayedMatches.length&&<>
+          <h3 className="search-section-title">项目记录 · 本图未显示 {undisplayedMatches.length}</h3>
+          {undisplayedMatches.map(r=>{
+            const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
+            const match=searchMatchDetail(r,name);
+            return <div key={r.id} className="search-result-unplaced">
+              <button type="button" aria-label={name} aria-describedby={descriptionId} disabled>
+                <span id={descriptionId+'-name'}>{name}</span>{match&&<small>{match}</small>}
+                <small id={descriptionId}>当前视图没有此对象的显示，无法定位。</small>
+              </button>
+              {!previewReading&&!projectReadOnly&&!!authoredConfig?.layers.length&&
+                <button type="button" aria-describedby={descriptionId+'-name'} disabled={layerToolsDisabled||!!pendingDraftAction}
+                  onClick={()=>openLayerEditor(false,undefined,r.id)}>在图层中引用</button>}
+            </div>;
+          })}
+        </>}
       </div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
 
@@ -5415,14 +5463,23 @@ function App(){
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
         </div>
         {semanticInspector?<span ref={setSemanticEditHost}/>:<div className="properties-tabs" role="tablist" aria-label="属性视图">
-          <button type="button" role="tab" aria-selected={mode==='explore'&&!layerEditorOpen} disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>查看</button>
+          <button type="button" role="tab" aria-selected={mode==='explore'&&!layerEditorOpen} disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditor(undefined);else changeMode('explore');}}>查看</button>
           <button type="button" role="tab" aria-selected={mode!=='explore'||layerEditorOpen} disabled={savingRelation||!layerEditorOpen&&!selectedRecord&&!selectedRelation} onClick={()=>{if(layerEditorOpen)return;if(selectedRelation){showRelation(selectedRelation.id);changeMode('relation');}else editSelected();}}>编辑</button>
         </div>}
-        {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
+        {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditor(undefined);else changeMode('explore');}}>×</button>}
       </header>}
       {mode==='explore'&&!layerEditorOpen&&<>
       {!empty&&!selectedRecord&&!selectedRelation&&mode==='explore'&&layerWorkspaceMode==='edit'&&topicTools.pasteAction}
-      {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties"><h2>{authoringLayer.name}</h2><dl><div><dt>可见性</dt><dd>{authoringLayer.visible?"显示":temporaryLayers.has(authoringLayer.id)?temporaryLabel:"隐藏"}</dd></div><div><dt>节点</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div><div><dt>关系</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div></dl>{!previewReading&&<button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层属性</button>}</section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
+      {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties">
+        <h2>{authoringLayer.name}</h2>
+        <dl>
+          <div><dt>可见性</dt><dd>{authoringLayer.visible?'显示':temporaryLayers.has(authoringLayer.id)?temporaryLabel:'隐藏'}</dd></div>
+          <div><dt>本层节点显示</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div>
+          <div><dt>本层关系显示</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div>
+          {layerRelationSummary&&<div><dt>当前画布</dt><dd>{layerRelationSummary}</dd></div>}
+        </dl>
+        {!previewReading&&<button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||!!reveal} onClick={()=>openLayerEditor()}>编辑图层属性</button>}
+      </section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
       {relationLineChoices.length>0&&<section className="canvas-relation-inspector" data-side={relationPanelSide} aria-label="选择关系线">
         <button className="relation-close" type="button" aria-label="关闭关系线选择" onClick={clearRelationSelection}>×</button>
         <div className="form"><h2>选择关系线</h2><ul>{describedChoices.map(choice=>{
@@ -5590,7 +5647,7 @@ function App(){
         </section>}
       </>}
       {layerEditorOpen&&ws&&snapshot&&projection&&(authoredView?.status!=='absent'||initialLayerPreview?.scope===viewScopeId)&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialDisplay={initialLayerPreview?.config} initialLayerId={authoringLayer?.id}
-      focusNewLayerName={focusNewLayerName} onAction={(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws)}
+      focusNewLayerName={layerEditor?.focusName} initialRecordId={layerEditor?.recordId} onAction={(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws)}
       onPreviewRemoval={async (id,config)=>{const result=await projectService.previewViewAction({kind:'remove-layer',viewId:ws.view.id,layerId:id,config});if(!result.removal)throw Error('无法预览图层删除');return {blockers:result.blockers??[],removal:result.removal};}}
       nameDrafts={invalidLayerNames.current} nameDraftKey={id=>JSON.stringify([draftSession,ws.view.id,id])}
       positionDrafts={invalidPositionValues.current} positionDraftKey={display=>JSON.stringify([draftSession,ws.view.id,display.entityId,display.id])}
@@ -5627,7 +5684,7 @@ function App(){
           throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
         const result=await projectService.previewViewAction({kind:'move-display',viewId:current.view.id,operation});
         if(!result.move)throw Error('无法预览移动。');return result.move;
-      }} onClose={()=>setLayerEditorOpen(false)}/>}
+      }} onClose={()=>setLayerEditor(undefined)}/>}
     {mode!=='explore'&&<section className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={event=>{
       const target=event.target as HTMLElement;
       if(mode==='relation')setRelationError('');
