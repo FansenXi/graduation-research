@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {constants,copyFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {decodeProject} from '../../../dist/project-files/src/index.js';
+import {edgeResponse} from './edge-response-probe.mjs';
 
 export async function run({page,button,dir,openProject,step}){
+  const legacy=process.env.MAILUO_LEGACY_LAYER_EDIT==='1';
   const source=new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url);
   const copy=join(dir,'通信与人物.mlproj');
   await copyFile(source,copy,constants.COPYFILE_EXCL);
@@ -35,6 +37,23 @@ export async function run({page,button,dir,openProject,step}){
     return workspace;
   };
 
+  const measure=edgeResponse({page,dir});
+  const edits=[];
+  // Withhold only the original capability. Later replies advertise it,
+  // but an established session must stay on the negotiated protocol.
+  if(legacy)await page.route('**/api/sessions',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    const response=await route.fetch(),snapshot=await response.json();
+    delete snapshot.capabilities?.directLayerEdit;
+    await route.fulfill({response,json:snapshot});
+  });
+  page.on('request',request=>{
+    const op=new URL(request.url()).pathname.split('/').at(-1);
+    if(!['preview-layer-action','commit-layer-action'].includes(op))return;
+    const {intent,direct}=request.postDataJSON();
+    edits.push([op,intent.action.type,direct===true]);
+  });
+  const commit={kind:'request',operations:['commit-layer-action']};
   await openProject(copy);
   await step('展开通信图层，核对两个人物和一条关系',async()=>{
     await button('展开「通信」的内容').click();
@@ -60,14 +79,17 @@ export async function run({page,button,dir,openProject,step}){
   await step('新建来往书信图层',async()=>{
     await button('新建图层').click();
     await editor.getByRole('textbox',{name:'新图层名称',exact:true}).fill(branch);
-    await button('添加图层',editor).click();
+    const add=button('添加图层',editor);
+    await measure(add,{name:'新建图层',event:'click',complete:{all:[commit,{kind:'order',names:['通信','人物',branch]}]}},()=>add.click());
     await layer(branch).waitFor();
     assert.equal(await name.inputValue(),branch);
     await order('通信','人物',branch);
   });
   await step('改名为书信索引，核对目录中的新名称',async()=>{
-    await name.fill(renamed);
-    await name.press('Tab');
+    await measure(name,{name:'修改图层名称',event:'input',feedback:{kind:'triggerValue',value:renamed},feedbackName:'layer-name',
+      complete:{all:[commit,{kind:'order',names:['通信','人物',renamed]}]}},async()=>{
+      await name.fill(renamed);await name.press('Tab');
+    });
     await layer(renamed).waitFor();
     await order('通信','人物',renamed);
     await button('展开「'+renamed+'」的内容').click();
@@ -76,11 +98,17 @@ export async function run({page,button,dir,openProject,step}){
   for(const [index,label] of ['叶宁',person].entries()){
     await step('引用已有对象'+label+'，在书信索引中添加显示',async()=>{
       await editor.getByRole('combobox',{name:'引用已有对象'}).selectOption({label});
-      await button('添加节点显示',editor).click();
+      const insert=button('添加节点显示',editor);
+      const list={kind:'text',selector:'[aria-label="「'+renamed+'」的节点和关系"]',text:'节点 · '+(index+1)};
+      await measure(insert,{name:'引用已有对象 '+(index+1),event:'click',
+        complete:{all:[commit,list,{kind:'scene',count:6+index,newFrame:true,newProjection:true}]}},()=>insert.click());
       await contents(renamed).getByText('节点 · '+(index+1)).waitFor();
       await contents(renamed).getByRole('button',{name:new RegExp(label)}).waitFor();
     });
   }
+  const types=['add-layer','rename-layer','add-node','add-node'];
+  assert.deepEqual(edits,types.flatMap(type=>legacy?
+    [['preview-layer-action',type,false],['commit-layer-action',type,false]]:[['commit-layer-action',type,true]]));
   await step('从图层菜单将书信索引上移到第二层',async()=>{
     await button('关闭编辑面板').click();
     await more(renamed).click();

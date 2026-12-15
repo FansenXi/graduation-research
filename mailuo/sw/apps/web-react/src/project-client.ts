@@ -2,7 +2,7 @@ import {commitHeaders,readCommitReply,type CommitWorkspaceText} from './commit-w
 import type {HistoryAction} from '../../../packages/workspace-commands/src/history-contract';
 
 export interface RemoteProjectSnapshot {
-  capabilities?:{directFieldIntent?:boolean;directCanvasNode?:boolean;directRecordCreation?:boolean;directSourceCreation?:boolean;directCanvasLink?:boolean;directPositionOffset?:boolean;directPositionOffsetFreeze?:boolean};
+  capabilities?:{directFieldIntent?:boolean;directCanvasNode?:boolean;directRecordCreation?:boolean;directSourceCreation?:boolean;directLayerEdit?:boolean;directCanvasLink?:boolean;directPositionOffset?:boolean;directPositionOffsetFreeze?:boolean};
   defaultViewId?:string;
   projectId:string;
   name:string;
@@ -42,7 +42,7 @@ export class ProjectPlanResultUnknown extends Error {
 }
 export function usesDirectCommit(path:string|undefined,direct:boolean){
   return path==='commit-layer-visibility'||direct&&['commit-field-intent','commit-canvas-node','commit-canvas-link',
-    'commit-position-offset','commit-record-creation','commit-source-authoring'].includes(path??'');
+    'commit-position-offset','commit-record-creation','commit-source-authoring','commit-layer-action'].includes(path??'');
 }
 export class ProjectPlanExpired extends Error {
   constructor(path?:string,direct=false){super(usesDirectCommit(path,direct)?'工作区已变化，请重新操作。':'原预览已失效，请保留输入并重新预览。');this.name='ProjectPlanExpired';}

@@ -19,6 +19,7 @@ import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
 import {prepareVersionedWorkspaceBatch} from '../dist/workspace-commands/src/versioned-batch.js';
 import {previewNodeDeletionBatchV3,previewNodeDeletionV3,planRelationParticipantEdit,planInstanceImport,defaultNodeOperations,defaultRelationOperations} from '../dist/workspace-commands/src/index.js';
 import {workspaceStartingViews} from '../dist/workspace-commands/src/structural-view-plan.js';
+import {isDirectLayerEdit} from '../dist/workspace-commands/src/layer-intent.js';
 import {planLiveStyle} from '../dist/workspace-commands/src/live-style-intent.js';
 import {planContextIntent} from '../dist/workspace-commands/src/context-intent-plan.js';
 import {planSchemaStyleCleanup,schemaStyleImpact} from '../dist/workspace-commands/src/schema-style-impact.js';
@@ -42,11 +43,11 @@ import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,c
 
 export {projectSessionIds};
 const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
-const workspaceBoundModes=new Set(['direct-canvas-node','direct-canvas-link','direct-position-offset','direct-record-creation','direct-source-creation']);
+const workspaceBoundModes=new Set(['direct-canvas-node','direct-canvas-link','direct-position-offset','direct-record-creation','direct-source-creation','direct-layer-edit']);
 const encoder = new TextEncoder();
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
-const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directRecordCreation:true,directSourceCreation:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
+const serviceCapabilities=()=>({directFieldIntent:true,directCanvasNode:true,directRecordCreation:true,directSourceCreation:true,directLayerEdit:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true});
 // Only the local HTTP adapter can pass these symbols. Every workspace given to
 // authorityReply comes directly from this authority's history API, which has
 // already validated and deeply frozen it. The adapter immediately serializes
@@ -1496,7 +1497,7 @@ export class LocalProjectAuthority {
         throw Error('操作预览已失效，请重新预览');
       if(kind==='participants'&&input.resolutions!==undefined){
         action=resolveParticipantReview(current,preview,input.resolutions);
-      }else if(mode==='visibility'){
+      }else if(mode==='visibility'||mode==='direct-layer-edit'){
         const plan=await planLayerAction(session,clientId,current,input.intent);
         if(plan.requiresConfirmation.length)throw Error('请先确认图层操作。');
         action=plan.historyAction;
@@ -1616,7 +1617,14 @@ export class LocalProjectAuthority {
     if(input?.direct===true)return this.#commitPlanned(sessionId,clientId,captureDirectCanvasNode(input),'canvas-node',replyFormat,'direct-canvas-node');
     return this.#commitPlanned(sessionId,clientId,input,'canvas-node',replyFormat);
   }
-  async commitLayerAction(sessionId,clientId,input,replyFormat){return this.#commitPlanned(sessionId,clientId,input,'layer-action',replyFormat);}
+  async commitLayerAction(sessionId,clientId,input,replyFormat){
+    if(input?.direct===true){
+      const request=captureWorkspaceRequest(input);
+      if(!isDirectLayerEdit(request.intent))throw Error('此图层操作需要预览。');
+      return this.#commitPlanned(sessionId,clientId,request,'layer-action',replyFormat,'direct-layer-edit');
+    }
+    return this.#commitPlanned(sessionId,clientId,input,'layer-action',replyFormat);
+  }
   async commitRecordCreation(sessionId,clientId,input,replyFormat){
     if(input?.direct===true)return this.#commitPlanned(sessionId,clientId,captureDirectRecordCreation(input),'record-creation',replyFormat,'direct-record-creation');
     return this.#commitPlanned(sessionId,clientId,input,'record-creation',replyFormat);

@@ -30,7 +30,7 @@ const titles={
   six:'牛顿副本 · 新增手动图层',newtonLinks:'牛顿副本 · 新类型与 5 条关系',
   existingrecord:'原有记录、证据与新命题',study:'原文版本与引文定位',studycontext:'专题与研究单元',pyramidedit:'预览、拖动、重开',
   create:'从空项目建点、连线和移动',semanticcycle:'语义与参与者的修改和移除',semanticroundtrip:'在已有关系上增加第四种语义',
-  layercycle:'新旧图层的改名、排序与删除',removal:'移除显示、删除共享记录和关系',viewcycle:'切换视图、引用关系和拆除分支',
+  layercycle:'新旧图层的改名、排序与删除',layerlegacy:'旧服务上的图层编辑与撤销',removal:'移除显示、删除共享记录和关系',viewcycle:'切换视图、引用关系和拆除分支',
   endpointmove:'跨层剪切的边界',clipboardcycle:'批量字段、位移、复制、剪切和删除',styles:'连续编辑节点、关系和分支样式',
   contextrestore:'专题版本恢复、局部布局和固定坐标 · 人物层隐藏',contextvisible:'专题固定坐标对照 · 人物层可见',
   writeback:'写回、备份与外部修改冲突 · 临时文件句柄',

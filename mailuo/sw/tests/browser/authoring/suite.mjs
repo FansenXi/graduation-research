@@ -37,6 +37,7 @@ for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','re
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 add('edit','participantlock');
 add('edit','participantlegacy','participantlock',{env:{MAILUO_LEGACY_PARTICIPANTS:'1'}});
+add('edit','layerlegacy','layercycle',{env:{MAILUO_LEGACY_LAYER_EDIT:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback','sessionupdates'])add('data',name);
 
 for(const width of [1440,1024]){

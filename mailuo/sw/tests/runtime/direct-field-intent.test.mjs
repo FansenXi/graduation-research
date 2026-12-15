@@ -14,7 +14,7 @@ import {applyJsonDelta} from '../../tools/history-json-delta.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const expectedCapabilities={directFieldIntent:true,directCanvasNode:true,directRecordCreation:true,directSourceCreation:true,
-  directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true};
+  directLayerEdit:true,directCanvasLink:true,directPositionOffset:true,directPositionOffsetFreeze:true};
 const field=(value,id='person:a')=>({kind:'record',id,typeId:'fixture.person',field:'name',op:'set',value});
 async function fixture(){
   const input=JSON.parse(await fs.readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
