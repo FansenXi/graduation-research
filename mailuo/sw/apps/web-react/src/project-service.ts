@@ -5,7 +5,7 @@ import {relationCandidatesFor} from '../../../packages/workspace-commands/src/re
 import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
-import {createProjectWorkspaceReader,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,workspaceSource,type Workspace,type RecordCreationIntent} from './workspace.js';
+import {readExchange,createProjectWorkspaceReader,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,workspaceSource,type Workspace,type RecordCreationIntent} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectHistoryNotCommitted,ProjectPlanResultUnknown,ProjectPlanExpired,submittedPlan,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest,type RemoteCommitResult} from './project-client.js';
 import type {CutClipboardSelection,CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 import type {LiveStyleAnchor,LiveStyleIntent,LiveStyleOperation} from '../../../packages/workspace-commands/src/live-style-intent.js';
@@ -946,7 +946,7 @@ function committedDisplay(workspace:Workspace,viewId:string){
 // This preflight reads only the existing projection and selected nodes. The
 // authority repeats all planning and decides whether a direct edit is legal.
 function matchesPositionSnapshot(workspace:Workspace,snapshot:RemoteProjectSnapshot):boolean{
-  return sameOrderedJson(workspace.exchangeState.raw,snapshot.workspace);
+  return sameOrderedJson(readExchange(workspace.exchangeState),snapshot.workspace);
 }
 function directPositionTargets(workspace:Workspace,intent:ProjectPositionOffsetIntent,allowFreeze=false):{id:string;position:{x:number;y:number}}[]|undefined{
   const {viewId,items,delta,groupId}=intent??{};
@@ -954,7 +954,7 @@ function directPositionTargets(workspace:Workspace,intent:ProjectPositionOffsetI
     groupId!==undefined&&(typeof groupId!=='string'||!groupId.trim())||!delta||!Number.isFinite(delta.x)||!Number.isFinite(delta.y)||
     delta.x===0&&delta.y===0||!sameValue(delta,{x:delta.x,y:delta.y})||
     !sameValue(intent,{viewId,items,delta,...(Object.hasOwn(intent,'groupId')?{groupId}:{})}))return;
-  const view=workspace.exchangeState.raw.views.find(item=>item.id===viewId);
+  const view=readExchange(workspace.exchangeState).views.find(item=>item.id===viewId);
   if(!view||!checkAuthoredDisplay(view.authoredDisplay))return;
   const config=view.authoredDisplay,spaces=inspectAuthoredLayerSpaces(config);
   if(spaces.issues.length||inspectAuthoredLayerDepths(config).issues.length)return;
@@ -1026,7 +1026,7 @@ function verifyDirectCanvasLink(workspace:Workspace,request:{requestId:string;in
   const display=config?.relationDisplays.find(item=>item.id===ids.displayId);
   const branches=source&&target?[{id:ids.sourceBranchId,role:'source',participantId:source.entityId,nodeDisplayId:source.id},
     {id:ids.targetBranchId,role:'target',participantId:target.entityId,nodeDisplayId:target.id}]:undefined;
-  const preferences=workspace.exchangeState.raw.mailuoEditorPreferences as {defaultCanvasRelationTypeId?:unknown}|undefined;
+  const preferences=readExchange(workspace.exchangeState).mailuoEditorPreferences as {defaultCanvasRelationTypeId?:unknown}|undefined;
   if(!source||!target||source.id===target.id||source.entityId===target.entityId||source.layerId!==target.layerId||!type||!relation||
     relation.typeId!==typeId||relation.schemaVersion!==type.version||!sameValue(relation.roles,{source:[source.entityId],target:[target.entityId]})||
     !sameValue(relation.fields,{})||!display||display.relationId!==ids.relationId||display.layerId!==source.layerId||!sameValue(display.branches,branches)||
@@ -1038,5 +1038,5 @@ function verifyDirectCanvasLink(workspace:Workspace,request:{requestId:string;in
 // yielding between checking the write lock and reserving it allows two
 // same-turn history commands to both submit the previous revision.
 function matchesSnapshot(workspace:Workspace,snapshot:RemoteProjectSnapshot):boolean{
-  return sameValue(workspace.exchangeState.raw,snapshot.workspace);
+  return sameValue(readExchange(workspace.exchangeState),snapshot.workspace);
 }

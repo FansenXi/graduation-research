@@ -8,7 +8,7 @@ import {build} from 'esbuild';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const bundle=await build({stdin:{resolveDir:root,loader:'ts',contents:`
   export {readPanelData} from './apps/web-react/src/editor-panel-data.ts';
-  export {parseWorkspace,materializeWorkspace,createProjectWorkspaceReader} from './apps/web-react/src/workspace.ts';
+  export {parseWorkspace,materializeWorkspace,createProjectWorkspaceReader,readExchange,selectWorkspaceView} from './apps/web-react/src/workspace.ts';
   export {readCommitReply,CommitWorkspaceText,confirmsEditGroup,snapshotSha256} from './apps/web-react/src/commit-workspace.ts';
   export {diffJson} from './packages/workspace-commands/src/history-json-delta.ts';
 `},bundle:true,platform:'node',format:'esm',write:false});
@@ -129,6 +129,56 @@ test('a service reader detaches mutable inputs and publishes independent maps ov
   edited.exchangeState.raw.records[0].fields.name='local raw change';
   assert.deepEqual(reply.workspace,next);
   assert.deepEqual(initial.exchangeState.raw,input);
+});
+
+test('opening and applying a verified projection do not parse an extra editable copy of each document',async t=>{
+  const reader=api.createProjectWorkspaceReader(),origin=baseFor(input),text=JSON.stringify(input);
+  const next=structuredClone(input);
+  next.records[0].fields.name='提案';
+  const nextText=JSON.stringify(next),parse=JSON.parse;
+  const documents=[];
+  t.mock.method(JSON,'parse',function(s,...args){
+    if(s===text||s===nextText)documents.push(s);
+    return parse(s,...args);
+  });
+  const {snapshot:base,workspace:initial}=await reader.open(origin);
+  const body=new api.CommitWorkspaceText('projection');
+  const reply=await api.readCommitReply(delta(base,next),request,base,assert.fail,body);
+  const updated=await reader.consume(reply,body,initial);
+  const copy=await api.materializeWorkspace(updated);
+  assert.deepEqual(copy,next);copy.records[0].fields.name='other';
+  assert.equal(documents.filter(v=>v===text).length,1,'only the transport capture needs to parse the opening document');
+  assert.equal(documents.filter(v=>v===nextText).length,0,'the delta is already a validated tree');
+  assert.deepEqual(updated.exchangeState.raw,next);
+  assert.deepEqual(initial.exchangeState.raw,input);
+});
+
+test('read-only access stops using transport identity as soon as editable data can escape',async()=>{
+  const source=structuredClone(input);
+  source.views.push({...structuredClone(source.views[0]),id:'another'});
+  const reader=api.createProjectWorkspaceReader(),{snapshot,workspace}=await reader.open(baseFor(source));
+  const selected=api.selectWorkspaceView(workspace,'another');
+  assert.notEqual(selected,workspace);
+  assert.equal(api.readExchange(selected.exchangeState),snapshot.workspace);
+  assert.equal(api.readExchange(workspace.exchangeState),snapshot.workspace);
+  const copy=await api.materializeWorkspace(selected);
+  copy.records[0].fields.name='exported';
+  assert.equal(api.readExchange(workspace.exchangeState),snapshot.workspace);
+  const local=workspace.exchangeState.raw;
+  assert.notEqual(local,snapshot.workspace);
+  assert.equal(api.readExchange(selected.exchangeState),local);
+  local.records[0].fields.name='local';
+  assert.equal(api.readExchange(selected.exchangeState).records[0].fields.name,'local');
+  assert.deepEqual((await api.materializeWorkspace(selected)),local);
+  assert.deepEqual(snapshot.workspace,source);
+  const {workspace:second}=await reader.open(baseFor(source));
+  Object.defineProperty(second.exchangeState,'raw',{value:local});
+  assert.equal(api.readExchange(second.exchangeState),local);
+  const {workspace:third}=await reader.open(baseFor(source));
+  third.exchangeState.raw=local;
+  assert.equal(api.readExchange(third.exchangeState),local);
+  const plain=await api.parseWorkspace(JSON.stringify(source));
+  assert.equal(api.readExchange(plain.exchangeState),plain.exchangeState.raw);
 });
 
 test('only the exact immutable result reuses its UTF-8 digest and its single-use input',async t=>{

@@ -15,7 +15,7 @@ import type {RelationDeletionPreview} from '../../../packages/workspace-commands
 import type {NodeDeletionBatchPreview} from '../../../packages/workspace-commands/src/index.js';
 import type {NodeDisplayDeletionPreview} from '../../../packages/workspace-commands/src/node-display-deletion.js';
 import {type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,contextSaveProposal,workspaceRecord,workspaceRelation,workspaceSource,workspaceHas,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {readExchange,showWorkspaceStart,materializeWorkspace,selectWorkspaceView,contextSaveProposal,workspaceRecord,workspaceRelation,workspaceSource,workspaceHas,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {readingViews,otherLocations,readingLayerLabel} from './reading-views';
 import {ViewManager} from './ViewManager';
 import {viewTitle,type ViewCollectionOperation} from '../../../packages/workspace-commands/src/view-collection.js';
@@ -1377,7 +1377,7 @@ function App(){
     canvasLinkReveal?.viewScope===viewScopeId?canvasLinkReveal:undefined),
     [authoredConfig,canvasSelection,wholeEditingLayerId,pendingReadingFocus,canvasLinkReveal,viewScopeId]);
   const revealedEditingLayer=wholeEditingLayerId??(authoringLayer&&selectedHiddenLayers.has(authoringLayer.id)?authoringLayer.id:undefined);
-  const versionedDepth=ws?.exchangeState?.raw.formatVersion==='0.5.3';
+  const versionedDepth=readExchange(ws?.exchangeState)?.formatVersion==='0.5.3';
   const canvasReveal=reveal?.layerId??revealedRouteLayer??(layerWorkspaceMode==='edit'?revealedEditingLayer:undefined);
   const readingSelectedDisplay=useMemo(()=>authoredConfig&&selectedNodeRenderId&&ws?authoredConfig.nodeDisplays.find(node=>
     JSON.stringify(['node-display',ws.view.id,node.id])===selectedNodeRenderId):undefined,[authoredConfig,selectedNodeRenderId,ws]);
@@ -2170,7 +2170,7 @@ function App(){
       if(active)setHistoryError(`无法准备操作历史：${error instanceof Error?error.message:String(error)}`);
     });
     return ()=>{active=false;};
-  },[workspaceCacheKey,workspace?.id,workspace?.exchangeState?.raw.formatVersion,projectReadOnly,historyRetry]);
+  },[workspaceCacheKey,workspace?.id,readExchange(workspace?.exchangeState)?.formatVersion,projectReadOnly,historyRetry]);
   function canvasCreationTarget(current:Workspace):CanvasNodeTarget{
     const inspected=inspectAuthoredDisplay(current.view);
     if(inspected.status==='absent'){
@@ -2467,7 +2467,7 @@ function App(){
   async function checkRelationChoice(choice:RelationChoiceState){
     const current=latestWorkspace.current;
     if(!current||current!==choice.workspace||cacheKeyRef.current!==choice.key||draftClock.current!==choice.draftRevision||!choice.canvas&&authoringLayerRef.current!==choice.activeLayerId||relationChoiceGeneration.current!==choice.generation||projectReadOnly||layerWorkspaceMode!=='edit'||
-      !sameValue(current.exchangeState.raw,choice.baseline))throw Error('工作区或候选关系已变化，请取消后重新选择；输入仍然保留。');
+      !sameValue(readExchange(current.exchangeState),choice.baseline))throw Error('工作区或候选关系已变化，请取消后重新选择；输入仍然保留。');
     if(latestWorkspace.current!==current||draftClock.current!==choice.draftRevision||!choice.canvas&&authoringLayerRef.current!==choice.activeLayerId||relationChoiceGeneration.current!==choice.generation||cacheKeyRef.current!==choice.key)throw Error('工作区或输入已变化，请取消后重新选择；输入仍然保留。');
     return current;
   }
@@ -2577,7 +2577,7 @@ function App(){
     const captured='verified' in targetRead?targetRead.verified:targetRead.previous;
     if(latestWorkspace.current!==current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current.view.id!==viewId||generation!==relationChoiceGeneration.current)throw Error('项目或视图已变化，请重新选择。');
     const pending:CanvasLinkPending={session,viewId,generation,sourceDisplayId,targetDisplayId,sourceRecordId:source.entityId,targetRecordId:target.entityId,layerId:source.layerId,baseline:captured};
-    const pref=current.exchangeState?.raw.mailuoEditorPreferences;
+    const pref=readExchange(current.exchangeState)?.mailuoEditorPreferences;
     const preference=pref&&typeof pref==='object'&&!Array.isArray(pref)?pref as Record<string,unknown>:undefined;
     if(pref!==undefined&&(!preference||preference.format!=='mailuo-editor-preferences'||preference.version!==1||
       preference.defaultCanvasRelationTypeId!==undefined&&(typeof preference.defaultCanvasRelationTypeId!=='string'||!preference.defaultCanvasRelationTypeId.trim()))){
@@ -3954,7 +3954,7 @@ function App(){
     return ()=>{active=false;};
   },[schemaImpactKey]);
   const schemaImpact=schemaImpactState?.key===schemaImpactKey?schemaImpactState:undefined;
-  const schemaPreference=ws?.exchangeState?.raw.mailuoEditorPreferences as Record<string,unknown>|undefined;
+  const schemaPreference=readExchange(ws?.exchangeState)?.mailuoEditorPreferences as Record<string,unknown>|undefined;
   const schemaReminderDisabled=!!schemaPreference&&typeof schemaPreference==='object'&&!Array.isArray(schemaPreference)&&
     schemaPreference.format==='mailuo-editor-preferences'&&schemaPreference.version===1&&schemaPreference.schemaDropReminderDisabled===true;
   function chooseSchemaTarget(id:string){
@@ -4358,7 +4358,7 @@ function App(){
     const current=authoredConfig.nodeDisplays.find(node=>node.id===canvasSelection[0]?.nodeDisplayId&&node.entityId===canvasSelection[0]?.recordId);
     if(!current)return [];
     const name=getName(snapshot.records.get(current.entityId),ws.presentation).trim().toLocaleLowerCase();if(!name)return [];
-    let separated:string[][];try{separated=readRecordSeparation((ws.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(snapshot.records.keys()))??[];}catch{return [];}
+    let separated:string[][];try{separated=readRecordSeparation((readExchange(ws.exchangeState) as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(snapshot.records.keys()))??[];}catch{return [];}
     return authoredConfig.nodeDisplays.filter(node=>{if(node.layerId!==current.layerId||node.entityId===current.entityId)return false;
       if(separated.some(pair=>pair.includes(current.entityId)&&pair.includes(node.entityId)))return false;
       const other=getName(snapshot.records.get(node.entityId),ws.presentation);return similarRecordNames(name,other);});
@@ -4479,7 +4479,7 @@ function App(){
     const refs=buildFieldReferenceOptions(current,data,inspected.config),recordNames=new Map(refs['record-reference'].map(option=>[option.id,option.label])),sourceNames=new Map(refs['source-reference'].map(option=>[option.id,option.label]));
     const prepared=buildAuthoredCanvasNodeStyles(current.view,graph,data.definitions,{recordName:id=>recordNames.get(id)??'未命名对象',sourceName:id=>sourceNames.get(id)??'找不到来源'});
     const appearances=new Map(items.map(item=>{const style=item.renderId&&prepared?.styles.get(item.renderId);return [item.nodeDisplayId!,style?{shape:style.shape,fill:style.fill,stroke:style.stroke}:{}];}));
-    let separated=false;try{separated=(readRecordSeparation((current.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(graph.records.keys()))??[]).some(pair=>pair.includes(items[0]!.recordId)&&pair.includes(items[1]!.recordId));}catch{setNotice('项目中的对象区分决定无法读取。');return false;}
+    let separated=false;try{separated=(readRecordSeparation((readExchange(current.exchangeState) as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(graph.records.keys()))??[]).some(pair=>pair.includes(items[0]!.recordId)&&pair.includes(items[1]!.recordId));}catch{setNotice('项目中的对象区分决定无法读取。');return false;}
     // The two candidates get distinct markers and their own layer and type in the comparison.
     // Keep the longer, disambiguated reference labels for all other participants.
     for(const record of records)if(record)recordNames.set(record.id,getName(record,current.presentation));
@@ -4606,7 +4606,7 @@ function App(){
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const topicTools=useTopicTools({
     activity:branchActivity,
-    scope:viewScopeId,viewId:ws?.view.id,workspace:ws?.exchangeState.raw as unknown as Record<string,unknown>|undefined,
+    scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
     enabled:!!ws&&!!authoredConfig&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
@@ -4771,7 +4771,7 @@ function App(){
       </GuardedButton>}
     </nav></header>
     {manageViews&&ws&&<ViewManager key={viewScopeId} views={availableViews} current={ws.view}
-      emptyStart={ws.implicitView&&!ws.exchangeState.raw.records.length} onApply={applyViewOperation} onClose={()=>setManageViews(false)}/>}
+      emptyStart={ws.implicitView&&!readExchange(ws.exchangeState).records.length} onApply={applyViewOperation} onClose={()=>setManageViews(false)}/>}
     {(restoreWriting||queuedRestoreChoice?.session===draftSession)&&<div className="toast" role="status">
       {notice&&<span>{notice} </span>}
       {restoreWriting&&<>正在完成专题恢复，暂不能切换项目、保存或打开画布工具。 </>}
@@ -5129,7 +5129,7 @@ function App(){
               <p>{referenceRecordNames.get(item.recordId)??'未命名节点'}：{item.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示；{item.relations.filter(relation=>relation.action==='delete').length} 条二元关系删除，{item.relations.filter(relation=>relation.action==='update').length} 条多角色关系更新并可能待补全。</p>
               {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
               {item.relations.map(relation=>{const entity=snapshot?.relations.get(relation.relationId),type=entity&&panelData?.relationTypes.get(entity.typeId);const missing=entity&&type?Object.entries(type.roles).filter(([role,rule])=>(entity.roles[role]??[]).filter(id=>!selectionDelete.recordIds.includes(id)).length<rule.min).map(([role])=>roleLabel(role,type.roles[role]?.label)):[];return <p key={relation.relationId}>{relationName(relation.relationId)}：{relation.action==='delete'?'删除':relation.action==='update'?`更新参与者${missing.length?`，${missing.join('、')}待补全`:''}`:'无法安全判断'}。</p>;})}
-              {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationSummary(citation.citation,ws?.exchangeState?.raw.sourceVersions,referenceSourceNames)).join('；')}。</p>}
+              {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationSummary(citation.citation,readExchange(ws?.exchangeState)?.sourceVersions,referenceSourceNames)).join('；')}。</p>}
               {!!item.fieldSources.length&&<p>移除资料与文献的关联：{item.fieldSources.map(entry=>`${panelData?.recordTypes.get(snapshot!.records.get(item.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}。</p>}
               {!!item.preservedSources.length&&<p>保留来源：{item.preservedSources.map(source=>referenceSourceNames.get(source.id)??'未命名来源').join('、')}。</p>}
               {!!item.missingSourceIds.length&&<p>找不到来源：{item.missingSourceIds.join('、')}。</p>}
@@ -5149,7 +5149,7 @@ function App(){
             <p>删除共享关系及其全部显示；参与节点和已有来源保留，删除后可以撤销。</p>
             <p>将移除 {deletePrompt.relationPreview.displays.length} 处关系显示和 {deletePrompt.relationPreview.citationIds.length} 条直接引文。</p>
             <ul>{deletePrompt.relationPreview.displays.map(display=>{const target=ws?.viewEditors.find(editor=>editor.view.id===display.viewId)?.view,inspected=target&&inspectAuthoredDisplay(target);return <li key={JSON.stringify([display.viewId,display.displayId])}>{typeof target?.label==='string'?target.label:'未命名视图'} / {inspected?.status==='authored'?inspected.config.layers.find(layer=>layer.id===display.layerId)?.name??'未命名图层':'未命名图层'} · {display.branchIds.length} 条分支</li>;})}</ul>
-            {!!deletePrompt.relationPreview.citationIds.length&&<ul aria-label="将移除的直接引文">{deletePrompt.relationPreview.citationIds.map(id=>{const citations=ws?.exchangeState?.raw.citations;const citation=Array.isArray(citations)?citations.find(item=>item&&typeof item==='object'&&(item as {id?:unknown}).id===id):undefined;return <li key={id}>{deletionCitationSummary(citation,ws?.exchangeState?.raw.sourceVersions,referenceSourceNames)}</li>;})}</ul>}
+            {!!deletePrompt.relationPreview.citationIds.length&&<ul aria-label="将移除的直接引文">{deletePrompt.relationPreview.citationIds.map(id=>{const citations=readExchange(ws?.exchangeState)?.citations;const citation=Array.isArray(citations)?citations.find(item=>item&&typeof item==='object'&&(item as {id?:unknown}).id===id):undefined;return <li key={id}>{deletionCitationSummary(citation,readExchange(ws?.exchangeState)?.sourceVersions,referenceSourceNames)}</li>;})}</ul>}
             {!!deletePrompt.relationPreview.preservedSourceIds.length&&<p>保留来源：{deletePrompt.relationPreview.preservedSourceIds.map(id=>referenceSourceNames.get(id)??'未命名来源').join('、')}</p>}
             {!!deletePrompt.relationPreview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.relationPreview.missingSourceIds.join('、')}</p>}
           </>:deletePrompt.preview?<>
@@ -5171,7 +5171,7 @@ function App(){
             {!!deletePrompt.preview.fieldSources.length&&<p>将移除资料与文献的关联：{deletePrompt.preview.fieldSources.map(entry=>`${panelData?.recordTypes.get(snapshot!.records.get(deletePrompt.preview!.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}；文献保留。</p>}
             {!!deletePrompt.preview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.preview.missingSourceIds.join('、')}</p>}
             {!!deletePrompt.preview.citations.length&&<><p>将移除 {deletePrompt.preview.citations.length} 条直接引文：</p><ul>{deletePrompt.preview.citations.map(citation=><li key={citation.citationId}>
-              {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · {deletionCitationSummary(citation.citation,ws?.exchangeState?.raw.sourceVersions,new Map(Object.entries(deletePrompt.names?.sources??{})))}
+              {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · {deletionCitationSummary(citation.citation,readExchange(ws?.exchangeState)?.sourceVersions,new Map(Object.entries(deletePrompt.names?.sources??{})))}
             </li>)}</ul></>}
             {!!deletePrompt.preview.fieldReferences.length&&<><p>将清空 {deletePrompt.preview.fieldReferences.length} 处可选引用：</p><ul>{deletePrompt.preview.fieldReferences.map(item=><li key={`${item.ownerKind}:${item.ownerId}:${item.fieldId}`}>
               {item.ownerKind==='record'?'节点':'关系'}「{item.ownerKind==='record'?deletePrompt.names?.records[item.ownerId]??'找不到原节点':deletePrompt.names?.relations[item.ownerId]??'找不到原关系'}」的「{deletePrompt.names?.fields[JSON.stringify([item.ownerKind,item.ownerId,item.fieldId])]??'未命名字段'}」

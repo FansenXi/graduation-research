@@ -1,4 +1,5 @@
 import type {DataOrganization, GraphSnapshot, ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {hasFrozenJsonProof} from '../../../packages/core-model/src/json-data.ts';
 import {parseResearchContextDocuments, type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {createFrozenWorkspaceProjectionReaderV3,decodeWorkspaceProjectionV3, type PortablePackV3} from '../../../packages/package-io/src/index.js';
 import {captureWorkspaceSnapshot,type CommitWorkspaceText} from './commit-workspace';
@@ -37,6 +38,40 @@ export interface Workspace {
 }
 
 export type WorkspaceViewEdit = ViewOp | 'undo' | 'redo';
+
+type ExchangeState=Workspace['exchangeState'];
+const sealedSources=new WeakMap<ExchangeState,{document:PortablePackV3;getter:()=>PortablePackV3}>();
+
+// Only the service's verified tree can be shared. Keep the original
+// editable exchange API, but detach once, before the first public read.
+function sealedExchange(document:PortablePackV3):ExchangeState{
+  if(!hasFrozenJsonProof(document))throw Error('项目投影缺少不可变工作区。');
+  const state={
+    get raw(){
+      if(sealedSources.has(state)){
+        document=structuredClone(document);
+        sealedSources.delete(state);
+      }
+      return document;
+    },
+    set raw(value:PortablePackV3){
+      sealedSources.delete(state);
+      document=value;
+    },
+  };
+  sealedSources.set(state,{document,getter:Object.getOwnPropertyDescriptor(state,'raw')!.get!});
+  return state;
+}
+
+/** Once raw has escaped, all checks must see that local copy, including
+ * edits made through any view selection sharing this exchange state. */
+export function readExchange(state:ExchangeState):Readonly<PortablePackV3>;
+export function readExchange(state:ExchangeState|undefined):Readonly<PortablePackV3>|undefined;
+export function readExchange(state:ExchangeState|undefined){
+  if(!state)return;
+  const source=sealedSources.get(state);
+  return source&&Object.getOwnPropertyDescriptor(state,'raw')?.get===source.getter?source.document:state.raw;
+}
 
 // The projection already owns a detached graph. Keep the lookup scoped to
 // that exact editor so that changing views is free and older revisions can
@@ -85,7 +120,7 @@ export function expectedRecordCreation(workspace: Workspace, intent: RecordCreat
   return {record,...(layerId?{layerId,displayId:`node-display:${requestId}`}:{})};
 }
 export function planWorkspaceLink(workspace: Workspace, intent: CanvasLinkIntent, requestId: string) {
-  return planDirectCanvasLink(planningEditor(workspace), workspace.view, intent, workspace.exchangeState.raw.mailuoEditorPreferences, requestId);
+  return planDirectCanvasLink(planningEditor(workspace), workspace.view, intent, readExchange(workspace.exchangeState).mailuoEditorPreferences, requestId);
 }
 
 export function contextReferences(snapshot: GraphSnapshot) {
@@ -114,7 +149,7 @@ function retainContextExtensions(parsed: unknown, raw: unknown): void {
 /** The service compares complete versions. Send unedited documents verbatim,
  * without materialising editor defaults or losing extension fields. */
 export function contextSaveProposal(workspace: Workspace, edited: ResearchContextDocument): unknown[] {
-  const documents = structuredClone(workspace.exchangeState.raw.contexts ?? []);
+  const documents = structuredClone(readExchange(workspace.exchangeState).contexts ?? []);
   const index = workspace.contexts?.findIndex(item => item.context.id === edited.context.id) ?? -1;
   documents[index < 0 ? documents.length : index] = structuredClone(edited);
   parseResearchContextDocuments(documents, contextReferences(privateGraph(workspace)));
@@ -158,7 +193,7 @@ function workspaceFromProjection(decoded:Awaited<ReturnType<typeof decodeWorkspa
     organization: decoded.organization,
     contexts,
     contextVersions,
-    exchangeState: {raw: decoded.raw},
+    exchangeState: sealed?sealedExchange(decoded.raw):{raw:decoded.raw},
   };
 }
 
@@ -202,7 +237,7 @@ export function createProjectWorkspaceReader(){
   async function read({text,workspace}:{text:string;workspace?:RemoteProjectSnapshot['workspace']},prior?:Workspace){
     if(!workspace)return parseProjectWorkspace(text,prior);
     const decoded=await project(workspace);
-    const result=workspaceFromProjection({...decoded,raw:JSON.parse(text)},true);
+    const result=workspaceFromProjection({...decoded,raw:workspace as unknown as PortablePackV3},true);
     return publishProjectWorkspace(result,prior);
   }
   return {
@@ -233,12 +268,12 @@ export function selectWorkspaceView(workspace: Workspace, id: string): Workspace
 }
 
 export async function materializeWorkspace(workspace: Workspace): Promise<PortablePackV3> {
-  return structuredClone(workspace.exchangeState.raw);
+  return structuredClone(readExchange(workspace.exchangeState));
 }
 
 export function captureWorkspaceProjection(workspace: Workspace) {
   return {
-    formatVersion: workspace.exchangeState.raw.formatVersion,
+    formatVersion: readExchange(workspace.exchangeState).formatVersion,
     view: structuredClone(workspace.view),
     graph: workspace.editor.snapshot,
     schema: workspace.editor.schema.toJSON(),

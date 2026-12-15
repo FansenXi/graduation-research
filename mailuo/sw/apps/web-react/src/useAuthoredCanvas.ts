@@ -5,7 +5,7 @@ import {composeAuthoredCanvasFrame,composePreparedAuthoredSpatial,prepareAuthore
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
-import type {Workspace} from './workspace.js';
+import {readExchange,type Workspace} from './workspace.js';
 import {CanvasLayoutChannel,canvasLayoutTask,type PreparedLayout} from './canvas-layout-channel.js';
 import {planCanvas,type CanvasPlan} from './visibility-plan.js';
 import type {EditorPanelData} from './editor-panel-data.js';
@@ -183,7 +183,7 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     if(!plan||!placed)return;
     const prepared={...plan.base,layout:placed};
     const config=prepared.config;
-    const isV3=workspace?.exchangeState.raw.formatVersion==='0.5.3';
+    const isV3=readExchange(workspace?.exchangeState)?.formatVersion==='0.5.3';
     return composeAuthoredCanvasFrame(prepared,{revealedNodeDisplayIds,
       ...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
