@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
 import {identityReserved,createIdentityReservations} from '../../dist/workspace-commands/src/identity-reservations.js';
-import {opaqueDeletionReferences} from '../../dist/workspace-commands/src/deletion-opaque-references.js';
+import {opaqueDeletionReferences,indexBindingReferences} from '../../dist/workspace-commands/src/deletion-opaque-references.js';
 import {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {previewNodeDisplayDeletion} from '../../dist/workspace-commands/src/node-display-deletion.js';
 import {planCrossViewCut} from '../../dist/workspace-commands/src/cross-view-cut.js';
@@ -12,6 +12,41 @@ function sample(){const w=structuredClone(fixture);w.formatVersion='0.5.3';w.exc
  w.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'甲乙档案'}]}];w.citations=[{id:'citation:source',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'甲乙'},status:'verified'}];return w;}
 const request={viewId:'view:layers',selectedNodeDisplayIds:['node:a:letters'],targets:[{sourceLayerId:'layer:letters',existingLayerId:'layer:people'}],recordLabels:{'person:a':'甲','person:b':'乙'},resolutions:{'node:a:letters':{kind:'keep-both'}}};
 const factory=id=>{let index=0;return kind=>kind==='node-display'?id:`copy:${kind}:${++index}`};
+
+test('retained bindings preserve exact path segments and keep global and view-local uses separate',()=>{
+ const w=sample(),target=w.views[0].id,foreign=w.views[1];
+ w['a.b']={one:'person:a','node:a:letters':'sender'};
+ w.a={b:{one:'person:a'}};
+ w.extra={payload:[{'person:a':'node:a:letters'}]};
+ foreign.label=target;
+ foreign.authoredDisplay.layers[0].opaque={node:'node:a:letters'};
+ foreign.authoredDisplay.layers[0].name='sender';
+ foreign.joint={source:[{[target]:true}],to:{key:'node:a:letters',other:'sender'}};
+ foreign[target]={same:'person:a'};
+ foreign.hidden={entity:'person:a'};
+ foreign.nested=[target,{[target]:'sender'}];
+ w.contextVersions=[{copy:structuredClone(foreign)}];
+ const ids=new Set(['person:a','relation:letter','sender','node:a:letters',target,'absent','constructor']);
+ for(const archived of [false,true]){
+  if(archived)w.mailuoLocalSnapshot={format:'mailuo-local-snapshot-session'};
+  const result=indexBindingReferences(w,w,target,ids,ids);
+  for(const id of ids)for(const local of [false,true]){
+   const single=[];
+   opaqueDeletionReferences(w,w,new Set(local?[]:[id]),new Map([[target,new Set(local?[id]:[])]]),
+     new Set(),new Set(local?[id]:[]),'',new Set(),single);
+   assert.deepEqual((local?result.local:result.entities).get(id)??[],single,id+' local='+local);
+  }
+  const seen=(id,path)=>result.local.get(id)?.some(p=>p.join('/')===path);
+  assert.ok(seen('sender','workspace/views/1/joint'));
+  assert.ok(seen('node:a:letters','workspace/views/1/joint'));
+  assert.ok(seen(target,'workspace/views/1/nested'));
+  assert.ok(!seen('node:a:letters','workspace/views/1/authoredDisplay/layers/0/opaque'));
+  assert.ok(!seen('person:a','workspace/views/1/hidden/entity'));
+  assert.ok(result.entities.get('person:a').some(path=>path.join('/')==='workspace/views/1/hidden/entity'));
+  assert.ok(result.entities.get('person:a').some(path=>path[1]==='a.b'));
+  assert.ok(result.entities.get('person:a').some(path=>path[1]==='a'&&path[2]==='b'));
+ }
+});
 for(const id of ['new:normal:11','new/id/with-slash','node-display:11111111-2222-4333-8444-555555555555'])test(`copy keeps ordinary values separate from allocated identities: ${id}`,async()=>{
  for(const mutate of [w=>{w.records[0].fields.name=id},w=>{w.schema.recordTypes[0].fields.push({id:'ordinary',dataType:'array'});w.records[0].fields.ordinary=[[[id]]]},w=>{w.schema.recordTypes[0].fields.push({id:'quantity',dataType:'quantity'},{id:'range',dataType:'date-range'});w.records[0].fields.quantity={value:1,unit:id};w.records[0].fields.range={start:id,end:id}},w=>{w.sources.push({id,title:'同名来源'})},w=>{w.views[1].authoredDisplay.nodeDisplays.push({id,entityId:'person:a',layerId:'layer:target',position:{x:0,y:0}})}]){
   const w=sample();mutate(w);const before=structuredClone(w),plan=await planWorkspaceSelectionCopy(w,request,factory(id));assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));assert.equal(plan.nodes[0].newDisplayId,id);const result=await commitWorkspaceSelectionCopy(w,plan);assert.ok(result.workspace.views[0].authoredDisplay.nodeDisplays.some(n=>n.id===id));assert.deepEqual(w,before);

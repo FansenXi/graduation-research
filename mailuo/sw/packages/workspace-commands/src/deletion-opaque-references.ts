@@ -115,8 +115,49 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
   entityIds:ReadonlySet<string>,viewIds:ReadonlyMap<string,ReadonlySet<string>>,
   branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string,removedCitationIds:ReadonlySet<string>=new Set(),
   segments?:string[][],allocation?:IdentityAllocationQuery):string[]{
-  const paths=new Set<string>(),segmentKeys=new Set<string>(),allIds=new Set([...entityIds,...nonBranchIds,...branchIds,...removedCitationIds]);
-  const recordPath=(parts:string[])=>{const path='workspace.'+parts.join('.'),key=JSON.stringify(parts);if(!segmentKeys.has(key))segments?.push(['workspace',...parts]);segmentKeys.add(key);paths.add(path);};
+  const paths=new Set<string>(),segmentKeys=new Set<string>();
+  scanReferences(input,candidate,entityIds,viewIds,branchIds,nonBranchIds,deletedRecordId,removedCitationIds,allocation,parts=>{
+    paths.add('workspace.'+parts.join('.'));
+    if(segments){
+      const key=JSON.stringify(parts);
+      if(!segmentKeys.has(key)){segments.push(['workspace',...parts]);segmentKeys.add(key);}
+    }
+  });
+  return [...paths];
+}
+
+/** A binding change needs individual paths for several related identities.
+ * Scan each scope once, even when several branches share a participant.
+ * Branch and display IDs both have view scope. The same text used for a
+ * record must keep its own global result, including in unrelated views. */
+export function indexBindingReferences(input:Record<string,unknown>,candidate:Record<string,unknown>,viewId:string,
+  entities:ReadonlySet<string>,local:ReadonlySet<string>){
+  const empty=new Set<string>();
+  function collect(ids:ReadonlySet<string>,scoped:boolean){
+    const hits=new Map<string,string[][]>(),seen=new Map<string,Set<string>>();
+    if(!ids.size)return hits;
+    scanReferences(input,candidate,scoped?empty:ids,new Map([[viewId,scoped?ids:empty]]),
+      empty,scoped?ids:empty,'',empty,undefined,(path,id)=>{
+        // A local snapshot marker applies to all queries. Keep exact path
+        // segments: 'a.b' and the nested keys 'a', 'b' are not equivalent.
+        const key=JSON.stringify(path);
+        const add=(target:string)=>{
+          let paths=hits.get(target),keys=seen.get(target);
+          if(!keys||!paths){hits.set(target,paths=[]);seen.set(target,keys=new Set());}
+          if(!keys.has(key)){paths.push(['workspace',...path]);keys.add(key);}
+        };
+        if(id===undefined)ids.forEach(add);else add(id);
+      });
+    return hits;
+  }
+  return {entities:collect(entities,false),local:collect(local,true)};
+}
+
+function scanReferences(input:Record<string,unknown>,candidate:Record<string,unknown>,
+  entityIds:ReadonlySet<string>,viewIds:ReadonlyMap<string,ReadonlySet<string>>,
+  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string,removedCitationIds:ReadonlySet<string>,
+  allocation:IdentityAllocationQuery|undefined,recordPath:(parts:string[],id?:string)=>void):void{
+  const allIds=new Set([...entityIds,...nonBranchIds,...branchIds,...removedCitationIds]);
   if(!allocation&&object(input.mailuoLocalSnapshot)&&input.mailuoLocalSnapshot.format==='mailuo-local-snapshot-session')
     recordPath(['mailuoLocalSnapshot']);
   const exists=(workspace:Record<string,unknown>,occ:IdentityOccurrence,id:string)=>{
@@ -136,11 +177,11 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     const occurrence=classifyWorkspaceOccurrence(candidate,path,isKey);
     if(occurrence.kind==='value')return;
     if(allocation){
-      if(occurrence.kind==='opaque'){recordPath(path);return;}
+      if(occurrence.kind==='opaque'){recordPath(path,id);return;}
       if(occurrence.domain!==allocation.domain)return;
       if(allocation.viewId&&occurrence.viewId!==allocation.viewId)return;
       if(allocation.displayId&&occurrence.domain==='branch'&&occurrence.displayId!==allocation.displayId)return;
-      recordPath(path);return;
+      recordPath(path,id);return;
     }
     if(occurrence.kind==='identity')return;
     if(occurrence.kind==='reference'){
@@ -150,15 +191,28 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       else if(occurrence.domain==='source'||occurrence.domain==='view'||occurrence.domain==='other')return;
       else if(!occurrence.viewId||!viewIds.get(occurrence.viewId)?.has(id)||!exists(input,occurrence,id)||exists(candidate,occurrence,id))return;
     }
-    recordPath(path);
+    recordPath(path,id);
   }
   // These are structural boundaries, not assumptions about fields inside an extension.
   // Unknown children are scanned as whole subtrees, so references split across
   // nested objects or arrays are considered together without joining local displays.
   function scanForeignViewExtensions(view:Record<string,unknown>,viewIndex:number){
     if(typeof view.id!=='string')return;
-    const foreign=[...viewIds].filter(([target])=>target!==view.id);
+    const foreign=[...viewIds].filter(([target,removed])=>target!==view.id&&removed.size);
     if(!foreign.length)return;
+    // A foreign link needs an exact target view ID, either in a key or a
+    // string value. Reject absent targets without constructing paths or
+    // classifying the whole view. A hit still requires the full group test.
+    const targets=new Set(foreign.map(([target])=>target));
+    function mentionsTarget(value:unknown):boolean{
+      if(typeof value==='string')return targets.has(value);
+      if(Array.isArray(value))return value.some(mentionsTarget);
+      if(object(value))for(const key of Object.keys(value)){
+        if(targets.has(key)||mentionsTarget(value[key]))return true;
+      }
+      return false;
+    }
+    if(!mentionsTarget(view))return;
     function inspect(value:unknown,path:string[],propertyKey?:string){
       const occurrences=new Map<string,number>();
       const add=(text:string)=>occurrences.set(text,(occurrences.get(text)??0)+1);
@@ -171,9 +225,8 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       collect(value);
       for(const [target,removed] of foreign){
         if(!occurrences.has(target))continue;
-        if([...removed].some(id=>occurrences.has(id)&&(id!==target||(occurrences.get(id)??0)>1))){
-          recordPath(path);return;
-        }
+        for(const [id,count] of occurrences)
+          if(removed.has(id)&&(id!==target||count>1))recordPath(path,id);
       }
     }
     function visit(value:unknown,tail:string[],propertyKey?:string):void{
@@ -205,16 +258,21 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
           scanForeignViewExtensions(item,index);
           scope=new Set([...entityIds,...removedCitationIds,...viewIds.get(item.id)??[]]);
         }
-        walk(item,[...path,String(index)],scope);
+        if(!scope.size)continue;
+        path.push(String(index));walk(item,path,scope);path.pop();
       }
       return;
     }
     if(!object(value))return;
-    for(const [key,item] of Object.entries(value)){
-      const next=[...path,key];if(archived(next,!!allocation))continue;
-      check(key,next,true,ids);walk(item,next,ids);
+    // Only matches need a durable path. Both the classifier and the
+    // collectors consume this stack synchronously before it is unwound.
+    for(const key of Object.keys(value)){
+      path.push(key);
+      if(!archived(path,!!allocation)){
+        check(key,path,true,ids);walk(value[key],path,ids);
+      }
+      path.pop();
     }
   }
   walk(candidate,[],allIds);
-  return [...paths];
 }
