@@ -107,6 +107,9 @@ export async function run(ctx){
     assert.ok(await button('添加',dialog).isEnabled());
     const preview=dialog.getByRole('region',{name:'大纲预览'});
     await preview.getByText('共 '+expected.length+' 个主题',{exact:true}).waitFor();
+    const inputBox=await text.boundingBox(),previewBox=await preview.boundingBox();
+    assert.ok(inputBox.width>=300&&previewBox.width>=300&&previewBox.x>=inputBox.x+inputBox.width,
+      '桌面上的大纲输入和预览应并排，各自留足一列文字');
     const items=preview.getByRole('listitem');
     assert.equal(await items.count(),expected.length);
     const depths=[];

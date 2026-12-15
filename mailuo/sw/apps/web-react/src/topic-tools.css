@@ -14,7 +14,7 @@
   color:var(--ml-accent); border-color:var(--ml-line-strong); background:var(--ml-accent-bg);
 }
 .topic-dialog {
-  width:min(410px,92vw);
+  width:var(--topic-dialog-width,min(410px,92vw));
   max-height:85vh;
   padding:18px;
   background:var(--ml-panel);
