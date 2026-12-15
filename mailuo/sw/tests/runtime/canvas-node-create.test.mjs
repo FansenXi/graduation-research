@@ -6,7 +6,7 @@ import {SchemaRegistry} from '../../dist/schema-engine/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {stageLayerAuthoring,stageCoordinatedLayerHistory} from '../../dist/workspace-commands/src/layer-authoring.js';
-import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,stageCanvasNodeCreation,stageCanvasNodeCreationPlan}
+import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,planCanvasNodeIntent,stageCanvasNodeCreation,stageCanvasNodeCreationPlan}
   from '../../dist/workspace-commands/src/canvas-node-create.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -18,6 +18,27 @@ function ids(){
 function empty(){return {editor:new WorkspaceEditor(blankSnapshot(),new SchemaRegistry()),viewEditor:new ViewEditor({id:'view:empty',positions:{}})};}
 function existing(){const {editor}=importPack(fixture);return {editor,viewEditor:new ViewEditor(fixture.views[0])};}
 function plan(pair,target,position,name,makeId){return planCanvasNodeCreation(pair.editor,pair.viewEditor,{target,position,name},makeId);}
+
+test('planning a node reads the selected layer without copying every display',t=>{
+  const {editor,viewEditor}=existing(),view=viewEditor.view,config=view.authoredDisplay;
+  const makeId=ids(),clone=globalThis.structuredClone;
+  let copies=0;
+  t.mock.method(globalThis,'structuredClone',v=>{if(v===config)copies++;return clone(v);});
+  const input={target:{kind:'existing',visible:true,layerId:config.layers[0].id},position:{x:10,y:9},name:'案例'};
+  const proposal=planCanvasNodeIntent(editor,view,input,makeId);
+  assert.equal(proposal.layerId,config.layers[0].id);
+  assert.deepEqual(proposal.input.display.position,input.position);
+  input.position.x=91;
+  assert.equal(proposal.input.display.position.x,10);
+  // An external ID factory can change the view. The conflict decision must
+  // still use the display IDs at the start of the synchronous plan.
+  const duplicate=config.nodeDisplays[0].id;
+  assert.throws(()=>planCanvasNodeIntent(editor,view,input,kind=>{
+    if(kind==='node-display'){config.nodeDisplays.shift();return duplicate;}
+    return makeId(kind);
+  }),/显示标识已存在/);
+  assert.equal(copies,0);
+});
 
 test('first canvas node creates layer zero and the default type in one coordinated undo',()=>{
   const start=empty(),beforeGraph=start.editor.exportSession(),beforeView=start.viewEditor.exportSession();

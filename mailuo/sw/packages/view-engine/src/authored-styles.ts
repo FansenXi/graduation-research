@@ -1,6 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredEdgeDisplayStyle,AuthoredEdgeStyle,AuthoredNodeDisplayStyle,AuthoredStyleLayer,AuthoredStyleMatch,
   AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
+import {AUTHORED_DISPLAY_KEY,readAuthoredDisplay,diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 
 export const AUTHORED_STYLES_KEY='authoredStyles';
 export const AUTHORED_STYLES_FORMAT='mailuo-authored-styles';
@@ -137,13 +137,7 @@ export function inspectAuthoredStyles(view:ViewDefinition):AuthoredStylesInspect
 /** Report stale targets, retaining the original overrides for later deletion or explicit reattachment. */
 export function diagnoseAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,
   graph?:AuthoredDisplayGraph):AuthoredStyleIssue[]{
-  return indexTargets(checkedDisplay(view),styles,graph,false).issues;
-}
-
-function checkedDisplay(view:ViewDefinition){
-  if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))return;
-  const display=view[AUTHORED_DISPLAY_KEY];
-  return checkAuthoredDisplay(display)?display:undefined;
+  return indexTargets(readAuthoredDisplay(view),styles,graph,false).issues;
 }
 
 /** Inspectors receive the whole detached display, including future fields. */
@@ -155,7 +149,7 @@ export function inspectAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredS
 /** Capture only validated scalar bindings for deferred style reads. The
  * original configuration is used synchronously for complete diagnostics. */
 export function captureAuthoredStyleTargets(view:ViewDefinition,styles:AuthoredStylesConfig,graph:AuthoredDisplayGraph){
-  return indexTargets(checkedDisplay(view),styles,graph,true);
+  return indexTargets(readAuthoredDisplay(view),styles,graph,true);
 }
 
 function indexTargets(authored:AuthoredDisplayConfig|undefined,styles:AuthoredStylesConfig,
@@ -392,7 +386,7 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
 // The display is read synchronously for target checks. Only the style slot
 // is edited and inspectAuthoredStyles has already detached that entire tree.
 function styleDraft(view:ViewDefinition){
-  const authored=checkedDisplay(view);
+  const authored=readAuthoredDisplay(view);
   if(!authored&&Object.hasOwn(view,AUTHORED_DISPLAY_KEY))
     throw Error('authoredDisplay field is occupied by an unrecognized value');
   const current=inspectAuthoredStyles(view);

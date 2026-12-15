@@ -1,6 +1,6 @@
 ﻿import type {AuthoredDisplayConfig,ViewDefinition,ID} from '../../core-model/src/index.js';
 import {hasFrozenJsonProof} from '../../core-model/src/json-data.js';
-import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
+import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,readAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
 import {AUTHORED_STYLES_KEY,checkAuthoredStyles,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
 import {applyNodeDisplayMoves} from './node-display-move.js';
@@ -70,12 +70,6 @@ export function validateDetachedView(view:ViewDefinition):void{
   if(Object.hasOwn(view,AUTHORED_STYLES_KEY))checkAuthoredStyles(view[AUTHORED_STYLES_KEY]);
 }
 
-// Only read or replace whole properties on the editor's detached view. Public
-// inspection and the view getter still return independent, mutable values.
-function checkedDisplay(view:ViewDefinition){
-  const value=view[AUTHORED_DISPLAY_KEY];
-  return Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(value)?value:undefined;
-}
 // Used only after validateDetachedView, or for a previously committed editor
 // snapshot. Those views have already passed the same full shape check.
 function validatedDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
@@ -121,19 +115,19 @@ function applyViewTransaction(base:ViewDefinition,ops:ViewOp[],graph:AuthoredDis
       ids.push(...(op.type==='node-display.move'?[op.id]:op.items.map(item=>item.id)));
     }
     else if(op.type==='node-displays.position'){
-      const current=checkedDisplay(next);
+      const current=readAuthoredDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
       next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current,op);ids.push(...op.items.map(item=>item.id));
     }
     else if(isAuthoredDisplayAddition(op)){
-      const current=checkedDisplay(next);
+      const current=readAuthoredDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
       next[AUTHORED_DISPLAY_KEY]=borrow&&op.type==='node-display.add'
         ?stageNodeDisplay(current,op):appendAuthoredDisplay(current,op,graph);
       ids.push(op.id);
     }
     else if(op.type==='layer.visibility.set'){
-      const config=checkedDisplay(next);
+      const config=readAuthoredDisplay(next);
       const layer=config?.layers.find(layer=>layer.id===op.id);
       if(!config||!layer||typeof op.visible!=='boolean')throw Error('invalid layer visibility');
       if(borrow){
@@ -146,18 +140,18 @@ function applyViewTransaction(base:ViewDefinition,ops:ViewOp[],graph:AuthoredDis
     }
     else if(op.type==='layer.depth.set'){
       if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
-      const current=checkedDisplay(next);
+      const current=readAuthoredDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
       next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current,op);ids.push(op.id);
     }
     else if(op.type==='layer.space.set'){
       if(options.authoredLayerDepth!=='v3')throw Error('layer space edits require a validated V3 workspace');
-      const current=checkedDisplay(next);
+      const current=readAuthoredDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
       next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerSpace(current,op);ids.push(op.id);
     }
     else if(op.type==='layer.move'||op.type==='layer.remove'){
-      const current=checkedDisplay(next);
+      const current=readAuthoredDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
       next[AUTHORED_DISPLAY_KEY]=op.type==='layer.move'
         ?moveAuthoredLayer(current,op.id,op.index):planAuthoredLayerRemoval(current,op.id).config;

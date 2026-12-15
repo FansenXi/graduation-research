@@ -1,6 +1,6 @@
 import type {WorkspaceEditor,EditOperation} from '../../command-engine/src/index.js';
 import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {createInitialAuthoredLayer,inspectAuthoredDisplay,type ViewEditor} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,createInitialAuthoredLayer,readAuthoredDisplay,type ViewEditor} from '../../view-engine/src/index.js';
 import {planQuickRecord} from './default-authoring.js';
 import {stageLayerAuthoring,type LayerCreationInput} from './layer-authoring.js';
 import {sameValue} from './value-equality.js';
@@ -61,7 +61,7 @@ export function planCanvasNodeIntent(editor:Pick<WorkspaceEditor,'snapshot'|'sch
   if(!position||typeof position.x!=='number'||typeof position.y!=='number'||!Number.isFinite(position.x)||!Number.isFinite(position.y))
     throw Error('落点坐标无效，请重新选择位置。');
   if(typeof input.name!=='string')throw Error('节点名称无效。');
-  const graph=editor.snapshot,inspection=inspectAuthoredDisplay(view);
+  const graph=editor.snapshot,display=readAuthoredDisplay(view);
   let initialConfig:AuthoredDisplayConfig|undefined,layerId:string;
   const nextId=(kind:CanvasNodeIdKind)=>{
     const id=createId(kind);
@@ -69,26 +69,28 @@ export function planCanvasNodeIntent(editor:Pick<WorkspaceEditor,'snapshot'|'sch
     return id;
   };
   if(input.target?.kind==='initial'){
-    if(inspection.status!=='absent'||graph.records.size||graph.relations.size)throw Error('当前视图不能新建默认图层，请重新选择图层。');
+    if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)||graph.records.size||graph.relations.size)throw Error('当前视图不能新建默认图层，请重新选择图层。');
     initialConfig=createInitialAuthoredLayer(view,graph,{nodes:[],edges:[]},kind=>{
       if(kind!=='layer')throw Error('默认图层的初始内容无效。');
       return nextId('layer');
     });
     layerId=initialConfig.layers[0]!.id;
   }else if(input.target?.kind==='existing'){
-    if(inspection.status!=='authored')throw Error('当前视图没有可编辑的图层。');
+    if(!display)throw Error('当前视图没有可编辑的图层。');
     if(typeof input.target.layerId!=='string'||!input.target.layerId.trim())throw Error('请选择当前编辑层。');
     const targetId=input.target.layerId;
-    const layer=inspection.config.layers.find(item=>item.id===targetId);
+    const layer=display.layers.find(item=>item.id===targetId);
     if(!layer)throw Error('所选图层已不存在，请重新选择。');
     if((!layer.visible&&input.target.revealed!==true)||input.target.visible!==true)throw Error('目标图层已隐藏，请先显示或切换图层。');
     layerId=layer.id;
   }else throw Error('请选择当前编辑层。');
 
+  // Preserve the pre-callback conflict set even with a caller-supplied ID
+  // factory. Only the display identifiers are needed once the layer is known.
+  const existingIds=(display??initialConfig!).nodeDisplays.map(item=>item.id);
   const recordId=nextId('record'),displayId=nextId('node-display');
   if(graph.records.has(recordId))throw Error('生成的节点标识已存在，请重试。');
-  const config=inspection.status==='authored'?inspection.config:initialConfig!;
-  if(config.nodeDisplays.some(item=>item.id===displayId))throw Error('生成的节点显示标识已存在，请重试。');
+  if(existingIds.includes(displayId))throw Error('生成的节点显示标识已存在，请重试。');
   const {record,definition}=planQuickRecord(editor.schema.listRecordTypes(),recordId,input.name,()=>nextId('type'));
   const typeId=record.typeId;
   const graphOperations:EditOperation[]=[];

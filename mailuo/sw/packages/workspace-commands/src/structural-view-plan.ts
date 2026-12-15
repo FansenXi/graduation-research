@@ -1,8 +1,8 @@
 import type {ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_STYLES_KEY,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,readAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 import {sameValue} from './value-equality.js';
-import {compareDisplayBindings,structuralDisplay} from './structural-binding-analysis.js';
+import {compareDisplayBindings} from './structural-binding-analysis.js';
 
 type Json=Record<string,any>;
 export type StructuralDependencyImpact='binding'|'removal'|'mixed'|'unknown';
@@ -34,7 +34,7 @@ export function planStructuralViewChange(before:Json,candidate:Json,viewId:strin
   const original=workspaceStartingViews(beforeViews).find(v=>v.id===viewId);
   const target=(beforeViews.length?candidateViews:workspaceStartingViews(candidateViews)).find(v=>v.id===viewId);
   if(!original||!target)throw Error('view no longer exists');
-  const old=structuralDisplay(original),next=structuralDisplay(target);
+  const old=readAuthoredDisplay(original),next=readAuthoredDisplay(target);
   if(old&&!next)return {candidate,removed:[viewId],bindings:[],blockers:['作者图层数据不能替换为无法识别的结构']};
   if(!old||!next)return {candidate,removed:[],bindings:[],blockers:[]};
   const layers=lost(old.layers,next.layers,x=>x.id),nodes=lost(old.nodeDisplays,next.nodeDisplays,x=>x.id),

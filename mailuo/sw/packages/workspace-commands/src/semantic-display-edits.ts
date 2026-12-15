@@ -1,7 +1,6 @@
 import type {GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,stageWorkspaceView} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,readAuthoredDisplay,stageWorkspaceView} from '../../view-engine/src/index.js';
 import {synchronizeSemanticDisplay} from '../../view-engine/src/semantic-display.js';
-import {structuralDisplay} from './structural-binding-analysis.js';
 import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
 import {sameValue} from './value-equality.js';
 import type {WorkspaceChange} from './index.js';
@@ -19,7 +18,7 @@ export function synchronizeSemanticViews(input:Record<string,unknown>,workspace:
   const original=(input.views??[]) as ViewDefinition[],views=(workspace.views??[]) as ViewDefinition[];
   let staged:ViewDefinition[]|undefined;
   for(const [index,current] of views.entries()){
-    const config=structuralDisplay(current);
+    const config=readAuthoredDisplay(current);
     if(!config||!config.relationDisplays.some(display=>relationIds.has(display.relationId)))continue;
     const relationDisplays=config.relationDisplays.map(display=>{
       if(!relationIds.has(display.relationId))return display;

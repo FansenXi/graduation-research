@@ -102,6 +102,14 @@ export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConf
   return true;
 }
 
+/** Borrow a checked display for synchronous reads only. Do not mutate or
+ * retain it across callbacks. inspectAuthoredDisplay returns an owned copy. */
+export function readAuthoredDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
+  if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))return;
+  const value=view[AUTHORED_DISPLAY_KEY];
+  return checkAuthoredDisplay(value)?value:undefined;
+}
+
 /** Public inspection owns a copy. A validation pass only checks the shape. */
 export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefined {
   if(!checkAuthoredDisplay(value))return;

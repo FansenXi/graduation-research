@@ -91,7 +91,7 @@ import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/s
 import {sharedDirectHit,type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,automaticLayerConfirmation,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,automaticLayerConfirmation,authoredReadingRoutes,readAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {nextReadingRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
@@ -2172,13 +2172,13 @@ function App(){
     return ()=>{active=false;};
   },[workspaceCacheKey,workspace?.id,readExchange(workspace?.exchangeState)?.formatVersion,projectReadOnly,historyRetry]);
   function canvasCreationTarget(current:Workspace):CanvasNodeTarget{
-    const inspected=inspectAuthoredDisplay(current.view);
-    if(inspected.status==='absent'){
+    const config=readAuthoredDisplay(current.view);
+    if(!Object.hasOwn(current.view,AUTHORED_DISPLAY_KEY)){
       const graph=editorData(current).snapshot;
       if(!graph.records.size&&!graph.relations.size)return {kind:'initial'};
     }
-    if(inspected.status!=='authored')throw Error('请先在当前视图创建图层。');
-    const layer=inspected.config.layers.find(item=>item.id===authoringLayerRef.current);
+    if(!config)throw Error('请先在当前视图创建图层。');
+    const layer=config.layers.find(item=>item.id===authoringLayerRef.current);
     if(!layer)throw Error('请先选择当前编辑层。');
     if(!layer.visible&&layer.id!==revealedEditingLayer)throw Error('目标图层已隐藏，请先显示图层。');
     return {kind:'existing',layerId:layer.id,visible:true,revealed:!layer.visible};
@@ -2569,9 +2569,9 @@ function App(){
   }
   async function beginCanvasNew(current:Workspace,sourceDisplayId:string,targetDisplayId:string,
     targetRead:{previous:unknown}|{verified:Readonly<Record<string,unknown>>}){
-    const config=inspectAuthoredDisplay(current.view);
-    if(config.status!=='authored')throw Error('当前图层不可用');
-    const source=config.config.nodeDisplays.find(node=>node.id===sourceDisplayId),target=config.config.nodeDisplays.find(node=>node.id===targetDisplayId);
+    const config=readAuthoredDisplay(current.view);
+    if(!config)throw Error('当前图层不可用');
+    const source=config.nodeDisplays.find(node=>node.id===sourceDisplayId),target=config.nodeDisplays.find(node=>node.id===targetDisplayId);
     if(!source||!target)throw Error('节点显示已变化，请重新选择。');
     const session=JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]),viewId=current.view.id,generation=relationChoiceGeneration.current;
     const captured='verified' in targetRead?targetRead.verified:targetRead.previous;
@@ -2598,14 +2598,15 @@ function App(){
     const session=JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]),viewId=current.view.id,generation=relationChoiceGeneration.current;
     let sourceRecordId:string|undefined,targetRecordId:string|undefined;
     try{
-      const config=inspectAuthoredDisplay(current.view);
-      if(config.status!=='authored')throw Error('当前图层不可用');
-      const source=config.config.nodeDisplays.find(node=>node.id===sourceDisplayId),target=config.config.nodeDisplays.find(node=>node.id===targetDisplayId);
+      const config=readAuthoredDisplay(current.view);
+      if(!config)throw Error('当前图层不可用');
+      const source=config.nodeDisplays.find(node=>node.id===sourceDisplayId),target=config.nodeDisplays.find(node=>node.id===targetDisplayId);
       if(!source||!target)throw Error('节点显示已变化，请重新选择。');
+      const sourceLayerId=source.layerId;
       sourceRecordId=source.entityId;targetRecordId=target.entityId;setCanvasLinkRetry(undefined);
       const {candidates,baseline}=await projectService.verifiedCanvasTarget(source.entityId,target.entityId);
       if(canvasTargetRun.current!==run||generation!==relationChoiceGeneration.current)return;
-      if(candidates.length){await offerRelationChoice(current,source.layerId,candidates,{canvas:{sourceDisplayId,targetDisplayId}},baseline);return;}
+      if(candidates.length){await offerRelationChoice(current,sourceLayerId,candidates,{canvas:{sourceDisplayId,targetDisplayId}},baseline);return;}
       await beginCanvasNew(current,sourceDisplayId,targetDisplayId,{verified:baseline});
     }catch(error){const message=error instanceof Error?error.message:String(error);
       if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&generation===relationChoiceGeneration.current){

@@ -1,25 +1,18 @@
 import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,checkAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {readAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 import {sameValue} from './value-equality.js';
 
 type Json=Record<string,any>;
 export interface BindingChange {viewId:string;displayId:string;branchId:string;relationId:string;participantId:string;nodeDisplayId:string;
   participantChanged:boolean;displayChanged:boolean;relationChanged:boolean;}
-/** Borrow the checked display only during synchronous structural analysis.
- * No config, display or branch object is stored on the returned plan. */
-export function structuralDisplay(view:ViewDefinition):AuthoredDisplayConfig|undefined{
-  if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))return;
-  const value=view[AUTHORED_DISPLAY_KEY];
-  return checkAuthoredDisplay(value)?value:undefined;
-}
 /** Find unknown metadata which may describe a binding whose branch identity survives.
  * Known text, typed fields, archives and other identity domains are classified by
  * the same workspace scanner used for deletions. */
 export function analyzeRetainedBindings(before:Json,candidate:Json,viewId:string):{changes:BindingChange[];blockers:string[]}{
   const oldView=(before.views as ViewDefinition[]).find(v=>v.id===viewId),newView=(candidate.views as ViewDefinition[]).find(v=>v.id===viewId);
   if(!oldView||!newView)return {changes:[],blockers:[]};
-  const old=structuralDisplay(oldView),next=structuralDisplay(newView);
+  const old=readAuthoredDisplay(oldView),next=readAuthoredDisplay(newView);
   if(!old||!next)return {changes:[],blockers:[]};
   return compareDisplayBindings(before,candidate,newView,old,next);
 }

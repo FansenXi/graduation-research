@@ -1,8 +1,7 @@
 import type {RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,checkAuthoredDisplay} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,readAuthoredDisplay,checkAuthoredDisplay} from '../../view-engine/src/index.js';
 import type {WorkspaceOperation} from './index.js';
 import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
-import {structuralDisplay} from './structural-binding-analysis.js';
 import {sameValue} from './value-equality.js';
 
 export interface ParticipantImpact {
@@ -31,7 +30,7 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
   if(![...removed.values()].some(ids=>ids.length))return {impacts,operations,ready};
   for(const view of raw.views){
     if(!Object.hasOwn(view,AUTHORED_DISPLAY_KEY))continue;
-    const config=structuralDisplay(view);
+    const config=readAuthoredDisplay(view);
     if(!config)throw Error('有视图的显示内容无法核验，请先处理该视图。');
     if(!config.relationDisplays.some(display=>display.relationId===draft.id))continue;
     let changed=false;

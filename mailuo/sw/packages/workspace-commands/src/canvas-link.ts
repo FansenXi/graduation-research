@@ -1,6 +1,6 @@
 import type {WorkspaceEditor,EditOperation} from '../../command-engine/src/index.js';
 import type {RelationEntity,RelationTypeDefinition,ViewDefinition} from '../../core-model/src/index.js';
-import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
+import {readAuthoredDisplay} from '../../view-engine/src/index.js';
 import {defaultRelationOperations} from './default-authoring.js';
 import type {LayerCreationInput} from './layer-authoring.js';
 import {relationCandidatesFor} from './relation-candidates.js';
@@ -26,9 +26,9 @@ export function planDirectCanvasLink(editor:Pick<WorkspaceEditor,'snapshot'|'sch
   const saved=typeof pref?.defaultCanvasRelationTypeId==='string'?pref.defaultCanvasRelationTypeId:undefined;
   const selection=saved?{kind:'type',id:saved}:editor.schema.toJSON().relationTypes.length===0?{kind:'new'}:null;
   if(!selection||!sameValue(selection,intent.selection))return;
-  const inspection=inspectAuthoredDisplay(view);if(inspection.status!=='authored')return;
-  const source=inspection.config.nodeDisplays.find(node=>node.id===intent.sourceDisplayId);
-  const target=inspection.config.nodeDisplays.find(node=>node.id===intent.targetDisplayId);
+  const config=readAuthoredDisplay(view);if(!config)return;
+  const source=config.nodeDisplays.find(node=>node.id===intent.sourceDisplayId);
+  const target=config.nodeDisplays.find(node=>node.id===intent.targetDisplayId);
   if(!source||!target||source.id===target.id||source.entityId===target.entityId)return;
   if(relationCandidatesFor([...editor.snapshot.relations.values()],[source.entityId,target.entityId],true).length)return;
   const ids=canvasLinkRequestIds(requestId),existing=saved?editor.schema.getRelationType(saved):undefined;
@@ -50,9 +50,8 @@ export function canCompleteCanvasLink(editor:Pick<WorkspaceEditor,'snapshot'|'sc
 /** Resolve the two concrete appearances before preparing the graph and layer transaction. */
 export function planCanvasLink(editor:Pick<WorkspaceEditor,'snapshot'|'schema'>,view:ViewDefinition,input:CanvasLinkInput):LayerCreationInput{
   for(const [name,value] of Object.entries(input))if(typeof value!=='string'||!value.trim())throw Error(`${name} must be a nonempty ID`);
-  const inspection=inspectAuthoredDisplay(view);
-  if(inspection.status!=='authored')throw Error('a supported layer configuration is required');
-  const config=inspection.config;
+  const config=readAuthoredDisplay(view);
+  if(!config)throw Error('a supported layer configuration is required');
   const source=config.nodeDisplays.find(node=>node.id===input.sourceDisplayId);
   const target=config.nodeDisplays.find(node=>node.id===input.targetDisplayId);
   if(!source||!target)throw Error('the selected node display is missing');
