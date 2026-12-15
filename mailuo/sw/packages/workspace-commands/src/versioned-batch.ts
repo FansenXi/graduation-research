@@ -16,6 +16,7 @@ import {applyBranchCopy} from './branch-copy.js';
 import {applyBranchTransfer} from './branch-transfer.js';
 import {applyTopicEdit} from './topic-edit.js';
 import {applyTopicOutline} from './topic-outline.js';
+import {applyTopicExtract} from './topic-extract.js';
 import {prepareSchemaTypeRemoval,type SchemaTypeRemovalPreview} from './schema-type-removal.js';
 import {previewContextVersionRestore} from './fusion-context.js';
 
@@ -287,7 +288,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     await validateWorkspaceJson(requireJsonValue(value),version);
     return value;
   }
-  if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(topicCommands,op.type))){
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&(Object.hasOwn(topicCommands,op.type)||op.type==='topic.extract'))){
     if(!object(workspace)||operations.length!==1)throw Error('主题和分支操作必须单独提交。');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     if(workspaceText!==undefined)await validateWorkspaceJson(workspaceText,workspace.formatVersion);
@@ -297,6 +298,7 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
       await validateWorkspaceJson(requireJsonValue(op.data.workspace,'branch transfer source'),'0.5.3');
     }
     const next=op.type==='topic.edit'?applyTopicEdit(workspace,op):op.type==='topic.outline'?applyTopicOutline(workspace,op):
+      op.type==='topic.extract'?applyTopicExtract(workspace,op):
       op.type==='branch.transfer'?applyBranchTransfer(workspace,op):applyBranchCopy(workspace,op);
     const result={workspace:await checkedOutput(next,workspace.formatVersion),changes:[{kind:op.type,viewId:op.viewId}]};
     validatedOutputs.add(result);
