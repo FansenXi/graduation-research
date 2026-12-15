@@ -4631,10 +4631,10 @@ function App(){
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const topicTools=useTopicTools({
-    activity:branchActivity,
+    activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
-    enabled:!!ws&&!!authoredConfig&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
+    enabled:!!ws&&(!!authoredConfig||empty)&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
@@ -4654,8 +4654,9 @@ function App(){
         const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
         const node=display?.nodeDisplays.find(n=>n.id===displayId);
         if(node&&sameValue(canvasSelectionRef.current,canvasSelection)){
-          selectAuthoredDisplay(node,op.type==='branch.copy'||op.action!=='collapse'?'explore':undefined);
-          if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
+          selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined);
+          if(op.type==='branch.transfer')setNotice('已粘贴跨项目副本','confirmation');
+          else if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
         }
       }
@@ -5262,6 +5263,7 @@ function App(){
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
         {<div className="empty-workspace-actions">
+          {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
           <button className="primary" disabled={projectReadOnly} onClick={()=>changeMode('record')}>{types.length>0?'创建首条记录':'新建节点'}</button>
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
@@ -5307,7 +5309,7 @@ function App(){
         {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
       </header>}
       {mode==='explore'&&!layerEditorOpen&&<>
-      {!selectedRecord&&!selectedRelation&&mode==='explore'&&layerWorkspaceMode==='edit'&&topicTools.pasteAction}
+      {!empty&&!selectedRecord&&!selectedRelation&&mode==='explore'&&layerWorkspaceMode==='edit'&&topicTools.pasteAction}
       {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties"><h2>{authoringLayer.name}</h2><dl><div><dt>可见性</dt><dd>{authoringLayer.visible?"显示":temporaryLayers.has(authoringLayer.id)?temporaryLabel:"隐藏"}</dd></div><div><dt>节点</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div><div><dt>关系</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div></dl>{!previewReading&&<button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层属性</button>}</section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
       {relationLineChoices.length>0&&<section className="canvas-relation-inspector" data-side={relationPanelSide} aria-label="选择关系线">
         <button className="relation-close" type="button" aria-label="关闭关系线选择" onClick={clearRelationSelection}>×</button>
