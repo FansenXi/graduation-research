@@ -20,6 +20,7 @@ import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
+import {editTopicOpacity,isEditTopicContext} from '../topic-readability.js';
 import {focusedRoleGroups,previewRoleHub} from '../authored-edge-visibility.js';
 import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
 import {useFirstRecordMaterials} from './useFirstRecordMaterials.js';
@@ -240,7 +241,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
             opacity=expanded*(roleHub===node.renderId?1:(roleHub||selectedBranches?.size) ? .14 : .40);
           }else opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
         }else if(hovered||attention==='subject')opacity=expanded;
-        else if(attention==='context')opacity=expanded*.36;
+        else if(attention==='context')opacity=isEditTopicContext(node,attention,reading,adapter.editAttention)
+          ?editTopicOpacity(expanded,layerWeight):expanded*.36;
         else opacity=expanded*(attention==='route'?.91:.78);
       }
       // Only the subject and one exposed destination stay sharp throughout

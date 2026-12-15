@@ -5,6 +5,7 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingC
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
+import {editTopicLabelWeight,isEditTopicContext} from '../topic-readability.js';
 import {layeredReading,spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {readingStop} from '../pyramid.js';
@@ -380,7 +381,8 @@ export function LabelLayer(props:LabelLayerProps){
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
-          weight=.43*clamp(frame?.weight??1,0,1);
+          weight=isEditTopicContext(node,attention,current.readingContext,current.adapter?.editAttention)
+            ?editTopicLabelWeight(frame?.weight??1,layerWeight):.43*clamp(frame?.weight??1,0,1);
         }
         const candidateMinWeight=readingContextNode?Math.min(minWeight,READING_CONTEXT_LABEL_MIN_WEIGHT):minWeight;
         if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
