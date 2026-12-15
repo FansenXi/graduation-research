@@ -9,7 +9,7 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
  plugins:[{name:'observe-composition',setup(api){
   api.onLoad({filter:/spatial-engine[\\/]src[\\/]authored-spatial\.ts$/},async({path})=>{
    const source=await readFile(path,'utf8');
-   const declaration=/export function composePreparedAuthoredSpatial\([^)]*\)\s*:\s*AuthoredSpatialResult\s*\{/g;
+   const declaration=/function composeFrame\([^)]*\)\s*:\s*Scene\s*\{/g;
    assert.equal(source.match(declaration)?.length,1);
    return {loader:'ts',contents:source.replace(declaration,'$&globalThis.compositions++;')};
   });

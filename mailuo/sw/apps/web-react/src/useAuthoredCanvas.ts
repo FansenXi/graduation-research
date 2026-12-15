@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,selectAuthoredSpatial,
+import {composeAuthoredCanvasFrame,composePreparedAuthoredSpatial,prepareAuthoredSpatial,selectAuthoredSpatial,
   type AuthoredSpatialResult,type PreparedAuthoredSpatial,type ReusableAuthoredLayout} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
@@ -184,13 +184,12 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     const prepared={...plan.base,layout:placed};
     const config=prepared.config;
     const isV3=workspace?.exchangeState.raw.formatVersion==='0.5.3';
-    const result=composePreparedAuthoredSpatial(prepared,{revealedNodeDisplayIds,
+    return composeAuthoredCanvasFrame(prepared,{revealedNodeDisplayIds,
       ...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
-    return result.status==='authored'?result:undefined;
   },[workspace,plan,placed,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
   const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
     [unselectedScene,selectedId]);

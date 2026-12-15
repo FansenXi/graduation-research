@@ -26,7 +26,13 @@ export function projectAuthoredView(view:ViewDefinition,graph:AuthoredDisplayGra
   options:AuthoredViewProjectionOptions={}):AuthoredViewProjectionResult {
   const inspected=inspectAuthoredDisplay(view);
   if(inspected.status!=='authored')return inspected;
-  const {config}=inspected;
+  return projectCheckedDisplays(view.id,inspected.config,graph,options);
+}
+
+/** Internal projection of an already inspected view. The returned config
+ * belongs to the caller. Visibility and topology are evaluated on every call. */
+export function projectCheckedDisplays(viewId:string,config:AuthoredDisplayConfig,graph:AuthoredDisplayGraph,
+  options:AuthoredViewProjectionOptions):Extract<AuthoredViewProjectionResult,{status:'authored'}>{
   const visibleLayers=new Set(config.layers.filter(layer=>
     (layer.visible||options.includeHiddenLayers||(options.sessionRevealedLayerIds?.has(layer.id)??false))&&!(options.sessionHiddenLayerIds?.has(layer.id)??false),
   ).map(layer=>layer.id));
@@ -42,7 +48,7 @@ export function projectAuthoredView(view:ViewDefinition,graph:AuthoredDisplayGra
     const endpoints=new Set(display.branches.filter(b=>visibleNodeDisplayIds.has(b.nodeDisplayId)).map(b=>b.nodeDisplayId));
     if(endpoints.size<2)visibleRelationDisplayIds.delete(display.id);
   }
-  const projection=projectAuthoredDisplays({viewId:view.id,records:graph.records,relations:graph.relations,
+  const projection=projectAuthoredDisplays({viewId,records:graph.records,relations:graph.relations,
     nodeDisplays:config.nodeDisplays,relationDisplays:config.relationDisplays,visibleNodeDisplayIds,visibleRelationDisplayIds,
     invalidatedTargets:options.invalidatedTargets});
   const issues=diagnoseAuthoredDisplay(config,graph);

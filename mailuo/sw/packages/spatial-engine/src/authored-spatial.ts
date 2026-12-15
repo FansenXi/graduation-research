@@ -1,7 +1,7 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ID,ViewDefinition} from '../../core-model/src/index.js';
 import {layoutWithoutSolver,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,prepareAuthoredStyles,resolvePresentation,resolveReviewWeight,type PreparedAuthoredStyles,type PresentationConfig} from '../../presentation-engine/src/index.js';
-import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
+import {projectAuthoredView,projectCheckedDisplays,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,
   checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
@@ -58,6 +58,8 @@ export type AuthoredSpatialResult=
   |{status:'authored';config:AuthoredDisplayConfig;graph:AuthoredGraphProjection;projection:AuthoredSpatialProjection;
     positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[]};
 
+type Scene=Extract<AuthoredSpatialResult,{status:'authored'}>;
+export type AuthoredCanvasFrame=Omit<Scene,'config'>;
 type AuthoredSelection=Pick<AuthoredSpatialOptions,'selectedId'|'selectedNodeDisplayId'>;
 const isSelected=(selection:AuthoredSelection,nodeDisplayId:string,entityId:string)=>selection.selectedNodeDisplayId!==undefined
   ?selection.selectedNodeDisplayId===nodeDisplayId:!!selection.selectedId&&selection.selectedId===entityId;
@@ -66,8 +68,9 @@ const edgePriority=(line:AuthoredSpatialEdge['line'])=>line==='dashed'?40:25;
 
 /** Update selection on a composed scene. Geometry and the validated graph are shared and must be
  * treated as read-only; the state-bearing node and edge objects are fresh on every call. */
-export function selectAuthoredSpatial(scene:Extract<AuthoredSpatialResult,{status:'authored'}>,
-  selection:AuthoredSelection):Extract<AuthoredSpatialResult,{status:'authored'}>{
+export function selectAuthoredSpatial(scene:Scene,selection:AuthoredSelection):Scene;
+export function selectAuthoredSpatial(scene:AuthoredCanvasFrame,selection:AuthoredSelection):AuthoredCanvasFrame;
+export function selectAuthoredSpatial(scene:AuthoredCanvasFrame,selection:AuthoredSelection):AuthoredCanvasFrame{
   const nodes=scene.projection.nodes.map(node=>{
     if(node.kind!=='record')return {...node};
     const active=isSelected(selection,node.nodeDisplayId,node.entityId);
@@ -166,6 +169,20 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   if(prepared.status!=='authored')return prepared;
   const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
   if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
+  return composeFrame(prepared,authored,options);
+}
+
+/** Only for a completed layout and the exact display snapshot it was
+ * prepared with. A frame owns its projection but carries no editable config. */
+export function composeAuthoredCanvasFrame(prepared:Extract<PreparedAuthoredSpatial,{status:'authored'}>,
+  options:AuthoredSpatialOptions={}):AuthoredCanvasFrame{
+  const authored=projectCheckedDisplays(prepared.view.id,prepared.config,prepared.snapshot,options);
+  const {config,...frame}=composeFrame(prepared,authored,options);
+  return frame;
+}
+
+function composeFrame(prepared:Extract<PreparedAuthoredSpatial,{status:'authored'}>,
+  authored:ReturnType<typeof projectCheckedDisplays>,options:AuthoredSpatialOptions):Scene{
   const {config,projection:graph,issues}=authored;
   // Explicit depth signals are honored first; only when neither is present does the plan fall back
   // to the deterministic author-order depth. This keeps the authored V3 layer depth field and the
