@@ -1322,19 +1322,22 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     if(!rigInstance||!currentAdapter?.macroBounds)return;
-    suppressRemapFor(motionRef.current.detailExitMs);
+    const reading=propsRef.current.readingContext;
+    // The editor's explicit fit is a framing command. Do not run the
+    // return-from-detail flight or block the next edit for its duration.
+    const duration=currentAdapter.authoredLayers&&!reading&&!rigInstance.isReadingView()?0:motionRef.current.detailExitMs;
+    suppressRemapFor(duration);
     navigator.markDetail(false);
     runtimeRef.current.emphasizedIds.clear();
-    const reading=propsRef.current.readingContext;
     if(reading&&layeredReading(reading.scope)){
-      rigInstance.restore({...rigInstance.snapshot(),...readingStop(currentAdapter.readingPlanes??[],reading.layerId)},motionRef.current.detailExitMs);
+      rigInstance.restore({...rigInstance.snapshot(),...readingStop(currentAdapter.readingPlanes??[],reading.layerId)},duration);
       return;
     }
     if(reading?.scope==='all'||reading?.scope==='focus'&&reading.subjectRenderId){
-      frameFocus(rigInstance,motionRef.current.detailExitMs);
+      frameFocus(rigInstance,duration);
       return;
     }
-    fitCanvas(rigInstance,currentAdapter,motionRef.current.detailExitMs,reading?.scope==='space');
+    fitCanvas(rigInstance,currentAdapter,duration,reading?.scope==='space');
   },[navigator,suppressRemapFor,frameFocus]);
 
   /** Research-layer target precomputed from the bundle anchors so entering needs only one animation. */

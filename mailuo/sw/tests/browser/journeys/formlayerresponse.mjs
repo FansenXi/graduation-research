@@ -45,8 +45,9 @@ export async function run(ctx){
   await step('适配视图后检查画布中的新人物并下载',async()=>{
     await button('关闭编辑面板').click();const fit=button('适配视图');
     const readable={kind:'scene',count:5,names:[name],readableNames:true,newFrame:true};
-    await measure(fit,{name:'图层对象 · 适配视图',event:'click',feedback:readable,feedbackName:'readable-node',
+    const fitted=await measure(fit,{name:'图层对象 · 适配视图',event:'click',feedback:readable,feedbackName:'readable-node',
       complete:{...readable,stable:true}},()=>fit.click());
+    assert.equal(fitted.feedback.ms,fitted.resultMs,'编辑器适配后第一个可读帧仍在移动');
     after=await save('创建后');
     const added=after.records.find(record=>record.fields.name===name),layerId=config(before).layers.find(item=>item.name==='通信').id;
     assert.ok(added);assert.equal(added.typeId,'fixture.person');assert.equal(after.records.length,before.records.length+1);
