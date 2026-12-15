@@ -177,6 +177,7 @@ export async function run({page,step,button,openProject,dir}){
   const form=page.getByRole('complementary',{name:'研究编辑器'});
   const impact=dialog('关系参与者影响'),save=button('保存参与者',form);
   const recipient=impact.getByLabel('通信 · 收件人 · 乙');
+  const confirm=button('确认修改',impact);
   await step('点选原信，移除唯一收件人，核对必填角色约束',async()=>{
     await clickLine(cited.workspace);
     await button('编辑该关系',panel).click();
@@ -196,18 +197,27 @@ export async function run({page,step,button,openProject,dir}){
     assert.ok(Math.abs(box.x+box.width/2-viewport.width/2)<2);
     assert.ok(box.y>=0&&box.y+box.height<=viewport.height);
     assert.deepEqual(await canvas.boundingBox(),before,'确认面板不能挤占画布');
-    await button('确认修改',impact).click();
-    await impact.getByRole('alert').filter({hasText:'选择显示位置或暂不显示'}).waitFor();
+    assert.equal(await recipient.inputValue(),'');
+    assert.ok(await recipient.isEnabled());
+    assert.ok(await confirm.isDisabled(),'未选定分支显示方式时不能确认修改');
+    assert.ok(await button('取消',impact).isEnabled());
   });
   await step('取消影响确认，检查草稿保留丙，返回后明确选择暂不显示',async()=>{
     await button('取消',impact).click();
     await button('移除收件人「丙」',form).waitFor();
+    assert.deepEqual((await download('取消换收件人')).workspace,cited.workspace);
     await save.click();
+    assert.ok(await confirm.isDisabled());
     await recipient.selectOption({label:'此处暂不显示'});
+    assert.ok(await confirm.isEnabled());
+    await recipient.selectOption({label:'请选择'});
+    assert.ok(await confirm.isDisabled(),'清空选择后不能沿用上一次决定');
+    await recipient.selectOption({label:'此处暂不显示'});
+    assert.ok(await confirm.isEnabled());
   });
   let changed;
   await step('确认换人，核对通信层只有发件人分支，原文及引文逐项不变',async()=>{
-    await button('确认修改',impact).click();
+    await confirm.click();
     await impact.waitFor({state:'hidden'});
     await button('关闭编辑面板').click();
     changed=await download('换收件人');
