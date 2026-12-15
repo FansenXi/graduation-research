@@ -1,9 +1,10 @@
-import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import './record-reading.css';
 import {titleContainsDate} from './title-date.js';
 import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '../../../packages/core-model/src/index.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
+import {RecordSourceAction,type CitationActions} from './CitationComposer';
 import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
 function usableUrl(value:unknown):string|undefined{
@@ -40,8 +41,8 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
-  citations?:CitationEvidenceSnapshot;
+export function RecordReading({hidden,record,type,snapshot,citations,citationActions,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
+  citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
@@ -71,6 +72,15 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
   for(const id of recordSources){const item=references.get(id)??{fields:[],record:false};item.record=true;references.set(id,item);}
   const quotes=recordCitationsBySource(record.id,citations);
   for(const id of quotes.keys())if(!references.has(id))references.set(id,{fields:[],record:false});
+  const linked=new Set(references.keys());
+  const withText=useMemo(()=>{
+    const ids=new Set<string>();
+    for(const version of citations?.sourceVersions.values()??[]){
+      if(version.pages?.some(page=>page.text))ids.add(version.sourceId);
+    }
+    return ids;
+  },[citations?.sourceVersions]);
+  const canRead=!!citations&&(citationActions?withText.size>0:[...linked].some(id=>withText.has(id)));
   function sources(){
     return <ul className="record-reading__sources">{[...references].map(([id,usage])=>{
       const source=snapshot.sources.get(id),url=usableUrl(source?.url)??usableUrl(source?.uri);
@@ -79,7 +89,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
         {(usage.fields.length>0||usage.record)&&<small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>}
         {typeof source?.archive_id==='string'&&source.archive_id.trim()&&<small>{source.archive_id}</small>}
         {typeof source?.note==='string'&&source.note.trim()&&<small>{source.note}</small>}
-        {citations&&items&&<RecordCitations items={items} snapshot={citations} title={sourceName(id)}/>}
+        {citations&&items&&<RecordCitations key={record.id} actions={citationActions} items={items} snapshot={citations} title={sourceName(id)}/>}
       </li>;
     })}</ul>;
   }
@@ -115,7 +125,13 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
     </div>)}
-    {!!references.size&&<div className="record-reading__field"><h3>来源</h3>{sources()}</div>}
+    {(!!references.size||canRead)&&<div className="record-reading__field">
+      <div className="record-heading">{!!references.size&&<h3>来源</h3>}
+        {canRead&&<RecordSourceAction key={identity} recordId={record.id} title={title} snapshot={citations}
+          linked={linked} sourceTitle={sourceName} actions={citationActions}/>}
+      </div>
+      {!!references.size&&sources()}
+    </div>}
     {record.mailuoFieldSources!==undefined&&!fieldSources&&<p role="status">字段来源信息无法读取。</p>}
   </section>;
 }

@@ -49,6 +49,7 @@ import {RecordReading} from './RecordReading';
 import {ReadingDestinations} from './ReadingDestinations';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
+import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
 import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
@@ -2252,8 +2253,11 @@ function App(){
     if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||projectReadOnly||writingWorkspace.current)throw Error('当前工作区暂时不能保存引文，请稍后重试。');
     setSavingCitation(true);
     try{
-      await commitUnifiedHistory(current,{kind:'edit',operations:[edit]});
-      clearEditorDraft();setNotice(edit.type==='source.version.upsert'?'已保存正文版本':'已保存引文');
+      const sameSession=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
+      await commitUnifiedHistory(current,{kind:'edit',operations:[edit]},()=>sameSession()&&current===latestWorkspace.current);
+      if(!sameSession())return;
+      if(edit.type==='source.version.upsert')clearEditorDraft();
+      setNotice(edit.type==='source.version.upsert'?'已保存正文版本':'已保存引文');
     }finally{setSavingCitation(false);}
   }
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
@@ -4434,6 +4438,12 @@ function App(){
       [...map.keys()].some(key=>{try{return JSON.parse(key)[0]===session;}catch{return true;}}));
   };
   const historyPending=!!ws&&!projectReadOnly&&historyState?.key!==workspaceCacheKey;
+  const citationActions:CitationActions|undefined=projectReadOnly||layerWorkspaceMode==='preview'?undefined:{
+    saving:savingCitation||projectPreparing||historyPending,
+    onReverify:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
+      expectedVersionId:expectedLocator.versionId,locator}),
+    onSetCitation:value=>commitCitation({type:'citation.set',value}),
+  };
   function visibleTypeName(typeId:string){
     const type=types.find(item=>item.id===typeId),label=type?.label?.trim()||'未命名类型';
     const same=types.filter(item=>(item.label?.trim()||'未命名类型')===label);
@@ -5375,10 +5385,7 @@ function App(){
         </div>}
         {workspaceCitations?.evidence&&(!previewReading||[...workspaceCitations.evidence.citations.values()].some(c=>
           c.target.kind==='relation'&&c.target.id===selectedRelation.id))&&<CitationEvidence key={selectedRelation.id} relation={selectedRelation} snapshot={workspaceCitations.evidence}
-          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} saving={savingCitation}
-          onReverify={projectReadOnly||layerWorkspaceMode==='preview'?undefined:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
-            expectedVersionId:expectedLocator.versionId,locator})}
-          onSetCitation={projectReadOnly||layerWorkspaceMode==='preview'?undefined:value=>commitCitation({type:'citation.set',value})}/>}
+          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} {...citationActions}/>}
       </div>}
       {readingRecord&&
         <section className="record-selection-actions" aria-label="选中节点操作">
@@ -5400,7 +5407,7 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
