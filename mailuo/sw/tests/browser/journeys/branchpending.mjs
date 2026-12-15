@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {config,download,settle} from '../authoring/files.mjs';
 import {readingMap} from './linked.mjs';
+import {expectBusyAction} from './holdedit.mjs';
 
 export async function run(ctx){
   const {page,button,step}=ctx,{count,center,heading}=readingMap(ctx);
@@ -24,7 +25,6 @@ export async function run(ctx){
   async function hold(name,action,extra,expectedCount,fail){
     const control=button(name),gate=Promise.withResolvers(),n=requests.length;
     const bounds=await control.boundingBox();
-    const before=await control.evaluate(el=>getComputedStyle(el).backgroundImage);
     const failure='暂时无法保存所选分支';
     await page.route(path,async route=>{
       await gate.promise;
@@ -37,12 +37,8 @@ export async function run(ctx){
         await page.locator('.topic-actions button[data-edit-pending][aria-busy="true"]').waitFor({timeout:5000});
         assert.equal(await page.locator('button[data-edit-pending]').count(),1);
         assert.equal(await control.getAttribute('aria-busy'),'true');
-        assert.notEqual(await control.evaluate(el=>getComputedStyle(el).backgroundImage),before);
+        await expectBusyAction(control);
         assert.deepEqual(await control.boundingBox(),bounds);
-        assert.ok(await control.evaluate(el=>{
-          const {x,y,width,height}=el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(x+width/2,y+height/2));
-        }));
         assert.ok(await button('复制副本').isDisabled());
         await extra(control);
         await settle(page);await count(expectedCount);

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {config,download,settle} from '../authoring/files.mjs';
-import {readingMap} from './linked.mjs';
+import {readingMap,viewportCount} from './linked.mjs';
+import {expectBusyAction} from './holdedit.mjs';
 
 // A pending dialog owns its command. Unchanged geometry must not keep
 // redrawing behind the dialog or reflect an unconfirmed result.
 export async function run(ctx){
-  const {page,step,button}=ctx,{heading,center,count}=readingMap(ctx);
+  const {page,step,button}=ctx,{heading,center,count,fullTitle}=readingMap(ctx);
   const root='出版计划',child='提交审阅',sibling='核对插图';
   const dialog=page.getByRole('dialog',{name:'添加子主题'});
   const input=page.getByLabel('主题名称',{exact:true});
@@ -39,11 +40,8 @@ export async function run(ctx){
       const saving=button('正在保存…',dialog);
       await saving.waitFor();
       assert.deepEqual(await saving.boundingBox(),bounds,'saving moved the confirmation button');
-      assert.ok(await saving.evaluate(el=>{
-        const rect=el.getBoundingClientRect(),s=getComputedStyle(el);
-        return el.matches('[aria-busy=true][data-edit-pending]')&&s.opacity==='1'&&s.backgroundImage!=='none'
-          &&el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
-      }));
+      await expectBusyAction(saving);
+      assert.equal(await saving.evaluate(el=>getComputedStyle(el).opacity),'1');
       assert.ok(await input.isDisabled()&&await saving.isDisabled()&&await button('取消',dialog).isDisabled());
       await page.keyboard.press('Enter');await page.keyboard.press('Escape');await page.keyboard.press('Tab');
       await page.waitForTimeout(250);
@@ -63,7 +61,16 @@ export async function run(ctx){
     });
     await step('从画布直接按回车创建同级主题，下载核对父级与记录',async()=>{
       await page.keyboard.press('Enter');await input.fill(sibling);await input.press('Enter');
-      await count(3);await heading(sibling).waitFor();
+      await heading(sibling).waitFor();
+      // Creating a peer should reveal the new selection, keeping the
+      // author's scale. Only the explicit overview must fit all three.
+      const inside=await viewportCount(page,3);
+      await fullTitle(sibling,'selected');
+      if(inside<3){
+        await button('适配视图').click();
+        await count(3);
+        assert.equal(await viewportCount(page,3),3);
+      }
       assert.equal(calls.length,3);assert.equal(calls[2].expectedRevision,calls[1].expectedRevision+1);
       const w=await download(ctx,'完成重试');
       const nodes=config(w).nodeDisplays;

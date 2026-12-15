@@ -1790,18 +1790,25 @@ details.project-row[open] > summary::before { content:"▾"; }
   .empty-workspace h1 { font-size:14px; }
 }
 
-/* Busy controls keep their label, keyboard focus and hit box. */
+/* Keep the caption, focus ring and hit box. A solid stripe paints once
+   for short edits. Only the stripe moves if the service takes longer. */
 button[data-edit-pending][aria-busy="true"] {
+  position:relative;
   cursor:progress;
-  box-shadow:inset 0 -2px 0 var(--ml-accent,#75b6ff);
-  background-image:linear-gradient(90deg,transparent,#89c6ff40,transparent);
-  background-size:180% 100%;
-  animation:edit-activity 900ms ease-in-out infinite alternate;
+}
+button[data-edit-pending][aria-busy="true"]::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  inset:auto 3px 1px;
+  height:2px;
+  background:currentColor;
 }
 @keyframes edit-activity {
-  from {background-position:100% 50%}
-  to {background-position:0% 50%}
+  to {transform:scaleX(.32)}
 }
-@media (prefers-reduced-motion:reduce) {
-  button[data-edit-pending][aria-busy="true"] {animation:none}
+@media (prefers-reduced-motion:no-preference) {
+  button[data-edit-pending][aria-busy="true"]::after {
+    animation:edit-activity 800ms ease-in-out 220ms infinite alternate;
+  }
 }
