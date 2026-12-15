@@ -1,3 +1,4 @@
+import {decodeBase64} from './base64.js';
 import {assertFrozenJsonData} from './json-data.js';
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
@@ -460,10 +461,7 @@ export function safeExchangePath(path:unknown):string {
   return path;
 }
 function bytesFromBase64(raw:unknown,label:string):Uint8Array {
-  if(typeof raw!=='string'||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw))throw Error(`invalid base64: ${label}`);
-  let text:string;try{text=atob(raw);}catch{throw Error(`invalid base64: ${label}`);}
-  if(btoa(text)!==raw)throw Error(`non-canonical base64: ${label}`);
-  return Uint8Array.from(text,c=>c.charCodeAt(0));
+  return decodeBase64(raw,`invalid base64: ${label}`,`non-canonical base64: ${label}`);
 }
 export function decodeExchangeBytes(raw:string,label='resource'):Uint8Array{return bytesFromBase64(raw,label);}
 async function checkBytes(entry:{size?:unknown;sha256?:unknown;base64?:unknown},label:string):Promise<void>{
