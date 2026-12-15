@@ -102,6 +102,8 @@ import './workbench.css';
 import {useTopicTools} from './TopicTools';
 import {collapsedTopicDisplays} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
+import {canvasEditShortcut} from './canvas-edit-shortcuts';
+import {CanvasRenameDialog} from './CanvasRenameDialog';
 import {ProjectShelf} from './ProjectShelf';
 import {useDismissiblePopup} from './use-dismissible-popup';
 
@@ -505,6 +507,7 @@ function App(){
   const [selectionDelete,setSelectionDelete]=useState<{mode:'display'|'shared';key:string;session:string;viewId:string;selection:CanvasSelectionItem[];
     displayIds:string[];recordIds:string[];pending:boolean;displayPreview?:ProjectDisplayDeletionPreview;sharedPreview?:ProjectRecordsDeletionPreview;error?:string}>();
   const selectionDeleteBusy=useRef(false);
+  const [canvasRename,setCanvasRename]=useState<{session:string;viewId:string;selection:CanvasSelectionItem[];recordId:string;typeId:string;field:FieldDefinition;original:unknown;initial:string}>();
   const [removingBranch,setRemovingBranch]=useState<string>();
   const reducedMotion=useReducedMotion();
   const [narrow,setNarrow]=useState<boolean>(()=>typeof window!=='undefined'&&window.innerWidth<720);
@@ -4636,6 +4639,40 @@ function App(){
       }
     },
   });
+  const canEditCanvasSelection=!!ws&&!!authoredConfig&&mode==='explore'&&layerWorkspaceMode==='edit'&&!projectReadOnly&&!projectPreparing&&
+    !canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&!layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&
+    !fusionSelection&&!batchPositionOpen&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&
+    !historyOutcome&&!historyPending&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!externalRevision&&!spatialProjectionPending&&!livePending&&
+    !restoreWriting&&!writingWorkspace.current&&!relationChoiceBusy&&!participantReview&&!canvasTypeChoice&&!canvasRename&&!topicTools.prompt;
+  function openCanvasRename(){
+    if(!canEditCanvasSelection||!ws||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current||canvasSelectionRef.current.length!==1)return;
+    const selection=structuredClone(canvasSelectionRef.current),record=workspaceRecord(ws,selection[0]!.recordId);
+    if(!record)return;
+    const fieldId=ws.presentation.fieldRoles.label,field=ws.editor.schema.getRecordType(record.typeId)?.fields.find(item=>item.id===fieldId);
+    if(!field||!['string','text'].includes(field.dataType)||field.validation?.choices){setNotice('当前节点的名称字段不能直接重命名，请在资料中编辑。');return;}
+    const original=ownField(record.fields,fieldId);
+    if(original!==undefined&&typeof original!=='string'){setNotice('当前节点的名称格式无法直接编辑，请在资料中检查。');return;}
+    setCanvasRename({session:draftSession,viewId:ws.view.id,selection,recordId:record.id,typeId:record.typeId,field:structuredClone(field),original,initial:original??''});
+  }
+  async function commitCanvasRename(name:string){
+    const draft=canvasRename,current=latestWorkspace.current;
+    if(!draft||!current||projectWriteContext.current.readOnly)throw Error('项目已变化，请重新选择节点。');
+    const valid=()=>{
+      const latest=latestWorkspace.current,record=workspaceRecord(latest,draft.recordId);
+      const field=record&&latest?.editor.schema.getRecordType(record.typeId)?.fields.find(item=>item.id===draft.field.id);
+      return latest===current&&latest.view.id===draft.viewId&&draft.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
+        sameValue(canvasSelectionRef.current,draft.selection)&&record?.typeId===draft.typeId&&sameValue(field,draft.field)&&sameValue(ownField(record.fields,draft.field.id),draft.original);
+    };
+    if(!valid())throw Error('项目、选择或名称已变化，请重新选择节点。');
+    if(!name.trim())throw Error('请填写节点名称。');
+    const value=parseLiveField(draft.field,name),record=workspaceRecord(current,draft.recordId)!;
+    const fields={...record.fields,[draft.field.id]:value};
+    if(editorData(current).schema.validateRecord({...record,fields}).errors.some(error=>error.startsWith(`${draft.field.id}:`)))throw Error('名称不符合字段约束。');
+    if(sameValue(value,draft.original))return;
+    const intent:FieldIntent={groupId:crypto.randomUUID(),edits:[{kind:'record',id:draft.recordId,typeId:draft.typeId,field:draft.field.id,definition:draft.field,op:'set',value}]};
+    await commitUnifiedHistory(current,{kind:'edit',groupId:intent.groupId,operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.publishFieldInput(intent,valid));
+    setNotice('已重命名节点，可撤销。');
+  }
   const topicDialogOpen=!!topicTools.prompt;
   useLayoutEffect(()=>{
     const request=displayReveal.current;
@@ -4677,7 +4714,9 @@ function App(){
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
   const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
-  return <>{historyOutcome?.session===draftSession&&!topicDialogOpen&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
+  return <>{canvasRename&&<CanvasRenameDialog initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
+    pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
+    {historyOutcome?.session===draftSession&&!topicDialogOpen&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
     {externalRevision&&!historyOutcome&&<div role="status">当前会话有新修改。{canRefreshSession?'正在读取会话更新。':'请先处理当前输入，再读取会话更新。'}</div>}
     {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
@@ -4703,6 +4742,11 @@ function App(){
         [...document.querySelectorAll('[role="dialog"]')].some(dialog=>dialog.getClientRects().length>0)||
         projectReadOnly||projectPreparing||!topicMode||layerWorkspaceMode==='preview'||cutPanelOpen||
         layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal)return;
+      const editShortcut=canvasEditShortcut(event.nativeEvent);
+      if(canEditCanvasSelection&&!branchActivity.pending()&&!layerActivity.pending()&&!writingWorkspace.current&&canvasSelectionRef.current.length&&editShortcut){
+        if(editShortcut==='rename'&&canvasSelectionRef.current.length===1){event.preventDefault();openCanvasRename();return;}
+        if(editShortcut==='remove'){event.preventDefault();void previewSelectionDelete('display');return;}
+      }
       if(topicTools.shortcut(event,mode==='record'?run=>changeMode('explore',false,run):undefined))return;
       if(mode!=='explore'||!(event.ctrlKey||event.metaKey))return;
       if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
@@ -5355,7 +5399,7 @@ function App(){
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切选中显示</GuardedButton>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销上一步</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做上一步</button>}
@@ -5390,9 +5434,10 @@ function App(){
             onChange={value=>queueSearchBatch(selectedBatchOptions,value,['boolean','enum','record-reference','source-reference'].includes(selectedBatchOptions[0]!.field.dataType)||!!selectedBatchOptions[0]!.field.validation?.choices)}/>}</>}
       </section>}
           </>:<>
+          {authoredConfig&&<button type="button" className="zoom-chip" title="重命名（F2）" aria-keyshortcuts="F2" disabled={!canEditCanvasSelection||canvasSelection.length!==1} onClick={openCanvasRename}>重命名</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</GuardedButton>}
-          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
           {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}
