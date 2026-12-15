@@ -27,6 +27,7 @@ interface ValidationPass {
     checked?:{snapshot:GraphSnapshot;collections:Pick<PortablePackV3,'records'|'sources'|'relations'|'views'>;
       contexts?:unknown[];contextVersions?:unknown[]}};
   views:WeakSet<ViewDefinition>;
+  exchanges?:WeakSet<WorkspaceExchange>;
 }
 // Called only after registration has checked every definition and enforced
 // increasing versions. The last definition per ID is active. These references
@@ -64,7 +65,7 @@ function validatePackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplet
    sources:previous&&previous.collections.sources===pack.sources?previous.snapshot.sources:unique(pack.sources,'source'),
    revision:0
  };
- // Only a pass over frozen V3 history installs this proof. Record field
+ // Only a pass over frozen V3 snapshots installs this proof. Record field
  // validation is local to a row and its schema. A relation additionally
  // reads participant IDs and types, and semantic links can read sources.
  const changed=checked?{records:[] as RecordEntity[],relations:[] as RelationEntity[]}:undefined;
@@ -553,16 +554,45 @@ export async function validateFrozenWorkspaceV3(value:unknown):Promise<void>{
  * the proof of a view's shape can pass into an editor or another read.
  */
 export function createFrozenWorkspaceValidatorV3(){
-  const checks:ValidationPass={views:new WeakSet()};
+  const read=createFrozenReadPass();
   return async (value:unknown):Promise<void>=>{
+    await read(value,false);
+  };
+}
+
+function createFrozenReadPass(){
+  const checks:ValidationPass={views:new WeakSet(),exchanges:new WeakSet()};
+  return async (value:unknown,project:boolean)=>{
     assertFrozenJsonData(value);
-    const {schema,snapshot}=await validateParsedWorkspace(value as PortablePackV3,true,false,undefined,checks);
+    const raw=value as PortablePackV3;
+    const resources=project?{contexts:structuredClone(raw?.contexts),contextVersions:structuredClone(raw?.contextVersions)}:undefined;
+    const graph=await validateParsedWorkspace(raw,true,false,resources,checks);
+    const {schema,snapshot}=graph;
     // Replace the previous proof only after the whole document passed.
     // A concurrent call may already have installed a different registry.
     if(checks.registry?.value===schema){
       const {records,relations,sources,views,contexts,contextVersions}=value as PortablePackV3;
       checks.registry.checked={snapshot,collections:{records,relations,sources,views},contexts,contextVersions};
     }
+    return {graph,resources};
+  };
+}
+
+/** A session may feed verified immutable revisions to the same decoder.
+ * Only row values are shared. Mutable maps, view extensions, presentation
+ * inputs, schema and research documents are private to each projection.
+ * The raw exchange document stays with the caller, outside this index. */
+export function createFrozenWorkspaceProjectionReaderV3(){
+  const read=createFrozenReadPass();
+  return async (value:unknown)=>{
+    const {graph,resources}=await read(value,true);
+    const {schema,snapshot,views,validatedContexts,validatedContextVersions}=graph;
+    const raw=value as PortablePackV3;
+    return {id:raw.id,views:structuredClone(views),schema:schema.toJSON(),
+      snapshot:{records:new Map(snapshot.records),relations:new Map(snapshot.relations),
+        sources:new Map(snapshot.sources),revision:snapshot.revision},
+      contexts:resources?.contexts,contextVersions:resources?.contextVersions,organization:structuredClone(raw.organization),
+      validatedContexts,validatedContextVersions};
   };
 }
 /** Explicit dispatcher for a project container's current workspace resource. */
@@ -590,7 +620,12 @@ async function validateParsedWorkspace(raw:PortablePackV2|PortablePackV3,allowIn
   // Research resources stay opaque to exchange: only the container type is checked here,
   // their structure belongs to the workspace layer. The raw JSON keeps them verbatim.
   for(const key of ['contexts','contextVersions','sourceVersions','citations'] as const)if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
-  await validateExchange(raw.exchange);
+  // Exchange checks are local to the resource tree. A frozen read pass
+  // never needs to decode and hash identical attachments a second time.
+  if(!checks.exchanges?.has(raw.exchange)){
+    await validateExchange(raw.exchange);
+    checks.exchanges?.add(raw.exchange);
+  }
   // Existing graph validation is used without changing the old importer's version contract.
   const graph=validatePackData(raw,allowIncomplete,detachViews,checks);
   if(allowIncomplete&&checks.registry?.checked?.collections.views!==raw.views)for(const view of graph.views){

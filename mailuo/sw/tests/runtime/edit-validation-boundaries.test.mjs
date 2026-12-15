@@ -302,3 +302,62 @@ test('shared history indexes never accept a replaced, malformed or duplicated co
   for(let i=0;i<2;i++)await assert.rejects(validate(wrong),/depth/i);
   await validate(base);
 });
+
+test('a frozen projection shares only fixed rows and keeps the validation maps private',async()=>{
+  const {createFrozenWorkspaceProjectionReaderV3}=await import('../../dist/package-io/src/index.js');
+  const read=createFrozenWorkspaceProjectionReaderV3(),base=freezeData(fresh());
+  const [record,other]=base.records;
+  const first=await read(base);
+  assert.strictEqual(first.snapshot.records.get(record.id),record);
+  assert.throws(()=>{first.snapshot.records.get(record.id).fields.name='leak';},TypeError);
+  first.snapshot.records.clear();
+  first.snapshot.relations.clear();
+  first.snapshot.sources.clear();
+  first.views[0].authoredDisplay.layers[0].visible=false;
+  first.schema.recordTypes.length=0;
+  const again=await read(base);
+  const {raw,...expected}=await decodeWorkspaceProjectionV3(JSON.stringify(base));
+  assert.deepEqual(again,expected);
+  const changed=freezeData({...base,records:[{...record,fields:{...record.fields,name:'改名'}},...base.records.slice(1)]});
+  const update=await read(changed);
+  assert.strictEqual(again.snapshot.records.get(other.id),update.snapshot.records.get(other.id));
+  assert.equal(update.snapshot.records.get(record.id).fields.name,'改名');
+  assert.equal(again.snapshot.records.get(record.id).fields.name,record.fields.name);
+  for(const [change,pattern] of [
+    [{records:base.records.slice(1)},/dangling ref/],
+    [{sources:[]},/source:letter/],
+    [{schema:{...base.schema,recordTypes:[]}},/unknown record type|unknown type|record person/],
+    [{views:[{...base.views[0],positions:{bad:{x:'no',y:3}}}]},/invalid position/],
+    [{contexts:[{}]},/context/i],
+  ]){
+    await assert.rejects(read(freezeData({...base,...change})),pattern);
+    assert.deepEqual(await read(changed),update);
+  }
+  await assert.rejects(read(Object.freeze({...base,extra:{mutable:true}})),/immutable/);
+});
+
+test('only fully frozen, validated exchange trees can skip another attachment read in the same pass',async t=>{
+  const {createFrozenWorkspaceProjectionReaderV3,createFrozenWorkspaceValidatorV3}=await import('../../dist/package-io/src/index.js');
+  const raw=fresh();
+  raw.exchange.origin={kind:'workspace',name:'input.txt',size:1,sha256:'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',base64:'YQ=='};
+  const base=freezeData(raw),changed=freezeData({...base,views:[]});
+  const broken=freezeData({...base,exchange:{...base.exchange,origin:{...base.exchange.origin,base64:'Yg=='}}});
+  const digest=t.mock.method(crypto.subtle,'digest');
+  for(const create of [createFrozenWorkspaceProjectionReaderV3,createFrozenWorkspaceValidatorV3]){
+    const read=create();
+    digest.mock.resetCalls();
+    await read(base);
+    await read(changed);
+    assert.equal(digest.mock.callCount(),1);
+    await assert.rejects(read(broken),/checksum mismatch/);
+    await assert.rejects(read(broken),/checksum mismatch/);
+    assert.equal(digest.mock.callCount(),3);
+    await read(base);
+    await read(freezeData(structuredClone(base)));
+    assert.equal(digest.mock.callCount(),4);
+  }
+  digest.mock.resetCalls();
+  await decodeWorkspaceProjectionV3(JSON.stringify(base));
+  await decodeWorkspaceProjectionV3(JSON.stringify(base));
+  assert.equal(digest.mock.callCount(),2);
+});
