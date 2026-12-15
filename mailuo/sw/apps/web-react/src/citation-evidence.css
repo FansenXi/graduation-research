@@ -13,3 +13,42 @@
 .citation-evidence summary{cursor:pointer}
 .citation-evidence ul{padding-inline-start:14px}
 .citation-snippet{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.quote-dialog {
+  color:var(--ml-text);background:var(--ml-panel);border:1px solid var(--ml-line-strong);
+  width:min(560px,92vw);max-height:88vh;padding:20px;border-radius:8px;overscroll-behavior:contain;
+}
+.quote-dialog::backdrop {background:#0005}
+.quote-dialog header {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.quote-dialog h2 {font-size:16px;line-height:1.5;margin:0}
+.quote-dialog > strong {display:block;margin:4px 0 16px;color:var(--ml-accent);font-size:13px;overflow-wrap:anywhere}
+.quote-composer {display:grid;gap:10px;grid-template-columns:minmax(0,1fr);margin-top:8px}
+.quote-composer .field {margin:0;min-width:0}
+.quote-composer .field :is(select,textarea) {min-width:0;max-width:100%;padding:7px;font-size:13px}
+.quote-location {display:grid;gap:8px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.quote-composer .citation-page {
+  user-select:text;cursor:text;max-height:30vh;overflow:auto;padding:12px;
+  font-size:14px;line-height:1.85;text-wrap:wrap;overscroll-behavior:contain;
+}
+.quote-composer .citation-page::selection {color:var(--ml-bg);background:var(--ml-accent)}
+.quote-composer .quote-candidates {margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.quote-candidates li {display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.quote-candidates button {flex:none}
+.quote-candidates .citation-snippet {margin:0;min-width:0;flex:1}
+.quote-candidates strong {color:var(--ml-accent)}
+.record-reading__sources .citation-evidence {background:transparent;margin-top:8px;padding:6px 8px}
+.record-reading__sources .citation-evidence .citation {font-size:12px;color:var(--ml-text);padding:8px 0 0;margin-top:6px}
+.record-reading__sources .citation-meta > div {display:grid;grid-template-columns:56px minmax(0,1fr);align-items:baseline}
+.record-reading__sources .citation-status {color:var(--ml-text)}
+.record-reading__sources .citation-target h4 {margin:8px 0 2px;font-size:11px;font-weight:500}
+.record-reading__sources .citation-evidence button {margin:2px 4px 2px 0}
+.record-reading__sources .citation-warning > p {margin-top:6px}
+.record-reading__sources .citation-warning strong {color:var(--ml-accent)}
+.record-reading__sources .citation-meta dd {margin:0}
+.record-reading__sources .citation-evidence .citation-page mark {background:var(--ml-accent-bg);color:var(--ml-accent)}
+.record-reading__sources .citation-evidence summary {color:var(--ml-accent)}
+.record-reading__sources .citation-evidence .citation-page {margin:6px 0;max-height:28vh;overflow:auto}
+.record-source-editor .record-heading {display:flex;gap:8px;align-items:center;justify-content:space-between}
+.record-source-editor .record-heading h3 {margin:0;font-size:12px}
+.record-source-editor .record-edit {color:var(--ml-accent);font-size:12px}
+.record-source-editor .record-reading__sources {margin-top:8px}

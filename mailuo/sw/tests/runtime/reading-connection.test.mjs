@@ -175,3 +175,20 @@ test('a custom excerpt keeps its field heading as the accessible description of 
   assert.match(html,/<h3 id="([^"]+)">原始记录与修订版之间的差异<\/h3>.*aria-describedby="\1">收起内容<\/button>/);
   assert.doesNotMatch(html,/收起说明|全文/);
 });
+
+test('the reader opens only linked texts, and only an author can quote or start checking a record',()=>{
+  const props=recordSample(),preview=renderRecord(props);
+  assert.match(preview,/查看原文/);
+  assert.doesNotMatch(preview,/摘引原文|核对定位|确认当前定位|确认新位置/);
+  const actions={onSetCitation(){},onReverify(){}};
+  props.citations.citations.get('quote').status='unverified';
+  const edit=renderRecord({...props,citationActions:actions});
+  assert.match(edit,/摘引原文/);
+  assert.match(edit,/核对定位/);
+  assert.doesNotMatch(edit,/确认当前定位|确认新位置/);
+  props.citations.citations.clear();
+  assert.doesNotMatch(renderRecord(props),/查看原文|摘引原文|书信原件/);
+  assert.match(renderRecord({...props,citationActions:actions}),/摘引原文/);
+  props.citations.sourceVersions.clear();
+  assert.doesNotMatch(renderRecord({...props,citationActions:actions}),/查看原文|摘引原文/);
+});

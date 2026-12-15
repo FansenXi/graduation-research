@@ -46,3 +46,18 @@ kept.layers[1].visible=true;
 assert.deepEqual(planEditDisplayFocus(kept,[a]).editNodeDisplayIdsByLayer,new Map());
 assert.deepEqual(focus([a]).editNodeDisplayIdsByLayer.get('people'),new Set(['a1']));
 console.log('PASS concrete edit selections, explicit whole layer, route and link targets, visibility undo');
+
+// A hidden layer reached by search can be the destination of an outline.
+// Selecting any member keeps the tree, without selecting other occurrences.
+const topics=structuredClone(config);
+topics.nodeDisplays.push(
+  {id:'aa',entityId:'a',layerId:'people',mailuoParentDisplayId:'a1'},
+  {id:'aaa',entityId:'other',layerId:'people',mailuoParentDisplayId:'aa'},
+  {id:'ab',entityId:'t',layerId:'people',mailuoParentDisplayId:'a1',mailuoCollapsed:true},
+);
+const treeIds=new Set(['a1','aa','aaa','ab']);
+for(const selected of [a,{recordId:'other',nodeDisplayId:'aaa'}]){
+  assert.deepEqual(planEditDisplayFocus(topics,[selected]).editNodeDisplayIdsByLayer.get('people'),treeIds);
+}
+assert.deepEqual(planEditDisplayFocus(topics,[b]).editNodeDisplayIdsByLayer.get('people'),new Set(['b']));
+assert.deepEqual(planEditDisplayFocus(topics,[],undefined,{layerId:'people',nodeDisplayId:'a1'}).editNodeDisplayIdsByLayer.get('people'),new Set(['a1']));

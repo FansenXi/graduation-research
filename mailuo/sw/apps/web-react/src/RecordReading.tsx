@@ -1,9 +1,10 @@
-import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import './record-reading.css';
 import {titleContainsDate} from './title-date.js';
 import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '../../../packages/core-model/src/index.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
+import {RecordSourceAction,type CitationActions} from './CitationComposer';
 import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
 function usableUrl(value:unknown):string|undefined{
@@ -40,8 +41,8 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
-  citations?:CitationEvidenceSnapshot;
+export function RecordReading({hidden,record,type,snapshot,citations,citationActions,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
+  citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
@@ -55,34 +56,12 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
     const dock=reader.current?.closest('.properties-dock');
     if(dock)dock.scrollTop=0;
   },[identity]);
-  const definitions=type?.fields??[],fieldSources=record.mailuoFieldSources===undefined?undefined:readFieldSources(record.mailuoFieldSources,definitions);
+  const definitions=type?.fields??[];
   const fields=definitions.filter(field=>field.id!==labelField&&(!review?.label||field.id!==review.field)&&!sourceReferenceKind(field)).flatMap(field=>{
     if(!Object.hasOwn(record.fields,field.id))return [];
     const value=record.fields[field.id];if(value===undefined||value===null||typeof value==='string'&&!value.trim())return [];
     return [{field,value:fieldValue(field,value,recordName)}];
   });
-  const recordSources=[...new Set(declaredSourceIds(record.fields,definitions))];
-  const references=new Map<string,{fields:string[];record:boolean}>();
-  for(const entry of fieldSources?.fields??[]){
-    const field=definitions.find(item=>item.id===entry.fieldId),base=field?.label?.trim()||entry.fieldId;
-    const label=definitions.filter(item=>(item.label?.trim()||item.id)===base).length>1?`${base}（${entry.fieldId}）`:base;
-    for(const id of entry.sourceIds){const item=references.get(id)??{fields:[],record:false};if(!item.fields.includes(label))item.fields.push(label);references.set(id,item);}
-  }
-  for(const id of recordSources){const item=references.get(id)??{fields:[],record:false};item.record=true;references.set(id,item);}
-  const quotes=recordCitationsBySource(record.id,citations);
-  for(const id of quotes.keys())if(!references.has(id))references.set(id,{fields:[],record:false});
-  function sources(){
-    return <ul className="record-reading__sources">{[...references].map(([id,usage])=>{
-      const source=snapshot.sources.get(id),url=usableUrl(source?.url)??usableUrl(source?.uri);
-      const items=quotes.get(id);
-      return <li key={id}>{source?(url?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)} ↗</a>:<span>{sourceName(id)} · 无网址</span>):<span>找不到来源：{id}</span>}
-        {(usage.fields.length>0||usage.record)&&<small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>}
-        {typeof source?.archive_id==='string'&&source.archive_id.trim()&&<small>{source.archive_id}</small>}
-        {typeof source?.note==='string'&&source.note.trim()&&<small>{source.note}</small>}
-        {citations&&items&&<RecordCitations items={items} snapshot={citations} title={sourceName(id)}/>}
-      </li>;
-    })}</ul>;
-  }
   const date=fields.find(({field})=>field.id===dateField);
   const name=record.fields[labelField];
   const dateInTitle=date&&typeof name==='string'&&title.includes(name)&&titleContainsDate(name,date.value);
@@ -115,7 +94,59 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
     </div>)}
-    {!!references.size&&<div className="record-reading__field"><h3>来源</h3>{sources()}</div>}
-    {record.mailuoFieldSources!==undefined&&!fieldSources&&<p role="status">字段来源信息无法读取。</p>}
+    <RecordSources key={'sources-'+record.id} {...{record,type,snapshot,citations,citationActions,title,sourceName}}/>
   </section>;
+}
+
+/** In the field editor, field references already have their own inputs.
+ * Reuse the reader's source priority and verification actions without repeating them. */
+export function RecordSources({record,type,snapshot,citations,citationActions,title,sourceName,editing=false}:{
+  record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;citations?:CitationEvidenceSnapshot;
+  citationActions?:CitationActions;title:string;sourceName:(id:string)=>string;editing?:boolean;
+}){
+  const definitions=type?.fields??[],fieldSources=record.mailuoFieldSources===undefined?undefined:readFieldSources(record.mailuoFieldSources,definitions);
+  const recordSources=[...new Set(declaredSourceIds(record.fields,definitions))];
+  const references=new Map<string,{fields:string[];record:boolean}>();
+  for(const entry of fieldSources?.fields??[]){
+    const field=definitions.find(item=>item.id===entry.fieldId),base=field?.label?.trim()||entry.fieldId;
+    const label=definitions.filter(item=>(item.label?.trim()||item.id)===base).length>1?`${base}（${entry.fieldId}）`:base;
+    for(const id of entry.sourceIds){const item=references.get(id)??{fields:[],record:false};if(!item.fields.includes(label))item.fields.push(label);references.set(id,item);}
+  }
+  for(const id of recordSources){const item=references.get(id)??{fields:[],record:false};item.record=true;references.set(id,item);}
+  const quotes=recordCitationsBySource(record.id,citations);
+  for(const id of quotes.keys())if(!references.has(id))references.set(id,{fields:[],record:false});
+  const linked=new Set(references.keys());
+  const withText=useMemo(()=>{
+    const ids=new Set<string>();
+    for(const version of citations?.sourceVersions.values()??[]){
+      if(version.pages?.some(page=>page.text))ids.add(version.sourceId);
+    }
+    return ids;
+  },[citations?.sourceVersions]);
+  const canRead=!!citations&&(citationActions?withText.size>0:[...linked].some(id=>withText.has(id)));
+  const entries=[...references].filter(([id])=>!editing||quotes.has(id));
+  function sources(){
+    return <ul className="record-reading__sources">{entries.map(([id,usage])=>{
+      const source=snapshot.sources.get(id),url=usableUrl(source?.url)??usableUrl(source?.uri);
+      const items=quotes.get(id);
+      if(editing&&items&&citations)return <li key={id}>{sourceName(id)}
+        <RecordCitations actions={citationActions} items={items} snapshot={citations} title={sourceName(id)}/></li>;
+      return <li key={id}>{source?(url?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)} ↗</a>:<span>{sourceName(id)} · 无网址</span>):<span>找不到来源：{id}</span>}
+        {(usage.fields.length>0||usage.record)&&<small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>}
+        {typeof source?.archive_id==='string'&&source.archive_id.trim()&&<small>{source.archive_id}</small>}
+        {typeof source?.note==='string'&&source.note.trim()&&<small>{source.note}</small>}
+        {citations&&items&&<RecordCitations key={record.id} actions={citationActions} items={items} snapshot={citations} title={sourceName(id)}/>}
+      </li>;
+    })}</ul>;
+  }
+  return <>
+    {(!!entries.length||canRead)&&<div className={editing?'record-source-editor':'record-reading__field'}>
+      <div className="record-heading">{!!entries.length&&<h3>{editing?'引文':'来源'}</h3>}
+        {canRead&&<RecordSourceAction recordId={record.id} title={title} snapshot={citations}
+          linked={linked} sourceTitle={sourceName} actions={citationActions}/>}
+      </div>
+      {!!entries.length&&sources()}
+    </div>}
+    {!editing&&record.mailuoFieldSources!==undefined&&!fieldSources&&<p role="status">字段来源信息无法读取。</p>}
+  </>;
 }

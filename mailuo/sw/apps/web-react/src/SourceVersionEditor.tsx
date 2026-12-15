@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import type {SourceVersionEntity,SourceVersionPage} from '../../../packages/citation-engine/src/index.js';
-import {pageLabel,versionName} from './CitationEvidence';
+import {pageLabel,versionName} from './citation-labels';
 import {isSubmitEnter} from './keyboard-submit';
 
 type PageDraft={id:string;label:string;text:string};

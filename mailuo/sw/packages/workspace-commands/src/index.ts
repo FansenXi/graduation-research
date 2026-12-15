@@ -1,4 +1,5 @@
 export {prepareBranchTransfer,type BranchTransfer,type BranchTransferData} from './branch-transfer.js';
+export type {TopicOutline} from './topic-outline.js';
 import {WorkspaceEditor,stageGraphTransaction, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';

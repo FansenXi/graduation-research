@@ -45,10 +45,11 @@ import {ReadingConnection} from './ReadingConnection';
 import {ReadingObservations} from './ReadingObservations';
 import {openingReadingLayer} from './reading-entry';
 import {useReadingInspection} from './useReadingInspection';
-import {RecordReading} from './RecordReading';
+import {RecordReading,RecordSources} from './RecordReading';
 import {ReadingDestinations} from './ReadingDestinations';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
+import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
 import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
@@ -2158,7 +2159,9 @@ function App(){
       if(!tracked||refreshed.outcome==='committed'){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);}
       setNotice((refreshed.outcome==='committed'?'已确认操作提交':'已确认操作未提交')+(refreshed.previewExpired?'；原预览已失效，请重新预览。':liveInputs.current.pending(session).length?'；正在按顺序处理保留的输入。':'，可以继续操作。'));refreshLiveInputs();
       inputResume.current={session,workspace:refreshed.workspace,original:pending?.input??batch?.input??singlePosition?.input??positionDraft?.input??contextDraft?.input??viewDraft?.input??styleDraft?.input??pinDraft?.input,outcome:refreshed.outcome};
-      return {outcome:refreshed.outcome,revision:revisionClock.current,config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
+      return {outcome:refreshed.outcome,revision:revisionClock.current,
+        graphEmpty:refreshed.workspace.editor.snapshot.records.size===0&&refreshed.workspace.editor.snapshot.relations.size===0,
+        config:refreshed.workspace.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined};
     }catch(error){fail(error instanceof Error?error.message:String(error));}
   }
   useLayoutEffect(()=>{
@@ -2252,8 +2255,11 @@ function App(){
     if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||projectReadOnly||writingWorkspace.current)throw Error('当前工作区暂时不能保存引文，请稍后重试。');
     setSavingCitation(true);
     try{
-      await commitUnifiedHistory(current,{kind:'edit',operations:[edit]});
-      clearEditorDraft();setNotice(edit.type==='source.version.upsert'?'已保存正文版本':'已保存引文');
+      const sameSession=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
+      await commitUnifiedHistory(current,{kind:'edit',operations:[edit]},()=>sameSession()&&current===latestWorkspace.current);
+      if(!sameSession())return;
+      if(edit.type==='source.version.upsert')clearEditorDraft();
+      setNotice(edit.type==='source.version.upsert'?'已保存正文版本':'已保存引文');
     }finally{setSavingCitation(false);}
   }
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
@@ -2919,7 +2925,10 @@ function App(){
     }
     if(!node){setFocusContextRenderIds(undefined);return true;}
     focusLayerForTarget(node.layerId);
-    if(fromSearch&&previewReading.scope==='all')spatial.fitMacro();
+    if(fromSearch){
+      showReadingDock('details',true);
+      if(previewReading.scope==='all')spatial.fitMacro();
+    }
     return true;
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,departure?:SpatialCameraSnapshot){
@@ -4434,6 +4443,12 @@ function App(){
       [...map.keys()].some(key=>{try{return JSON.parse(key)[0]===session;}catch{return true;}}));
   };
   const historyPending=!!ws&&!projectReadOnly&&historyState?.key!==workspaceCacheKey;
+  const citationActions:CitationActions|undefined=projectReadOnly||layerWorkspaceMode==='preview'?undefined:{
+    saving:savingCitation||projectPreparing||historyPending,
+    onReverify:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
+      expectedVersionId:expectedLocator.versionId,locator}),
+    onSetCitation:value=>commitCitation({type:'citation.set',value}),
+  };
   function visibleTypeName(typeId:string){
     const type=types.find(item=>item.id===typeId),label=type?.label?.trim()||'未命名类型';
     const same=types.filter(item=>(item.label?.trim()||'未命名类型')===label);
@@ -4617,7 +4632,7 @@ function App(){
   const literature=useMemo(()=>!chosenType||editedRecord?.mailuoFieldSources===undefined?emptyFieldSources():
     readFieldSources(editedRecord.mailuoFieldSources,chosenType.fields),[editedRecord,chosenType]);
   const topicCanvas=useRef<HTMLElement>(null);
-  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore'}|undefined>(undefined);
+  const displayReveal=useRef<{renderId:string;scope:string;mode:'record'|'explore';group?:ReadonlySet<string>}|undefined>(undefined);
   // Publish the lead and its concrete display together. Otherwise selection
   // reconciliation would project the new record with the old canvas selection.
   function selectSingleDisplay(viewId:string,recordId:string,nodeDisplayId:string){
@@ -4627,22 +4642,23 @@ function App(){
     setSelected(recordId);setSelectedNodeRenderId(renderId);
     return renderId;
   }
-  function selectAuthoredDisplay(node:AuthoredViewNodeDisplay,revealMode?:'record'|'explore'){
+  function selectAuthoredDisplay(node:AuthoredViewNodeDisplay,revealMode?:'record'|'explore',group?:ReadonlySet<string>){
     if(!ws||!viewScopeId)return;
     setPick(undefined);setSearchPicked([]);setFocusContextRenderIds(undefined);setAuthoringLayerId(node.layerId);
     const renderId=selectSingleDisplay(ws.view.id,node.entityId,node.id);
-    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode}:undefined;
+    displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode,group}:undefined;
   }
   // Canvas focus is explicit. A clean record form can release its mode for a
   // topic shortcut, while live inputs and uncommitted drafts keep ownership.
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const topicTools=useTopicTools({
-    activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,
+    activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,activeRevealId:wholeEditingLayerId,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
     enabled:!!ws&&(!!authoredConfig||empty)&&!layerToolsDisabled&&topicMode&&!canvasCreateMode&&!canvasMoveMode&&
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
+    recordMatchName:id=>getName(snapshot?.records.get(id),ws?.presentation)||'未命名记录',
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
     onCopy:()=>{if(cutMark){projectService.cancelCut();setCutMark(undefined);}},
     recovery:historyOutcome?.session===draftSession?{busy:livePending,message:historyOutcome.message,run:recoverHistoryOutcome}:undefined,
@@ -4660,7 +4676,9 @@ function App(){
         const display=next.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
         const node=display?.nodeDisplays.find(n=>n.id===displayId);
         if(node&&sameValue(canvasSelectionRef.current,canvasSelection)){
-          selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined);
+          const group=op.type==='topic.outline'&&op.parentId?new Set([nodeDisplayRenderId(op.viewId,op.parentId),
+            ...op.items.map(item=>nodeDisplayRenderId(op.viewId,item.nodeId))]):undefined;
+          selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined,group);
           if(op.type==='branch.transfer')setNotice('已粘贴跨项目副本','confirmation');
           else if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
@@ -4716,7 +4734,7 @@ function App(){
     // Wait for the new occurrence in this view. Never fit the whole map just
     // because one newly created display is beyond the current viewport.
     if(topicDialogOpen||historyPending||projectPreparing||spatialProjectionPending||!spatialReady||!authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===request.renderId))return;
-    if(!spatialControls.current?.revealDisplayInView(request.renderId))return;
+    if(!spatialControls.current?.revealDisplayInView(request.renderId,request.group))return;
     displayReveal.current=undefined;
     if(request.mode!=='explore')return;
     const canvas=topicCanvas.current?.querySelector('canvas');
@@ -5275,6 +5293,7 @@ function App(){
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
         {<div className="empty-workspace-actions">
+          {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
           <button className="primary" disabled={projectReadOnly} onClick={()=>changeMode('record')}>{types.length>0?'创建首条记录':'新建节点'}</button>
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
@@ -5375,10 +5394,7 @@ function App(){
         </div>}
         {workspaceCitations?.evidence&&(!previewReading||[...workspaceCitations.evidence.citations.values()].some(c=>
           c.target.kind==='relation'&&c.target.id===selectedRelation.id))&&<CitationEvidence key={selectedRelation.id} relation={selectedRelation} snapshot={workspaceCitations.evidence}
-          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} saving={savingCitation}
-          onReverify={projectReadOnly||layerWorkspaceMode==='preview'?undefined:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
-            expectedVersionId:expectedLocator.versionId,locator})}
-          onSetCitation={projectReadOnly||layerWorkspaceMode==='preview'?undefined:value=>commitCitation({type:'citation.set',value})}/>}
+          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} {...citationActions}/>}
       </div>}
       {readingRecord&&
         <section className="record-selection-actions" aria-label="选中节点操作">
@@ -5400,7 +5416,7 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
@@ -5710,6 +5726,10 @@ function App(){
       {mode==='record'&&<div className="form">
         {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}。名称和资料各层共享。</p>:
           recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
+        {editedRecord&&snapshot&&citationActions&&workspaceCitations?.evidence&&<RecordSources key={JSON.stringify([draftSession,editedRecord.id])}
+          editing record={editedRecord} type={chosenType} snapshot={snapshot} citations={workspaceCitations.evidence}
+          citationActions={citationActions} title={getName(editedRecord,ws?.presentation)||'未命名记录'}
+          sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}/>}
         {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
           const currentRecord=editedRecord;
