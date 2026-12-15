@@ -7,7 +7,7 @@ import {borrowedHistorySpace,normalHistorySpace,planHistorySpace,type HistorySpa
 import {createHistoryGroupIndex,groupIndexBudget,historyTextCache,rowsPerGroup} from './history-text-cache.js';
 import {createPrivateHistoryPacker,mapActionValues,shareJson,transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson,createFrozenWorkspaceValidatorV3,type PortablePackV3} from '../../package-io/src/index.js';
-import {copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,primeHistoryWire,
+import {beginHistoryWire,canBeginHistoryWire,copyHistoryWire,createPrivateHistoryDigest,digest,historyWireLimit,prepareHistoryWire,primeHistoryWire,
   reopenedWireBytes,resizeHistoryWireCache,retainHistoryWire,snapshotWireParts,validateWorkspaceJson,validateHistoryWorkspaceV3} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
@@ -146,7 +146,7 @@ function rememberReceiptPrefix(state:State){
     verifiedReceipts.set(state.receipts,state.untrustedRequestIds);
 }
 interface EnvelopeOptions {compact?:boolean;fragments?:boolean;previous?:StoredReceipt[];}
-async function sessionEnvelope(state:State,{compact=false,fragments=compact,previous}:EnvelopeOptions={}):Promise<Envelope>{
+function planSessionEnvelope(state:State,{compact=false,fragments=compact,previous}:EnvelopeOptions={}){
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
@@ -156,8 +156,41 @@ async function sessionEnvelope(state:State,{compact=false,fragments=compact,prev
   const payload=compact?frozenPayload(saved):saved;
   if(compact)rememberReceiptPrefix(saved);
   const compactParts=fragments?canonicalCompact(payload):undefined;
-  const checksum=compactParts?await digestCompact(compactParts.parts,compactParts.length,compactParts.prefix):await digest(canonical(payload));
-  return {format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum};
+  const body:Omit<Envelope,'checksum'>={format:'mailuo-workspace-history-session',version:compact?3:2,state:payload};
+  const checksum=()=>compactParts?digestCompact(compactParts.parts,compactParts.length,compactParts.prefix):digest(canonical(payload));
+  return {body,checksum};
+}
+async function sessionEnvelope(state:State,options?:EnvelopeOptions):Promise<Envelope>{
+  const plan=planSessionEnvelope(state,options);
+  return {...plan.body,checksum:await plan.checksum()};
+}
+
+// The canonical digest covers the payload. The ordered digest covers the
+// exact stored JSON including that digest. Only its final field depends on
+// the first pass, so the worker may process the rest in parallel.
+async function prepareSuccessor(state:State,base:CapturedSession,compact?:boolean){
+  const plan=planSessionEnvelope(state,{compact,previous:base.state.receipts});
+  const limit=plan.body.version===3?historyWireLimit():0;
+  const open=limit&&canBeginHistoryWire(base.serialized.length)?writeEnvelope.begin(plan.body,state,base,limit):undefined;
+  const early=open?.prefix&&beginHistoryWire(open.prefix);
+  try{
+    const envelope={...plan.body,checksum:await plan.checksum()};
+    const stream:WireStream|undefined=limit?{limit}:undefined;
+    const image=open?.finish(envelope.checksum);
+    const serialized=image?.text??writeEnvelope(envelope,state,base,undefined,stream);
+    const next:CapturedSession={state,serialized};
+    const parts=image?.parts??stream?.parts;
+    if(parts){
+      // The disk read can overlap the final ordered digest. Inspection
+      // still awaits it before the store may append a transition.
+      const {value,bytes}=early?.finish(parts)??await prepareHistoryWire(parts,serialized.length);
+      rememberDigest(state,{serialized,value});
+      next.wire={parts,bytes};
+    }
+    return {envelope,next};
+  }finally{
+    early?.cancel();
+  }
 }
 async function serialize(state:State):Promise<string>{
   return JSON.stringify(await sessionEnvelope(state));
@@ -1035,18 +1068,8 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const revision=candidate.revision+1,compact=store.compactHistory;
       const successor:State={...candidate,revision,receipts:appendReceipt(candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision},compact)};
-      const envelope=await sessionEnvelope(successor,{compact,previous:plan.base.state.receipts});
-      const limit=envelope.version===3?historyWireLimit():0;
-      const stream:WireStream|undefined=limit?{limit}:undefined;
-      const nextSerialized=writeEnvelope(envelope,successor,plan.base,undefined,stream);
-      const next:CapturedSession={state:successor,serialized:nextSerialized};
-      if(stream?.parts){
-        // The disk read may run while the ordered SHA-256 is computed.
-        // Transition verification still awaits inspection before append.
-        const {value,bytes}=await prepareHistoryWire(stream.parts,nextSerialized.length);
-        rememberDigest(successor,{serialized:nextSerialized,value});
-        next.wire={parts:stream.parts,bytes};
-      }
+      const {envelope,next}=await prepareSuccessor(successor,plan.base,compact);
+      const nextSerialized=next.serialized;
       const publication:Publication={base:plan.base,next,
         request:freeze(plan.request),requestDigest:plan.requestDigest,
         ...(envelope.version===3?{compact:Object.freeze(envelope)}:{}),

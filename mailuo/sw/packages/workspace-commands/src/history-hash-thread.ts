@@ -109,7 +109,11 @@ export function createHistoryHashThread(open:()=>HashWorker,deadlineMs=500,idleM
       },
     };
   }
-  return Object.assign(tryHash,{warm,begin});
+  // Checked before encoding large strings. Dispatch still checks ownership
+  // again, including when a host hook re-enters during preparation.
+  const available=()=>!!current?.ready&&!current.pending;
+  const busy=()=>!!current?.pending;
+  return Object.assign(tryHash,{warm,begin,available,busy});
 }
 
 type Host={execArgv?:string[];versions?:{node?:string};getBuiltinModule?:(name:string)=>unknown};

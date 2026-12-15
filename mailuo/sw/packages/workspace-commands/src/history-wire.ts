@@ -1,4 +1,4 @@
-import {createWireParts,type WireRanges} from './history-wire-parts.js';
+import {createWireParts,maxWireParts,type WireRanges} from './history-wire-parts.js';
 // Divide the history text allowance between canonical fragments and the
 // two offset tables that can coexist while preparing a new publication.
 export const offsetBudget=256*1024;
@@ -22,7 +22,10 @@ function rowLayout(key:string,n:number,previous?:Index){
   return {stride,size,cost:indexCost(key,size)};
 }
 const hasToJSON=(value:object)=>typeof (value as {toJSON?:unknown}).toJSON==='function';
+const inheritedSerializer=()=>Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON');
 type Envelope={version:number;state:object};
+type Base={state:object;serialized:string};
+type Image={text:string;parts?:readonly string[];arrays:Map<string,Index>;workspace?:WorkspaceIndex};
 
 /**
  * Index only the last locally encoded compact envelope. Its text is the same
@@ -39,9 +42,7 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
     if(ranges)layout.fallback=new WeakRef(ranges);
     return ranges;
   }
-  function write(envelope:Envelope,owner:object,base:{state:object;serialized:string},expected?:string,stream?:{limit:number;parts?:readonly string[]}):string{
-    if(stream)stream.parts=undefined;
-    if(envelope.version!==3||!Object.isFrozen(envelope.state))return JSON.stringify(envelope);
+  function encode(envelope:Envelope,base:Base,limit:number,open:boolean):Image{
     const hint=last.get(base.state);
     const prior=hint?.text===base.serialized?hint:undefined;
     const arrays=new Map<string,Index>();
@@ -60,8 +61,7 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
     const chunks:string[]=[];
     // A cold verification can build the same block boundaries while
     // re-encoding. Installation still requires full equality below.
-    const output=stream&&base.serialized.length<=stream.limit&&
-      !Object.hasOwn(Object.prototype,'toJSON')&&!Object.hasOwn(Array.prototype,'toJSON')
+    const output=limit>0&&base.serialized.length<=limit&&!inheritedSerializer()
       ?createWireParts(base.serialized,prior?.parts?.deref()??prior?.fallback?.deref()):undefined;
     let length=0;
     const append=(text:string)=>{
@@ -117,7 +117,7 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
       // Inherited toJSON hooks can change the encoding of any nested value
       // without changing its identity. Do not retain or reuse workspace spans
       // while either JSON container prototype defines one.
-      if(Object.hasOwn(Object.prototype,'toJSON')||Object.hasOwn(Array.prototype,'toJSON')||hasToJSON(value)){
+      if(inheritedSerializer()||hasToJSON(value)){
         append(JSON.stringify(value));return;
       }
       const entries=Object.entries(value).filter(([,item])=>item!==undefined);
@@ -158,21 +158,54 @@ export function createCompactWriter(retain?:(parts:readonly string[],budget:numb
           rows(key,value);
         else append(JSON.stringify(value));
       }
-      append('}');
+      append(top&&open?',"checksum":':'}');
     }
     fields(envelope,true);
-    const {text,parts}=output&&stream?output.finish(stream.limit):{text:chunks.join(''),parts:undefined};
+    const {text,parts}=output?output.finish(limit):{text:chunks.join(''),parts:undefined};
+    return {text,parts,arrays,workspace:workspaceIndex};
+  }
+  function install(owner:object,{arrays,workspace}:Image,text:string,parts?:readonly string[]){
+    last=new WeakMap([[owner,{text,arrays,workspace,parts:parts&&new WeakRef(parts)}]]);
+  }
+  function write(envelope:Envelope,owner:object,base:Base,expected?:string,stream?:{limit:number;parts?:readonly string[]}):string{
+    if(stream)stream.parts=undefined;
+    if(envelope.version!==3||!Object.isFrozen(envelope.state))return JSON.stringify(envelope);
+    const image=encode(envelope,base,stream?.limit??0,false);
+    const {text,parts}=image;
     // A verified store can rebuild an index after reopening. Keep the
     // store-owned string only when this local encoding is byte-for-byte equal.
     if(expected===undefined||expected===text){
       if(stream)stream.parts=parts;
-      last=new WeakMap([[owner,{text:expected??text,arrays,workspace:workspaceIndex,parts:parts&&new WeakRef(parts)}]]);
+      install(owner,image,expected??text,parts);
     }
     return text;
+  }
+  // Only locally assembled, frozen v3 data has the checksum as its final
+  // field. Never install an unfinished layout or inspect the end of the
+  // assembled string: that can flatten an entire multi-megabyte image.
+  function begin(body:Envelope,owner:object,base:Base,limit:number){
+    if(body.version!==3||!Object.isFrozen(body.state)||base.serialized.length>limit||
+       inheritedSerializer()||hasToJSON(body)||hasToJSON(body.state))return;
+    const keys=Object.keys(body);
+    if(keys.length!==3||keys[0]!=='format'||keys[1]!=='version'||keys[2]!=='state')return;
+    const image=encode(body,base,limit,true);
+    const prefix=image.parts&&image.parts.length<maxWireParts?image.parts:undefined;
+    let closed=false;
+    return {prefix,finish(checksum:string){
+      if(closed)throw Error('history image already closed');
+      closed=true;
+      // A host may install a serializer across the checksum await. Leave
+      // the old index intact and let the ordinary writer handle that case.
+      if(inheritedSerializer())return;
+      const tail=JSON.stringify(checksum)+'}',text=image.text+tail;
+      const parts=prefix&&text.length<=limit?Object.freeze([...prefix,tail]):undefined;
+      install(owner,image,text,parts);
+      return {text,parts};
+    }};
   }
   function share(owner:object,next:object){
     const layout=last.get(owner);
     if(layout)last.set(next,layout);
   }
-  return Object.assign(write,{keep,share});
+  return Object.assign(write,{keep,share,begin});
 }

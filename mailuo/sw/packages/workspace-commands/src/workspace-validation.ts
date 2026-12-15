@@ -90,7 +90,10 @@ function wireInput(parts:readonly string[],byteLength:(text:string)=>number,shar
   const known=prior&&previousEncoding.get(prior);
   const encoded=new Map<string,Uint8Array>(),input:(string|Uint8Array)[]=[];
   // Reserve space for the entire previous pass while issuing new buffers.
-  let free=wireByteBudget-(known?.size??0),size=0,bytes=0;
+  // The worker can still own the previous bytes even after a concurrent
+  // session has advanced the weak cache. Reuse hits but do not add another
+  // generation of private byte buffers until the worker releases its input.
+  let free=tryBackgroundHash.busy()?0:wireByteBudget-(known?.size??0),size=0,bytes=0;
   const encoder=new TextEncoder();
   for(let i=0;i<parts.length;i++){
     const text=parts[i]!;
@@ -173,6 +176,11 @@ function hashWireInput(input:HashInput){
 // Scheduling is private to compact publications. For small streams the
 // cost of sharing the input outweighed the reduction in disk wait time.
 const backgroundWireUnits=2*1024*1024;
+export function canBeginHistoryWire(units:number){
+  if(units<backgroundWireUnits||units>historyWireLimit()||typeof SharedArrayBuffer!=='function')return false;
+  tryBackgroundHash.warm();
+  return tryBackgroundHash.available();
+}
 export function reopenedWireBytes(text:string){
   if(!nativeBuffer||text.length<backgroundWireUnits||text.length>historyWireLimit())return;
   const bytes=nativeBuffer.byteLength(text);
@@ -187,6 +195,40 @@ export function primeHistoryWire(parts:readonly string[]){
   const share=typeof SharedArrayBuffer==='function';
   if(share)tryBackgroundHash.warm();
   wireInput(parts,nativeBuffer.byteLength,share);
+}
+
+// A private v3 envelope closes with one quoted 64-character SHA-256 and
+// a brace. The cold worker, a competing publication or an interrupted job
+// must all produce the same ordered digest from the captured bytes.
+const checksumTailBytes=64+3;
+export function beginHistoryWire(prefix:readonly string[]){
+  if(!nativeBuffer||!nativeCrypto||!Object.isFrozen(prefix)||prefix.length>=maxWireParts||
+     !canBeginHistoryWire(prefix.reduce((n,s)=>n+s.length,0)))return;
+  const {input,bytes}=wireInput(prefix,nativeBuffer.byteLength,true);
+  if(bytes+checksumTailBytes>privateStreamLimit)return;
+  const job=tryBackgroundHash.begin(input);
+  if(!job)return;
+  let ended=false;
+  return {
+    cancel(){ended=true;job.cancel();},
+    finish(parts:readonly string[]){
+      if(ended)throw Error('history digest already closed');
+      const tail=parts[prefix.length];
+      if(!Object.isFrozen(parts)||parts.length!==prefix.length+1||tail===undefined||
+         !/^"[0-9a-f]{64}"}$/.test(tail)||prefix.some((block,i)=>block!==parts[i]))
+        throw Error('invalid history digest completion');
+      // Do not reinstall a generation superseded by another publication
+      // or retired while waiting for the canonical checksum.
+      const encoded=previousEncoding.get(prefix);
+      if(encoded&&previousParts?.deref()===prefix){
+        previousEncoding.set(parts,encoded);
+        previousParts=new WeakRef(parts);
+      }
+      ended=true;
+      const value=job.finish(tail).then(result=>result??hashWireInput([...input,tail]));
+      return {bytes:bytes+checksumTailBytes,value};
+    },
+  };
 }
 
 export async function prepareHistoryWire(parts:readonly string[],units:number){

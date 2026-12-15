@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {createHistoryHashThread} from '../../dist/workspace-commands/src/history-hash-thread.js';
-import {prepareHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
+import {beginHistoryWire,prepareHistoryWire} from '../../dist/workspace-commands/src/workspace-validation.js';
 import {readFrame} from '../../tools/history-journal.mjs';
 import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 
@@ -151,6 +151,7 @@ test('real publications keep exact wire bytes and disk digests even if the hash 
   if(!process.getBuiltinModule)return;
   const threads=process.getBuiltinModule('node:worker_threads'),Worker=threads.Worker;
   let ready,runner,sent=0,shared=false,interrupt=false;
+  const phases=[];
   t.after(async()=>{
     threads.Worker=Worker;
     await runner?.terminate();
@@ -162,7 +163,8 @@ test('real publications keep exact wire bytes and disk digests even if the hash 
       ready=once(this,'message');
     }
     postMessage(job){
-      sent++;
+      phases.push(job.phase);
+      if(job.phase!=='suffix')sent++;
       shared||=job.parts.some(part=>part.buffer instanceof SharedArrayBuffer);
       if(interrupt){void this.terminate();return;}
       super.postMessage(job);
@@ -201,6 +203,20 @@ test('real publications keep exact wire bytes and disk digests even if the hash 
     const reopened=await readFrame(index+1,n=>readFile(join(path,String(n).padStart(16,'0')+'.json')));
     assert.equal(reopened.record.serialized,serialized);
     assert.equal((await store.inspect()).inspection.digest,hash(serialized));
+    if(!index)assert.deepEqual(phases,[undefined,'prefix','suffix']);
     assert.equal(sent,index===0?2:3);
   }
+});
+
+test('a disabled thread declines early admission without caching a pending prefix',async()=>{
+  if(!process.getBuiltinModule||typeof SharedArrayBuffer!=='function')return;
+  const text='主🪐'.repeat(740000),prefix=Object.freeze(['{',text,',"checksum":']);
+  assert.equal(beginHistoryWire([...prefix]),undefined);
+  assert.equal(beginHistoryWire(Object.freeze(['short'])),undefined);
+  assert.equal(beginHistoryWire(prefix),undefined);
+  const tail='"'+hash(text)+'"}';
+  const full=Object.freeze([...prefix,tail]);
+  const {value,bytes}=await prepareHistoryWire(full,full.join('').length);
+  assert.equal(await value,hash(full.join('')));
+  assert.equal(bytes,Buffer.byteLength(full.join('')));
 });

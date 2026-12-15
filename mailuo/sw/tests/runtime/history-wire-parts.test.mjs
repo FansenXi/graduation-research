@@ -194,6 +194,51 @@ test('successive publications preserve ordered opaque JSON, shifted spans and ex
   }
 });
 
+test('a checksum split preserves the entire JSON and installs only the completed layout',async()=>{
+  const write=createCompactWriter((parts)=>parts),checksum=hash('test checksum');
+  const rows=Array.from({length:175},(_,i)=>Object.freeze({i,value:'验证😀🚀'.repeat(48),opaque:'\ud800',line:'\n"'}));
+  let base={state:{},serialized:''};
+  for(let i=0;i<12;i++){
+    const past=Object.freeze(rows.with(i,Object.freeze({i,value:'𠮷'.repeat(i+1)})));
+    const body={format:'mailuo-workspace-history-session',version:3,state:Object.freeze({past})};
+    const expected=JSON.stringify({...body,checksum});
+    const owner={};
+    const open=write.begin(body,owner,base,1024*1024);
+    assert.ok(open&&Object.isFrozen(open.prefix));
+    assert.equal(write.keep(owner,1024*1024),undefined);
+    assert.equal(open.prefix.join('')+JSON.stringify(checksum)+'}',expected);
+    const {parts,text}=open.finish(checksum);
+    assert.throws(()=>open.finish(checksum),/already closed/);
+    assert.equal(text,expected);
+    assert.equal(write.keep(owner,1024*1024),parts);
+    await equalBytes(expected,parts);
+    base={state:owner,serialized:text};
+  }
+  const body={format:'mailuo-workspace-history-session',version:3,state:Object.freeze({rows:Object.freeze(rows)})};
+  const expected=JSON.stringify({...body,checksum});
+  const owner={},blank={state:{},serialized:''};
+  const nearLimit=write.begin(body,owner,blank,expected.length-1);
+  assert.ok(nearLimit.prefix);
+  const image=nearLimit.finish(checksum);
+  assert.equal(image.parts,undefined);
+  assert.equal(write.keep(owner,expected.length),undefined);
+  assert.equal(image.text,expected);
+  assert.equal(write.begin({...body,checksum},owner,blank,expected.length),undefined);
+  assert.equal(write.begin({...body,state:{}},owner,blank,expected.length),undefined);
+  for(const proto of [Array.prototype,Object.prototype]){
+    const pending=write.begin(body,owner,blank,expected.length);
+    let candidate,completed;
+    try{
+      Object.defineProperty(proto,'toJSON',{value(){return 'different';},configurable:true});
+      candidate=write.begin(body,owner,blank,expected.length);
+      completed=pending.finish(checksum);
+    }finally{delete proto.toJSON;}
+    assert.equal(candidate,undefined);
+    assert.equal(completed,undefined);
+    assert.equal(write.keep(owner,expected.length),undefined);
+  }
+});
+
 test('tiny and over-budget publications keep the full text path',()=>{
   const writer=createCompactWriter();
   for(const length of [1,120000]){
