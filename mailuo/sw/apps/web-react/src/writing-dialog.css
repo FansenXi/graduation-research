@@ -58,3 +58,7 @@
 .writing-dialog[data-sources=true][data-reading=false] {width:min(1040px,96vw)}
 .writing-dialog[data-sources=true][data-reading=false] .writing-layout {grid-template-columns:minmax(0,4fr) minmax(0,5fr);height:min(68vh,680px)}
 .writing-material small {display:block}
+.writing-paragraphs {max-height:34%;overflow:auto;overscroll-behavior:contain;flex:none}
+.writing-paragraphs h3 {font-size:12px;color:var(--ml-text-muted);margin:0 0 4px}
+.writing-paragraphs button {display:-webkit-box;width:100%;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;
+  -webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:5px 8px;line-height:1.6;margin:3px 0}

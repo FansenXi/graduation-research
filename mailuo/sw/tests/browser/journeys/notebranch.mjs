@@ -5,7 +5,8 @@ export async function run(ctx){
   const {page,step,button,openProject}=ctx;
   const original=await load(new URL('../../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url));
   const title='1758 年末再次观测到彗星',root=original.records.find(r=>r.fields.name===title);
-  const text='回归观测与预言需要分开核对',note='这份年表记录了观测。\n'+text;
+  const first='这份年表记录了观测，但仅凭这一条记录无法还原此前预言的计算过程和误差。';
+  const text='回归观测与预言需要分开核对',note=first+'\n'+text;
   const child='核查预言的原始措辞';
   const writing=page.getByRole('dialog',{name:'主题写作'}),body=writing.getByLabel('主题笔记');
   const reader=page.getByRole('region',{name:'记录内容'}),input=page.getByLabel('搜索知识对象');
@@ -37,7 +38,19 @@ export async function run(ctx){
     assert.match(await match.innerText(),/主题笔记/);await match.click();
     await button('继续写作',reader).click();assert.equal(await body.inputValue(),note);
   });
+  await step('未划选时从上级笔记选取长段，完整保留标题，放弃子主题后原笔记仍在',async()=>{
+    await button('提炼子主题',writing).click();
+    const picker=writing.getByRole('group',{name:'从上级笔记选取'});
+    assert.equal(await picker.getByRole('button').count(),2);
+    await button(first,picker).click();
+    assert.equal(await writing.getByLabel('主题名称').inputValue(),first);
+    assert.equal(await body.inputValue(),first);
+    await button('当前主题',writing).click();await button('放弃修改',writing).click();
+    assert.equal(await body.inputValue(),note);
+    await button('提炼子主题',writing).click();await picker.waitFor();
+  });
   await step('选中第二段直接提炼个人观点，保留原笔记',async()=>{
+    await button('当前主题',writing).click();
     await body.press('Control+End');await body.press('Shift+Home');
     await button('提炼子主题',writing).click();
     const name=writing.getByLabel('主题名称');

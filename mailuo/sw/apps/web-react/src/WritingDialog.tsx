@@ -38,6 +38,17 @@ function QuoteShelf({items,snapshot,sourceTitle,onRemove,onReveal,disabled}:{
 }
 const Shelf=memo(QuoteShelf);
 
+function NoteParagraphs({value,choose,disabled}:{value:string;choose:(text:string)=>void;disabled:boolean}){
+  const paragraphs=useMemo(()=>value.split(/\r\n?|\n/u).filter(line=>line.trim()),[value]);
+  const [limit,setLimit]=useState(8);
+  return <div className="writing-paragraphs" role="group" aria-label="从上级笔记选取">
+    <h3>从上级笔记选取</h3>
+    {paragraphs.slice(0,limit).map((text,index)=>
+      <button type="button" key={index} title={text} disabled={disabled} onClick={()=>choose(text)}>{text}</button>)}
+    {paragraphs.length>limit&&<button type="button" onClick={()=>setLimit(limit+8)}>更多段落（剩余 {paragraphs.length-limit}）</button>}
+  </div>;
+}
+
 function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|'snapshot'|'sourceTitle'>&{open?:()=>void}){
   const withText=useMemo(()=>new Set([...snapshot.sourceVersions.values()].filter(v=>v.pages?.some(p=>p.text?.trim())).map(v=>v.sourceId)),[snapshot.sourceVersions]);
   return <section className="writing-material"  aria-label="主题资料">
@@ -57,6 +68,7 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
 }
 
 export function WritingDialog({session,snapshot,config,sourceTitle,recordName,stale,onClose,onSave,onRecover}:Props){
+  const nameInput=useRef<HTMLInputElement>(null);
   const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false),pending=useRef<WritingEdit|undefined>(undefined);
   const {record,selection}=session;
@@ -98,7 +110,7 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
     if(record){
       const input=editor.current!;
       input.focus();input.setSelectionRange(input.value.length,input.value.length);input.scrollTop=input.scrollHeight;
-    }else el.querySelector<HTMLInputElement>('[aria-label="主题名称"]')?.select();
+    }else nameInput.current?.select();
     return ()=>el.close();
   },[]);
   useEffect(()=>{
@@ -190,9 +202,13 @@ export function WritingDialog({session,snapshot,config,sourceTitle,recordName,st
               {destinations.map(node=><option key={node.id} value={node.id}>{recordName(node.entityId)}</option>)}
             </select></label>
           </div>}
-          <input aria-label="主题名称" placeholder={record?'子主题名称':'主题名称'} value={name} readOnly={locked}
+          <input ref={nameInput} aria-label="主题名称" placeholder={record?'子主题名称':'主题名称'} value={name} readOnly={locked}
             onChange={event=>{setName(event.target.value);setError('');}}/>
         </>}
+        {creating&&record&&!!savedNote.trim()&&!note&&!name&&!basket.length&&<NoteParagraphs
+          value={savedNote} disabled={locked} choose={paragraph=>{
+            setNote(paragraph);setName(excerptTitle(paragraph));setError('');nameInput.current?.focus();
+          }}/>}
         <div className="writing-label"><label htmlFor="topic-writing-note">主题笔记</label>
           <span role="status">{saving?'保存中…':saved&&!dirty?'已保存':dirty?'未保存':''}</span></div>
         <textarea ref={editor} id="topic-writing-note" value={note} readOnly={locked}

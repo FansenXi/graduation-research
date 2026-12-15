@@ -14,8 +14,9 @@ export interface WritingSession {
 export type WritingEdit={created?:{recordId:string;nodeId:string;parentId:string|null;viewId:string};operations:unknown[]};
 
 export function excerptTitle(excerpt:string){
-  const points=Array.from(excerpt.trim().replace(/\s+/gu,' '));
-  return points.slice(0,28).join('')+(points.length>28?'…':'');
+  // Keep the complete first line editable. Visual clipping must never
+  // replace the end of an author's text with a saved ellipsis.
+  return excerpt.trim().split(/\r|\n/u,1)[0]!.trim();
 }
 
 /** The independent note and citations belong to the record. Only the new
