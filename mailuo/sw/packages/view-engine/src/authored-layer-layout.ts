@@ -1,4 +1,4 @@
-import {authoredHubPosition} from './authored-hub-position.js';
+import {createAuthoredHubPositioner} from './authored-hub-position.js';
 import type {AuthoredDisplayConfig,AuthoredLayer,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
 
 export const AUTHORED_LAYER_LAYOUT_KEY='mailuoLayoutMode';
@@ -108,6 +108,7 @@ type Segment={start:Position;end:Position};
 function manualLayerSegments(config:AuthoredDisplayConfig,layerId:string,points:readonly Position[]):Segment[]{
   const nodes=new Map(config.nodeDisplays.filter(n=>n.layerId===layerId).map(n=>[n.id,n]));
   const hubs:Position[]=[],segments:Segment[]=[];
+  const positionHub=createAuthoredHubPositioner(points);
   const displays=config.relationDisplays.filter(d=>d.layerId===layerId)
     .map(display=>({display,key:JSON.stringify(display.id)}))
     .sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
@@ -119,7 +120,7 @@ function manualLayerSegments(config:AuthoredDisplayConfig,layerId:string,points:
     }
     if(!members.size)continue;
     const ends=[...members.keys()].sort().map(id=>members.get(id)!);
-    const start=authoredHubPosition(ends,points,hubs);
+    const start=positionHub(ends,hubs);
     hubs.push(start);
     for(const end of ends)segments.push({start,end});
   }
