@@ -34,6 +34,8 @@ export async function run({page,step,button,openProject,dir}){
     await page.mouse.click(canvas.x+30,canvas.y+canvas.height-30);
     await page.waitForTimeout(800);await title.first().waitFor({state:'visible'});
     assert.equal(await title.filter({visible:true}).count(),1);
+    await page.mouse.move(canvas.x+canvas.width/2,canvas.y+canvas.height/2);await page.mouse.wheel(0,180);
+    await page.waitForTimeout(700);await title.first().waitFor({state:'visible'});
     assert.equal(await page.locator('[data-authored-edge-label]').filter({hasText:'t:pair'}).filter({visible:true}).count(),0);
     await button('项目文件').click();const [download]=await Promise.all([page.waitForEvent('download'),button('下载项目副本').click()]);
     const saved=(await decodeProject(await readFile(await download.path()))).workspace;
