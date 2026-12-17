@@ -25,6 +25,8 @@ export interface ResolvedAuthoredEdgeStyle {
   pattern:AuthoredLinePattern;
   arrow:AuthoredArrow;
   roleLabel?:string;
+  /** A persistent authored semantic title, independent of transient role captions. */
+  semanticTitle?:string;
   /** A relation name may use either branch of its own binary display. */
   captionScope?:'relation'|'branch';
   /** Role shown transiently when the relation is selected. */
@@ -40,6 +42,7 @@ export interface AuthoredEdgeLabel {
   relationSelected:boolean;
   /** A local role preview does not select or highlight the underlying relation. */
   focusRole?:boolean;
+  persistent?:boolean;
   displayId?:string;
   captionScope:'relation'|'branch';
   /** Present only when the layout produced this caption position. */
@@ -357,14 +360,14 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           const showRoles=relationSelected||focusRole;
           // Multiple 'recipient' captions at a shared person cannot identify
           // which letter they refer to. Present one complete set at a time.
-          if(!showRoles&&competing?.has(edge.endpointRenderIds[0]))continue;
-          const label=showRoles?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
+          if(!style.semanticTitle&&!showRoles&&competing?.has(edge.endpointRenderIds[0]))continue;
+          const label=style.semanticTitle??(showRoles?(style.selectionRoleLabel??style.roleLabel):style.roleLabel);
           if(label){
             const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
             state.labels.push({renderId:edge.renderId,text:label,opacity,
-              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,
+              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,persistent:!!style.semanticTitle,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
-              captionScope:showRoles?'branch':style.captionScope??'branch',
+              captionScope:style.semanticTitle?'relation':showRoles?'branch':style.captionScope??'branch',
               ...(layoutPlacement?{layoutPlacement:{t:labelT,side:layoutPlacement.side}}:{})});
           }
         }

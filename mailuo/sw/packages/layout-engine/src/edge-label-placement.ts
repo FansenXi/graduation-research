@@ -19,6 +19,7 @@ const fallbackOrder=[
   {t:1/3,side:'below' as const},
   {t:2/3,side:'above' as const},
   {t:2/3,side:'below' as const},
+  ...[.4,.6,.25,.75,.15,.85].flatMap(t=>[{t,side:'above' as const},{t,side:'below' as const}]),
 ];
 
 /** The only conversion from layout side semantics to canvas normal direction. */

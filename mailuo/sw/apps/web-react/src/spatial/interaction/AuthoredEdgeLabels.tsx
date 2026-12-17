@@ -66,10 +66,12 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const detail=detailRef.current;
       const selected=selectedRef.current;
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean}[]=[];
+      const namedDisplays=new Set<string>();
       for(const label of labels??[]){
-        if(restrictToRelation.current&&!label.relationSelected)continue;
-        const priority=label.relationSelected||!!label.focusRole;
-        if(!detail&&!priority&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
+        if(restrictToRelation.current&&!label.relationSelected&&!label.persistent)continue;
+        const priority=!label.persistent&&(label.relationSelected||!!label.focusRole);
+        if(!label.persistent&&!detail&&!priority&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
+        if(label.persistent&&label.displayId){if(namedDisplays.has(label.displayId))continue;namedDisplays.add(label.displayId);}
         if(label.opacity<=0)continue;
         projected.fromArray(label.position).project(camera);
         if(projected.z< -1||projected.z>1)continue;
@@ -156,7 +158,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         const {label,element}=item;
         const placement=placed.get(label.renderId);
         const selectedBox=selectedBoxes.get(label.renderId);
-        const rect=item.priority?selectedBox?.rect:placement?.rect??placeNear(item);
+        const rect=item.priority?selectedBox?.rect:placement?.rect??(label.persistent?undefined:placeNear(item));
         element.dataset.layoutPlacement=label.layoutPlacement?JSON.stringify(label.layoutPlacement):'fallback';
         // An off-canvas or fully obstructed caption must not obscure another
         // record. Keep the measured element for the next pan or zoom.

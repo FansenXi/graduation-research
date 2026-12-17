@@ -57,7 +57,8 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const original=item??(seed?.typeId===typeId?seed:undefined);
   const index=directions[typeId]??(publish?0:initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
-  const title=remove?'移除语义':item?'编辑语义':'添加语义';
+  const quick=!!draft.replacePlaceholder;
+  const title=quick?'命名连线':remove?'移除语义':item?'编辑语义':'添加语义';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
@@ -107,13 +108,13 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     </div>
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
-        <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>
+        <details open={!quick}><summary>{quick?'选择已有名称':'语义类型'}</summary><label className="field">{quick?'已有名称':'语义类型'}<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>
           {!item&&<option value="" disabled>选择语义类型</option>}
           {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
-        </select></label>
+        </select></label></details>
         {publish&&<section className="semantic-type">
-          <label className="field">类型名称<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
+          <label className="field">{quick?'连线名称':'类型名称'}<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           <details><summary>自定义角色名称</summary><div>
             <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
@@ -125,12 +126,12 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
           {index===-1&&<option value={-1} disabled>选择角色分配</option>}
           {choice.assignments.map((assignment,i)=><option key={i} value={i}>{roleText(assignment)}</option>)}
         </select></label>}
-        {type?.fields.map(field=>{
+        {type&&<details open={!quick}><summary>说明与来源</summary>{type.fields.map(field=>{
           const value=original?original.fields[field.id]:field.defaultValue;
           const text=typeof value==='string'?value:value==null?'':JSON.stringify(value);
           return <div key={JSON.stringify([typeId,field.id])}>{fieldInput(field,inputs[typeId]?.[field.id]??text,
             raw=>{setInputs(prev=>({...prev,[typeId]:{...prev[typeId],[field.id]:raw}}));setError('');})}</div>;
-        })}
+        })}</details>}
       </fieldset>}
     </div>
     {/* Keep the retry button under the pointer while the previous error clears. */}
@@ -138,6 +139,6 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
       <footer><button type="button" disabled={busy} onClick={cancel}>{draft.replacePlaceholder?'暂不命名':'取消'}</button>
         <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={!remove&&!roles} onAction={submit}>
-          {remove?'确认移除':'保存语义'}</EditButton></footer>}
+          {quick?'保存名称':remove?'确认移除':'保存语义'}</EditButton></footer>}
   </dialog>;
 }

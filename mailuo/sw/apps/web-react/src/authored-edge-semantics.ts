@@ -35,8 +35,7 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
       const item=relation?.mailuoSemantics?.items[0];
       const participants=item&&Object.values(item.roles).flat();
       const title=item&&!item.relationTypeId.startsWith('relation.default.')&&participants?.length===2&&new Set(participants).size===2?typeName?.(item.relationTypeId):undefined;
-      if(style&&title&&!style.roleLabel)result.styles.set(edge.renderId,{...style,roleLabel:title,
-        selectionRoleLabel:style.selectionRoleLabel?`${title} · ${style.selectionRoleLabel}`:title,captionScope:'relation'});
+      if(style&&title&&!style.roleLabel)result.styles.set(edge.renderId,{...style,semanticTitle:title,captionScope:'relation'});
       result.edges.push(edge);continue;
     }
     const [hub,endpoint]=edge.endpointRenderIds;
@@ -68,8 +67,7 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
         pattern:lineStyles.every(s=>s.pattern===style.pattern)?style.pattern:'solid',
         widthPx:Math.max(...lineStyles.map(s=>s.widthPx)),
         opacity:Math.max(...lineStyles.map(s=>s.opacity)),
-        roleLabel:`${display.titles[0]} · ${display.titles.length} 条语义`,
-        selectionRoleLabel:`${display.titles[0]} · ${display.titles.length} 条语义`,captionScope:'relation',
+        semanticTitle:`${display.titles[0]} · ${display.titles.length} 条语义`,captionScope:'relation',
       });
       display.segments.set(first.renderId,branches);
       result.bySegment.set(first.renderId,display);
