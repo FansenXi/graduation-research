@@ -1643,7 +1643,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return illustration;
   },[adapter,capture]);
   const handle=useMemo<SpatialHandle>(()=>({
-    capturePng:()=>{
+    capturePng:framing=>{
       const host=containerRef.current,gl=glRef.current,scene=renderSceneRef.current;
       if(!host||!gl||!scene||propsRef.current.projectionPending||(!readyRef.current&&!propsRef.current.dormant)||gl.getContext().isContextLost())
         return Promise.reject(Error('画布尚未准备好'));
@@ -1651,7 +1651,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const copy=()=>{
         if(host!==containerRef.current||gl!==glRef.current||adapter!==adapterRef.current||propsRef.current.projectionPending)
           throw Error('画布已变化，请重新导出');
-        return captureCanvasPng(host,gl.domElement,()=>gl.render(scene.scene,scene.camera));
+        const content=framing==='content'&&adapter&&!propsRef.current.readingContext?{
+          records:adapter.projection.nodes.filter(n=>n.kind==='record'),
+          labels:screenPositionsRef.current,edges:authoredEdgeRef.current?.pickGeometry()??[],
+        }:undefined;
+        return captureCanvasPng(host,gl.domElement,()=>gl.render(scene.scene,scene.camera),content);
       };
       // A topic diagram should read the same when exported from an active
       // authoring selection. Layered reading keeps its authored focus cues.

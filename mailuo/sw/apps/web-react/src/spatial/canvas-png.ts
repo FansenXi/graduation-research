@@ -1,5 +1,47 @@
+import type {ScreenPositionTable} from './interaction/LabelLayer.js';
+type ContentFrame={
+  records:readonly {renderId:string;layerId:string;topic?:unknown}[];
+  labels:ScreenPositionTable;
+  edges:readonly {from:{x:number;y:number};to:{x:number;y:number}}[];
+};
+
+class Bounds{
+  left=Infinity;top=Infinity;right=-Infinity;bottom=-Infinity;
+  include(x:number,y:number,w=0,h=0){
+    this.left=Math.min(this.left,x);this.top=Math.min(this.top,y);
+    this.right=Math.max(this.right,x+w);this.bottom=Math.max(this.bottom,y+h);
+  }
+}
+
+// Only trim fully labelled, single-layer topic diagrams. Preserve the camera
+// frame for partially visible or layered scenes, where empty space has depth.
+function contentBounds({records,labels,edges}:ContentFrame){
+  if(!records.length)return;
+  const bounds=new Bounds();
+  for(const node of records){
+    const entry=labels.get(node.renderId);
+    if(!node.topic||node.layerId!==records[0]!.layerId||!entry?.visible)return;
+    const {anchorX,anchorY,markerRadius:r}=entry;
+    bounds.include(anchorX-r,anchorY-r,r*2,r*2);
+    bounds.include(entry.x,entry.y,entry.width,entry.height);
+  }
+  for(const {from,to} of edges){bounds.include(from.x,from.y);bounds.include(to.x,to.y);}
+  return bounds;
+}
+
+function trimCanvas(canvas:HTMLCanvasElement,bounds:Bounds,width:number,height:number){
+  const pad=40,sx=canvas.width/width,sy=canvas.height/height;
+  const x=Math.max(0,Math.floor((bounds.left-pad)*sx)),y=Math.max(0,Math.floor((bounds.top-pad)*sy));
+  const w=Math.min(canvas.width,Math.ceil((bounds.right+pad)*sx))-x;
+  const h=Math.min(canvas.height,Math.ceil((bounds.bottom+pad)*sy))-y;
+  if(!(w>0&&h>0)||w===canvas.width&&h===canvas.height)return canvas;
+  const cropped=document.createElement('canvas');cropped.width=w;cropped.height=h;
+  const ctx=cropped.getContext('2d');if(!ctx)return canvas;
+  ctx.drawImage(canvas,x,y,w,h,0,0,w,h);return cropped;
+}
+
 /** Copy the rendered scene and its visible content overlays, without workspace controls. */
-export async function captureCanvasPng(host:HTMLElement,canvas:HTMLCanvasElement,render:()=>void):Promise<Blob>{
+export async function captureCanvasPng(host:HTMLElement,canvas:HTMLCanvasElement,render:()=>void,content?:ContentFrame):Promise<Blob>{
   const width=host.clientWidth,height=host.clientHeight;
   if(!width||!height||!canvas.width||!canvas.height)throw Error('画布尚未准备好');
   const output=document.createElement('canvas');
@@ -12,13 +54,15 @@ export async function captureCanvasPng(host:HTMLElement,canvas:HTMLCanvasElement
   render();
   context.drawImage(canvas,0,0);
   context.scale(output.width/width,output.height/height);
-  paintOverlays(context,host);
-  return new Promise((resolve,reject)=>output.toBlob(blob=>blob?resolve(blob):reject(Error('无法生成 PNG 图片')),'image/png'));
+  const bounds=content&&contentBounds(content);
+  paintOverlays(context,host,bounds);
+  const result=bounds?trimCanvas(output,bounds,width,height):output;
+  return new Promise((resolve,reject)=>result.toBlob(blob=>blob?resolve(blob):reject(Error('无法生成 PNG 图片')),'image/png'));
 }
 
 /** The titles are HTML over WebGL. Use their live layout and computed styles,
  * including actual wrapped line positions, instead of projecting them again. */
-function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement){
+function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?:Bounds){
   const origin=host.getBoundingClientRect();
   const isVisible=(element:HTMLElement)=>{
     const style=getComputedStyle(element),rect=element.getBoundingClientRect();
@@ -37,6 +81,7 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement){
   };
   const box=(element:HTMLElement)=>{
     const style=getComputedStyle(element),r=rect(element);
+    bounds?.include(r.x,r.y,r.width,r.height);
     context.save();context.globalAlpha=alpha(element);
     const radius=Math.min(parseFloat(style.borderTopLeftRadius)||0,r.width/2,r.height/2);
     context.beginPath();context.roundRect(r.x,r.y,r.width,r.height,radius);

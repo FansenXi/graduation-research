@@ -5011,10 +5011,10 @@ function App(){
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const exportDisabled=!ws||empty||!spatialReady||spatialProjectionPending||projectPreparing;
-  function exportCanvas(){
+  function exportCanvas(framing:'viewport'|'content'){
     const canvas=spatialControls.current;
     if(!canvas){setNotice('画布尚未准备好，请稍后重试');return;}
-    void canvas.capturePng().then(blob=>downloadCanvasPng(blob,projectFile?.name??'未命名项目'))
+    void canvas.capturePng(framing).then(blob=>downloadCanvasPng(blob,projectFile?.name??'未命名项目'))
       .catch(error=>setNotice(`导出画布失败：${error instanceof Error?error.message:String(error)}`));
     setProjectPanelOpen(false);
   }
@@ -5151,7 +5151,7 @@ function App(){
           previewReading?.fromFile?readingSelectedDisplay:undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
 
       {authoredConfig&&<button type="button" title="导出画布 PNG" disabled={exportDisabled}
-        onClick={exportCanvas}>导出图片</button>}
+        onClick={()=>exportCanvas('content')}>导出图片</button>}
       {cutMark&&layerWorkspaceMode==='edit'&&<><GuardedButton blockedBy={branchActivity} type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</GuardedButton>
         <GuardedButton blockedBy={branchActivity} type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</GuardedButton></>}
       {availableViews.length>1&&<label className="view-picker">视图
@@ -5186,7 +5186,7 @@ function App(){
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||projectNameDraft!==undefined||projectNameBusy||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
-      <button type="button" disabled={exportDisabled} onClick={exportCanvas}>导出画布 PNG</button>
+      <button type="button" disabled={exportDisabled} onClick={()=>exportCanvas('viewport')}>导出画布 PNG</button>
       <button type="button" onClick={()=>{setProjectPanelOpen(false);requestNavigation('home');}}>返回首页 · 最近项目</button>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}

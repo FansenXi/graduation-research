@@ -59,9 +59,10 @@ export async function scenario(ctx,share){
     assert.ok(from?.inside&&to?.inside);
     await page.mouse.click(from.x,from.y);await button('连线').click();await page.mouse.click(to.x,to.y);
     const naming=page.getByRole('dialog',{name:'命名连线'});
-    await naming.getByLabel('连线名称').fill('协助接待');
+    await naming.getByLabel('连线名称').fill('共同负责');
+    await naming.getByRole('status').filter({hasText:'复用已有名称'}).waitFor();
     await button('保存名称',naming).click();await naming.waitFor({state:'hidden'});await button('退出连线').click();
-    for(const name of ['共同负责','协助接待'])await page.locator('[data-authored-edge-label]').filter({hasText:name}).first().waitFor({state:'visible'});
+    await page.locator('[data-authored-edge-label]').filter({hasText:'共同负责'}).nth(1).waitFor({state:'visible'});
   });
   await step('选中主题后直接导出，焦点保持在原主题',async()=>{
     const scene=await frame(initial),topic=scene.nodes.find(n=>n.name==='接待来宾');
@@ -74,7 +75,12 @@ export async function scenario(ctx,share){
     assert.equal(await selection(),before);
     const result=await save('茶会两条线');
     assert.equal(result.relations.length,2);
-    for(const r of result.relations)assert.equal(r.mailuoSemantics?.items.length,1);
+    const types=result.schema.relationTypes.filter(t=>t.label==='共同负责');
+    assert.equal(types.length,1);
+    for(const r of result.relations){
+      assert.equal(r.mailuoSemantics?.items.length,1);
+      assert.equal(r.mailuoSemantics.items[0].relationTypeId,types[0].id);
+    }
   });
   await step('导出图的可读性不受当前选择影响',async()=>{
     const canvas=await page.locator('.spatial-canvas-host canvas').first().boundingBox();
@@ -82,6 +88,8 @@ export async function scenario(ctx,share){
     assert.ok(!(await page.evaluate(()=>window.__spatialDebug.snapshot().selectedId)));
     const [png]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
     const a=await readFile(join(ctx.dir,'分工.png')),b=await readFile(await png.path());
+    const height=await page.locator('.spatial-canvas-host canvas').first().evaluate(node=>node.height);
+    assert.ok(a.readUInt32BE(20)<height,'单层完整主题图裁去多余纵向空白');
     // Compare actual pixels, including the WebGL selection ring and DOM captions.
     const diff=await page.evaluate(async files=>{
       const pixels=await Promise.all(files.map(async data=>{
