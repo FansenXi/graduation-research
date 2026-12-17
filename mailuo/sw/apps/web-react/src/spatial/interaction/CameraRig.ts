@@ -233,6 +233,20 @@ export class CameraRig implements CameraRigLike {
       current.distance!==goal.distance||current.readingDepth!==goal.readingDepth;
   }
 
+  // When an editor takes a column out of the canvas, keep the same horizontal
+  // span at the current focal plane. Compensate the whole in-flight orbit, so
+  // a pin during a pan, wheel or focus gesture cannot snap back next frame.
+  rescaleAperture(scale:number):void{
+    if(!Number.isFinite(scale)||scale<=0||Math.abs(scale-1)<1e-6)return;
+    this.fitDistance*=scale;
+    const {animation}=this;
+    for(const orbit of [this.current,this.goal,animation?.from,animation?.to]){
+      if(orbit)orbit.distance*=scale;
+    }
+    this.applyCamera();
+    this.publish();
+  }
+
   resize(width:number,height:number):void{
     if(this.updateViewport(width,height,this.viewOffset))this.requestFrame?.();
   }

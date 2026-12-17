@@ -136,3 +136,23 @@ test('duplicate viewport measurements leave the camera asleep, changed bounds an
   assert.ok(rig.camera.projectionMatrix.equals(offset));
   assert.equal(frames,initial+7);
 });
+
+test('reserving a writing column keeps the observed width, target and zoom throughout a focus gesture',()=>{
+  const rig=makeRig(),control=makeRig();
+  for(const camera of [rig,control]){
+    camera.animateTo({target:[40,20,-30],distance:170,duration:0});
+    camera.animateTo({target:[-20,10,-10],distance:90,duration:450});
+    camera.update(.07);
+  }
+  const ratio=550/330;
+  rig.resize(330,800);rig.rescaleAperture(ratio);
+  for(let n=0;n<12;n++){
+    rig.update(.05);control.update(.05);
+    const a=rig.getState(),b=control.getState();
+    assert.deepEqual(a.target,b.target);
+    assert.ok(Math.abs(a.distance*330-b.distance*550)<1e-6);
+    assert.ok(Math.abs(a.zoom-b.zoom)<1e-6);
+  }
+  rig.resize(550,800);rig.rescaleAperture(1/ratio);
+  assert.ok(Math.abs(rig.getState().distance-control.getState().distance)<1e-6);
+});

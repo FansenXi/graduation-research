@@ -445,6 +445,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   // ------------------------------------------------------------------ size + view offset (inspector occlusion)
 
+  const editorAperture=useRef<{rig:CameraRig;scale:number;scope:string|undefined}|undefined>(undefined);
   const applyViewOffset=useCallback(()=>{
     const container=containerRef.current;
     const instance=rigRef.current;
@@ -463,7 +464,17 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const bottomInset=Math.min(88,Math.max(0,height-120));
     const region={x:0,y:0,width:Math.max(120,width-(hasCover?covered!.x:0)),
       height:Math.max(120,height-bottomInset-(hasCover?covered!.y:0))};
+    // Compensate only space reserved for floating editors. Opening an ordinary
+    // inspector or resizing the browser must not fit or recenter an authored view.
+    const frame=container.closest('.canvas-frame');
+    const inset=frame?parseFloat(getComputedStyle(frame).marginInlineStart)||0:0;
+    const scope=propsRef.current.viewScopeId;
+    const scale=1+inset/region.width;
+    const last=editorAperture.current;
+    editorAperture.current={rig:instance,scale,scope};
     instance.setViewOffset(region,{width,height});
+    if(last?.rig===instance&&last.scope===scope&&last.scale!==scale&&adapterRef.current?.authoredLayers&&
+      !propsRef.current.readingContext&&width>2&&height>2)instance.rescaleAperture(scale/last.scale);
     setViewport(prev=>prev?.canvasHeight===height&&prev.width===region.width&&prev.height===region.height
       ?prev:{width:region.width,height:region.height,canvasHeight:height});
     setAspect(width/height);
