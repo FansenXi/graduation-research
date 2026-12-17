@@ -62,7 +62,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
+    if(!discard&&(typeId!==(initial||newId)||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
@@ -113,7 +113,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
         </select></label>
         {publish&&<section className="semantic-type">
-          <label className="field">类型名称<input ref={titleField} aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
+          <label className="field">类型名称<input ref={titleField} autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           <details><summary>自定义角色名称</summary><div>
             <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
@@ -136,7 +136,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     {/* Keep the retry button under the pointer while the previous error clears. */}
     {(typeError||error)&&<p role="alert" style={busy?{visibility:'hidden'}:undefined}>{typeError||error}</p>}
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
-      <footer><button type="button" disabled={busy} onClick={cancel}>取消</button>
+      <footer><button type="button" disabled={busy} onClick={cancel}>{draft.replacePlaceholder?'暂不命名':'取消'}</button>
         <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={!remove&&!roles} onAction={submit}>
           {remove?'确认移除':'保存语义'}</EditButton></footer>}
   </dialog>;

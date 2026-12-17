@@ -32,9 +32,11 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
   for(const edge of edges){
     if(!multiple.has(edge.relationId)||!('branchId' in edge)){
       const relation=byId.get(edge.relationId),style=styles.get(edge.renderId);
-      const typeId=relation?.mailuoSemantics?.items[0]?.relationTypeId??relation?.typeId;
-      const title=typeId&&!typeId.startsWith('relation.default.')?typeName?.(typeId):undefined;
-      if(style&&title)result.styles.set(edge.renderId,{...style,roleLabel:title,selectionRoleLabel:title,captionScope:'relation'});
+      const item=relation?.mailuoSemantics?.items[0];
+      const participants=item&&Object.values(item.roles).flat();
+      const title=item&&!item.relationTypeId.startsWith('relation.default.')&&participants?.length===2&&new Set(participants).size===2?typeName?.(item.relationTypeId):undefined;
+      if(style&&title&&!style.roleLabel)result.styles.set(edge.renderId,{...style,roleLabel:title,
+        selectionRoleLabel:style.selectionRoleLabel?`${title} · ${style.selectionRoleLabel}`:title,captionScope:'relation'});
       result.edges.push(edge);continue;
     }
     const [hub,endpoint]=edge.endpointRenderIds;
