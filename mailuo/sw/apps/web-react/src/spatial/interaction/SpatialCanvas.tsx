@@ -1872,9 +1872,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       onVisibleCount={count=>{visibleLabelsRef.current=count;}}
     />
 
-    {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
+    {adapter.authoredLayers&&<AuthoredEdgeLabels records={adapter.labels} fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
       focusedSelection={!capture&&readingScope==='focus'&&!!props.selectedRelationId}
       onSelectRole={roleSelection}
+      onSelectTitle={capture||props.projectionPending||props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}
+      activeLayerId={stableLayout?null:readingLayerId??props.focusLayerId}
       selectedNodeRenderIds={capture?undefined:props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}

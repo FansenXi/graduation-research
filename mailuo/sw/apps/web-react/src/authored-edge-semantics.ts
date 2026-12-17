@@ -31,13 +31,15 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
   const titles=new Map<string,string>();
   if(typeName)for(const relation of relations){
     const items=relation.mailuoSemantics?.items;
-    if(items?.length!==1)continue;
-    const item=items[0]!;
-    if(item.relationTypeId.startsWith('relation.default.'))continue;
-    const participants=Object.values(item.roles).flat();
-    if(participants.length!==2||participants[0]===participants[1])continue;
-    const title=typeName(item.relationTypeId);
-    if(title)titles.set(relation.id,title);
+    // A plain relation and a single explicit assertion carry the same
+    // binary judgment. Neither storage form should require a schema rewrite.
+    if(relation.mailuoRelationCompletion||items&&(items.length!==1||items[0]?.completion))continue;
+    const item=items?.[0],typeId=item?.relationTypeId??relation.typeId;
+    if(typeId.startsWith('relation.default.'))continue;
+    const roles=Object.values(item?.roles??relation.roles).filter(ids=>ids.length);
+    if(roles.length!==2||roles.some(ids=>ids.length!==1)||roles[0]![0]===roles[1]![0])continue;
+    const title=typeName(typeId)?.trim();
+    if(title&&title!==typeId)titles.set(relation.id,title);
   }
   if(!multiple.size&&!titles.size)return;
   const groups=new Map<string,Map<string,AuthoredSpatialEdge[]>>();
@@ -45,7 +47,9 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
   for(const edge of edges){
     if(!multiple.has(edge.relationId)||!('branchId' in edge)){
       const title=titles.get(edge.relationId),style=styles.get(edge.renderId);
-      if(style&&title&&!style.roleLabel)result.styles.set(edge.renderId,{...style,semanticTitle:title,captionScope:'relation'});
+      if(style&&title&&(!style.roleLabel||style.captionScope==='relation')){
+        result.styles.set(edge.renderId,{...style,semanticTitle:style.roleLabel||title,captionScope:'relation'});
+      }
       result.edges.push(edge);continue;
     }
     const [hub,endpoint]=edge.endpointRenderIds;
