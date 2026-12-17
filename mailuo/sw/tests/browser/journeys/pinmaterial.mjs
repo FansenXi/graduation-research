@@ -97,6 +97,12 @@ export async function run(ctx){
   await openProject(join(dir,'观鸟路线.mlproj'));
   await step('重开下载副本，核对整个项目和窗口边界',async()=>{
     assert.equal(await page.getByRole('region',{name:/锁定编辑 ·/}).count(),0);
+    await select(bird);
+    const mentions=page.getByRole('region',{name:'其他主题中的提及'});
+    assert.match(await mentions.innerText(),/引文归属：湿地公园 · 周末观鸟手记/);
+    assert.match(await mentions.innerText(),/桥西有白鹭三只/);
+    await mentions.getByText('记录引文 · 1').click();
+    assert.match(await mentions.innerText(),/上午六点，桥西有白鹭三只/);
     assert.deepEqual(await save('重开观鸟路线'),stored);
   });
 }
