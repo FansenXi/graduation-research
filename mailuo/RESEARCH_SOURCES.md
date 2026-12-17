@@ -1,5 +1,13 @@
 # 研究资料
 
+## 2026-12-17 · 创作到盲读的材料
+
+海王星发现史以 NASA 的 [John Uri，2021 年发现史回顾](https://www.nasa.gov/history/175-years-ago-astronomers-discover-neptune-the-eighth-planet/)和 [Neptune Facts](https://science.nasa.gov/neptune/facts/) 为输入。作品内只收录了第一份材料中的一条卫星发现原句。该句能核对拉塞尔和 17 天的间隔。
+
+学习策略综述使用 [Roediger 与 Karpicke，2006](https://doi.org/10.1111/j.1467-9280.2006.01693.x)、[Butler，2010](https://doi.org/10.1037/a0019902) 和 [Karpicke 与 Blunt，2011](https://doi.org/10.1126/science.1199327) 的英文摘要。以 DOI 检索的公开摘要为限。2006 年研究中的五分钟指终测间隔。作者关于考前时间分配的建议是推断。2011 年收录片段在概念图比较和理解测验结果之间跳过了概括学科文本适用范围的一句，读者看到的节选没有省略标记。
+
+课程例题、悬疑故事和社区活动均为模拟创作。预算和分工用于核验临时变更后的信息一致性。所有作者和读者均为隔离上下文的代理。
+
 ## 2026-12-17 · 哈雷回归预言的原页
 
 牛顿分类阅读项目所引 [史密森尼图书馆所藏英译本](https://library.si.edu/digital-library/book/synopsisofastron00hall) 在 [印刷页 22，扫描页 n27](https://archive.org/details/synopsisofastron00hall/page/n27/mode/1up) 写道 “Hence I dare venture to foretell, That it will return again in the Year 1758.” 上次试读已核对扫描页，本次复核同版 [OCR](https://archive.org/download/synopsisofastron00hall/synopsisofastron00hall_djvu.txt) 和页面链接。此处说明当时的预言，实际观测日期另见观测条目。
