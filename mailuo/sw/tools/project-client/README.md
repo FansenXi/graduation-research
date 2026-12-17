@@ -54,6 +54,43 @@ MCP 服务器通过标准输入输出与宿主通信，通过本机 HTTP 访问�
 
 客户端从 `project_list` 和 `project_connect` 开始，所得会话可与界面同时使用。MCP 工具与 CLI 使用同一套命令输入。文件工具 `project_open` 接受 Base64 编码的项目字节，`project_export` 返回当前修订的项目字节，文件选择与写入由调用方控制。
 
+## 关系改稿与组合提交
+
+同一批修改可以调整原判断的分类、写入新判断、补充图中显示和修改笔记。Agent 可使用[改稿 Skill](../../../skills/mailuo-revise/SKILL.md)判断语境。应用界面在「语义关系」中打开一条二元关系后，可在「编辑语义」中勾选「更改类型」。只有单一关系字段的连线直接显示「更改类型」。手动保存一次类型变更会把新类型和当前语义一起记入历史。
+
+### 读取与修订
+
+1. 用 `project_layer_targets` 查记录、视图、图层和具体显示。用 `project_relation_context` 传连接和 `relationId` 或 `recordId`。结果包括当前修订、各项语义、参与者与笔记、类型、各图显示、可定位的来源、引文和其他已知引用。引用路径是指向当前工作区的 JSON Pointer。需要核对正文时再读 `project_snapshot`。
+2. 用 `project_change_preview` 传连接、`expectedRevision`、新 `requestId` 与 `operations`。结果中的 `changes` 来自实际事务。每项给出 `kind`、`id`、`before` 和 `after`。新增实体的旧值为 `null`。视图项只返回变动的节点和关系显示。显示所引用的关系类别发生变化时，显示本身的 ID 和分支可以完全不变，影响范围以查询到的全部显示为准。
+3. 用 `project_change_commit` 只传原 `sessionId`、`clientId`、`expectedRevision`、`requestId` 和返回的 `previewId`。服务端保留该客户端最新的成功预览。确认时核对预览、原修订和工作区摘要。过期、重启丢失未提交预览或变更方案时重新读取并预览。已经提交过的请求可用原确认参数重试，核对回执中的提交修订与当前修订。
+4. 在项目服务中，整批对应一条撤销历史。用 `project_snapshot` 检查提交后的内容，按需要导出。重开导出文件建立新会话。需要原撤销记录时接续原会话。
+
+### 操作清单
+
+| 操作 | 输入 | 约束 |
+| --- | --- | --- |
+| `relation-type.derive` | `fromTypeId, id, label` | 创建新类型，复用原角色、字段和扩展定义。名称与 ID 不可占用已有类型 |
+| `semantic.reclassify` | `relationId, semanticId, typeId` | 仅改变指定二元语义的类型。除类型 ID、版本、名称外，两份定义必须相同。原关系、语义、角色、字段和独立来源留在原处 |
+| `semantic.add` | `relationId, semanticId, typeId, roles, fields` | 同一对端点添加一项独立语义，使用新语义 ID |
+| `relation.create` | `id, typeId, roles, fields` | 按类型指定每个角色的参与者数组。无序二元端点对唯一，允许按类型创建多方关系 |
+| `node-display.add` | `viewId, id, layerId, recordId` 和可选的 `position` | 在已有图层增加具体节点显示 |
+| `relation-display.add` | `viewId, id, layerId, relationId, branches` | 分支指定 `id, role, nodeDisplayId`，引用同层显示。跨层导航独立维护 |
+| `record.note.set` | `recordId, note` | 替换整篇笔记。记录在所有视图中共享 |
+
+同一项语义和同一篇笔记在批内各写一次。依赖的类型或关系应先创建。服务先通过已有图事务校验关系，再按最终图同步语义显示，最后按各图内的原顺序增加显示。组合操作不接受整个视图替换、隐式移动、删除或直接写底层实体。删除、参与者重连和结构迁移继续使用各自的规划流程。已有通用 `project_preview` 与 `project_commit` 保持原协议。要求绑定预览结果时使用上述组合接口。
+
+下面是一段 `operations`。它保留原通信判断的出处，用自己的语义 ID 将其归入「旧说」，同时对同一对参与者增加一条方向相反的回函。替换为实际项目中的 ID、字段和角色。新增判断的字段需由作者独立提供。
+
+```json
+[
+  {"type":"relation-type.derive","fromTypeId":"letter","id":"letter-old","label":"旧说"},
+  {"type":"semantic.reclassify","relationId":"r1","semanticId":"legacy-relation:r1","typeId":"letter-old"},
+  {"type":"semantic.add","relationId":"r1","semanticId":"reply-1","typeId":"letter","roles":{"sender":["b"],"recipient":["a"]},"fields":{}}
+]
+```
+
+`node tools/project-client/cli.mjs change_preview --help` 可查看完整 JSON Schema。跨客户端、冲突、撤销和导出示例见[真实 MCP 集成测试](../../tests/runtime/change-set-mcp.test.mjs)。
+
 ## 图层显示的增量编辑
 
 MCP 客户端通过 `tools/list` 发现 `project_layer_targets` 和 `project_layer_edit`。工具清单提供字段类型和操作数组示例。CLI 对应命令为 `layer_targets` 和 `layer_edit`，可执行 `node tools/project-client/cli.mjs layer_edit --help` 查看结构和示例。

@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-17 · 关系改稿与 Agent 协作
+
+[手动更改关系类型](docs/编辑器功能与交互规范.md)与 [MCP 组合提交](sw/tools/project-client/README.md#关系改稿与组合提交)已在本地开发分支实现。[改稿 Skill](skills/mailuo-revise/SKILL.md)说明如何核对原意、保留反证并组合操作。[项目服务](docs/项目服务与编辑器工作台.md)列出实现入口。[小说改稿复验](INTERACTION_ACCEPTANCE.md)与[测试报告](TEST_REPORT.md)区分代理试用、手动编辑和自动校验。
+
 ## 2026-12-17 · 创作到盲读
 
 [五份作品的交接复验](INTERACTION_ACCEPTANCE.md)记录作者如何改稿、读者怎样寻找线索及独立补测。[验收记录](TEST_REPORT.md)给出版本、计数和测量方法，[研究资料](RESEARCH_SOURCES.md)说明材料来源，[后续任务](TASKS.md)按实际影响排序。

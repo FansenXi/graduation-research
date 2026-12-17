@@ -1,5 +1,11 @@
 # 研究资料
 
+## 2026-12-17 · 小说改稿的依据
+
+《雾港末班灯》来自上一轮模拟作者提交给盲读者的项目文件。依据是项目内“修订真相”主题的原笔记、顾宁的旧关系说明及独立的封蜡线索。文件未登记独立来源或版本化引文，医院记录和照片均为作者设定。文件摘要和复验范围见[测试报告](TEST_REPORT.md)。
+
+正式引文保留使用已有[通信项目输入](docs/acceptance/evidence/relation-reference-20261123/reference/valid-citation-input.mlproj)。测试在内存副本中加入共用类型的第二条关系，并给原引文指定语义 ID。该实验检验引用归属和数据保留。
+
 ## 2026-12-17 · 创作到盲读的材料
 
 海王星发现史以 NASA 的 [John Uri，2021 年发现史回顾](https://www.nasa.gov/history/175-years-ago-astronomers-discover-neptune-the-eighth-planet/)和 [Neptune Facts](https://science.nasa.gov/neptune/facts/) 为输入。作品内只收录了第一份材料中的一条卫星发现原句。该句能核对拉塞尔和 17 天的间隔。
