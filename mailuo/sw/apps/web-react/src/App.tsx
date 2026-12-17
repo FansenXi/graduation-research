@@ -297,7 +297,7 @@ function App(){
   const liveInputs=useRef(new LiveInputCoordinator());
   const [liveInputRevision,setLiveInputRevision]=useState(0);
   const [projectNameDraft,setProjectNameDraft]=useState<string>();
-  const [projectNameBusy,setProjectNameBusy]=useState(false);
+  const [projectNameBusy,setProjectNameBusy]=useState(false),projectNameComposing=useRef(false);
   const [startPage,setStartPage]=useState(()=>showWorkspaceStart());
   const shortcuts=useWorkbenchShortcuts(!startPage);
   const composingInput=useRef(false);
@@ -4287,6 +4287,7 @@ function App(){
     }catch(error){setProjectPreparing(false);setNotice(`无法确认项目状态。${String(error)}`);}
   }
   function requestNavigation(action:ProjectDestination,afterLive=false){
+    if(projectNameDraft!==undefined||projectNameBusy){setNotice('请先保存或取消项目名称修改');return;}
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
@@ -5018,15 +5019,15 @@ function App(){
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
   async function commitProjectName(){
-    if(projectNameBusy||projectNameDraft===undefined)return;
+    if(projectNameBusy||projectNameComposing.current||projectNameDraft===undefined)return;
     const name=projectNameDraft.trim();
     if(!name){setNotice('请输入项目名称');return;}
     setProjectNameBusy(true);
-    try{await projectService.renameProject(name);setProjectNameDraft(undefined);}
+    try{await projectService.renameProject(name);setProjectNameDraft(undefined);setNotice('');}
     catch(error){setNotice(`项目名称未保存：${error instanceof Error?error.message:String(error)}`);}
     finally{setProjectNameBusy(false);}
   }
-  const transferLabel=editors.dirty||editorDraftDirty||livePending||layerHistoryDraft||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
+  const transferLabel=editors.dirty||editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
   return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
     {historyOutcome?.session===draftSession&&!topicDialogOpen&&!historyOutcome.writerId&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
@@ -5099,7 +5100,7 @@ function App(){
       {<><GuardedButton blockedBy={layerActivity} type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</GuardedButton>
         {projectSessionId&&<span className="project-unsaved-state" title={transferLabel}>{transferLabel}</span>}
         {!previewReading?.fromFile&&<button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button>}</>}
-    </nav><div className="project-title">{projectNameDraft!==undefined?<form onSubmit={event=>{event.preventDefault();void commitProjectName();}}><input autoFocus aria-label="项目名称" maxLength={180} value={projectNameDraft} disabled={projectNameBusy} onChange={event=>setProjectNameDraft(event.currentTarget.value)} onBlur={()=>void commitProjectName()} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setProjectNameDraft(undefined);}}}/></form>:<button type="button" title="修改项目名称" aria-label={`修改项目名称：${projectFile?.name??'未命名项目'}`} disabled={!projectFile||projectReadOnly||projectPreparing} onClick={()=>setProjectNameDraft(projectFile?.name??'未命名项目')}>{projectFile?.name??'未命名项目'} <span aria-hidden="true">✎</span></button>}</div>
+    </nav><div className="project-title">{projectNameDraft!==undefined?<form onSubmit={event=>{event.preventDefault();void commitProjectName();}}><input autoFocus aria-label="项目名称" maxLength={180} value={projectNameDraft} disabled={projectNameBusy} onChange={event=>setProjectNameDraft(event.currentTarget.value)} onCompositionStart={()=>{projectNameComposing.current=true;}} onCompositionEnd={()=>{projectNameComposing.current=false;}} onBlur={()=>void commitProjectName()} onKeyDown={event=>{if(event.nativeEvent.isComposing||projectNameComposing.current||event.nativeEvent.keyCode===229){if(event.key==='Enter')event.preventDefault();return;}if(event.key==='Escape'){event.preventDefault();setProjectNameDraft(undefined);}}}/></form>:<button type="button" title="修改项目名称" aria-label={`修改项目名称：${projectFile?.name??'未命名项目'}`} disabled={!projectFile||projectReadOnly||projectPreparing} onClick={()=>setProjectNameDraft(projectFile?.name??'未命名项目')}>{projectFile?.name??'未命名项目'} <span aria-hidden="true">✎</span></button>}</div>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {!previewReading&&<WindowMenu panels={[hierarchy.panel,inspector.panel]} windows={editors.pinned}
         title={editorTitle} reveal={revealWindow} reset={resetPanels}
@@ -5159,7 +5160,7 @@ function App(){
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
-        onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+        onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||projectNameDraft!==undefined||projectNameBusy||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <button type="button" disabled={exportDisabled} onClick={exportCanvas}>导出画布 PNG</button>
       <button type="button" onClick={()=>{setProjectPanelOpen(false);requestNavigation('home');}}>返回首页 · 最近项目</button>
       <details className="more-files"><summary>其他文件操作</summary>

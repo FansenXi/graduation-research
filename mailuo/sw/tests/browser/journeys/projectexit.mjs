@@ -29,7 +29,7 @@ export async function run({page,step,button,dir}){
     const downloading=page.waitForEvent('download');await save.click();
     await (await downloading).saveAs(join(dir,'旅行计划.mlproj'));
     await button('关闭项目文件').click();
-    await page.getByText('已请求当前副本',{exact:true}).first().waitFor();
+    await page.getByText('已存本机 · 已请求当前副本',{exact:true}).first().waitFor();
   });
   await step('核对副本请求与会话保留状态',async()=>{
     await leave();

@@ -39,7 +39,7 @@ export async function run(ctx,{peerEdit=false}={}){
         const peer=await page.context().browser().newPage({viewport:page.viewportSize(),locale:'zh-CN'});peer.setDefaultTimeout(10000);
         try{
           await peer.goto(new URL('/',page.url()).href);
-          await peer.getByRole('link',{name:'打开项目未命名项目',exact:true}).click();
+          await peer.getByRole('link',{name:'打开项目'+root,exact:true}).click();
           const otherMap=readingMap({...ctx,page:peer});
           await otherMap.count(1);await settle(peer);
           if(removed){

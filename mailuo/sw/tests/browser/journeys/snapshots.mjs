@@ -123,7 +123,7 @@ export async function run({page,step,button,openProject,dir}){
   });
   for(const [label,expected] of [[first,original],[second,revised]]){
     await step('导出并解码「'+label+'」，核对正文、引文与原始附件',()=>
-      verifyFile(checkpoint('导出',label),join(dir,label+'.mlproj'),expected,label));
+      verifyFile(checkpoint('导出',label),join(dir,label+'.mlproj'),expected,project.manifest.name));
   }
   await step('对照原始署名，确认仅一条记录有修改',async()=>{
     await checkpoint('预览',first).click();await compare();
@@ -147,7 +147,7 @@ export async function run({page,step,button,openProject,dir}){
     await button('返回会话').click();
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),button('导入快照').click()]);
     await chooser.setFiles(join(dir,second+'.mlproj'));
-    await menu.getByText('已为「'+second+'」创建新会话。',{exact:false}).first().waitFor();
+    await menu.getByText('已为「'+project.manifest.name+'」创建新会话。',{exact:false}).first().waitFor();
     imported=await linkedSession(true);
     assert.equal(new Set([parent,restored,imported]).size,3);
     assert.equal(active(),parent);
@@ -167,11 +167,11 @@ export async function run({page,step,button,openProject,dir}){
     await signature('甲').waitFor();
     assert.equal(active(),restored);
     assert.ok(await button('撤销').isDisabled());
-    await verifyCurrent('恢复后',original,first);
+    await verifyCurrent('恢复后',original,project.manifest.name);
   });
   await step('只在恢复会话把甲另定为周澜，下载复核',async()=>{
     await rename('周澜');
-    await verifyCurrent('独立考订',alternate,first);
+    await verifyCurrent('独立考订',alternate,project.manifest.name);
   });
   await step('再回首页，从历史分支直接预览原始署名快照',async()=>{
     await home();await revealHistory();
@@ -190,7 +190,7 @@ export async function run({page,step,button,openProject,dir}){
     await signature('梁辰').waitFor();
     assert.equal(active(),imported);
     assert.ok(await button('撤销').isDisabled());
-    await verifyCurrent('导入后',revised,second);
+    await verifyCurrent('导入后',revised,project.manifest.name);
     await openMenu();
     await page.getByRole('button',{name:'导入快照',disabled:false}).waitFor();
     assert.equal(await menu.locator('.checkpoint-entry').count(),0);

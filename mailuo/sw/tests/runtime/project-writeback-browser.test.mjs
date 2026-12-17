@@ -140,7 +140,7 @@ async function verifyNamedSnapshot(page,sourceFile){
   try{download=await downloadEvent;}
   catch(error){console.error(JSON.stringify({exportLabel,pageErrors,url:page.url()}));throw error;}
   const bytes=await readFile(await download.path()),saved=await decodeProject(bytes);
-  assert.equal(saved.manifest.name,name);assert.deepEqual(saved.workspace,modified);
+  assert.equal(saved.manifest.name,'浏览器写回');assert.deepEqual(saved.workspace,modified);
   for(const resource of base.manifest.resources.filter(item=>item.kind!=='workspace'))
     assert.deepEqual(saved.resources.get(resource.path),base.resources.get(resource.path));
 

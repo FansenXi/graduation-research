@@ -39,7 +39,7 @@ export async function run(ctx){
   try{
     await step('另一窗口从首页进入同一会话，新增同级主题',async()=>{
       await peer.goto(new URL('/',page.url()).href);
-      await peer.getByRole('link',{name:'打开项目未命名项目',exact:true}).click();
+      await peer.getByRole('link',{name:'打开项目'+root,exact:true}).click();
       await other.count(1);await settle(peer);
       await peer.mouse.click(...await other.center(root));await other.heading(root).waitFor();
       await button('添加同级主题',peer).click();
