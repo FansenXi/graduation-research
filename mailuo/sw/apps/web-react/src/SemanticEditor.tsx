@@ -79,11 +79,12 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const roleError=!start.trim()||!end.trim()||start.trim()===end.trim()?'请填写两个不同的角色名称。':'';
   const typeError=checkType&&publish&&(titleError||roleError);
   function selectType(next:string){
-    if(draft.replacePlaceholder&&typeId===newId&&next!==newId){
-      const target=types.find(type=>type.id===next);
-      if(!target)return;
-      if(start!=='起点'||end!=='终点'){setError('已修改角色名称；请先恢复起点、终点，再选择已有名称。');return;}
-      const carried=carryNameFields(quickType,target,inputs[newId]??{},inputs[next]??{});
+    if(draft.replacePlaceholder&&typeId!==next){
+      const source=typeId===newId?quickType:types.find(type=>type.id===typeId);
+      const target=next===newId?quickType:types.find(type=>type.id===next);
+      if(!source||!target)return;
+      if(typeId===newId&&(start!=='起点'||end!=='终点')){setError('已修改角色名称；请先恢复起点、终点，再选择已有名称。');return;}
+      const carried=carryNameFields(source,target,inputs[typeId]??{},inputs[next]??{});
       if(!carried){setError('已填写的字段无法安全带入此名称，请先核对或清空后再选择。');return;}
       setInputs(previous=>({...previous,[next]:carried}));
     }
@@ -133,7 +134,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
         {publish&&<section className="semantic-type">
           <label className="field">{quick?'连线名称':'类型名称'}<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           {automatic&&<p role="status">将复用已有名称「{automatic.label}」，按当前起点和终点保存。</p>}
-          {matches.length>0&&!automatic&&<div><p>项目已有同名类型，请选择后检查角色和字段：</p>{matches.map(match=><button type="button" key={match.id} disabled={!choices.some(entry=>entry.type.id===match.id)} onClick={()=>selectType(match.id)}>使用 {options.find(option=>option.id===match.id)?.label??match.label}</button>)}</div>}
+          {matches.length>0&&!automatic&&<div><p>项目已有同名类型，请选择后检查角色和字段：</p>{matches.map(match=>choices.some(entry=>entry.type.id===match.id)?<button type="button" key={match.id} onClick={()=>selectType(match.id)}>使用 {options.find(option=>option.id===match.id)?.label??match.label}</button>:<p key={match.id}>{match.label}（{Object.entries(match.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')}）不适用于这两个节点。</p>)}</div>}
           <details><summary>自定义角色名称</summary><div>
             <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
