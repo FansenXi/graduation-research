@@ -1,0 +1,4 @@
+.source-search {display:grid;gap:8px;margin-bottom:16px}
+.source-search p {margin:4px 0}
+.source-search__snippet,.source-search__page {white-space:pre-wrap;overflow-wrap:anywhere}
+.source-search__page {max-height:24em;overflow:auto}

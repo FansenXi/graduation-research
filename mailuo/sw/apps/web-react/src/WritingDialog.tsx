@@ -58,7 +58,7 @@ function NoteParagraphs({value,choose,disabled}:{value:string;choose:(text:strin
 function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|'snapshot'|'sourceTitle'>&{open?:()=>void}){
   const withText=useMemo(()=>new Set([...snapshot.sourceVersions.values()].filter(v=>v.pages?.some(p=>p.text?.trim())).map(v=>v.sourceId)),[snapshot.sourceVersions]);
   return <section className="writing-material"  aria-label="主题资料">
-    <div><h3>主题资料</h3>{open&&<button type="button" onClick={open}>查阅项目原文</button>}</div>
+    <div><h3>主题资料</h3>{open&&<button type="button" onClick={open}>查阅原文</button>}</div>
     {session.summary&&<p>{session.summary}</p>}
     {!!session.linked?.size?<ul>{[...session.linked].map(id=>{
       const source=snapshot.sources.get(id);
@@ -243,7 +243,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     <div className="writing-layout" inert={!!confirm}>
       {showMaterial&&<div className="writing-reference">
         {visited&&hasText&&<div hidden={!browse} className="writing-reader">
-          <Comparison snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
+          <Comparison scoped={!!record} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
             disabled={locked} onTake={take} reveal={reveal} sourceTitle={sourceTitle}/>
         </div>}
         {!browse&&<TopicMaterial session={session} snapshot={snapshot} sourceTitle={sourceTitle}

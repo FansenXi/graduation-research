@@ -8,7 +8,7 @@ import './source-comparison.css';
 type Location={sourceId:string;versionId:string;pageId:string};
 type Props={snapshot:CitationEvidenceSnapshot;sourceTitle:(id:string)=>string;linked?:ReadonlySet<string>;
   initial?:Location;quotes:readonly CitationLocator[];onTake:(locator:CitationLocator)=>void;disabled?:boolean;
-  reveal?:{locator:CitationLocator}};
+  reveal?:{locator:CitationLocator};scoped?:boolean};
 type RevealRequest={pane:'first'|'second';locator:CitationLocator};
 
 const textPages=(version:SourceVersionEntity|undefined)=>version?.pages?.filter(page=>typeof page.text==='string')??[];
@@ -157,20 +157,22 @@ function SourcePane({name,choice,versions,sources,sourceTitle,quotes,onTake,disa
   </section>;
 }
 
-export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onTake,disabled,reveal}:Props){
+export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onTake,disabled,reveal,scoped}:Props){
+  const [scope,setScope]=useState<'topic'|'project'>(()=>scoped&&!initial?'topic':'project');
   const versions=useMemo(()=>[...snapshot.sourceVersions.values()],[snapshot.sourceVersions]);
   const sources=useMemo(()=>{
     const available=new Set(versions.map(version=>version.sourceId));
     const ids=[...snapshot.sources.keys()].filter(id=>available.has(id));
     return linked?[...ids.filter(id=>linked.has(id)),...ids.filter(id=>!linked.has(id))]:ids;
   },[snapshot.sources,versions,linked]);
+  const shown=useMemo(()=>scope==='topic'?sources.filter(id=>linked?.has(id)):sources,[scope,sources,linked]);
   const [first,setFirst]=useState<Location>(()=>resolveLocation(versions,sources,initial).location);
   const [second,setSecond]=useState<Location>();
   const [compare,setCompare]=useState(false);
   const [request,setRequest]=useState<RevealRequest>();
   const [notice,setNotice]=useState('');
-  const currentFirst=resolveLocation(versions,sources,first).location;
-  const currentSecond=second?resolveLocation(versions,sources,second).location:undefined;
+  const currentFirst=resolveLocation(versions,shown,first).location;
+  const currentSecond=second?resolveLocation(versions,shown,second).location:undefined;
   const quoteKeys=useMemo(()=>new Set(quotes.map(citationLocatorKey)),[quotes]);
   useEffect(()=>{
     if(!reveal)return;
@@ -180,29 +182,30 @@ export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onT
       setNotice('无法找到这条摘录的正文');return;
     }
     setNotice('');
+    if(scope==='topic'&&!linked?.has(loc.sourceId))setScope('project');
     const pane=compare&&currentSecond&&matchesLocation(currentSecond,loc)&&!matchesLocation(currentFirst,loc)?'second':'first';
     const location={sourceId:loc.sourceId,versionId:loc.versionId,pageId:loc.pageId};
     if(pane==='first')setFirst(location);else setSecond(location);
     setRequest({pane,locator:loc});
   },[reveal]);
-  if(!sources.length)return <div className="source-comparison source-comparison--empty"><p>暂无可用的来源正文。</p></div>;
   return <div className="source-comparison">
     <div className="source-comparison__heading">
-      <strong>原文</strong>
-      <button type="button" aria-expanded={compare} disabled={!compare&&!hasAlternative(versions,sources,currentFirst)} onClick={()=>{
+      <strong>原文 · {scope==='topic'?'当前主题':'全项目'}</strong>
+      {scoped&&<button type="button" onClick={()=>{setScope(scope==='topic'?'project':'topic');setFirst(resolveLocation(versions,scope==='topic'?sources:sources.filter(id=>linked?.has(id))).location);setSecond(undefined);setCompare(false);setRequest(undefined);}}>{scope==='topic'?'查看全项目':'返回当前主题'}</button>}
+      <button type="button" aria-expanded={compare} disabled={!compare&&!hasAlternative(versions,shown,currentFirst)} onClick={()=>{
         setNotice('');setRequest(undefined);
-        if(!compare&&!second)setSecond(alternateLocation(versions,sources,currentFirst));
+        if(!compare&&!second)setSecond(alternateLocation(versions,shown,currentFirst));
         setCompare(value=>!value);
       }}>{compare?'收起对照':'对照资料'}</button>
     </div>
     {notice&&<p className="source-comparison__notice" role="status">{notice}</p>}
-    <div className="source-comparison__panes" data-compare={compare}>
-      <SourcePane name="资料一" choice={currentFirst} versions={versions} sources={sources} sourceTitle={sourceTitle}
+    {!shown.length?<p className="source-comparison__empty">{scope==='topic'?'当前主题暂无收录的正文。':'项目暂无收录的正文。'}</p>:<div className="source-comparison__panes" data-compare={compare}>
+      <SourcePane name="资料一" choice={currentFirst} versions={versions} sources={shown} sourceTitle={sourceTitle}
         quotes={quoteKeys} onTake={onTake} disabled={disabled} reveal={request?.pane==='first'?request:undefined}
         onChange={location=>{setRequest(undefined);setFirst(location);}}/>
-      {compare&&second&&<SourcePane name="资料二" choice={currentSecond!} versions={versions} sources={sources} sourceTitle={sourceTitle}
+      {compare&&second&&<SourcePane name="资料二" choice={currentSecond!} versions={versions} sources={shown} sourceTitle={sourceTitle}
         quotes={quoteKeys} onTake={onTake} disabled={disabled} reveal={request?.pane==='second'?request:undefined}
         onChange={location=>{setRequest(undefined);setSecond(location);}}/>}
-    </div>
+    </div>}
   </div>;
 }

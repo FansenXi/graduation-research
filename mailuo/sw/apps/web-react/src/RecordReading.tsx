@@ -101,7 +101,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
     </div>)}
-    <RecordSources key={'sources-'+record.id} {...{record,type,snapshot,citations,citationActions,writer,title,sourceName}}/>
+    <RecordSources key={'sources-'+record.id} {...{record,type,snapshot,citations,citationActions,writer,title,sourceName,recordName}}/>
   </section>;
 }
 
@@ -131,11 +131,16 @@ function PinRecord({record,title,writer}:{record:RecordEntity;title:string;write
     </svg>{label}</button>;
 }
 
-export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,editing=false}:{
+export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,recordName,editing=false}:{
   record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;citations?:CitationEvidenceSnapshot;
-  citationActions?:CitationActions;writer?:Writer;title:string;sourceName:(id:string)=>string;editing?:boolean;
+  citationActions?:CitationActions;writer?:Writer;title:string;sourceName:(id:string)=>string;recordName?:(id:string)=>string;editing?:boolean;
 }){
   const {references,quotes,linked,fieldSources}=recordLinks(record,type,citations);
+  const mentions=useMemo(()=>{
+    const term=title.trim();
+    if(!citations||!term)return [];
+    return [...citations.citations.values()].filter(item=>item.target.kind==='record'&&item.target.id!==record.id&&item.locator.excerpt?.includes(term));
+  },[citations,title,record.id]);
   const withText=useMemo(()=>{
     const ids=new Set<string>();
     for(const version of citations?.sourceVersions.values()??[]){
@@ -170,6 +175,14 @@ export function RecordSources({record,type,snapshot,citations,citationActions,wr
       </div>
       {!!entries.length&&sources()}
     </div>}
+    {!editing&&citations&&!!mentions.length&&<section className="record-reading__field" aria-label="其他主题中的提及">
+      <h3>其他主题中的提及</h3>
+      {mentions.map(item=><div key={item.id}>
+        <p>引文归属：{recordName?.(item.target.id)??'其他记录'} · {sourceName(item.locator.sourceId)}</p>
+        <p>「{item.locator.excerpt}」</p>
+        <RecordCitations snapshot={citations} items={[item]} title={sourceName(item.locator.sourceId)}/>
+      </div>)}
+    </section>}
     {!editing&&record.mailuoFieldSources!==undefined&&!fieldSources&&<p role="status">字段来源信息无法读取。</p>}
   </>;
 }
