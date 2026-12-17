@@ -60,7 +60,7 @@ export async function run(ctx){
     await reference.waitFor();
     assert.equal(await reference.inputValue(),record.id);
     assert.equal(await button('添加节点显示').isEnabled(),true);
-    const pending=page.getByRole('navigation',{name:'项目操作'}).getByText('修改待确认',{exact:true});
+    const pending=page.locator('.project-unsaved-state').filter({hasText:/^修改待确认$/});
     assert.equal(await pending.count(),0);
     await reference.selectOption(initial.records.find(item=>item.id!==record.id).id);
     await pending.waitFor();

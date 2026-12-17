@@ -143,6 +143,7 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
 
 interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'preparingFirstRecord'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
   captureIllustration?:(()=>void)|undefined;
+  illustrationAdapter?:SpatialAdapterResult|undefined;
   // DOM overlays read these inputs when the next frame is published.
   roleSelectionEnabled:boolean;
   labelFocusIds?:ReadonlySet<string>;
@@ -198,7 +199,7 @@ function SceneBridge(props:SceneBridgeProps){
   return <GraphScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
     runtime={props.runtime}
     projection={props.adapter.projection}
-    adapter={props.adapter}
+    adapter={props.illustrationAdapter??props.adapter}
     selectedNodeRenderId={props.selectedNodeRenderId}
     selectedNodeRenderIds={props.selectedNodeRenderIds}
     searchMatchRenderIds={props.searchMatchRenderIds}
@@ -1633,6 +1634,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
   const {capture,request:requestIllustration}=useIllustration();
+  // Attention drives both the WebGL ring and contrast of the HTML overlays.
+  // Keep the committed projection identity for frame ownership, but omit the
+  // editor's attention from both renderers for the exported frame.
+  const illustrationAdapter=useMemo(()=>{
+    if(!capture||!adapter.editAttention)return undefined;
+    const {editAttention,...illustration}=adapter;
+    return illustration;
+  },[adapter,capture]);
   const handle=useMemo<SpatialHandle>(()=>({
     capturePng:()=>{
       const host=containerRef.current,gl=glRef.current,scene=renderSceneRef.current;
@@ -1646,7 +1655,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       };
       // A topic diagram should read the same when exported from an active
       // authoring selection. Layered reading keeps its authored focus cues.
-      return adapter?.projection.nodes.some(node=>node.topic)?requestIllustration(copy):copy();
+      return !propsRef.current.readingContext&&adapter?.projection.nodes.some(node=>node.topic)?requestIllustration(copy):copy();
     },
     hasDisplayFrame:renderId=>{
       const scene=adapterRef.current,instance=runtimeRef.current;
@@ -1808,7 +1817,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<CommittedScene captureIllustration={capture?.paint} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
+        {rig&&<CommittedScene illustrationAdapter={illustrationAdapter} captureIllustration={capture?.paint} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
           selectedRelationId={capture?undefined:props.selectedRelationId}
           selectedRelationRenderId={capture?undefined:props.selectedRelationRenderId}
           roleSelectionEnabled={!!roleSelection}
@@ -1839,7 +1848,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     {!props.dormant&&<>
     <LabelLayer
       projection={adapter.projection}
-      adapter={adapter}
+      adapter={illustrationAdapter??adapter}
       labels={adapter.labels}
       showNodeContentAction={props.showNodeContentAction}
       contentRecordIds={props.contentRecordIds}

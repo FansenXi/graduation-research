@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {config,download,settle} from '../authoring/files.mjs';
@@ -74,5 +75,29 @@ export async function scenario(ctx,share){
     const result=await save('茶会两条线');
     assert.equal(result.relations.length,2);
     for(const r of result.relations)assert.equal(r.mailuoSemantics?.items.length,1);
+  });
+  await step('导出图的可读性不受当前选择影响',async()=>{
+    const canvas=await page.locator('.spatial-canvas-host canvas').first().boundingBox();
+    await page.mouse.click(canvas.x+canvas.width*.5,canvas.y+canvas.height*.68);await settle(page);
+    assert.ok(!(await page.evaluate(()=>window.__spatialDebug.snapshot().selectedId)));
+    const [png]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+    const a=await readFile(join(ctx.dir,'分工.png')),b=await readFile(await png.path());
+    // Compare actual pixels, including the WebGL selection ring and DOM captions.
+    const diff=await page.evaluate(async files=>{
+      const pixels=await Promise.all(files.map(async data=>{
+        const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+        const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+        const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+        return ctx.getImageData(0,0,img.width,img.height).data;
+      }));
+      if(pixels[0].length!==pixels[1].length)throw Error('导出尺寸变化');
+      let changed=0,ink=0;
+      for(let i=0;i<pixels[0].length;i+=4){
+        if(pixels[1][i+1]>100)ink++;
+        if(Math.abs(pixels[0][i+1]-pixels[1][i+1])>30)changed++;
+      }
+      return {changed,ink};
+    },[a.toString('base64'),b.toString('base64')]);
+    assert.ok(diff.ink>500,'导出为空');assert.ok(diff.changed<diff.ink*.03,JSON.stringify(diff));
   });
 }
