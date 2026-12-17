@@ -28,6 +28,7 @@
   width:var(--rule); height:1px; background:currentColor; opacity:.32;
 }
 .spatial-labels .spatial-label {
+  padding: 2px 5px;
   box-sizing: border-box;
   border-radius: 4px;
   text-align: center;
@@ -104,4 +105,11 @@
 
 .spatial-labels .spatial-label[data-content="true"] .spatial-label-text::before {
   content:"▤"; display:inline-block; width:18px; color:#efd19d;
+}
+/* Two compact lines fit beside adjacent topics without reducing type size. */
+.spatial-labels .spatial-label[data-tight-rows] {
+  padding: 0 2px;
+  text-wrap: balance;
+  line-height: calc(1em + 2px);
+  line-break: anywhere;
 }

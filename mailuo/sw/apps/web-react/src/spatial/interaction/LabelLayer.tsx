@@ -11,7 +11,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
+import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -32,6 +32,7 @@ export interface ScreenPositionEntry {
   kind:LabelRecord['kind'];
   /** Kept legible even outside the focus layer so cross-layer links can be completed. */
   relationEndpoint:boolean;
+  previewText?:string;
 }
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
@@ -204,7 +205,7 @@ export function LabelLayer(props:LabelLayerProps){
         el.dataset.kind=record.kind;
         el.dataset.layer=record.layerId;
         el.style.whiteSpace='nowrap';
-        el.style.padding=`${TITLE_PADDING_Y}px ${TITLE_PADDING_X}px`;
+
         el.style.overflow='hidden';
         el.style.textOverflow='ellipsis';
         el.style.pointerEvents='none';
@@ -287,6 +288,8 @@ export function LabelLayer(props:LabelLayerProps){
         fontSize:number;
         radius:number;
         wrapped:boolean;
+        tightRows?:number;
+        outward?:'left'|'right';
         compactTopic?:{width:number;height:number;titleHeight:number};
         detail?:string;
         titleWidth:number;
@@ -445,13 +448,26 @@ export function LabelLayer(props:LabelLayerProps){
         const root=!!node.topic&&!node.topic.parentRenderId;
         const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+(element.el.dataset.content==='true'?18:0);
-        const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
-        const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
-          active:isSelected||isHovered||readingTarget||isRelationEndpoint||isFocusContext,
-          layerId:node.layerId,currentLayerId,fullWidth,singleWidth:truncation,maxWidth:readingWidth,fontSize});
+        const editingTopic=authored&&!current.readingContext&&!!node.topic&&node.layerId===currentLayerId&&
+          !isRelationEndpoint&&!isFocusContext;
+        const allowWrapping=!!reading||isSelected||readingTarget||isHovered&&!editingTopic;
+        const parent=editingTopic&&!isSelected&&node.topic?.parentRenderId&&!node.topic.childCount
+          ?points.get(node.topic.parentRenderId):undefined;
+        const edgeWidth=parent?topicSideWidth(anchorX,parent.x,width,
+          markerLabelGap(Math.max(radiusFor(node),visualTokens.size.previousRingPx)),fontSize,readingWidth):readingWidth;
+        const singleWidth=Math.min(edgeWidth,truncation);
+        const topicOptions={authored,reading:!!current.readingContext,topic:!!node.topic,
+          active:isSelected||readingTarget||isRelationEndpoint||isFocusContext,
+          layerId:node.layerId,currentLayerId,fullWidth,singleWidth,maxWidth:edgeWidth,fontSize};
+        // Use the actual outward margin. A leaf just over the default
+        // one-line width need not break if that side has plenty of room.
+        const topicWidth=parent&&fullWidth>singleWidth?Math.min(edgeWidth,fullWidth):
+          editingTopicTitleWidth(topicOptions)??editingTopicTitleWidth(topicOptions,3);
         const titleWidth=topicWidth??Math.min(fullWidth,allowWrapping?readingWidth:truncation);
-        const wrapped=topicWidth!==undefined||allowWrapping&&fullWidth>titleWidth;
-        const titleHeight=titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
+        const wrapped=(topicWidth!==undefined||allowWrapping)&&fullWidth>titleWidth;
+        const tightRows=topicWidth!==undefined&&wrapped&&!root&&!overview
+          ?Math.ceil((fullWidth-2*TITLE_PADDING_X-1)/Math.max(1,Math.floor((titleWidth-4)/fontSize)*fontSize)):undefined;
+        const titleHeight=tightRows?Math.min(3,tightRows)*(fontSize+2):titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
         const detail=node.topic?.collapsed?'已折叠 · '+node.topic.foldedCount:pyramid?readingDate(record,magnification,isSelected,peer)
           :!authored&&isSelected?record.subLabel:undefined;
         const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity):0;
@@ -460,12 +476,13 @@ export function LabelLayer(props:LabelLayerProps){
         const measured=showDetail?Math.max(titleWidth,Math.min(truncation,detailWidth)):titleWidth;
         const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
         const compactTitleHeight=titleHeightFor(fontSize,fullWidth,truncation,false);
-        const compactTopic=topicWidth===undefined?undefined:{width:truncation,
+        const compactTopic=topicWidth===undefined?undefined:{width:singleWidth,
           height:compactTitleHeight+(showDetail?14:0),titleHeight:compactTitleHeight};
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
-          readingTarget,peer,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
+          readingTarget,peer,fontSize,wrapped,tightRows,titleWidth,titleHeight,width:measured,height:labelHeight,
+          outward:parent&&Math.abs(anchorX-parent.x)>fontSize?(anchorX<parent.x?'left':'right'):undefined,
           radius:radiusFor(node),...(compactTopic&&{compactTopic}),...(showDetail&&{detail}),
         });
       }
@@ -526,9 +543,10 @@ export function LabelLayer(props:LabelLayerProps){
           :candidate.hovered&&!candidate.selected&&lastHover?.visible&&
           Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
         const placement={
-          pinned,stacked,searchRows:active||candidate.readingTarget,
+          pinned,stacked,searchRows:active||candidate.readingTarget||
+            authored&&!reading&&!!candidate.node.topic&&layer===currentLayerId,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
-          preferred:candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
+          preferred:candidate.outward??candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
           gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
@@ -593,6 +611,8 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.style.height!==boxHeight)el.style.height=boxHeight;
         const wrap=candidate.wrapped&&topicPlacement?.wrapped!==false?'normal':'nowrap';
         if(el.style.whiteSpace!==wrap)el.style.whiteSpace=wrap;
+        const tight=!!candidate.tightRows&&wrap==='normal';
+        if(el.hasAttribute('data-tight-rows')!==tight)el.toggleAttribute('data-tight-rows',tight);
         const hover=String(candidate.hovered&&!candidate.selected);
         if(el.dataset.hovered!==hover)el.dataset.hovered=hover;
         const path=String(onTrail);
@@ -628,6 +648,11 @@ export function LabelLayer(props:LabelLayerProps){
         if(sub.style.display!==subDisplay)sub.style.display=subDisplay;
         const zIndex=String(10+Math.round(candidate.priority));
         if(el.style.zIndex!==zIndex)el.style.zIndex=zIndex;
+        if(candidate.hovered&&!candidate.selected&&candidate.node.topic&&!current.readingContext&&
+          (topicPlacement?.wrapped===false||(candidate.tightRows??0)>3||
+            (candidate.wrapped&&el.scrollHeight>el.clientHeight+1))){
+          table.get(candidate.key)!.previewText=candidate.record.label;
+        }
       }
       // Hide labels that were filtered out this frame (faded layers, context suppression, overlap).
       for(const [key,element] of elements){

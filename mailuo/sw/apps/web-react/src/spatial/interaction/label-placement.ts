@@ -105,23 +105,44 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace,compact?:Pi
   return findTitleBox(label,space)??findTitleBox(nameOnly,space);
 }
 
-/** A non-selected topic in the edited layer may use two lines when it fits.
- * Keep a little spare width for mixed glyphs and word-breaking at line ends. */
+/** Keep an outward-facing title in the space between its marker and
+ * the canvas edge. A very small fragment is less useful than trying a
+ * different side; leave those cases to the ordinary placement search. */
+export function topicSideWidth(x:number,parentX:number,canvasWidth:number,gap:number,fontSize:number,limit:number){
+  const outward=parentX>x?x:canvasWidth-x;
+  const width=Math.floor(outward-gap-margin);
+  return Math.abs(parentX-x)>gap&&width>=fontSize*6?Math.min(width,limit):limit;
+}
+
 export function editingTopicTitleWidth(options:{authored:boolean;reading:boolean;topic:boolean;active:boolean;
-  layerId:string;currentLayerId:string|undefined;fullWidth:number;singleWidth:number;maxWidth:number;fontSize:number}):number|undefined{
+  layerId:string;currentLayerId:string|undefined;fullWidth:number;singleWidth:number;maxWidth:number;fontSize:number},
+  rows:2|3=2):number|undefined{
   const {authored,reading,topic,active,layerId,currentLayerId,fullWidth,singleWidth,maxWidth,fontSize}=options;
   if(!authored||reading||!topic||active||layerId!==currentLayerId||fullWidth<=singleWidth)return;
-  const width=Math.max(singleWidth,Math.ceil(fullWidth/2)+10+2*fontSize);
+  const width=Math.max(singleWidth,Math.ceil(fullWidth/rows)+10+2*fontSize);
   return width<=maxWidth?width:undefined;
 }
 
 /** Try the full title without covering markers, then use its original compact
  * placement in a crowded view. Other label placement priorities stay unchanged. */
 export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,compact:Pick<LabelRect,'width'|'height'>){
-  const full=findTitleBox({...label,active:false},space);
+  if(label.pinned?.width===compact.width&&label.pinned.height===compact.height){
+    const pinned=findTitleBox({...label,...compact,active:false},space);
+    if(pinned)return {rect:pinned,wrapped:false};
+  }
+  // A long detour past another marker makes the author associate a title
+  // with the wrong node. Try the nearby variants before searching other rows.
+  const {anchorX:x,anchorY:y,height}=label;
+  const near={...label,active:false,searchRows:false};
+  const full=findTitleBox(near,space);
+  const crowding=height>2*compact.height&&[-1,1].some(sign=>
+    space.bodies.collides({x:x-4,y:y+sign*(height/2+4)-2,width:8,height:4}));
+  if(full&&!crowding)return {rect:full,wrapped:true};
+  const short=findTitleBox({...near,...compact},space);
+  if(short)return {rect:short,wrapped:false};
   if(full)return {rect:full,wrapped:true};
-  const short=findTitleBox({...label,...compact},space);
-  return short?{rect:short,wrapped:false}:undefined;
+  const other=findTitleBox({...label,...compact},space);
+  return other?{rect:other,wrapped:false}:undefined;
 }
 
 /** Leave room for the hover ring before the pointer arrives. */
@@ -240,7 +261,8 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
   if(label.searchRows&&!overLine){
     const directions=preferred==='above'?[-1,1]:[1,-1];
     const step=Math.max(8,Math.round(w/12));
-    for(let dy=0;dy<=3*h;dy++){
+    const reach=label.important?3*h:Math.min(60,3*h);
+    for(let dy=0;dy<=reach;dy+=label.important?1:3){
       for(const sign of directions){
         const top=sign>0?y+gap+dy:y-gap-h-dy;
         if(top<margin||top>limitY)continue;
@@ -266,7 +288,9 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
     // Branch roles are placed last, after titles and semantic badges. Never
     // feed their own previous position back in as an obstacle.
     if(control.hasAttribute('data-authored-edge-label'))continue;
-    if(!includeBadges&&control.classList.contains('semantic-badge'))continue;
+    // The note button moves with its title and its width is already
+    // reserved there. Only later overlay passes see its current position.
+    if(!includeBadges&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.x-origin.x,y:rect.y-origin.y,width:rect.width,height:rect.height});
   }
