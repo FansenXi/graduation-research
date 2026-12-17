@@ -2,7 +2,7 @@ import {evidenceStatusLabel} from './evidence-status';
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {SemanticDraft} from './SemanticEditor';
-import {directPair} from './relation-semantic-form';
+import {directPair,isBlankCanvasLink} from './relation-semantic-form';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 
 import type {GraphSnapshot,RelationEntity,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
@@ -101,15 +101,9 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
   const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
   const writable=edit&&directPair(relation);
   const type=props.type;
-  const exactKeys=(value:object,allowed:string[])=>Object.keys(value).every(key=>allowed.includes(key));
-  const rule=(value:RelationTypeDefinition['roles'][string]|undefined,label:string)=>!!value&&exactKeys(value,['min','max','label'])&&value.min===1&&value.max===1&&value.label===label;
   const placeholder=!items&&citationsReliable&&citations.length===0&&
     !contexts.some(document=>document.claims.some(claim=>claim.evidence.relationIds.includes(relation.id)))&&
-    relation.typeId.startsWith('relation.default.')&&relation.schemaVersion===1&&Object.keys(relation.fields).length===0&&
-    exactKeys(relation,['id','typeId','schemaVersion','roles','fields','revision'])&&
-    !!type&&exactKeys(type,['id','version','label','roles','fields'])&&type.version===1&&type.label==='待分类关系'&&type.fields.length===0&&
-    Object.keys(type.roles).length===2&&rule(type.roles.source,'起点')&&rule(type.roles.target,'终点')&&
-    Object.keys(relation.roles).length===2&&relation.roles.source?.length===1&&relation.roles.target?.length===1;
+    isBlankCanvasLink(relation,type);
   const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation,...(placeholder?{replacePlaceholder:true}:{})})}>{placeholder?'命名连线':'添加语义'}</button>;
   if(!items?.length)return <>
     <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>

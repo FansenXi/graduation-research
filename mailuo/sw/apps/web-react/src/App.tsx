@@ -39,7 +39,7 @@ import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {FieldLiterature} from './FieldLiterature';
-import {directPair,samePair} from './relation-semantic-form';
+import {directPair,samePair,isBlankCanvasLink} from './relation-semantic-form';
 import {SemanticEditor,RelationChoiceDialog,type SemanticDraft} from './SemanticEditor';
 import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {ReadingConnection} from './ReadingConnection';
@@ -319,6 +319,9 @@ function App(){
   const cutPreviewView=useRef<string|undefined>(undefined);
   const cutPreviewSelection=useRef<CanvasSelectionItem[]|undefined>(undefined);
   const canvasSelectionRef=useRef<CanvasSelectionItem[]>([]);
+  // Selecting the first heading after outline import gives the keyboard a
+  // destination. It is not an instruction to start the next line there.
+  const automaticOutlineFocus=useRef<string|null>(null);
   const canvasSelectionScope=useRef<string|undefined>(undefined);
   const [canvasLinkMode,setCanvasLinkMode]=useState(false);
   const [canvasLinkStart,setCanvasLinkStart]=useState<{session:string;viewId:string;recordId:string;nodeDisplayId:string;name:string}>();
@@ -2390,6 +2393,7 @@ function App(){
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
   function selectCanvasRecord(id:string|null,renderId?:string,additive=false,options:SelectOptions={}){
+    automaticOutlineFocus.current=null;
     const {discardPosition=false,afterLive=false,discardLiterature=false,fromSearch=false}=options;
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&sameValue(selection,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true});});return;}
@@ -2606,9 +2610,9 @@ function App(){
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成。');
     writingWorkspace.current=true;setCanvasCommitPending(true);
     try{const result=await projectService.commitCanvasLink(preview);setWs(result.workspace);
-      if(selection.kind==='new'){
+      if(selection.kind==='new'||selection.id.startsWith('relation.default.')){
         const added=[...result.workspace.editor.snapshot.relations.values()].filter(r=>!current.editor.snapshot.relations.has(r.id));
-        if(added.length===1)setSemanticDraft({workspace:result.workspace,relation:added[0]!,pair:[pending.sourceRecordId,pending.targetRecordId],replacePlaceholder:true});
+        if(added.length===1&&isBlankCanvasLink(added[0]!,result.workspace.editor.schema.getRelationType(added[0]!.typeId)))setSemanticDraft({workspace:result.workspace,relation:added[0]!,pair:[pending.sourceRecordId,pending.targetRecordId],replacePlaceholder:true});
       }
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
     finally{writingWorkspace.current=false;setCanvasCommitPending(false);}
@@ -4941,6 +4945,7 @@ function App(){
           const group=op.type==='topic.outline'&&op.parentId?new Set([nodeDisplayRenderId(op.viewId,op.parentId),
             ...op.items.map(item=>nodeDisplayRenderId(op.viewId,item.nodeId))]):undefined;
           selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined,group);
+          automaticOutlineFocus.current=op.type==='topic.outline'&&!op.parentId?node.id:null;
           if(op.type==='branch.transfer')setNotice('已粘贴跨项目副本','confirmation');
           else if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
@@ -5106,7 +5111,7 @@ function App(){
       <button type="button" onClick={()=>finishManualLayoutPrompt(true)}>{manualLayoutPrompt.auto?'启用自动排布':'移动并转为手动排布'}</button>
     </section>}
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
-      disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络首页</button>} </div>
+      disabled={projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络首页</button>} </div>
       {historyInBar&&canReturn&&(!previewReadingPlan||readingHistory)&&<div className="record-history reading-return">
         {!previewReadingPlan&&<ReadingReturn destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>}
         {readingHistory}
@@ -5423,7 +5428,7 @@ function App(){
         <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>{setCanvasLinkMode(true);
             const chosen=canvasSelectionRef.current;
-            if(chosen.length===1&&chosen[0]?.nodeDisplayId&&ws){const node=chosen[0];
+            if(chosen.length===1&&chosen[0]?.nodeDisplayId&&chosen[0].nodeDisplayId!==automaticOutlineFocus.current&&ws){const node=chosen[0];
               setCanvasLinkStart({session:draftSession,viewId:ws.view.id,recordId:node.recordId,nodeDisplayId:node.nodeDisplayId!,name:referenceRecordNames.get(node.recordId)??'未命名节点'});}
           });}}>连线</button>
       </div>}
