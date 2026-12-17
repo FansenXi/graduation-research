@@ -1,5 +1,11 @@
 # 研究资料
 
+## 2026-12-17 · 哈雷回归预言的原页
+
+牛顿分类阅读项目所引 [史密森尼图书馆所藏英译本](https://library.si.edu/digital-library/book/synopsisofastron00hall) 在 [印刷页 22，扫描页 n27](https://archive.org/details/synopsisofastron00hall/page/n27/mode/1up) 写道 “Hence I dare venture to foretell, That it will return again in the Year 1758.” 上次试读已核对扫描页，本次复核同版 [OCR](https://archive.org/download/synopsisofastron00hall/synopsisofastron00hall_djvu.txt) 和页面链接。此处说明当时的预言，实际观测日期另见观测条目。
+
+分类阅读项目只替换该英译本的外链和说明。用项目编解码器重写工作区并核验项目 ID、默认视图和完整工作区。原文件 SHA-256 为 `e05f1b594711ddfa07345645f26628955cf8abfa87f77d86df26520f4331a347`，更新后为 `6f09769b4b7741291f301474091f67032c20b1eaaa496cb7e4b725eb062c1e96`。
+
 ## 2026-12-15 · 锁定窗口的模拟输入
 
 观鸟路线、观测地点与时间、旅行和读书会均为试用者或测试脚本临时编写的练习数据。观鸟场景的「周末观鸟手记」只有一页，摘录“桥西有白鹭三只”用于核对来源、原文偏移和目标记录。它不作为实地观测或历史研究材料。并发场景通过截断浏览器收到的成功回执并提交另一条记录的修改，检查重放与撤销。
