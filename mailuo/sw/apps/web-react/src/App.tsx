@@ -4271,7 +4271,7 @@ function App(){
     }catch(error){setNotice(error instanceof Error?error.message:String(error));}
   }
   async function openProjectFromStart(file:File,handle?:ProjectPickerHandle){
-    const bytes=new Uint8Array(await file.arrayBuffer()),{client,snapshot}=await ProjectClient.open(bytes);
+    const bytes=new Uint8Array(await file.arrayBuffer()),{client,snapshot}=await ProjectClient.open(bytes,file.name);
     await adoptRemoteProject(client,snapshot,snapshot.name,'open-file');
     await projectService.bindRemoteFile(client.sessionId,handle,bytes,file.name);
     setNotice('已打开项目','confirmation');
@@ -5161,6 +5161,7 @@ function App(){
         refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       <button type="button" disabled={exportDisabled} onClick={exportCanvas}>导出画布 PNG</button>
+      <button type="button" onClick={()=>{setProjectPanelOpen(false);requestNavigation('home');}}>返回首页 · 最近项目</button>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>

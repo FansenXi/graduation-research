@@ -133,9 +133,10 @@ export class ProjectClient {
     const snapshot=await this.value<RemoteProjectConnection>(response);
     const client=new ProjectClient(token,snapshot.sessionId,snapshot.clientId);client.rememberClient();return {client,snapshot};
   }
-  static async open(bytes:Uint8Array):Promise<{client:ProjectClient;snapshot:RemoteProjectConnection}> {
+  static async open(bytes:Uint8Array,fileName?:string):Promise<{client:ProjectClient;snapshot:RemoteProjectConnection}> {
     const token=this.token(),response=await this.send(token,'/api/sessions',{
-      method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes.slice().buffer as ArrayBuffer});
+      method:'POST',headers:{'Content-Type':'application/octet-stream',
+        ...(fileName?{'X-Mailuo-Filename':encodeURIComponent(fileName)}:{})},body:bytes.slice().buffer as ArrayBuffer});
     const snapshot=await this.value<RemoteProjectConnection>(response).catch((error:unknown)=>{
       if(error instanceof Error){
         switch(error.message){

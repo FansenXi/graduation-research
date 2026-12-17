@@ -43,3 +43,19 @@ test('已有名称不被首个主题覆盖',async()=>{
   const result=await authority.commitCanvasNode(opened.sessionId,opened.clientId,{previewId:preview.previewId,expectedRevision:0,requestId,intent:preview.intent});
   assert.equal(result.name,'已有名称');
 });
+
+test('有名的旧文件在本机沿用文件名，优先保留作者的项目名',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-naming-file-'));
+  const authority=new LocalProjectAuthority(root);
+  for(const [before,file,expected] of [['未命名项目','观鸟路线.mlproj','观鸟路线'],
+    ['茶会安排','周六.mlproj','茶会安排'],['未命名项目','a/b.mlproj','未命名项目']]){
+    const created=await authority.create(before);
+    const source=await readFile(join(root,created.sessionId,'source.mlproj'));
+    const opened=await authority.open(source,file);
+    assert.equal(opened.name,expected);
+    assert.deepEqual(await readFile(join(root,opened.sessionId,'source.mlproj')),source);
+    const resumed=await new LocalProjectAuthority(root).connect(opened.sessionId);
+    assert.equal(resumed.name,expected);
+    assert.deepEqual(resumed.workspace,created.workspace);
+  }
+});

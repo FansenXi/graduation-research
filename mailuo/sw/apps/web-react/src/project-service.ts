@@ -868,7 +868,7 @@ export class ProjectService {
   async open(bytes:Uint8Array,handle:ProjectPickerHandle|undefined,choice:ProjectChoice,fileName?:string):Promise<void>{
     if(this.#remote){
       this.#assertEditOutcome();this.#check(choice,true);
-      const {client,snapshot}=await ProjectClient.open(bytes);
+      const {client,snapshot}=await ProjectClient.open(bytes,fileName);
       this.#check(choice,true);
       await this.#host().adoptRemote(client,snapshot,snapshot.name,choice);
       await this.bindRemoteFile(client.sessionId,handle,bytes,fileName);

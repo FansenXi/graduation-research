@@ -668,9 +668,9 @@ export class LocalProjectAuthority {
     return this.open(await encodeProject(updated));
   }
 
-  async open(bytes) {return this.#open(bytes,{kind:'file'});}
+  async open(bytes,fileName) {return this.#open(bytes,{kind:'file'},fileName);}
 
-  async #open(bytes,source) {
+  async #open(bytes,source,fileName) {
     const input = Uint8Array.from(bytes);
     const project = await decodeProject(input);
     if (project.workspace.formatVersion !== '0.5.3') throw Error('需要当前格式的项目');
@@ -680,6 +680,16 @@ export class LocalProjectAuthority {
     await mkdir(directory);
     await writeFile(join(directory, 'source.mlproj'), input, {flag:'wx'});
     const metadata = {version:2, projectId:project.manifest.projectId, sha256:hash(input),createdAt:new Date().toISOString(),source};
+    // Older exports may have a placeholder title even though the author
+    // named the file. Use its basename in this session, keeping source bytes intact.
+    if(source.kind==='file'&&project.manifest.name==='未命名项目'&&!project.unverifiedResources.length&&
+      typeof fileName==='string'&&!/[\/\\\x00-\x1f]/.test(fileName)){
+      const label=fileName.replace(/\.mlproj$/i,'').trim();
+      if(label&&label.length<=180&&!/^未命名项目(?:-副本)?$/.test(label)){
+        metadata.name=label;
+        project.manifest.name=label;
+      }
+    }
     await writeFile(join(directory, 'session.json'), JSON.stringify(metadata), {flag:'wx'});
     const store = createNodeWorkspaceHistoryStore(join(directory, 'history'),{compactHistory:true});
     const api = createWorkspaceHistoryApi(store);

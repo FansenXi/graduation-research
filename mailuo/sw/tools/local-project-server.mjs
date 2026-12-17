@@ -50,7 +50,7 @@ export async function createProjectServer({root, site, token}) {
         if (request.method === 'POST' && path === '/api/sessions') {
           const data = await body(request);
           const result = request.headers['content-type'] === 'application/octet-stream' ?
-            await authority.open(data) : await authority.create(JSON.parse(data.toString('utf8')).name);
+            await authority.open(data,decodeURIComponent(request.headers['x-mailuo-filename']??'')) : await authority.create(JSON.parse(data.toString('utf8')).name);
           return json(response, 200, result);
         }
         if (segments[1] !== 'sessions' || !segments[2]) return json(response, 404, {error:'接口不存在'});
