@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-17 · 密集图里的关系名称
+
+[查看关系两端](docs/编辑器功能与交互规范.md)记录画布与键盘操作。[首屏对照](INTERACTION_ACCEPTANCE.md)列出改稿、编校及牛顿项目的实测结果，[测试记录](TEST_REPORT.md)说明复验范围。
+
 ## 2026-12-17 · 关系改稿与 Agent 协作
 
 [手动更改关系类型](docs/编辑器功能与交互规范.md)与 [MCP 组合提交](sw/tools/project-client/README.md#关系改稿与组合提交)已在本地开发分支实现。[改稿 Skill](skills/mailuo-revise/SKILL.md)说明如何核对原意、保留反证并组合操作。[项目服务](docs/项目服务与编辑器工作台.md)列出实现入口。[小说改稿复验](INTERACTION_ACCEPTANCE.md)与[测试报告](TEST_REPORT.md)区分代理试用、手动编辑和自动校验。
