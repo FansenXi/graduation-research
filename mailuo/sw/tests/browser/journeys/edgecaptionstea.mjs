@@ -1,3 +1,4 @@
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {config,download,settle} from '../authoring/files.mjs';
 import {inspectLayer} from '../authoring/geometry.mjs';
@@ -15,7 +16,15 @@ export async function scenario(ctx,share){
     const dialog=page.getByRole('dialog',{name:'添加大纲'});await dialog.getByLabel('大纲内容').fill(outline);await button('添加',dialog).click();
     await settle(page);initial=await save('茶会初始图');
     const scene=await frame(initial),source=scene.nodes.find(n=>n.name===(share?'小夏':'小周')),target=scene.nodes.find(n=>n.name==='布置茶席');
-    assert.ok(source?.inside&&target?.inside);await page.mouse.click(source.x,source.y);await button('连线').click();await page.mouse.click(target.x,target.y);
+    assert.ok(source?.inside&&target?.inside);
+    if(share){
+      await button('连线').click();
+      await page.getByText('请选择起点。',{exact:false}).waitFor();
+      await page.mouse.click(source.x,source.y);
+    }else{
+      await page.mouse.click(source.x,source.y);await button('连线').click();
+    }
+    await page.mouse.click(target.x,target.y);
     const naming=page.getByRole('dialog',{name:'命名连线'});await naming.waitFor();await naming.getByLabel('连线名称').fill('共同负责');await button('保存名称',naming).click();await naming.waitFor({state:'hidden'});await button('退出连线').click();
   });
   await step('未选中时标题靠近自己的线，避开发送邀请',async()=>{
@@ -42,5 +51,28 @@ export async function scenario(ctx,share){
       }
     }
     assert.ok(own<45,`离自身连线 ${own}px`);assert.ok(others.every(d=>d+1>=own),`标题离其他分支更近: ${own} / ${Math.min(...others)}`);
+  });
+  if(!share)return;
+  await step('第二条连线也可直接命名',async()=>{
+    const scene=await frame(initial),from=scene.nodes.find(n=>n.name==='小周'),to=scene.nodes.find(n=>n.name==='接待来宾');
+    assert.ok(from?.inside&&to?.inside);
+    await page.mouse.click(from.x,from.y);await button('连线').click();await page.mouse.click(to.x,to.y);
+    const naming=page.getByRole('dialog',{name:'命名连线'});
+    await naming.getByLabel('连线名称').fill('协助接待');
+    await button('保存名称',naming).click();await naming.waitFor({state:'hidden'});await button('退出连线').click();
+    for(const name of ['共同负责','协助接待'])await page.locator('[data-authored-edge-label]').filter({hasText:name}).first().waitFor({state:'visible'});
+  });
+  await step('选中主题后直接导出，焦点保持在原主题',async()=>{
+    const scene=await frame(initial),topic=scene.nodes.find(n=>n.name==='接待来宾');
+    await page.mouse.click(topic.x,topic.y);await settle(page);
+    const selection=()=>page.evaluate(()=>window.__spatialDebug.snapshot().selectedId);
+    const before=await selection();assert.ok(before);
+    const [png]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+    assert.match(png.suggestedFilename(),/周六茶会分工.*\.png$/);
+    await png.saveAs(join(ctx.dir,'分工.png'));await settle(page);
+    assert.equal(await selection(),before);
+    const result=await save('茶会两条线');
+    assert.equal(result.relations.length,2);
+    for(const r of result.relations)assert.equal(r.mailuoSemantics?.items.length,1);
   });
 }

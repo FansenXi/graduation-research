@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {readSamples,responseStats,timingFile} from './response-summary.mjs';
 
 const titles={
+  pinrestore:'本机窗口恢复与项目隔离',topicdrop:'拖动分支改变归属',projectnaming:'项目名称与下载副本',
+  edgecaptions:'新建并命名连线',edgecaptionsreuse:'复用名称与角色',edgecaptionstea:'分支与连线标题避让',edgecaptionsshare:'连续命名和图片导出',
   firsttopic:'首个主题的连续输入',topicmove:'更换上级和剪切分支',selectdrag:'选择工具拖动自动排布节点',searchscope:'找回未显示记录',
   pinnededit:'多个编辑窗口的草稿和属性',pinreplay:'核对创建回执与并发修改',windowlayout:'面板布局和锁定草稿',pinmaterial:'跨窗口查阅来源、保存和重开',pinswitch:'窗口撤销、重做和切换工作区',
   canvaskeys:'重命名和移除显示',projectbranch:'跨项目粘贴分支',branchpartial:'复制部分多方关系',relationpanel:'关系表单与语义草稿',
