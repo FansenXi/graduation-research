@@ -1,11 +1,13 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {FieldDefinition,GraphSnapshot,RelationEntity,RelationSemantic,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
+import {sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 import {directPair,initialRoleIndex,roleAssignments,semanticValue} from './relation-semantic-form';
 import {disambiguateOptions} from './ReferenceSelect';
 import {automaticNameReuse,carryNameFields} from './semantic-name-reuse';
 import {createEditActivity} from './edit-activity';
 import {EditButton,useEditPending} from './EditButton';
+import {compatibleRelationTypes,deriveRelationType,reclassifySemantic} from '../../../packages/workspace-commands/src/relation-reclassification.js';
 import './semantics.css';
 
 export type SemanticDraft={
@@ -15,6 +17,7 @@ export type SemanticDraft={
   remove?:boolean;
   pair?:[string,string];
   replacePlaceholder?:boolean;
+  changeType?:boolean;
 };
 
 export function RelationChoiceDialog({title,children}:{title:string;children:ReactNode}){
@@ -52,6 +55,13 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const [activity]=useState(createEditActivity),[error,setError]=useState('');
   const busy=useEditPending(activity);
   const [discard,setDiscard]=useState(false);
+  const [reclassify,setReclassify]=useState(!!draft.changeType);
+  const [replacement,setReplacement]=useState('');
+  const [replacementName,setReplacementName]=useState('');
+  const fromType=item?types.find(candidate=>candidate.id===item.relationTypeId):undefined;
+  const compatibleTypes=fromType?types.filter(candidate=>candidate.id!==fromType.id&&compatibleRelationTypes(fromType,candidate)):[];
+  const replacementOptions=disambiguateOptions(compatibleTypes.map(candidate=>({id:candidate.id,label:candidate.label||candidate.id,
+    context:Object.entries(candidate.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')})));
   const publish=typeId===newId;
   const matches=publish&&draft.replacePlaceholder&&quickType.label?types.filter(t=>t.label?.trim()===quickType.label):[];
   const automatic=publish&&draft.replacePlaceholder?automaticNameReuse(titleInput.trim(),types,new Set(choices.map(entry=>entry.type.id)),start,end,inputs[newId]??{}):undefined;
@@ -69,7 +79,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(typeId!==(initial||newId)||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
+    if(!discard&&(typeId!==(initial||newId)||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
@@ -106,9 +116,19 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       const fields=parseFields(type.fields,inputs[typeId]??{},original?.fields??defaults);
       const missing=type.fields.filter(f=>f.required&&(fields[f.id]===undefined||fields[f.id]===''||fields[f.id]===null));
       if(missing.length)throw Error('请填写'+missing.map(f=>f.label||f.id).join('、')+'。');
-      const value=semanticValue(type,roles,fields,item);
+      let value=semanticValue(type,roles,fields,item);
       if(draft.replacePlaceholder)value.id=`legacy-relation:${relation.id}`;
-      await onSave(value,publish&&!automatic?type:undefined);
+      if(reclassify&&item){
+        if(!fromType)throw Error('找不到当前语义类型。');
+        const target=replacement===newId?deriveRelationType(types,fromType.id,newId,replacementName):compatibleTypes.find(candidate=>candidate.id===replacement);
+        if(!target)throw Error('请选择新的语义类型。');
+        const sourceEdited=type.fields.some(field=>sourceReferenceKind(field)&&Object.hasOwn(inputs[typeId]??{},field.id));
+        const edited={...value,
+          roles:Object.hasOwn(directions,typeId)?roles:item.roles,
+          ...(!sourceEdited&&item.sourceIds?{sourceIds:item.sourceIds}:{})};
+        value=reclassifySemantic(edited,fromType,target);
+        await onSave(value,replacement===newId?target:undefined);
+      }else await onSave(value,publish&&!automatic?type:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
@@ -126,11 +146,23 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     </div>
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
-        <details open={!quick}><summary>{quick?'选择已有名称':'语义类型'}</summary><label className="field">{quick?'已有名称':'语义类型'}<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>selectType(e.target.value)}>
-          {!item&&<option value="" disabled>选择语义类型</option>}
+        {item&&fromType&&<section className="semantic-type">
+          <div>{fromType.label||fromType.id}</div>
+          <label><input type="checkbox" checked={reclassify} onChange={e=>{setReclassify(e.target.checked);setError('');}}/> 更改类型</label>
+          {reclassify&&<>
+            <label className="field">更改为<select value={replacement} onChange={e=>{setReplacement(e.target.value);setError('');}}>
+              <option value="">选择类型</option>
+              {replacementOptions.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
+              <option value={newId}>＋ 新建同结构类型</option>
+            </select></label>
+            {replacement===newId&&<label className="field">新类型名称（仅用于此语义）<input value={replacementName} onChange={e=>{setReplacementName(e.target.value);setError('');}} /></label>}
+          </>}
+        </section>}
+        {!item&&<details open={!quick}><summary>{quick?'选择已有名称':'语义类型'}</summary><label className="field">{quick?'已有名称':'语义类型'}<select aria-label="语义类型" value={typeId} onChange={e=>selectType(e.target.value)}>
+          <option value="" disabled>选择语义类型</option>
           {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
-          {!item&&<option value={newId}>＋ 新建关系类型</option>}
-        </select></label></details>
+          <option value={newId}>＋ 新建关系类型</option>
+        </select></label></details>}
         {publish&&<section className="semantic-type">
           <label className="field">{quick?'连线名称':'类型名称'}<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           {automatic&&<p role="status">将复用已有名称「{automatic.label}」，按当前起点和终点保存。</p>}

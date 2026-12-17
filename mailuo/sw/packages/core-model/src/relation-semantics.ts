@@ -42,7 +42,7 @@ function seededShuffle<T>(values:T[],seed:number):T[]{
   }
   return result;
 }
-function existingSemantics(relation:RelationEntity):RelationSemantic[]{
+export function existingSemantics(relation:RelationEntity):RelationSemantic[]{
   const existing=relation.mailuoSemantics;
   if(!existing)return [semanticOf(relation)];
   if(existing.format!=='mailuo-relation-semantics'||existing.version!==1||!Array.isArray(existing.items))

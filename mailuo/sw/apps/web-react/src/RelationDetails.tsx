@@ -2,6 +2,7 @@ import {evidenceStatusLabel} from './evidence-status';
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {SemanticDraft} from './SemanticEditor';
+import {existingSemantics} from '../../../packages/core-model/src/relation-semantics.js';
 import {directPair,isBlankCanvasLink} from './relation-semantic-form';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 
@@ -107,7 +108,10 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
   const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation,...(placeholder?{replacePlaceholder:true}:{})})}>{placeholder?'命名连线':'添加语义'}</button>;
   if(!items?.length)return <>
     <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>
-    {add&&<div className="semantic-add">{add}</div>}
+    {add&&<div className="semantic-add">
+      {!placeholder&&type&&<button type="button" onClick={()=>edit!({relation,item:existingSemantics(relation)[0],changeType:true})}>更改类型</button>}
+      {add}
+    </div>}
   </>;
   const opened=items.filter(item=>items.length===1||expanded.has(item.id));
   const labels=items.map(item=>{
