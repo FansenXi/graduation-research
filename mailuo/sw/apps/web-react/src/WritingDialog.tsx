@@ -16,7 +16,7 @@ const Comparison=memo(SourceComparison);
 
 type Props={
   item:WritingWindow;slot:number;count:number;session:WritingSession;visible:boolean;level:number;blocked:boolean;canCreate:boolean;
-  onInputChange:()=>void;onDirty:(dirty:boolean)=>void;onPlace:(placement:Placement)=>void;onRaise:()=>void;
+  onFrame:(frame:import('./useFloatingFrame').Frame)=>void;onInputChange:()=>void;onDirty:(dirty:boolean)=>void;onPlace:(placement:Placement)=>void;onRaise:()=>void;
   properties?:(draft:Record<string,string>,change:(key:string,value:string)=>void,prefix:string)=>ReactNode;
   snapshot:CitationEvidenceSnapshot;config?:AuthoredDisplayConfig;
   sourceTitle:(id:string)=>string;recordName:(id:string)=>string;
@@ -73,7 +73,7 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
   </section>;
 }
 
-export function WritingDialog({item,slot,count,visible,level,onInputChange,onDirty,onPlace,onRaise,properties,blocked,canCreate,
+export function WritingDialog({item,slot,count,visible,level,onInputChange,onDirty,onPlace,onRaise,onFrame,properties,blocked,canCreate,
   session,snapshot,config,sourceTitle,recordName,stale,onClose,onSave,onRecover}:Props){
   const prefix=useId(),pinned=item.placement!=='modal',floating=item.placement==='floating';
   const [showFields,setShowFields]=useState(false);
@@ -83,7 +83,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const [material,setMaterial]=useState(false);
   const nameInput=useRef<HTMLInputElement>(null);
   const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLTextAreaElement>(null);
-  const frame=useFloatingFrame(dialog,floating,slot,()=>onPlace('docked'),'editor',count);
+  const frame=useFloatingFrame(dialog,floating,slot,()=>onPlace('docked'),'editor',count,item.frame,onFrame);
   const composing=useRef(false),pending=useRef<WritingEdit|undefined>(undefined);
   const {record,selection}=session;
   const savedNote=typeof record?.mailuoNote==='string'?record.mailuoNote:'';

@@ -1,9 +1,10 @@
 import {useState} from 'react';
+import type {Frame} from './useFloatingFrame';
 import type {WritingSession} from './topic-writing';
 
 export type Placement='modal'|'floating'|'docked'|'folded';
 export type WritingWindow={
-  id:string;session:WritingSession;placement:Placement;dirty:boolean;conflict?:boolean;
+  id:string;session:WritingSession;placement:Placement;dirty:boolean;conflict?:boolean;frame?:Frame;
 };
 
 /** One draft per shared record. Placement changes never replace the editor or
@@ -44,7 +45,11 @@ export function useWritingWindows(){
     setStack(ids=>ids.filter(value=>value!==id));
     setDock(active=>active===id?undefined:active);
   }
+  function restore(items:WritingWindow[]){
+    setWindows(items);setStack(items.map(item=>item.id));
+    setDock([...items].reverse().find(item=>item.placement==='docked')?.id);
+  }
   function clear(){setWindows([]);setStack([]);setDock(undefined);}
   return {windows,pinned,floating,shelf,current,dirty:windows.some(w=>w.dirty),open,close,place,reveal,raise,
-    stack,patch,clear,showSelection:()=>setDock(undefined)};
+    stack,patch,clear,restore,showSelection:()=>setDock(undefined)};
 }

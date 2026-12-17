@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,type PointerEvent,type RefObject} from 'react';
 import './floating-frame.css';
 
-type Frame={x:number;y:number;width:number;height:number};
+export type Frame={x:number;y:number;width:number;height:number};
 type Drag={
   id:number;target:HTMLElement;start:Frame;x:number;y:number;resize:boolean;
 };
@@ -41,8 +41,8 @@ function paint(element:HTMLElement,{x,y,width,height}:Frame) {
   element.style.height=height+'px';
 }
 
-export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,index:number,onDock:()=>void,side:Side='editor',count=1) {
-  const saved=useRef<Frame|null>(null),arranged=useRef(false);
+export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,index:number,onDock:()=>void,side:Side='editor',count=1,initial?:Frame,onFrame?:(frame:Frame)=>void) {
+  const saved=useRef<Frame|null>(initial??null),arranged=useRef(!!initial);
   const drag=useRef<Drag|null>(null);
 
   function release() {
@@ -125,7 +125,7 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     }
     release();
     element.removeAttribute('data-dock-preview');
-    if(event.type==='pointerup'&&!dock&&(dx||dy)){saved.current=frame;arranged.current=true;element.toggleAttribute('data-arranged',true);}
+    if(event.type==='pointerup'&&!dock&&(dx||dy)){saved.current=frame;arranged.current=true;element.toggleAttribute('data-arranged',true);onFrame?.(frame);}
     paint(element,fit(saved.current!));
     if(event.type==='pointerup'&&dock)onDock();
   }

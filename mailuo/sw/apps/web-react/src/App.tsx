@@ -54,6 +54,7 @@ import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
 import {WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
+import {readPinnedWindows,writePinnedWindows} from './pinned-window-storage';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
 import type {CitationLocator} from '../../../packages/citation-engine/src/index.js';
@@ -402,6 +403,7 @@ function App(){
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
   useEffect(()=>{if(!fusionDraftDirty)return;const warn=(event:BeforeUnloadEvent)=>{if(allowNavigation.current)return;event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[fusionDraftDirty]);
   const editors=useWritingWindows();
+  const restoredPinsSession=useRef<string|undefined>(undefined);
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=workspace;
   const latestWorkspace=useRef(ws);latestWorkspace.current=ws;
@@ -1218,7 +1220,18 @@ function App(){
     const blockedCheckpoint=snapshot.readOnly&&checkpointTarget.current?.sessionId===client.sessionId;
     setReadonlyCheckpointNotice(blockedCheckpoint?client.sessionId:undefined);
     if(blockedCheckpoint)checkpointTarget.current=undefined;
-    editors.clear();
+    const restored:WritingWindow[]=snapshot.readOnly?[]:readPinnedWindows(client.sessionId).flatMap(pin=>{
+      const view=data.viewEditors.find(item=>item.view.id===pin.viewId)?.view;
+      const config=view&&inspectAuthoredDisplay(view);
+      const display=config?.status==='authored'&&config.config.nodeDisplays.find(node=>node.id===pin.displayId);
+      const record=display&&workspaceRecord(data,display.entityId);
+      if(!display||!record)return [];
+      return [{id:crypto.randomUUID(),placement:pin.placement,frame:pin.frame,dirty:false,
+        session:{scope:JSON.stringify([key,client.sessionId,data.id,pin.viewId]),viewId:pin.viewId,
+          parentId:display.id,layerId:display.layerId,record,title:getName(record,data.presentation)||'未命名记录',revision:revisionClock.current}}];
+    });
+    restoredPinsSession.current=snapshot.readOnly?undefined:client.sessionId;
+    editors.restore(restored);
     cacheKeyRef.current=key;setWorkspaceCacheKey(key);setProjectSessionId(client.sessionId);
     setProjectReadOnly(snapshot.readOnly);
     importedDuringStartup.current=true;setWs(data);
@@ -1283,6 +1296,11 @@ function App(){
   const readerViews=useMemo(()=>previewReading&&wsSnapshot?readingViews(availableViews,wsSnapshot,selected):[],
     [!!previewReading,availableViews,wsSnapshot,selected]);
   const viewScopeId=ws?workspaceViewScope(workspaceCacheKey,projectSessionId,ws):undefined;
+  useEffect(()=>{
+    if(!ws||!projectSessionId||projectReadOnly||restoredPinsSession.current!==projectSessionId||workspaceCacheKey!==`remote:${projectSessionId}`)return;
+    writePinnedWindows(projectSessionId,editors.pinned.flatMap(item=>item.session.parentId?
+      [{viewId:item.session.viewId,displayId:item.session.parentId,placement:item.placement as 'floating'|'docked'|'folded',frame:item.frame}]:[]));
+  },[ws,projectSessionId,projectReadOnly,workspaceCacheKey,editors.windows]);
   useEffect(()=>{
     if(!previewReading||previewReading.viewScope===viewScopeId)return;
     lookupOrigin.current=undefined;
@@ -4858,7 +4876,7 @@ function App(){
     return <WritingDialog key={item.id} item={item} slot={editors.floating.indexOf(item)} count={editors.floating.length} session={writing} stale={stale} blocked={!!writingBlocked} canCreate={canCreate}
       visible={item.placement==='modal'||item.placement==='floating'||item===visibleDock}
       level={item.id===editors.stack.at(-1)?38:Math.min(37,22+editors.stack.indexOf(item.id))}
-      onRaise={()=>editors.raise(item.id)} onPlace={where=>editors.place(item.id,where)}
+      onRaise={()=>editors.raise(item.id)} onPlace={where=>editors.place(item.id,where)} onFrame={frame=>editors.patch(item.id,{frame})}
       onDirty={dirty=>editors.patch(item.id,{dirty,session:writing})}
       onInputChange={()=>{draftClock.current++;}}
       properties={type?(values,change,prefix)=>type.fields.map(field=>
