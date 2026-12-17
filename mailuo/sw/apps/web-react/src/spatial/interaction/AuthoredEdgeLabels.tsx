@@ -97,11 +97,10 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(label.opacity<=0)continue;
         projected.fromArray(label.position).project(camera);
         if(!label.persistent&&(projected.z< -1||projected.z>1))continue;
-        if(label.persistent&&!label.relationSelected){
-          const frame=runtime.frames.get(label.endpointRenderIds[0]!);
-          if(frame&&frame.opacity<.35)continue;
-          if(active&&records.get(label.endpointRenderIds[1]!)?.layerId!==active)continue;
-        }
+        // Selecting a node dims unrelated hubs in this same layer. Dimming
+        // is not a visibility change. Use the display's layer, even when a
+        // participant is drawn on a different layer.
+        if(label.persistent&&!label.relationSelected&&active&&label.layerId&&label.layerId!==active)continue;
         if(!measured){
           width=root.clientWidth;height=root.clientHeight;measured=true;
         }

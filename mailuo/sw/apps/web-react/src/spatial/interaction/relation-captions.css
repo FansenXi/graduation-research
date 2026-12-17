@@ -17,6 +17,7 @@
 }
 [data-authored-edge-labels] button[data-relation-caption] { pointer-events: auto; cursor: pointer; }
 [data-authored-edge-labels] [data-relation-caption]:is(:hover,:focus-visible,[aria-pressed=true]) {
+  opacity: 1 !important;
   border-color: #9edcf7;
   color: #fff;
   background: #1c4155;

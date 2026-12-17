@@ -1876,7 +1876,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       focusedSelection={!capture&&readingScope==='focus'&&!!props.selectedRelationId}
       onSelectRole={roleSelection}
       onSelectTitle={capture||props.projectionPending||props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}
-      activeLayerId={stableLayout?null:readingLayerId??props.focusLayerId}
+      activeLayerId={readingScope==='all'?null:readingLayerId??props.focusLayerId}
       selectedNodeRenderIds={capture?undefined:props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}

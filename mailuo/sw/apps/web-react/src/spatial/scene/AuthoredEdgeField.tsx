@@ -43,6 +43,7 @@ export interface AuthoredEdgeLabel {
   /** A local role preview does not select or highlight the underlying relation. */
   focusRole?:boolean;
   persistent?:boolean;
+  layerId?:string;
   displayId?:string;
   captionScope:'relation'|'branch';
   /** Present only when the layout produced this caption position. */
@@ -367,6 +368,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             state.labels.push({renderId:edge.renderId,text:label,opacity,
               position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,persistent:!!style.semanticTitle,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
+              ...('layerId' in edge&&typeof edge.layerId==='string'?{layerId:edge.layerId}:{}),
               captionScope:style.semanticTitle?'relation':showRoles?'branch':style.captionScope??'branch',
               ...(layoutPlacement?{layoutPlacement:{t:labelT,side:layoutPlacement.side}}:{})});
           }
