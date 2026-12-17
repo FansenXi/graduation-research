@@ -36,6 +36,8 @@ import {HistoryReadBeforePublishError,createNodeWorkspaceHistoryStore} from './w
 import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
+import {relationContext} from './project-client/relation-context.mjs';
+import {planChangeSet,changeSummary} from './project-change-set.mjs';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
 import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,automaticLayerConfirmation,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
 import {inspectAuthoredLayerGeometry,prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
@@ -253,6 +255,7 @@ async function preparePreview(api,current,requestId,action){
   // Keep the digest even if GC discards both objects. Replanning against a
   // different baseline with the same revision would silently apply stale edits.
   await bindPreviewBaseline(api,current,action,prepared);
+  return prepared.changes;
 }
 
 function resolveParticipantReview(current,preview,resolutions){
@@ -890,6 +893,39 @@ export class LocalProjectAuthority {
     // Keep a completion barrier, never the last response (possibly a full export).
     session.queue = next.then(() => {}, () => {});
     return next;
+  }
+
+  async relationContext(sessionId,clientId,query){
+    const {revision,readOnly,workspace}=await this.snapshot(sessionId,clientId);
+    return {revision,readOnly,...relationContext(workspace,query)};
+  }
+
+  async previewChangeSet(sessionId,clientId,input){
+    const {expectedRevision,requestId,operations}=clone(input);
+    requireJsonValue(operations,'change set');
+    const {session,api}=await this.#client(sessionId,clientId);
+    return this.#enqueue(session,async()=>{
+      if(session.readOnly)throw Error('项目包含尚未验证的资源，当前为只读');
+      const current=await api.loadWorkspaceSession(session.manifest.projectId);
+      if(current.revision!==expectedRevision)throw Error('工作区已变化，请重新预览');
+      const action=planChangeSet(current.workspace,operations);
+      requireAction(action);
+      const changes=changeSummary(await preparePreview(api,current,requestId,action));
+      const previewId=randomUUID();
+      // The token identifies one private action. Confirmation never takes a
+      // second editable payload, even after reconnecting to replay a receipt.
+      registerPreview(session,previewId,{kind:'change-set',clientId,revision:expectedRevision,
+        requestId,intent:{previewId},action,canCommit:true});
+      return {revision:expectedRevision,previewId,changes:clone(changes)};
+    });
+  }
+
+  async commitChangeSet(sessionId,clientId,input,replyFormat){
+    if(Object.keys(input).some(key=>!['expectedRevision','requestId','previewId'].includes(key))||typeof input.previewId!=='string')
+      throw Error('确认操作只接受修订、请求 ID 和预览 ID。');
+    const {workspace,workspaceDelta,...result}=await this.#commitPlanned(sessionId,clientId,
+      {...input,intent:{previewId:input.previewId}},'change-set',replyFormat);
+    return result;
   }
 
   async preview(sessionId, clientId, input) {

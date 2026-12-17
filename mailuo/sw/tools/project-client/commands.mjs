@@ -1,4 +1,5 @@
 import {z} from 'zod/v4';
+import {changeOperations,nodeAddition,relationAddition} from './change-schema.mjs';
 import {planKinds} from '../project-operation-routes.mjs';
 
 const id = z.string().uuid();
@@ -13,7 +14,6 @@ const post = (http, input, route, body) => http(sessionPath(input, route), {meth
 
 const identity = z.string().regex(/\S/);
 const newId = z.string().regex(/^(?!__proto__$)[\s\S]*\S[\s\S]*$/);
-const layerId = identity.describe('已有图层 ID，见 project_layer_targets 的 views[].layers[].id。');
 const displayId = identity.describe('同一视图中的具体节点显示 ID，见 project_layer_targets 的 views[].nodeDisplays[].id，也可引用本批较早创建的显示。');
 const layerEditExample = [
   {type:'node-display.add', id:'letter-overview', layerId:'overview', recordId:'letter'},
@@ -25,24 +25,7 @@ const layerEditExample = [
   {type:'layer-transition.add', id:'letter-route', upperNodeDisplayId:'letter-overview', lowerNodeDisplayId:'letter-detail'},
 ];
 const layerOperations = z.array(z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('node-display.add'),
-    id: newId.describe('本次新建的节点显示 ID，由调用者给出，在此视图内的节点显示中唯一。'),
-    layerId,
-    recordId: identity.describe('已有共享对象的 ID，见 project_layer_targets 的 records[].id；可用 nodeDisplays[].recordId 核对已有显示的对象。'),
-    position: z.strictObject({x:z.number(), y:z.number()}).optional().describe('可选固定位置，有限数字 x/y。省略则自动布局。'),
-  }),
-  z.strictObject({
-    type: z.literal('relation-display.add'),
-    id: newId.describe('本次新建的关系显示 ID，由调用者给出，在此视图内的关系显示中唯一。'),
-    layerId,
-    relationId: identity.describe('已有实体关系的 ID，见 project_layer_targets 的 relations[].id。'),
-    branches: z.array(z.strictObject({
-      id: identity.describe('关系分支 ID，由调用者给出，在这一处关系显示内唯一。'),
-      role: identity.describe('对应实体关系 roles 对象的键。所选节点显示的 recordId 必须在这一角色的参与者列表中。'),
-      nodeDisplayId: displayId,
-    })).min(1).describe('要呈现的角色及端点。仅展示部分角色时只列对应的分支，实体关系的完整参与者保持原样。'),
-  }).describe('层内历史关系显示：每个分支节点显示必须与 layerId 属于同一图层，参与者身份由实体关系角色决定。'),
+  nodeAddition, relationAddition,
   z.strictObject({
     type: z.literal('layer-transition.add'),
     id: newId.describe('本次新建的跨层导航映射 ID，由调用者给出，在此视图内的层间对应中唯一。'),
@@ -99,6 +82,15 @@ export const commands = {
   }),
   revision: descriptor('仅读取会话的当前修订，用于核对显示内容是否过期。', connection,
     (http, input) => http(sessionPath(input, 'revision'), {clientId: input.clientId})),
+  relation_context: descriptor('按一条关系或一条记录的 ID 查项目当前修订。返回各项语义、角色、参与者、类型定义、各图显示、已知直接引用及证据。relationId 和 recordId 只传一个。', {
+    ...connection, relationId:identity.optional(), recordId:identity.optional(),
+  }, (http, {sessionId,clientId,...query}) => post(http,{sessionId,clientId},'relation-context',query)),
+  change_preview: descriptor('预览一组改稿操作，不写入项目。先查 project_relation_context 和 project_layer_targets。核对返回的实际变更后用 project_change_commit。每位客户端仅保留本类最新预览。', {
+    ...connection, ...version, operations:changeOperations,
+  }, (http, {sessionId,clientId,...request}) => post(http,{sessionId,clientId},'preview-change-set',request)),
+  change_commit: descriptor('一次提交 project_change_preview 已核对的完整预览。传同一客户端、修订、请求 ID 和 previewId。回复丢失时原样重试。过期时重读并重新预览。', {
+    ...connection, ...version, previewId:id,
+  }, (http, {sessionId,clientId,...request}) => post(http,{sessionId,clientId},'commit-change-set',request)),
   preview: actionCommand('preview'),
   commit: actionCommand('commit'),
   layer_edit: descriptor(layerEditDescription, {

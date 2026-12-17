@@ -26,6 +26,7 @@ const receiptAliases = {copy:'copy-selection-intent',cut:'cut-paste-intent',part
 export const plannedReceiptKinds = Object.freeze({
   ...Object.fromEntries(planKinds.map(kind=>[kind,receiptAliases[kind]??`${kind}-intent`])),
   canvas:'canvas-link-intent',
+  'change-set':'change-set-intent',
 });
 export const projectPostOperations = Object.freeze({
   preview: 'preview',
@@ -35,6 +36,9 @@ export const projectPostOperations = Object.freeze({
   'preview-view-action': 'previewViewAction',
   'preview-initial-layer': 'previewInitialLayer',
   'schema-impact': 'schemaImpact',
+  'relation-context':'relationContext',
+  'preview-change-set':'previewChangeSet',
+  'commit-change-set':'commitChangeSet',
   'relation-candidates': 'relationCandidates',
   ...Object.fromEntries(Object.entries(plans).flatMap(([kind, method]) => [
     ['preview-' + kind, 'preview' + method], ['commit-' + kind, 'commit' + method],
