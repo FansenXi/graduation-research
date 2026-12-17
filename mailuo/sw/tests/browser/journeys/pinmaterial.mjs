@@ -105,4 +105,24 @@ export async function run(ctx){
     assert.match(await mentions.innerText(),/上午六点，桥西有白鹭三只/);
     assert.deepEqual(await save('重开观鸟路线'),stored);
   });
+  await step('鼠标查阅引文后回车直接建同级，原有主题保持方位',async()=>{
+    await select(site);
+    const disclosure=panel.getByText('记录引文 · 1',{exact:true}).first();
+    await disclosure.click();
+    await page.keyboard.press('Enter');
+    const field=page.getByRole('textbox',{name:'主题名称'});
+    await field.waitFor();
+    const side=async()=>Math.sign((await center('近郊树林'))[0]-(await center('观鸟路线'))[0]);
+    const original=await side();assert.notEqual(original,0);
+    await field.fill('南湖浅滩');await field.press('Enter');await field.waitFor({state:'hidden'});
+    await heading('南湖浅滩').waitFor();await settle(page);
+    assert.equal(await side(),original);
+    const added=await save('增补地点');
+    assert.equal(added.records.length,7);
+    assert.deepEqual(added.citations,stored.citations);
+    await button('撤销').click();
+    await count(6);await settle(page);
+    assert.deepEqual(await save('撤销增补地点'),stored);
+    assert.equal(await side(),original);
+  });
 }

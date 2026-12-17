@@ -1297,10 +1297,10 @@ function App(){
     [!!previewReading,availableViews,wsSnapshot,selected]);
   const viewScopeId=ws?workspaceViewScope(workspaceCacheKey,projectSessionId,ws):undefined;
   useEffect(()=>{
-    if(!ws||!projectSessionId||projectReadOnly||restoredPinsSession.current!==projectSessionId||workspaceCacheKey!==`remote:${projectSessionId}`)return;
+    if(!projectSessionId||projectReadOnly||restoredPinsSession.current!==projectSessionId||workspaceCacheKey!==`remote:${projectSessionId}`)return;
     writePinnedWindows(projectSessionId,editors.pinned.flatMap(item=>item.session.parentId?
       [{viewId:item.session.viewId,displayId:item.session.parentId,placement:item.placement as 'floating'|'docked'|'folded',frame:item.frame}]:[]));
-  },[ws,projectSessionId,projectReadOnly,workspaceCacheKey,editors.windows]);
+  },[projectSessionId,projectReadOnly,workspaceCacheKey,editors.windows]);
   useEffect(()=>{
     if(!previewReading||previewReading.viewScope===viewScopeId)return;
     lookupOrigin.current=undefined;
