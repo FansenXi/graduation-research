@@ -1,3 +1,4 @@
+import {useIllustration} from './useIllustration';
 import {publishCanvasFrame} from '../canvas-frames';
 import './drag-target.css';
 import {dragProjector} from '../drag-preview.js';
@@ -141,6 +142,7 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
 }
 
 interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'preparingFirstRecord'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
+  captureIllustration?:(()=>void)|undefined;
   // DOM overlays read these inputs when the next frame is published.
   roleSelectionEnabled:boolean;
   labelFocusIds?:ReadonlySet<string>;
@@ -191,6 +193,7 @@ function SceneBridge(props:SceneBridgeProps){
     if(props.dormant||!onFrame(dt,props.adapter))return;
     const continuous=state.frameloop==='always'||(!!props.readingContext&&props.runtime.continuing);
     props.runtime.overlays.render(performance.now(),continuous);
+    props.captureIllustration?.();
   },-800);
   return <GraphScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
     runtime={props.runtime}
@@ -1629,12 +1632,21 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleToggleDebug=useCallback(()=>setDebugOpen(previous=>!previous),[]);
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
+  const {capture,request:requestIllustration}=useIllustration();
   const handle=useMemo<SpatialHandle>(()=>({
     capturePng:()=>{
       const host=containerRef.current,gl=glRef.current,scene=renderSceneRef.current;
       if(!host||!gl||!scene||propsRef.current.projectionPending||(!readyRef.current&&!propsRef.current.dormant)||gl.getContext().isContextLost())
         return Promise.reject(Error('画布尚未准备好'));
-      return captureCanvasPng(host,gl.domElement,()=>gl.render(scene.scene,scene.camera));
+      const adapter=adapterRef.current;
+      const copy=()=>{
+        if(host!==containerRef.current||gl!==glRef.current||adapter!==adapterRef.current||propsRef.current.projectionPending)
+          throw Error('画布已变化，请重新导出');
+        return captureCanvasPng(host,gl.domElement,()=>gl.render(scene.scene,scene.camera));
+      };
+      // A topic diagram should read the same when exported from an active
+      // authoring selection. Layered reading keeps its authored focus cues.
+      return adapter?.projection.nodes.some(node=>node.topic)?requestIllustration(copy):copy();
     },
     hasDisplayFrame:renderId=>{
       const scene=adapterRef.current,instance=runtimeRef.current;
@@ -1690,7 +1702,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     snapshot:handleSnapshot,
     screenAnchorForDisplay:handleScreenAnchorForDisplay,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[applyViewOffset,handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
+  }),[requestIllustration,applyViewOffset,handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;
@@ -1796,26 +1808,26 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<CommittedScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
-          selectedRelationId={props.selectedRelationId}
-          selectedRelationRenderId={props.selectedRelationRenderId}
+        {rig&&<CommittedScene captureIllustration={capture?.paint} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
+          selectedRelationId={capture?undefined:props.selectedRelationId}
+          selectedRelationRenderId={capture?undefined:props.selectedRelationRenderId}
           roleSelectionEnabled={!!roleSelection}
-          labelFocusIds={props.focusContextRenderIds}
+          labelFocusIds={capture?undefined:props.focusContextRenderIds}
           level={props.level}
           semanticZoom={props.semanticZoom}
           runtime={runtime}
           rig={rig}
           adapter={adapter}
-          selectedNodeRenderId={props.selectedNodeRenderId}
-          selectedNodeRenderIds={props.selectedNodeRenderIds}
-          searchMatchRenderIds={props.searchMatchRenderIds}
+          selectedNodeRenderId={capture?null:props.selectedNodeRenderId}
+          selectedNodeRenderIds={capture?undefined:props.selectedNodeRenderIds}
+          searchMatchRenderIds={capture?undefined:props.searchMatchRenderIds}
           readingContext={props.readingContext}
           authoredEdgeRef={authoredEdgeRef}
           quality={quality}
           motion={storeMotion}
           reducedMotion={reducedMotion}
-          selectedId={props.selectedId}
-          hoveredRenderId={hoveredRenderId}
+          selectedId={capture?null:props.selectedId}
+          hoveredRenderId={capture?null:hoveredRenderId}
           viewOffset={sceneViewOffset}
           onFrame={onFrame}
           onFrameStats={handleFrameStats}
@@ -1836,11 +1848,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       runtime={runtime}
       motion={storeMotion}
       quality={quality}
-      selectedId={props.selectedId}
-      selectedNodeRenderId={props.selectedNodeRenderId}
-      focusContextRenderIds={props.focusContextRenderIds}
+      selectedId={capture?null:props.selectedId}
+      selectedNodeRenderId={capture?null:props.selectedNodeRenderId}
+      focusContextRenderIds={capture?undefined:props.focusContextRenderIds}
       readingContext={props.readingContext}
-      hoveredRenderId={hoveredRenderId}
+      hoveredRenderId={capture?null:hoveredRenderId}
       reducedMotion={reducedMotion}
       screenPositions={screenPositionsRef}
       draggedTitle={props.nodeDrag?draggedTitle:undefined}
@@ -1848,13 +1860,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     />
 
     {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
-      focusedSelection={readingScope==='focus'&&!!props.selectedRelationId}
+      focusedSelection={!capture&&readingScope==='focus'&&!!props.selectedRelationId}
       onSelectRole={roleSelection}
-      selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
+      selectedNodeRenderIds={capture?undefined:props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}
       runtime={runtime} camera={cameraInstance} screenPositions={screenPositionsRef}
-      focusLayerId={stableLayout&&readingScope!=='overhead'?null:readingLayerId??props.focusLayerId} selectedRelationId={props.selectedRelationId}
+      focusLayerId={stableLayout&&readingScope!=='overhead'?null:readingLayerId??props.focusLayerId} selectedRelationId={capture?undefined:props.selectedRelationId}
       hoveredHub={hoveredHub} onSelect={props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}/>}
 
     {showCanvas&&<SpatialHud
