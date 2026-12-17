@@ -166,10 +166,10 @@ await runReader(async({page,button,label,panel,frames,step,marker,press,down,zoo
   assert.ok(await button('向下读').isDisabled(),'末层仍能向下');
   await pair('edition');
   await marker('other-book',otherBook);
-  await press('back-edition','向上读','先返回刚才选中的初版');
-  await press('back-halley','向上读','返回滚动前的哈雷');
+  await press('back-edition','沿来路返回','先返回刚才选中的初版');
+  await press('back-halley','沿来路返回','返回滚动前的哈雷');
   await down('edition-again',edition);
-  await press('up-halley','向上读','从初版沿来路回到哈雷');
+  await press('up-halley','沿来路返回','从初版沿来路回到哈雷');
 
   // Select a different topic from the full pyramid, preserve this selection
   // when moving overhead and use the real inspector to choose a second route.
@@ -186,7 +186,7 @@ await runReader(async({page,button,label,panel,frames,step,marker,press,down,zoo
   await step('leave-optics',['move','移开鼠标，恢复勘误信'],()=>page.mouse.move(4,4));
   await step('choose-optics',['button','选择光学书信',optics],()=>opticalLetter.click());
   await press('optics','详情','收起详情，继续读书信');
-  await press('back-newton','向上读','返回牛顿');
+  await press('back-newton','沿来路返回','返回牛顿');
   assert.equal(await button('详情').getAttribute('aria-expanded'),'false','同视图返回时不应重新打开刚收起的详情');
   await press('pyramid-newton',pyramid,'回看白光与牛顿之间的完整路线');
 

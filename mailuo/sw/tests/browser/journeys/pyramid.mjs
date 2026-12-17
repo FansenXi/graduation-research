@@ -137,12 +137,12 @@ export async function run(context){
     await selected(comets,52);
     await participants(await measure(comets,{compare:book}),comets,[halley]);
   });
-  await step('向上读，先回到同层的《原理》初版',async()=>{
-    await button('向上读').click();await selected(edition,52);
+  await step('沿来路返回，先回到同层的《原理》初版',async()=>{
+    await button('沿来路返回').click();await selected(edition,52);
     await measure('回到初版',{compare:book});
   });
-  await step('再向上读，恢复进入著作层前的哈雷',async()=>{
-    await button('向上读').click();await selected(halley,52);
+  await step('再沿来路返回，恢复进入著作层前的哈雷',async()=>{
+    await button('沿来路返回').click();await selected(halley,52);
     await measure('返回哈雷',{compare:departure});
   });
   await step('适配视图，四层仍展开且保留选择',async()=>{
@@ -157,14 +157,14 @@ export async function run(context){
     down=await measure('向下读');
     assert.ok(down.bands[3].span>fit.bands[3].span,'明确向下读应当拉近著作层');
   });
-  await step('点向上读，回到人物层的哈雷',async()=>{
-    await button('向上读').click();await selected(halley,52);
-    await measure('向上读',{compare:fit});
+  await step('点沿来路返回，回到人物层的哈雷',async()=>{
+    await button('沿来路返回').click();await selected(halley,52);
+    await measure('沿来路返回',{compare:fit});
   });
   await step('再次下探到同一初版，再沿来路回到刚才适配过的镜头',async()=>{
     await button('向下读').click();await selected(edition,52);
     await measure('再次下探',{compare:down});
-    await button('向上读').click();await selected(halley,52);
+    await button('沿来路返回').click();await selected(halley,52);
     await measure('再次上行',{compare:fit});
   });
   await step('返回编辑，核对原始图层和撤销状态',async()=>{

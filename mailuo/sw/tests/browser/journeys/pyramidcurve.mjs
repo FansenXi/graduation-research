@@ -59,6 +59,6 @@ export async function run(context){
   await step('从阅读路线前往初版，按返回恢复引力',async()=>{
     await button('前往 著作、书信与手稿 · '+edition,page.getByRole('region',{name:'阅读路线'})).click();
     await heading(edition).waitFor();await page.waitForTimeout(1050);
-    await button('向上读').click();await heading(gravity).waitFor();await page.waitForTimeout(1050);
+    await button('沿来路返回').click();await heading(gravity).waitFor();await page.waitForTimeout(1050);
   });
 }

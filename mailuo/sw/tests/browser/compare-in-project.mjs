@@ -66,7 +66,7 @@ export async function compareInProject({page,step,button,openProject,dir},exampl
       assert.ok(await down.isDisabled());
     });
     await step('返回上层的原位置',async()=>{
-      await button('向上读').click();await wait();await location(layers[0]);
+      await button('沿来路返回').click();await wait();await location(layers[0]);
     });
   }else{
     await step('返回编辑，保留多语义关系',async()=>{

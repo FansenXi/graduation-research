@@ -74,8 +74,8 @@ export async function run(ctx){
     await button('向下读').click();focus(await frame('勘误表'),2,child);
     assert.ok(await button('向下读').isDisabled());
   });
-  await step('向上读回到刚才的复校节点',async()=>{
-    await button('向上读').click();focus(await frame('返回'),1,previous);
+  await step('沿来路返回回到刚才的复校节点',async()=>{
+    await button('沿来路返回').click();focus(await frame('返回'),1,previous);
   });
   await step('切回逐层展开，确认选择没有丢失',async()=>{
     await button('逐层展开').click();

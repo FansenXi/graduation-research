@@ -65,7 +65,7 @@ export async function run({page,step,button,openProject}){
     await button('前往 小事件 · 1705 年预言彗星回归',routes).click();
     await heading('1705 年预言彗星回归').waitFor();
     await page.waitForTimeout(1200);
-    assert.ok(await button('向上读').isEnabled());
+    assert.ok(await button('沿来路返回').isEnabled());
   });
   assert.deepEqual(issues,[]);
 }

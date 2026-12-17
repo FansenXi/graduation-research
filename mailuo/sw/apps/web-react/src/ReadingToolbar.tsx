@@ -68,13 +68,13 @@ export function ReadingStep({direction,destination,disabled,onHighlight,onTravel
   onTravel:()=>void;
 }){
   const inward=direction==='enter';
-  const action=inward?'向下读':'向上读';
+  const action=inward?'向下读':'沿来路返回';
   const preview=()=>{if(!disabled)onHighlight(destination?.renderId);};
   const leave=()=>onHighlight(undefined);
   return <button type="button" disabled={disabled} className="reading-step"
     aria-label={action} aria-description={destination?.label} title={destination?.label}
     onPointerEnter={preview} onPointerLeave={leave} onFocus={preview} onBlur={leave} onClick={onTravel}>
-    <span aria-hidden="true">{inward?'↓':'↑'}</span>{action}
+    <span aria-hidden="true">{inward?'↓':'↩'}</span>{inward?action:'返回'}
     {destination&&<Target destination={destination}/>}
   </button>;
 }

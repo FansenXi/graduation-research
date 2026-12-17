@@ -10,7 +10,7 @@ export async function checkWheel(context,mode){
   const {main,heading,selected,count,center,click}=readingMap(context);
   const zoomedCount=n=>viewportCount(page,n);
   const edition='《原理》1687 初版',comets='《彗星概要》1705';
-  const back=button(mode==='逐层展开'?'向上读':'返回上一视点');
+  const back=button(mode==='逐层展开'?'沿来路返回':'返回上一视点');
   const zoom=async()=>Number(await page.getByLabel('相机距离',{exact:true}).inputValue());
   async function wheel(from,to,delta){
     await page.mouse.move(...await center(from));

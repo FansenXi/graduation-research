@@ -32,7 +32,7 @@ export async function run(context){
     if(!await heading(gravity).isVisible())problems.push('关闭比较后一次轻滚误入其他层');
   });
   await step('进入聚焦，在引力上核对十个节点',async()=>{
-    if(!await heading(gravity).isVisible())await button('向上读').click();
+    if(!await heading(gravity).isVisible())await button('沿来路返回').click();
     await heading(gravity).waitFor();await fullTitle(gravity,'selected');
     assert.ok(await viewportCount(page,52)<52);
     await button('聚焦').click();await selected(gravity,10);

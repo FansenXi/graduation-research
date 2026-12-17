@@ -42,20 +42,20 @@ export async function run({page,step,button,openProject}){
     assert.equal(await selected.isVisible(),false);
     assert.equal(await main.locator('.spatial-label[data-selected="true"]').count(),0);
     await page.getByRole('button',{name:'逐层展开',pressed:true,exact:true}).waitFor();
-    assert.ok(await button('向上读').isEnabled());
-    assert.ok((await button('向上读').getAttribute('title')).includes(gravity));
-    const from=await button('向上读').innerText();
+    assert.ok(await button('沿来路返回').isEnabled());
+    assert.ok((await button('沿来路返回').getAttribute('title')).includes(gravity));
+    const from=await button('沿来路返回').innerText();
     assert.ok(from.includes(firstName)&&from.includes(gravity),'跨视图的返回目标不应只显示在悬浮提示中');
     for(const name of [firstName,gravity]){
-      const target=button('向上读').getByText(name,{exact:true});
+      const target=button('沿来路返回').getByText(name,{exact:true});
       const visible=await target.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1);
       assert.ok(visible,'本次跨视图目的地应显示完整名称 '+name);
     }
     assert.equal(await button('返回上一视点').count(),0);
   }
   await step('换到没有引力记录的视图，仍在预览且不误选其他记录',switchWithoutRecord);
-  await step('向上读，恢复全图与引力记录',async()=>{
-    await button('向上读').click();
+  await step('沿来路返回，恢复全图与引力记录',async()=>{
+    await button('沿来路返回').click();
     await count(52);
     assert.equal(await view.inputValue(),first);
     await page.getByRole('button',{name:'全图',pressed:true,exact:true}).waitFor();

@@ -179,15 +179,15 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
   await label(otherBook).and(page.locator('[data-hovered="true"]')).waitFor();
   await step('other-book',['click','点选'+otherBook,adjacent.x,adjacent.y],
     ()=>page.mouse.click(adjacent.x,adjacent.y));
-  await press('back-edition','向上读','先返回刚才选中的初版');
-  await press('back-halley','向上读','换书后返回人物层');
+  await press('back-edition','沿来路返回','先返回刚才选中的初版');
+  await press('back-halley','沿来路返回','换书后返回人物层');
 
   await marker('white',white);
   await down('prism',prism);
   await down('newton',newton);
   await step('hover-step',['hover','悬停向下读，辨认默认去向','向下读'],()=>button('向下读').hover());
   await down('errata',errata);
-  await press('back-newton','向上读','回到牛顿，找另一份光学材料');
+  await press('back-newton','沿来路返回','回到牛顿，找另一份光学材料');
   await point('hover-optics',optics,true);
   async function follow(key,layer,target){
     await press(key+'-routes','详情','查看当前节点的层间去向');
