@@ -76,12 +76,14 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
     const style=edgeLayoutLabel(styles,edge.displayId,edge.branchId);
     if(!style)continue;
     const relation=snapshot.relations.get(edge.relationId);
-    // The canvas replaces multiple captions with one display-level count, anchored at its hub.
-    if((relation?.mailuoSemantics?.items.length??0)>1)continue;
+
     const semantic=edge.semanticId?relation?.mailuoSemantics?.items.find(item=>item.id===edge.semanticId):undefined;
     const type=schema?.relationTypes.find(item=>item.id===(semantic?.relationTypeId??relation?.typeId));
-    const text=[style.name,style.roleLabels?roleLabel(edge.role,type?.roles[edge.role]?.label):undefined].filter(Boolean).join(' · ');
-    if(text)edges.set(edge.renderId,{text,width:width(text,11,180,6),height:16,scope:style.name&&!style.roleLabels?'relation':'branch'});
+    const items=relation?.mailuoSemantics?.items;
+    const title=type&&!type.id.startsWith('relation.default.')?type.label:undefined;
+    const text=items&&items.length>1?`${schema?.relationTypes.find(t=>t.id===items[0]?.relationTypeId)?.label??items[0]?.relationTypeId} · ${items.length} 条语义`:
+      title||[style.name,style.roleLabels?roleLabel(edge.role,type?.roles[edge.role]?.label):undefined].filter(Boolean).join(' · ');
+    if(text)edges.set(edge.renderId,{text,width:width(text,11,180,6),height:16,scope:title||items&&items.length>1||style.name&&!style.roleLabels?'relation':'branch'});
   }
   return {nodes,edges};
 }

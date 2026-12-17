@@ -13,6 +13,7 @@ export type SemanticDraft={
   seed?:RelationEntity;
   remove?:boolean;
   pair?:[string,string];
+  replacePlaceholder?:boolean;
 };
 
 export function RelationChoiceDialog({title,children}:{title:string;children:ReactNode}){
@@ -44,7 +45,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const options=disambiguateOptions(choices.map(({type})=>({id:type.id,label:type.label||type.id,
     context:Object.entries(type.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')})));
   const initial=item?.relationTypeId??seed?.typeId??'';
-  const [typeId,setTypeId]=useState(initial);
+  const [typeId,setTypeId]=useState(initial||newId);
   const [inputs,setInputs]=useState<Record<string,Record<string,string>>>({});
   const [directions,setDirections]=useState<Record<string,number>>({});
   const [activity]=useState(createEditActivity),[error,setError]=useState('');
@@ -54,7 +55,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const choice=publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
   const type=choice?.type;
   const original=item??(seed?.typeId===typeId?seed:undefined);
-  const index=directions[typeId]??initialRoleIndex(choice?.assignments??[],original?.roles);
+  const index=directions[typeId]??(publish?0:initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
   const title=remove?'移除语义':item?'编辑语义':'添加语义';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
@@ -86,7 +87,9 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       const fields=parseFields(type.fields,inputs[typeId]??{},original?.fields??defaults);
       const missing=type.fields.filter(f=>f.required&&(fields[f.id]===undefined||fields[f.id]===''||fields[f.id]===null));
       if(missing.length)throw Error('请填写'+missing.map(f=>f.label||f.id).join('、')+'。');
-      await onSave(semanticValue(type,roles,fields,item),publish?type:undefined);
+      const value=semanticValue(type,roles,fields,item);
+      if(draft.replacePlaceholder)value.id=`legacy-relation:${relation.id}`;
+      await onSave(value,publish?type:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
@@ -111,13 +114,13 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
         </select></label>
         {publish&&<section className="semantic-type">
           <label className="field">类型名称<input ref={titleField} aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
-          <div>
+          <details><summary>自定义角色名称</summary><div>
             <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
-          </div>
+          </div></details>
         </section>}
         {typeId&&!type&&<p role="alert">当前类型不适用于这两个节点。</p>}
-        {choice&&<label className="field">角色分配<select aria-label="角色分配" value={index} disabled={choice.assignments.length===1&&index===0}
+        {choice&&!publish&&<label className="field">角色分配<select aria-label="角色分配" value={index} disabled={choice.assignments.length===1&&index===0}
           onChange={e=>{setDirections({...directions,[typeId]:Number(e.target.value)});setError('');}}>
           {index===-1&&<option value={-1} disabled>选择角色分配</option>}
           {choice.assignments.map((assignment,i)=><option key={i} value={i}>{roleText(assignment)}</option>)}

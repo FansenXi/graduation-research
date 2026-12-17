@@ -2393,8 +2393,8 @@ function App(){
         inspected?.status!=='authored'||!inspected.config.nodeDisplays.some(candidate=>candidate.id===canvasLinkStart.nodeDisplayId&&candidate.entityId===canvasLinkStart.recordId))){
         setCanvasLinkStart(undefined);setNotice('原起点已变化，请重新选择。');return;
       }
-      if(canvasLinkStart?.nodeDisplayId===node.id){
-        resetCanvasLink(false);return;
+      if(canvasLinkStart?.recordId===id){
+        setNotice('请选择另一个节点作为终点。');return;
       }
       if(!canvasLinkStart||canvasLinkStart.recordId===id){
         invalidateRelationChoice();setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);
@@ -2588,6 +2588,10 @@ function App(){
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成。');
     writingWorkspace.current=true;setCanvasCommitPending(true);
     try{const result=await projectService.commitCanvasLink(preview);setWs(result.workspace);
+      if(selection.kind==='new'){
+        const added=[...result.workspace.editor.snapshot.relations.values()].filter(r=>!current.editor.snapshot.relations.has(r.id));
+        if(added.length===1)setSemanticDraft({workspace:result.workspace,relation:added[0]!,pair:[pending.sourceRecordId,pending.targetRecordId],replacePlaceholder:true});
+      }
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
     finally{writingWorkspace.current=false;setCanvasCommitPending(false);}
     if(pending.generation===relationChoiceGeneration.current){setCanvasTypeChoice(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setNotice(canvasRelationNotice(current,pending.sourceDisplayId,pending.targetDisplayId,false));}
@@ -2624,7 +2628,7 @@ function App(){
     if(selected&&!current.editor.schema.getRelationType(selected)){
       setCanvasTypeChoice({pending,selection:null,error:'项目原来的默认关系类型已不存在，请明确选择类型。'});return;
     }
-    const selection=selected?{kind:'type' as const,id:selected}:current.editor.schema.toJSON().relationTypes.length===0?{kind:'new' as const}:null;
+    const selection=selected?{kind:'type' as const,id:selected}:{kind:'new' as const};
     setCanvasTypeChoice({pending,selection});
     if(selection)await runCanvasTyped(pending,selection,'verified' in targetRead?targetRead.verified:undefined);
   }
@@ -5360,7 +5364,11 @@ function App(){
         <button type="button" aria-pressed={canvasMoveMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasMoveMode)changeMode('explore',false,()=>setCanvasMoveMode(true));}}>移动</button>
         <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
-          onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
+          onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>{setCanvasLinkMode(true);
+            const chosen=canvasSelectionRef.current;
+            if(chosen.length===1&&chosen[0]?.nodeDisplayId&&ws){const node=chosen[0];
+              setCanvasLinkStart({session:draftSession,viewId:ws.view.id,recordId:node.recordId,nodeDisplayId:node.nodeDisplayId!,name:referenceRecordNames.get(node.recordId)??'未命名节点'});}
+          });}}>连线</button>
       </div>}
 {!previewReadingPlan&&authoredConfig.layers.length>1&&<button type="button" title="全图预览"
           disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}

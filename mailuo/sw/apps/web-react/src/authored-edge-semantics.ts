@@ -26,11 +26,17 @@ export interface SemanticGeometry {
 export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>,
   relations:readonly RelationEntity[],typeName?:(typeId:string)=>string):SemanticGeometry|undefined{
   const multiple=new Map(relations.filter(r=>(r.mailuoSemantics?.items.length??0)>1).map(r=>[r.id,r.mailuoSemantics!.items]));
-  if(!multiple.size)return;
+  const byId=new Map(relations.map(relation=>[relation.id,relation]));
   const groups=new Map<string,Map<string,AuthoredSpatialEdge[]>>();
   const result:SemanticGeometry={edges:[],displays:new Map(),bySegment:new Map(),styles:new Map(styles)};
   for(const edge of edges){
-    if(!multiple.has(edge.relationId)||!('branchId' in edge)){result.edges.push(edge);continue;}
+    if(!multiple.has(edge.relationId)||!('branchId' in edge)){
+      const relation=byId.get(edge.relationId),style=styles.get(edge.renderId);
+      const typeId=relation?.mailuoSemantics?.items[0]?.relationTypeId??relation?.typeId;
+      const title=typeId&&!typeId.startsWith('relation.default.')?typeName?.(typeId):undefined;
+      if(style&&title)result.styles.set(edge.renderId,{...style,roleLabel:title,selectionRoleLabel:title,captionScope:'relation'});
+      result.edges.push(edge);continue;
+    }
     const [hub,endpoint]=edge.endpointRenderIds;
     const members=groups.get(hub)??new Map<string,AuthoredSpatialEdge[]>();
     const list=members.get(endpoint)??[];
@@ -60,6 +66,8 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
         pattern:lineStyles.every(s=>s.pattern===style.pattern)?style.pattern:'solid',
         widthPx:Math.max(...lineStyles.map(s=>s.widthPx)),
         opacity:Math.max(...lineStyles.map(s=>s.opacity)),
+        roleLabel:`${display.titles[0]} · ${display.titles.length} 条语义`,
+        selectionRoleLabel:`${display.titles[0]} · ${display.titles.length} 条语义`,captionScope:'relation',
       });
       display.segments.set(first.renderId,branches);
       result.bySegment.set(first.renderId,display);
