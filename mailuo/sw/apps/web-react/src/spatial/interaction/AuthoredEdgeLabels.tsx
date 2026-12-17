@@ -181,7 +181,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       }
       const placed=placeEdgeLabels(pending.filter(item=>!item.priority&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lineIds.get(item.label.renderId)??'',displayId:item.label.displayId,
-        scope:item.label.captionScope,preferred:item.label.layoutPlacement,width:item.width,height:item.height})),lines,obstacles,width,height);
+        scope:item.label.captionScope,preferred:item.label.layoutPlacement,centered:item.label.persistent,width:item.width,height:item.height})),lines,obstacles,width,height);
       for(const choice of placed.values())occupied.add(choice.rect);
       for(const item of pending){
         const {label,element}=item;

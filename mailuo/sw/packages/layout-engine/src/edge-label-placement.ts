@@ -6,7 +6,9 @@ type Point={x:number;y:number};
 export interface LabelLine {renderId:string;relationId:string;displayId?:string;from:Point;to:Point;}
 export interface EdgeLabelRequest {renderId:string;relationId:string;displayId?:string;scope?:'relation'|'branch';width:number;height:number;
   /** Layout-owned caption position for this exact branch. Runtime placement may still reject it. */
-  preferred?:{t:number;side:'above'|'below'};}
+  preferred?:{t:number;side:'above'|'below'};
+  /** Prefer the hub shared by the two branches of a direct relation. */
+  centered?:boolean;}
 export interface EdgeLabelPlacement {rect:LabelRect;anchor:Point;anchorLineId:string;resolved:boolean;
   /** Whether this caption used the layout-owned preferred anchor or a runtime fallback. */
   source:'layout'|'fallback';}
@@ -64,7 +66,7 @@ export function placeEdgeLabels(requests:readonly EdgeLabelRequest[],lines:reado
       const nx=-dy/length,ny=dx/length;
       // All anchors on this branch share its unit normal and caption extent.
       const normalExtent=Math.abs(nx)*request.width/2+Math.abs(ny)*request.height/2+7;
-      const preferred=source===line?request.preferred:undefined;
+      const preferred=!request.centered&&source===line?request.preferred:undefined;
       const tryAnchor=(t:number,side:'above'|'below',origin:'layout'|'fallback')=>{
         const direction=sideDirection(side);
         const anchor={x:source.from.x+dx*t,y:source.from.y+dy*t};
@@ -83,7 +85,8 @@ export function placeEdgeLabels(requests:readonly EdgeLabelRequest[],lines:reado
       // duplicate one, and it must pass exactly the same obstacle checks.
       if(preferred&&Number.isFinite(preferred.t)&&preferred.t>=0&&preferred.t<=1)
         tryAnchor(preferred.t,preferred.side,'layout');
-      for(const {t,side} of fallbackOrder){
+      const order=request.centered?[0,.15,.3,.5,.7,.85].flatMap(t=>[{t,side:'above' as const},{t,side:'below' as const}]):fallbackOrder;
+      for(const {t,side} of order){
         if(preferred?.t===t&&preferred.side===side)continue;
         tryAnchor(t,side,'fallback');
       }
