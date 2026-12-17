@@ -1,6 +1,6 @@
 import {committedWorkspace,workspaceDigest} from './commit-workspace.mjs';
 import {randomUUID, createHash} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile, rename} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
 import {HistoryBaselineChanged,activeEditBaselineForSession,digestWorkspaceSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
@@ -151,7 +151,7 @@ function sourceReader(directory,sha256){
 }
 function bindProject(directory,project,metadata,sha256,store){
   const {projectId,name,defaultViewId}=project.manifest;
-  return {manifest:{projectId,name,defaultViewId},documentId:project.workspace.id,
+  return {directory,manifest:{projectId,name,defaultViewId},documentId:project.workspace.id,
     readOnly:project.unverifiedResources.length>0,loadProject:sourceReader(directory,sha256),metadata,store};
 }
 function editingSession(binding){
@@ -757,6 +757,22 @@ export class LocalProjectAuthority {
     return {session,api:session.reader??=createWorkspaceHistoryApi(session.store)};
   }
 
+  async renameProject(sessionId,clientId,{name,expectedName}) {
+    const {session}=await this.#client(sessionId,clientId);
+    return this.#enqueue(session,async()=>{
+      if(session.readOnly)throw Error('只读项目无法修改名称');
+      if(typeof name!=='string'||!name.trim()||name.trim().length>180)throw Error('请输入不超过 180 字的项目名称');
+      if(expectedName!==session.manifest.name)throw Error('项目名称已变化，请刷新后重试');
+      const path=join(session.directory,'session.json');
+      const metadata=JSON.parse(await readFile(path,'utf8'));
+      const next=name.trim(),temp=join(session.directory,`session-${randomUUID()}.tmp`);
+      await writeFile(temp,JSON.stringify({...metadata,name:next}),{flag:'wx'});
+      await rename(temp,path);
+      session.manifest.name=next;session.metadata.named=true;
+      return {name:next};
+    });
+  }
+
   async snapshot(sessionId, clientId) {
     const {session, api} = await this.#readClient(sessionId, clientId);
     const current = await api.loadWorkspaceSession(session.manifest.projectId);
@@ -839,7 +855,28 @@ export class LocalProjectAuthority {
   }
 
   async #enqueue(session, work) {
-    const next = session.queue.then(work);
+    const next = session.queue.then(async()=>{
+      const result=await work();
+      // The first authored root supplies a useful default only for a new,
+      // never explicitly named project. Failure cannot roll back an edit.
+      if(session.metadata.source?.kind==='new'&&!session.metadata.named&&session.manifest.name==='未命名项目'&&result?.status==='committed'){
+        try{
+        const workspace=result.workspace??(result.workspaceDelta?(await (session.reader??=createWorkspaceHistoryApi(session.store)).loadWorkspaceSession(session.manifest.projectId)).workspace:undefined);
+        const display=workspace?.views?.flatMap(view=>view.authoredDisplay?.nodeDisplays??[]).find(item=>!item.mailuoParentDisplayId);
+        const name=workspace?.records?.find(record=>record.id===display?.entityId)?.fields?.name;
+        if(typeof name==='string'&&name.trim()&&name.trim().length<=180){
+            const path=join(session.directory,'session.json'),metadata=JSON.parse(await readFile(path,'utf8'));
+            if(metadata.name===undefined){
+              const temp=join(session.directory,`session-${randomUUID()}.tmp`);
+              await writeFile(temp,JSON.stringify({...metadata,name:name.trim()}),{flag:'wx'});await rename(temp,path);
+              session.manifest.name=name.trim();session.metadata.named=true;
+              if('name' in result)result.name=session.manifest.name;
+            }
+        }
+        }catch{/* The workspace edit remains committed; a later edit can retry. */}
+      }
+      return result;
+    });
     // Keep a completion barrier, never the last response (possibly a full export).
     session.queue = next.then(() => {}, () => {});
     return next;
@@ -1737,6 +1774,7 @@ export class LocalProjectAuthority {
       const project=await session.loadProject();
       if (session.readOnly) return {revision:current.revision, bytes:Uint8Array.from(project.originalBytes)};
       const document = await replaceEditedProjectWorkspace(project,current.workspace);
+      document.manifest.name=session.manifest.name;
       return {revision:current.revision, bytes:await encodeProject(document)};
     });
   }

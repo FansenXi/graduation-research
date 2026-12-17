@@ -139,7 +139,7 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
         <strong>{item.name}</strong><span>{label.slice(item.name.length+3)}</span>
         <button type="button" disabled={disabled||busy} aria-label={`预览快照 ${label}`} onClick={()=>void loadPreview(item.id)}>预览</button>
         <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${label}`}
-          onClick={()=>void run(async()=>downloadSnapshot(await service.exportCheckpoint(item.id),item.name))}>导出项目文件</button>
+          onClick={()=>void run(async()=>downloadSnapshot(await service.exportCheckpoint(item.id),`${service.fileState()?.name??'项目'}-${item.name}`))}>导出项目文件</button>
       </div>)}
       {restored&&<p role="status">已为「{restored.name}」创建新会话。<a href={restored.href} target="_blank" rel="noopener">{restored.from==='import'?'打开导入的工作区':'打开恢复的工作区'}（新标签页）</a></p>}
       {notice&&<p role="status">{notice}</p>}

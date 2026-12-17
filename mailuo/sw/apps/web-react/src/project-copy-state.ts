@@ -25,13 +25,13 @@ export function trackProjectCopy(name:string,exported:Contents){
   });
 }
 
-export function projectTransferLabel(copy:ProjectCopyState|undefined,hasSource:boolean,issue?:FileWriteIssue){
+export function projectTransferLabel(copy:ProjectCopyState|undefined,hasSource:boolean,issue?:FileWriteIssue,sourceDirty=true){
   if(copy?.status==='pending')return '修改待确认';
   if(issue){
     const source=issue==='unknown'?'写回结果待核对':issue==='missing'?'找不到原文件':'原文件已变更';
     return copy?.status==='current'?'已请求副本 · '+source:copy?.status==='changed'?'副本后有改动 · '+source:source;
   }
   if(copy?.status==='changed')return '副本请求后有改动';
-  if(copy?.status==='current')return hasSource?'已请求副本 · 原文件未写回':'已请求当前副本';
-  return hasSource?'原文件未写回':'仅存于项目会话';
+  if(copy?.status==='current')return hasSource?(sourceDirty?'已请求副本 · 原文件未写回':'已请求副本 · 原文件已同步'):'已请求当前副本';
+  return hasSource?(sourceDirty?'已存本机 · 原文件未写回':'已存本机 · 原文件已同步'):'已存本机 · 可从首页继续';
 }

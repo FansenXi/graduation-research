@@ -295,6 +295,8 @@ function App(){
   const [dockTab,setDockTab]=useState<ReadingDock['dockTab']>('layers');
   const liveInputs=useRef(new LiveInputCoordinator());
   const [liveInputRevision,setLiveInputRevision]=useState(0);
+  const [projectNameDraft,setProjectNameDraft]=useState<string>();
+  const [projectNameBusy,setProjectNameBusy]=useState(false);
   const [startPage,setStartPage]=useState(()=>showWorkspaceStart());
   const shortcuts=useWorkbenchShortcuts(!startPage);
   const composingInput=useRef(false);
@@ -4969,7 +4971,16 @@ function App(){
         onReturn={()=>returnToVisit(i)}/>).reverse()}
     </ReadingHistory>;
   const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
-  const transferLabel=editors.dirty?'窗口有未保存的修改':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue);
+  async function commitProjectName(){
+    if(projectNameBusy||projectNameDraft===undefined)return;
+    const name=projectNameDraft.trim();
+    if(!name){setNotice('请输入项目名称');return;}
+    setProjectNameBusy(true);
+    try{await projectService.renameProject(name);setProjectNameDraft(undefined);}
+    catch(error){setNotice(`项目名称未保存：${error instanceof Error?error.message:String(error)}`);}
+    finally{setProjectNameBusy(false);}
+  }
+  const transferLabel=editors.dirty||editorDraftDirty||livePending||layerHistoryDraft||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
   return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
     {historyOutcome?.session===draftSession&&!topicDialogOpen&&!historyOutcome.writerId&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
@@ -5040,9 +5051,9 @@ function App(){
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
       {<><GuardedButton blockedBy={layerActivity} type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</GuardedButton>
-        {!projectPanelOpen&&projectSessionId&&projectService.isDirty()&&<span className="project-unsaved-state">{transferLabel}</span>}
+        {projectSessionId&&<span className="project-unsaved-state" title={transferLabel}>{transferLabel}</span>}
         {!previewReading?.fromFile&&<button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button>}</>}
-    </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
+    </nav><div className="project-title">{projectNameDraft!==undefined?<form onSubmit={event=>{event.preventDefault();void commitProjectName();}}><input autoFocus aria-label="项目名称" maxLength={180} value={projectNameDraft} disabled={projectNameBusy} onChange={event=>setProjectNameDraft(event.currentTarget.value)} onBlur={()=>void commitProjectName()} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setProjectNameDraft(undefined);}}}/></form>:<button type="button" title="修改项目名称" aria-label={`修改项目名称：${projectFile?.name??'未命名项目'}`} disabled={!projectFile||projectReadOnly||projectPreparing} onClick={()=>setProjectNameDraft(projectFile?.name??'未命名项目')}>{projectFile?.name??'未命名项目'} <span aria-hidden="true">✎</span></button>}</div>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {!previewReading&&<WindowMenu panels={[hierarchy.panel,inspector.panel]} windows={editors.pinned}
         title={editorTitle} reveal={revealWindow} reset={resetPanels}

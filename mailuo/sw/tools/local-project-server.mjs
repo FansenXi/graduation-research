@@ -72,6 +72,10 @@ export async function createProjectServer({root, site, token}) {
           const input=JSON.parse((await body(request)).toString('utf8'));
           return json(response,200,await authority[checkpointPosts[segments[3]]](sessionId,clientId,input));
         }
+        if(request.method==='POST'&&segments.length===4&&segments[3]==='rename-project'){
+          const input=JSON.parse((await body(request)).toString('utf8'));
+          return json(response,200,await authority.renameProject(sessionId,clientId,input));
+        }
         if(request.method==='POST'&&segments.length===4&&segments[3]==='checkpoint-export'){
           const input=JSON.parse((await body(request)).toString('utf8'));
           const bytes=await authority.exportCheckpoint(sessionId,clientId,input);

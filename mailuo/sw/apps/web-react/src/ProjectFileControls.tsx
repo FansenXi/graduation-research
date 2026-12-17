@@ -131,7 +131,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
       {switchRequest.kind==='source'
         ?<><p>从磁盘打开「{fileName}」？当前修改保留在原会话，可从首页的历史分支找回。</p>
           <button type="button" disabled={!canWrite} onClick={()=>void reopen(switchRequest.expected)}>在新会话中打开</button></>
-        :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,!!fileName,issue)}</p>
+        :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,!!fileName,issue,dirty)}</p>
           {binding?.canSave&&!model.pendingDraft&&<button type="button" disabled={!canWrite} onClick={()=>void saveCurrent()}>写回当前文件</button>}
           <button type="button" disabled={!canWrite} onClick={()=>pickProject(switchRequest.fallback)}>切换并打开</button></>}
       <button type="button" disabled={busy} onClick={()=>setSwitchRequest(undefined)}>取消</button>

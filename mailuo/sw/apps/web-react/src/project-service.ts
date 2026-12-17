@@ -98,7 +98,7 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;reader:ReturnType<typeof createProjectWorkspaceReader>;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directSources:boolean;directLayers:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;reader:ReturnType<typeof createProjectWorkspaceReader>;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directSources:boolean;directLayers:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;sourceName?:string;copyName?:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #directLayerPlans=new WeakMap<ProjectLayerActionPreview,{plan:LayerPlan;expectedWorkspaceSha256:string;
      snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directRecordPlans=new WeakMap<ProjectRecordCreationPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:RecordCreationIntent;expected:RecordCreationExpected};
@@ -129,7 +129,8 @@ export class ProjectService {
   requestedCopy():ProjectCopyState|undefined {
     const remote=this.#remote;
     if(!remote?.copy||!this.isActive())return;
-    return remote.copy(remote.snapshot.workspace, this.#host().pendingDraft||this.#editing||!!remote.pending||!!remote.pendingPlan);
+    const copy=remote.copy(remote.snapshot.workspace, this.#host().pendingDraft||this.#editing||!!remote.pending||!!remote.pendingPlan);
+    return copy.status==='current'&&remote.copyName!==remote.name?{...copy,status:'changed'}:copy;
   }
   fileState():ProjectFileState|undefined {
     const remote=this.#remote;
@@ -138,12 +139,22 @@ export class ProjectService {
     return {name,fileName,sessionId:client.sessionId,canSave:!!file&&!file.issue&&!snapshot.readOnly,
       readOnly:snapshot.readOnly,originalSha256:file?.sha256??'',issue:file?.issue,written:!!file?.written};
   }
+  async renameProject(name:string):Promise<void>{
+    const remote=this.#remote;
+    if(!remote||!this.isActive())throw Error('项目会话已切换');
+    if(this.#editing||remote.pending||remote.pendingPlan)throw Error('请先处理尚未确认的修改');
+    this.#mutation++;
+    const result=await remote.client.post<{name:string}>('rename-project',{name,expectedName:remote.name});
+    if(this.#remote!==remote)throw Error('项目会话已切换');
+    remote.name=result.name;remote.snapshot={...remote.snapshot,name:result.name};
+  }
+  hasUnconfirmedEdit():boolean {return this.#editing||!!this.#remote?.pending||!!this.#remote?.pendingPlan;}
   hasBackup():boolean{return !!this.#remote?.file?.backup;}
   isActive():boolean {return !!this.#remote&&this.#host().sessionId===this.#remote.client.sessionId;}
   isDirty():boolean {
     const host=this.#host(),remote=this.#remote;
     return !!host.workspace&&(!remote||host.pendingDraft||!!remote.pending||!!remote.pendingPlan||
-      !!remote.file?.issue||!remote.matchesSource?.(remote.snapshot.workspace));
+      !!remote.file?.issue||remote.sourceName!==remote.name||!remote.matchesSource?.(remote.snapshot.workspace));
   }
   isReady():boolean{return !!this.#remote;}
   choice():ProjectChoice {const h=this.#host();return Object.freeze({generation:this.#fileGeneration,mutation:this.#mutation,revision:h.revision,draftRevision:h.draftRevision,
@@ -195,7 +206,7 @@ export class ProjectService {
   }
   async bindRemoteFile(sessionId:string,handle:ProjectPickerHandle|undefined,bytes:Uint8Array,fileName?:string):Promise<void>{
     const remote=this.#remote;if(!remote||remote.client.sessionId!==sessionId)throw Error('项目已切换，无法绑定文件');
-    remote.matchesSource=trackFileContents(remote.snapshot.workspace);remote.copy=undefined;remote.file=undefined;
+    remote.matchesSource=trackFileContents(remote.snapshot.workspace);remote.sourceName=remote.name;remote.copy=undefined;remote.file=undefined;
     if(!handle){remote.fileName=fileName;return;}
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes)))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
     if(this.#remote!==remote)throw Error('项目已切换，无法绑定文件');
@@ -214,7 +225,7 @@ export class ProjectService {
       if(this.#remote!==remote)throw Error('项目会话已变化');
       verify?.(workspace);
       client.acknowledge(path,submittedPlan(encoded,client,path,input),encoded);
-      remote.snapshot=result;
+      remote.snapshot=result;remote.name=result.name;
       return {state:this.historyState()!,workspace};
     }catch(error){
       const request=error instanceof ProjectPlanResultUnknown?error.request:submittedPlan(encoded,client,path,input);
@@ -746,7 +757,7 @@ export class ProjectService {
         received=request;published=result.status==='committed';
         const workspace=selectWorkspaceView(await remote.reader.consume(result,encoded,graphCandidate(current,remote.snapshot,result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
-        remote.client.acknowledge('commit',request,encoded);remote.snapshot=result;
+        remote.client.acknowledge('commit',request,encoded);remote.snapshot=result;remote.name=result.name;
         return {state:this.historyState()!,workspace};
       }catch(error){
         const pending=error instanceof ProjectResultUnknown?error.request:received;
@@ -784,7 +795,7 @@ export class ProjectService {
       const captured=await remote.reader.open(snapshot);
       const workspace=selectWorkspaceView(captured.workspace,current.view.id);
       if(this.#remote!==remote||!this.choiceCurrent(choice,true)||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
-      remote.snapshot=captured.snapshot;return {state:this.historyState()!,workspace};
+      remote.snapshot=captured.snapshot;remote.name=captured.snapshot.name;return {state:this.historyState()!,workspace};
     }
     throw Error('项目服务尚未连接');
   }
@@ -814,7 +825,7 @@ export class ProjectService {
             const workspace=selectWorkspaceView(captured.workspace,current.view.id);
             if(this.#remote!==remote||!canAdopt())throw Error('项目或输入已变化，草稿仍然保留。');
             client.acknowledge(plan.path,plan.request);
-            remote.client=fresh;remote.snapshot=captured.snapshot;remote.pendingPlan=undefined;
+            remote.client=fresh;remote.snapshot=captured.snapshot;remote.name=captured.snapshot.name;remote.pendingPlan=undefined;
             return {state:this.historyState()!,workspace,outcome:'not-committed',focusContinues:false,previewExpired:
               !usesDirectCommit(plan.path,(plan.request as {direct?:boolean}).direct===true)};
           }
@@ -846,7 +857,7 @@ export class ProjectService {
         const offsetPlan=directOffset?plan?.request as {intent?:ProjectPositionOffsetIntent}:undefined;
         const focusContinues=!client.resumedPending&&result.status==='committed'&&!later&&(!!pending&&pending.action.kind==='edit'&&!!pending.action.groupId&&!pending.action.cancelGroup||!!fieldPlan?.intent?.groupId||!!offsetPlan?.intent?.groupId);
         client.acknowledge(pending?'commit':plan!.path,pending??plan!.request);
-        remote.client=fresh;remote.snapshot=captured.snapshot;remote.pending=undefined;remote.pendingPlan=undefined;
+        remote.client=fresh;remote.snapshot=captured.snapshot;remote.name=captured.snapshot.name;remote.pending=undefined;remote.pendingPlan=undefined;
         if(plan?.path==='commit-cut'){remote.cut=undefined;this.#cutUncertain=false;this.#cutUncertainOwner=undefined;}
         return {state:this.historyState()!,workspace,outcome:result.status==='committed'?'committed':'not-committed',focusContinues,
           ...(later&&result.status==='committed'?{superseded:true}:{})};
@@ -910,7 +921,7 @@ export class ProjectService {
         }
         file.sha256=outputSha;file.written=true;
         if(this.#remote!==remote||remote.file!==file)return {saved:false,reason:'unconfirmed',backup:result.backup};
-        remote.matchesSource=trackFileContents(snapshot.workspace);
+        remote.matchesSource=trackFileContents(snapshot.workspace);remote.sourceName=snapshot.name;
         return this.choiceCurrent(choice,true)&&remote.snapshot.revision===output.revision?{saved:true,backup:result.backup}:{saved:false,reason:'changed',backup:result.backup};
       }catch(error){
         if(error instanceof ProjectWriteError){
@@ -936,7 +947,7 @@ export class ProjectService {
       try{
         anchor.click();
         // A browser download is only a request. Never advance the original file's clean revision.
-        remote.copy=trackProjectCopy(filename,snapshot.workspace);
+        remote.copy=trackProjectCopy(filename,snapshot.workspace);remote.copyName=remote.name;
       }finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
       return;
     }

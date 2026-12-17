@@ -29,7 +29,12 @@ export async function readSessionSource(root,sessionId){
   ]);
   const metadata = JSON.parse(metadataBytes.toString('utf8'));
   const sessionInfo=sessionMetadata(metadata,bytes);
+  sessionInfo.named=metadata.name!==undefined;
   const project = await decodeProject(bytes);
+  if(metadata.name!==undefined){
+    if(typeof metadata.name!=='string'||!metadata.name.trim())throw Error('项目名称无效');
+    project.manifest.name=metadata.name;
+  }
   if (metadata.projectId !== project.manifest.projectId || project.workspace.formatVersion !== '0.5.3')
     throw Error('项目身份不一致');
   return {directory,project,metadata,sessionInfo,metadataBytes,sourceSize:bytes.length};

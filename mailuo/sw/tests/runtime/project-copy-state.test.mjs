@@ -44,5 +44,5 @@ test('a prior download or a session refresh must not clear source conflicts or a
   const uncertain=projectTransferLabel(copy({a:1},false),true,'unknown');
   assert.match(uncertain,/待核对/);
   assert.doesNotMatch(uncertain,/已写回|未写回/);
-  assert.equal(projectTransferLabel(undefined,false),'仅存于项目会话');
+  assert.equal(projectTransferLabel(undefined,false),'已存本机 · 可从首页继续');
 });

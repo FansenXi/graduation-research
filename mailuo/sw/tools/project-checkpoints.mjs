@@ -62,7 +62,7 @@ export function createProjectCheckpoints({store,project,manifest=project.manifes
   async function exportWithInfo({id,expectedRevision}){
     const {checkpoint}=await inspect(id,expectedRevision);
     const document=await replaceEditedProjectWorkspace(await loadProject(),checkpoint.workspace);
-    document.manifest.name=checkpoint.name;
+    document.manifest.name=manifest.name;
     return {bytes:await encodeProject(document),snapshot:info(checkpoint)};
   }
   return {

@@ -54,7 +54,7 @@ test('named checkpoint forks the selected revision with its attachments and pres
   await assert.rejects(reloaded.export({id:'absent'}),/找不到/);
   const history=(await store.inspect()).record.serialized;
   const output=await decodeProject(await reloaded.export({id:saved.id,expectedRevision:preview.revision}));
-  assert.equal(output.manifest.name,saved.name);assert.deepEqual(output.workspace,firstDraft);
+  assert.equal(output.manifest.name,'来源项目');assert.deepEqual(output.workspace,firstDraft);
   assert.deepEqual(output.resources.get('attachments/页.bin'),attachment);assert.equal((await store.inspect()).record.serialized,history);
 });
 
