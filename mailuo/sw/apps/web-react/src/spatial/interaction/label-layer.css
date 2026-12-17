@@ -88,3 +88,20 @@
 .spatial-labels [data-title-leader="next"],
 .spatial-labels [data-title-leader="subject"] { background: #ffce77; }
 .spatial-labels [data-title-leader="hover"] { background: #97d9ff; }
+.spatial-content-badge, .spatial-read-action {
+  position:absolute; top:0; left:0; display:none; pointer-events:auto;
+  cursor:pointer; z-index:10000;
+}
+.spatial-content-badge {
+  width:20px; height:22px; padding:0; border:0; background:transparent;
+}
+.spatial-content-badge:focus-visible { outline:2px solid #f6d394; border-radius:3px; }
+.spatial-read-action {
+  width:66px; height:26px; padding:0; border:1px solid #bc9c64; border-radius:5px;
+  background:#292219; color:#ffe3ac; font-size:12px;
+}
+.spatial-read-action:hover, .spatial-read-action:focus-visible { background:#48391f; outline:2px solid #ffe3ac; }
+
+.spatial-labels .spatial-label[data-content="true"] .spatial-label-text::before {
+  content:"▤"; display:inline-block; width:18px; color:#efd19d;
+}

@@ -315,6 +315,8 @@ export interface DisplayPick {
   layout?:ReadingContext;
 }
 interface ReadingInteraction {
+  contentRecordIds?:ReadonlySet<string>;
+  onOpenNodeContent?:(recordId:string,renderId:string)=>void;
   displayPick?:DisplayPick;
   highlightedRenderId?:string;
   onHighlightDisplay?:(renderId?:string)=>void;

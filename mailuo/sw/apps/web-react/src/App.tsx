@@ -1494,6 +1494,12 @@ function App(){
     setSourceUri(invalidSourceValues.current.get(locatorKey)??String(source[editingSource.locator]??''));
   },[snapshot,editingSource,draftSession]);
   const workspaceCitations=useMemo(()=>snapshot?readWorkspaceCitations(ws?.exchangeState,snapshot):undefined,[ws?.exchangeState,snapshot]);
+  const contentRecordIds=useMemo(()=>{
+    const ids=new Set<string>();
+    for(const record of snapshot?.records.values()??[])if(typeof record.mailuoNote==='string'&&record.mailuoNote.trim())ids.add(record.id);
+    for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='record')ids.add(citation.target.id);
+    return ids;
+  },[snapshot,workspaceCitations]);
   const types=useMemo(()=>canvasSchema?.recordTypes??[],[canvasSchema]);
   const relationTypes=useMemo(()=>canvasSchema?.relationTypes??[],[canvasSchema]);
   const typeOptions=useMemo(()=>disambiguateOptions(types.map(type=>({id:type.id,label:type.label??'未命名类型',
@@ -5410,6 +5416,13 @@ function App(){
         authoredProjection={currentSpatialProjection} dragPreview={dragQueue.preview} authoredUnitScale={authoredCanvas.scene?.unitScale}
         authoredRegistry={versionedCanvas.registry}
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
+        contentRecordIds={contentRecordIds}
+        onOpenNodeContent={(id,renderId)=>{
+          inspection.reset();
+          selectCanvasRecord(id,renderId,false,{});
+          if(previewReading)showReadingDock('details',true);
+          else setInspectorPlace('docked');
+        }}
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}
         searchMatchRenderIds={searchMatchRenderIds}

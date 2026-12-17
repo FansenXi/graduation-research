@@ -153,6 +153,8 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
       authoredUnitScale={props.authoredUnitScale}
       temporaryNavigation={props.temporaryNavigation}
       adapter={adapter}
+      contentRecordIds={props.contentRecordIds}
+      onOpenNodeContent={props.projectionPending?undefined:props.onOpenNodeContent}
       selectedNodeRenderId={props.selectedNodeRenderId}
       selectedNodeRenderIds={props.selectedNodeRenderIds}
       searchMatchRenderIds={props.searchMatchRenderIds}

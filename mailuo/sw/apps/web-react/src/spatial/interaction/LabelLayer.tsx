@@ -36,6 +36,8 @@ export interface ScreenPositionEntry {
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
 export interface LabelLayerProps {
+  contentRecordIds?:ReadonlySet<string>;
+  onOpenNodeContent?:(recordId:string,renderId:string)=>void;
   projection:SpatialProjection|null;
   adapter:SpatialAdapterResult|null;
   labels:Map<string,LabelRecord>|null;
@@ -59,6 +61,7 @@ export interface LabelLayerProps {
 interface LabelElement {
   el:HTMLDivElement;
   leader:HTMLDivElement;
+  badge?:HTMLButtonElement;
   text:HTMLSpanElement;
   sub:HTMLSpanElement;
   record:LabelRecord;
@@ -144,6 +147,7 @@ export function LabelLayer(props:LabelLayerProps){
   const propsRef=useRef(props);
   useLayoutEffect(()=>{propsRef.current=props;});
   const elementsRef=useRef(new Map<string,LabelElement>());
+  const actionRef=useRef<HTMLButtonElement>(null);
 
   // The first WebGL frame for this projection may also be its last. Install
   // the matching node and label inputs before it can consume the overlay.
@@ -153,14 +157,29 @@ export function LabelLayer(props:LabelLayerProps){
     const {projection,labels}=props;
     const elements=elementsRef.current;
     const renderIds=new Set<string>();
+    function makeBadge(renderId:string){
+      const badge=document.createElement('button');
+      badge.type='button';badge.className='spatial-content-badge';
+      badge.addEventListener('pointerdown',event=>event.stopPropagation());
+      badge.addEventListener('pointerup',event=>event.stopPropagation());
+      badge.addEventListener('dblclick',event=>event.stopPropagation());
+      badge.addEventListener('click',event=>{event.stopPropagation();const item=elementsRef.current.get(renderId);
+        if(item?.node.entityId)propsRef.current.onOpenNodeContent?.(item.node.entityId,renderId);});
+      container!.appendChild(badge);return badge;
+    }
     if(projection&&labels){
       for(const node of projection.nodes){
-        const record=labels.get(node.renderId);
-        if(!record)continue;
+        const original=labels.get(node.renderId);
+        if(!original)continue;
+        const hasContent=!!node.entityId&&!!props.contentRecordIds?.has(node.entityId);
+        const record=original;
         renderIds.add(node.renderId);
         const existing=elements.get(node.renderId);
         if(existing){
           const old=existing.record;
+          existing.el.dataset.content=String(hasContent);
+          if(hasContent&&!existing.badge)existing.badge=makeBadge(node.renderId);
+          if(!hasContent&&existing.badge){existing.badge.remove();existing.badge=undefined;}
           existing.node=node;
           existing.record=record;
           if(old.kind!==record.kind)existing.el.dataset.kind=record.kind;
@@ -176,8 +195,11 @@ export function LabelLayer(props:LabelLayerProps){
         }
         const el=document.createElement('div');
         const leader=document.createElement('div');
+        const badge=hasContent?makeBadge(node.renderId):undefined;
+        el.setAttribute('aria-hidden','true');
         Object.assign(leader.style,{position:'absolute',height:'1px',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
         el.className='spatial-label';
+        el.dataset.content=String(hasContent);
         el.style.fontFamily=visualTokens.typography.family;
         el.dataset.renderId=node.renderId;
         el.dataset.kind=record.kind;
@@ -200,16 +222,18 @@ export function LabelLayer(props:LabelLayerProps){
         el.appendChild(sub);
         el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
         container.appendChild(leader);container.appendChild(el);
-        elements.set(node.renderId,{el,leader,text,sub,record,node,widths:new Map()});
+        elements.set(node.renderId,{el,leader,badge,text,sub,record,node,widths:new Map()});
       }
     }
     for(const [renderId,element] of elements){
       if(renderIds.has(renderId))continue;
       element.el.remove();
       element.leader.remove();
+      element.badge?.remove();
       elements.delete(renderId);
     }
-  },[props.projection,props.labels]);
+    props.runtime.requestFrame();
+  },[props.projection,props.labels,props.contentRecordIds]);
 
   // Run after the GL camera and routes. Reading mode throttles title placement;
   // editing sees each requested frame, including the final one after a drag.
@@ -225,6 +249,7 @@ export function LabelLayer(props:LabelLayerProps){
       const width=container.clientWidth,height=container.clientHeight;
       if(width<=0||height<=0)return;
       const elements=elementsRef.current;
+      if(actionRef.current)actionRef.current.style.display='none';
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
       const pyramid=reading&&layeredReading(reading.scope);
@@ -420,7 +445,7 @@ export function LabelLayer(props:LabelLayerProps){
         // carry hover, so hovering a title cannot move it out from under a click.
         const root=!!node.topic&&!node.topic.parentRenderId;
         const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
-        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400);
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+(element.el.dataset.content==='true'?18:0);
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
           active:isSelected||isHovered||readingTarget||isRelationEndpoint||isFocusContext,
@@ -537,6 +562,12 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.visible!=='true')el.dataset.visible='true';
         const transform=`translate3d(${rect.x}px, ${rect.y}px, 0)`;
         if(el.style.transform!==transform)el.style.transform=transform;
+        const badge=candidate.element.badge;
+        if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent){
+          if(badge.style.display!=='block')badge.style.display='block';badge.style.transform=`translate3d(${rect.x}px,${rect.y}px,0)`;
+          badge.setAttribute('aria-label',`读取 ${candidate.record.label} 的笔记或引文`);
+          badge.title='有笔记或引文，点击阅读';
+        }else if(badge)badge.style.display='none';
         const leader=candidate.element.leader;
         const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
@@ -602,6 +633,7 @@ export function LabelLayer(props:LabelLayerProps){
       // Hide labels that were filtered out this frame (faded layers, context suppression, overlap).
       for(const [key,element] of elements){
         if(placedKeys.has(key))continue;
+        if(element.badge)element.badge.style.display='none';
         // A label can leave the viewport before its selection changes.
         if(element.el.style.display!=='none'){
           const data=element.el.dataset;
@@ -611,6 +643,16 @@ export function LabelLayer(props:LabelLayerProps){
           element.el.dataset.visible='false';
           element.el.style.opacity='0';
         }
+      }
+      const selectedEntry=current.selectedNodeRenderId?table.get(current.selectedNodeRenderId):undefined;
+      const action=actionRef.current;
+      if(action&&selectedEntry?.visible&&selectedEntry.entityId&&current.onOpenNodeContent){
+        const w=66,h=26,x=clamp(selectedEntry.x,4,Math.max(4,width-w-4));
+        const locations=[{x,y:selectedEntry.y+selectedEntry.height+4},{x,y:selectedEntry.y-h-4},
+          {x:selectedEntry.x+selectedEntry.width+4,y:selectedEntry.y},{x:selectedEntry.x-w-4,y:selectedEntry.y}];
+        const place=locations.find(point=>point.x>=4&&point.x+w<=width-4&&point.y>=4&&point.y+h<=height-4&&
+          !occupied.collides({...point,width:w,height:h})&&!bodies.collides({...point,width:w,height:h}));
+        if(place){action.style.display='block';action.style.transform=`translate3d(${place.x}px,${place.y}px,0)`;}
       }
       for(const el of container.querySelectorAll<HTMLElement>('[data-reading-step]')){
         const path=steps.get(el.dataset.readingStep!);
@@ -651,16 +693,20 @@ export function LabelLayer(props:LabelLayerProps){
     data-reading-scope={props.readingContext?.scope}
     ref={containerRef}
     data-spatial-label-layer="1"
-    aria-hidden="true"
     style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
   >
+    <button ref={actionRef} type="button" className="spatial-read-action"
+      onPointerDown={event=>event.stopPropagation()} onPointerUp={event=>event.stopPropagation()}
+      onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();
+        const entry=props.selectedNodeRenderId?props.screenPositions.current.get(props.selectedNodeRenderId):undefined;
+        if(entry?.entityId)props.onOpenNodeContent?.(entry.entityId,entry.renderId);}}>读正文</button>
     {props.readingContext&&layeredReading(props.readingContext.scope)&&<>
       {props.readingContext.trailRenderIds?.map(id=><i key={id} data-reading-step={id} hidden/>)}
       {props.readingContext.nextRenderId&&props.readingContext.subjectRenderId&&
         <i data-reading-step={props.readingContext.subjectRenderId} data-forward hidden/>}
     </>}
     {props.readingContext?.scope!=='overhead'&&props.adapter?.readingPlanes?.map((plane,index)=>
-      <span className="reading-plane-title" key={plane.id} data-reading-plane={index}
+      <span aria-hidden="true" className="reading-plane-title" key={plane.id} data-reading-plane={index}
         data-current={props.readingContext?.layerId===plane.id}>
         {props.adapter?.spatialConfig.layers.find(item=>item.id===plane.id)?.label}
       </span>)}
