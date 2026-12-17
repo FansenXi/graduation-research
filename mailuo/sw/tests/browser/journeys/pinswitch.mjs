@@ -12,12 +12,12 @@ export async function run(ctx){
     await button('新建项目').click();await button('新建节点').click();
     const name=page.getByLabel('名称',{exact:true});
     await name.fill(title);await name.press('Enter');await button('关闭编辑面板').click();
-    await heading(title).waitFor();await button('锁定编辑对象',panel).click();await note.fill(draft);
+    await heading(title).waitFor();await button('固定窗口',panel).click();await note.fill(draft);
   });
   await step('取消切换保留草稿，保存后撤销再重做，笔记跟随项目内容',async()=>{
     await button('新建工作区').click();await button('放弃草稿并新建工作区',decision).waitFor();
     await button('取消',decision).click();assert.equal(await note.inputValue(),draft);
-    await note.press('Control+s');await editor.getByText('已保存',{exact:true}).waitFor();
+    await note.press('Control+s');await editor.getByText('已存本机',{exact:true}).waitFor();
     for(const [action,value] of [['撤销',''],['重做',draft]]){
       await button(action).click();
       await page.getByRole('status').filter({hasText:'已'+action}).waitFor();

@@ -10,7 +10,7 @@ const gap=8,bar=44;
 
 type Side='left'|'right'|'editor';
 
-function initialFrame(index:number,side:Side,count:number):Frame {
+function initialFrame(index:number,side:Side,count:number,element:HTMLElement):Frame {
   const width=clamp(Math.round(window.innerWidth*.215),300,384);
   const top=bar+12,available=window.innerHeight-top-gap;
   // Use the edges first. Only an untouched default position may reflow
@@ -20,7 +20,10 @@ function initialFrame(index:number,side:Side,count:number):Frame {
   const rows=count>1&&available>=608?2:1;
   const height=Math.min(520,Math.floor((available-gap*(rows-1))/rows));
   const stack=Math.floor(index/rows);
-  return {x:gap+stack*28,y:top+(index%rows)*(height+gap)+stack*36,width,height};
+  const hierarchy=element.closest('.workbench')?.querySelector<HTMLElement>('#structure-dock:not([hidden])');
+  const edge=hierarchy?.getBoundingClientRect().right??0;
+  const origin=edge+gap+width<=window.innerWidth?edge+gap:gap;
+  return {x:origin+stack*28,y:top+(index%rows)*(height+gap)+stack*36,width,height};
 }
 
 // Moving preserves size. Resizing anchors the top left, even at the viewport edge.
@@ -55,7 +58,8 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     saved.current=null;arranged.current=false;
     if(active&&ref.current){
       ref.current.removeAttribute('data-dock-preview');
-      saved.current=initialFrame(index,side,count);
+      ref.current.removeAttribute('data-arranged');
+      saved.current=initialFrame(index,side,count,ref.current);
       paint(ref.current,fit(saved.current));
     }
   }
@@ -71,7 +75,8 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     const restore=()=>{
       release();
       element.removeAttribute('data-dock-preview');
-      if(!arranged.current)saved.current=initialFrame(index,side,count);
+      element.toggleAttribute('data-arranged',arranged.current);
+      if(!arranged.current)saved.current=initialFrame(index,side,count,element);
       paint(element,fit(saved.current!));
     };
     const escape=(event:KeyboardEvent)=>{
@@ -79,10 +84,14 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
       event.preventDefault();event.stopPropagation();restore();
     };
     restore();
+    const hierarchy=side==='editor'&&element.closest('.workbench')?.querySelector('#structure-dock');
+    const observer=new ResizeObserver(()=>{if(!arranged.current&&!drag.current)restore();});
+    if(hierarchy)observer.observe(hierarchy);
     window.addEventListener('resize',restore);
     window.addEventListener('blur',restore);
     window.addEventListener('keydown',escape,true);
     return ()=>{
+      observer.disconnect();
       window.removeEventListener('resize',restore);
       window.removeEventListener('blur',restore);
       window.removeEventListener('keydown',escape,true);
@@ -116,7 +125,7 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     }
     release();
     element.removeAttribute('data-dock-preview');
-    if(event.type==='pointerup'&&!dock&&(dx||dy)){saved.current=frame;arranged.current=true;}
+    if(event.type==='pointerup'&&!dock&&(dx||dy)){saved.current=frame;arranged.current=true;element.toggleAttribute('data-arranged',true);}
     paint(element,fit(saved.current!));
     if(event.type==='pointerup'&&dock)onDock();
   }

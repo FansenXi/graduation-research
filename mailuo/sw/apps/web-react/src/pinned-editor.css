@@ -51,3 +51,10 @@
   }
   .workbench .writing-dialog[data-placement=docked][open] {bottom:0}
 }
+/* Keep automatically placed notes outside the usable canvas. A hand-placed
+   window is free to overlay it. On compact screens keep a usable canvas width. */
+@media(min-width:1180px) {
+  .workbench:has(> .writing-dialog[open][data-placement=floating]:not([hidden],[data-arranged])) .canvas-frame {
+    margin-inline-start:calc(clamp(300px,21.5vw,384px) + 16px);
+  }
+}

@@ -4938,6 +4938,14 @@ function App(){
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
+  const exportDisabled=!ws||empty||!spatialReady||spatialProjectionPending||projectPreparing;
+  function exportCanvas(){
+    const canvas=spatialControls.current;
+    if(!canvas){setNotice('画布尚未准备好，请稍后重试');return;}
+    void canvas.capturePng().then(blob=>downloadCanvasPng(blob,projectFile?.name??'未命名项目'))
+      .catch(error=>setNotice(`导出画布失败：${error instanceof Error?error.message:String(error)}`));
+    setProjectPanelOpen(false);
+  }
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
   const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
   const nextDestination=nextRoute&&routeOptions.find(item=>item.node.id===nextRoute.node.id&&item.direction==='enter');
@@ -4983,6 +4991,13 @@ function App(){
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
   <div className="workspace workbench" data-shelf={shelfOpen||undefined} data-hierarchy={hierarchyOpen&&hierarchy.panel.place==='docked'} data-details={detailsOpen&&panelPlace==='docked'} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending||projectPreparing?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
     if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
+    onClick={event=>{
+      if(event.detail>0&&event.target instanceof Element&&event.target.closest('.citation-evidence > summary')&&
+        topicMode&&layerWorkspaceMode==='edit'&&canvasSelection.length===1&&!event.target.closest('dialog')){
+        const canvas=topicCanvas.current?.querySelector('canvas');
+        if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
+      }
+    }}
     onKeyDownCapture={event=>{
       const target=event.target as HTMLElement;
       if(event.defaultPrevented||event.nativeEvent.isComposing||event.keyCode===229||composingInput.current||event.repeat||event.altKey||event.shiftKey||
@@ -5030,7 +5045,9 @@ function App(){
     </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       {!previewReading&&<WindowMenu panels={[hierarchy.panel,inspector.panel]} windows={editors.pinned}
-        title={editorTitle} reveal={revealWindow} reset={resetPanels}/>}
+        title={editorTitle} reveal={revealWindow} reset={resetPanels}
+        pin={writer&&singleReader&&selectedRecord&&!writer.disabled&&!writer.pinned.has(selectedRecord.id)?
+          {label:selectedName,open:()=>writer.open(selectedRecord,selectedName,true)}:undefined}/>}
       <button className="hierarchy-switch"  aria-pressed={hierarchyOpen} aria-controls="structure-dock" aria-expanded={hierarchyOpen}
         onClick={()=>previewReading?showReadingDock('hierarchy',!hierarchyOpen):setHierarchyPlace(editorHierarchy?'hidden':'docked')}>层级</button>
       {previewReading&&<button type="button" className="reader-details" aria-expanded={detailsOpen} aria-controls="properties-dock"
@@ -5050,6 +5067,8 @@ function App(){
         onClick={()=>changeMode('explore',false,()=>setPreviewMode(layerWorkspaceMode!=='preview',undefined,
           previewReading?.fromFile?readingSelectedDisplay:undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
 
+      {authoredConfig&&<button type="button" title="导出画布 PNG" disabled={exportDisabled}
+        onClick={exportCanvas}>导出图片</button>}
       {cutMark&&layerWorkspaceMode==='edit'&&<><GuardedButton blockedBy={branchActivity} type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</GuardedButton>
         <GuardedButton blockedBy={branchActivity} type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</GuardedButton></>}
       {availableViews.length>1&&<label className="view-picker">视图
@@ -5084,13 +5103,7 @@ function App(){
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
-      <button type="button" disabled={!ws||empty||!spatialReady||spatialProjectionPending} onClick={()=>{
-        const canvas=spatialControls.current;
-        if(!canvas){setNotice('画布尚未准备好，请稍后重试');return;}
-        void canvas.capturePng().then(blob=>downloadCanvasPng(blob,projectFile?.name??'未命名项目'))
-          .catch(error=>setNotice(`导出画布失败：${error instanceof Error?error.message:String(error)}`));
-        setProjectPanelOpen(false);
-      }}>导出画布 PNG</button>
+      <button type="button" disabled={exportDisabled} onClick={exportCanvas}>导出画布 PNG</button>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>
@@ -6110,7 +6123,7 @@ function App(){
     </aside>
     {layerWorkspaceMode!=='preview'&&<ProjectShelf disabled={!ws||mode!=='explore'||projectPreparing||projectReadOnly||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal||!!participantReview||!!canvasTypeChoice||relationChoiceBusy} collections={[
       {label:'资料',count:fieldReferences['source-reference'].length,entries:()=>fieldReferences['source-reference'],select:id=>changeMode('source',false,()=>loadSource(id))},
-      {label:'关系',count:relationsList.length,entries:relationReferences,select:id=>openRelationLine(id)},
+      {label:'语义关系',count:relationsList.length,entries:relationReferences,select:id=>openRelationLine(id)},
       {label:'专题',count:ws?.contexts?.length??0,entries:()=>(ws?.contexts??[]).map(item=>({id:item.context.id,label:item.context.label})),select:id=>changeMode('context',false,()=>chooseContext(id))},
     ]}/>}
     {fusionSelection&&(()=>{

@@ -26,7 +26,8 @@ export function useWorkspacePanel(panel:Panel,front:boolean,raise:()=>void){
   };
 }
 
-export function WindowMenu({panels,windows,title,reveal,reset}:{
+export function WindowMenu({panels,windows,title,reveal,reset,pin}:{
+  pin?:{label:string;open:()=>void}|undefined;
   panels:Panel[];windows:WritingWindow[];title:(item:WritingWindow)=>string;
   reveal:(item:WritingWindow)=>void;reset:()=>void;
 }){
@@ -36,6 +37,8 @@ export function WindowMenu({panels,windows,title,reveal,reset}:{
   return <>
     <button type="button" ref={anchor} className="window-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}>窗口</button>
     {open&&createPortal(<div ref={menu} className="window-menu" role="group" aria-label="窗口布局">
+      {pin&&<button type="button" className="window-item" onClick={()=>{setOpen(false);pin.open();}}>
+        <span>固定窗口 · {pin.label}</span></button>}
       {panels.map(panel=><div key={panel.side} role="group" aria-label={panel.name+'面板布局'}>
         <strong>{panel.name}</strong>
         {(['docked','floating','hidden'] as const).map(place=>

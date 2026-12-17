@@ -15,7 +15,7 @@ export async function run(ctx){
     return saved;
   }
   function checkTotal(count){
-    return shelf.getByRole('button',{name:new RegExp('^关系\\s*'+count+'$')}).waitFor();
+    return shelf.getByRole('button',{name:new RegExp('^语义关系\\s*'+count+'$')}).waitFor();
   }
   async function remove(result){
     await result.click();

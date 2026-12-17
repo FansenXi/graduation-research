@@ -26,7 +26,7 @@ export async function run(ctx){
     assert.ok((await materials.innerText()).includes(source.title));
     assert.equal(await writing.getByLabel('资料一正文').count(),0);
     await body.fill(note);await button('保存笔记',writing).click();
-    await writing.getByText('已保存',{exact:true}).waitFor();
+    await writing.getByText('已存本机',{exact:true}).waitFor();
   });
   await step('结束一段写作，关闭字段面板，按笔记内容找到原主题',async()=>{
     await button('关闭',writing).click();await button('关闭编辑面板').click();

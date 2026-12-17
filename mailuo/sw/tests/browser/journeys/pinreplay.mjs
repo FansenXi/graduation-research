@@ -31,10 +31,10 @@ export async function run(ctx){
     original=before.records[0];anchor=config(before).nodeDisplays.find(n=>n.entityId===before.records[1].id);
   });
   await step('锁定口述资料并保留未保存的笔记，再锁定书信资料，提炼子主题',async()=>{
-    await button('锁定编辑对象',panel).click();await body(peer).fill(draft);
+    await button('固定窗口',panel).click();await body(peer).fill(draft);
     await button('收起窗口',peer).click();
     await settle(page);await page.mouse.click(...await center(parent));await heading(parent).waitFor();
-    await button('锁定编辑对象',panel).click();await button('提炼子主题',writer).click();
+    await button('固定窗口',panel).click();await button('提炼子主题',writer).click();
     await writer.getByLabel('主题名称').fill(child);await body(writer).fill(note);
     await button('显示锁定窗口 · '+other).click();
     assert.equal(await body(peer).inputValue(),draft);

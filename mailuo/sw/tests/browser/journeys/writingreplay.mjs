@@ -40,7 +40,7 @@ export async function run(ctx){
       receipts.push((await reply.json()).receipt);
       assert.deepEqual(receipts[1],{...receipts[0],replayed:true});
       assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
-      await dialog.getByText('已保存',{exact:true}).waitFor();
+      await dialog.getByText('已存本机',{exact:true}).waitFor();
     });
     await step('续写后在服务收到请求之前断开，明确重试后只写入一次',async()=>{
       await editor.press('Control+End');await page.keyboard.insertText(append);
@@ -55,7 +55,7 @@ export async function run(ctx){
       assert.equal(calls.length,4);assert.deepEqual(calls[2],calls[3]);
       assert.equal(receipts[2].replayed,false);
       assert.equal(receipts[2].requestId,calls[2].requestId);
-      await dialog.getByText('已保存',{exact:true}).waitFor();
+      await dialog.getByText('已存本机',{exact:true}).waitFor();
       await button('关闭',dialog).click();
       after=await save('续写后');
       assert.equal(after.records[0].mailuoNote,note+append);

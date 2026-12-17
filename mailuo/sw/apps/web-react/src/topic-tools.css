@@ -47,3 +47,5 @@
 
 .topic-transfer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; min-width:0; max-width:100%; }
 .empty-workspace-actions .topic-transfer { max-width:min(340px,100%); }
+/* These keys only operate on a focused canvas. Other controls keep native key handling. */
+.workbench:not(:has(.spatial-canvas-host:focus-within)) .topic-row kbd {visibility:hidden}

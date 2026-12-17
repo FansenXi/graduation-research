@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import type {CameraRigLike, LabelRecord, QualityTier} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import type {NavigationSnapshot} from './navigation.js';
@@ -148,6 +148,8 @@ export function SpatialHud(props:SpatialHudProps){
 
   const visibleLayers=readout.layers.filter(layer=>layer.weight>.5);
   const authored=props.runtime.adapter?.authoredLayers;
+  const nodes=props.runtime.projection?.nodes;
+  const branchCount=useMemo(()=>nodes?.reduce((n,node)=>n+(node.topic?.parentRenderId?1:0),0)??0,[nodes]);
   const inView=authored&&readout.viewportRecordCount!==undefined
     ?Math.min(readout.viewportRecordCount,props.visibleCount):props.visibleCount;
   const currentLayer=props.readingLayerId
@@ -165,6 +167,7 @@ export function SpatialHud(props:SpatialHudProps){
       {inView} {authored?'个可见节点':'个可见对象'}
       {inView<props.visibleCount&&` / 共 ${props.visibleCount} 个`}
     </span>
+    {authored&&branchCount>0&&<span className="canvas-status-branches">层级分支 {branchCount}</span>}
     {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title={`返回入口 · ${readout.entryLabel}`}>返回入口</button>}
     {!authored&&<button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>}
     {props.hasDetail&&<button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>}

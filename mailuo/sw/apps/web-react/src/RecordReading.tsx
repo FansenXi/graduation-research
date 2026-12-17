@@ -123,12 +123,12 @@ export function recordLinks(record:RecordEntity,type?:TypeDefinition,citations?:
   return {references,quotes,linked,fieldSources};
 }
 function PinRecord({record,title,writer}:{record:RecordEntity;title:string;writer:Writer}){
-  const active=writer.pinned.has(record.id),label=active?'显示锁定窗口':'锁定编辑对象';
+  const active=writer.pinned.has(record.id),label=active?'显示固定窗口':'固定窗口';
   return <button type="button" className="record-edit record-pin" aria-label={label} title={label}
     disabled={!active&&writer.disabled} aria-pressed={active} onClick={()=>writer.open(record,title,true)}>
     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
-      <path d="M6 9V6a4 4 0 0 1 8 0v3"/><rect x="3.5" y="9" width="13" height="9" rx="2"/><path d="M10 12v3"/>
-    </svg>{active?'已锁定':'锁定'}</button>;
+      <path d="M9 3l8 8m-7-7L6 9l-3 1 7 7 1-3 5-4M7 13l-5 5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>{label}</button>;
 }
 
 export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,editing=false}:{

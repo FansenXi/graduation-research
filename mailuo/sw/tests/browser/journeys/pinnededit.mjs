@@ -19,12 +19,12 @@ export async function run(ctx){
     await settle(page);
     await page.mouse.click(...await center(title));
     await heading(title).waitFor();
-    await button('锁定编辑对象',panel).click();
+    await button('固定窗口',panel).click();
     await note(pinned(title)).waitFor();
   }
   async function save(host){
     await button('保存笔记',host).click();
-    await host.getByText('已保存',{exact:true}).waitFor();
+    await host.getByText('已存本机',{exact:true}).waitFor();
   }
   async function exported(name){
     const workspace=await download(ctx,name);
@@ -59,7 +59,7 @@ export async function run(ctx){
     await note(a).fill(location);
     await button('收起窗口',a).click();
     await note(a).waitFor({state:'hidden'});
-    await button('显示锁定窗口',panel).click();
+    await button('显示固定窗口',panel).click();
     assert.equal(await a.count(),1);
     assert.equal(await note(a).inputValue(),location);
   });
@@ -124,7 +124,7 @@ export async function run(ctx){
     assert.equal(await note(updated).inputValue(),revised);
     await save(updated);
     await heading(second).waitFor();
-    await button('锁定编辑对象',panel).click();
+    await button('固定窗口',panel).click();
     assert.equal(await note(b).inputValue(),time);
     recordA.mailuoNote=revised;recordA.revision++;
     assert.deepEqual(await exported('只续写地点'),expected);

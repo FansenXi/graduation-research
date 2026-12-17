@@ -68,7 +68,7 @@ export async function run(ctx){
   await step('浮出时保留手调的位置和大小，保存只改变原记录的笔记',async()=>{
     await button('浮动窗口',editor).click();
     assert.deepEqual(await box(editor),placed);
-    await note(editor).press('Control+s');await editor.getByText('已保存',{exact:true}).waitFor();
+    await note(editor).press('Control+s');await editor.getByText('已存本机',{exact:true}).waitFor();
     const expected=structuredClone(original),record=expected.records.find(r=>r.fields.name===title);
     record.revision++;record.mailuoNote=text;
     assert.deepEqual(await saved('窗口笔记'),expected);

@@ -237,7 +237,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
         <button type="button" disabled={locked||!canCreate} aria-pressed={creating} aria-label="提炼子主题" title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
           {selectedNote&&!creating?'从选段提炼子主题':'提炼子主题'}</button>
       </div>}
-      {!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')} title="锁定编辑对象">浮窗写作</button>}
+      {!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')} title="固定窗口">浮窗写作</button>}
       {!pinned&&<button type="button" className="zoom-chip" disabled={locked} onClick={close}>关闭</button>}
     </header>
     <div className="writing-layout" inert={!!confirm}>
@@ -270,7 +270,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
             setNote(paragraph);setName(excerptTitle(paragraph));setError('');nameInput.current?.focus();
           }}/>}
         <div className="writing-label"><label hidden={detail} htmlFor={prefix+"-topic-writing-note"}>主题笔记</label>
-          <span role="status">{saving?'保存中…':saved&&!dirty?'已保存':dirty?'未保存':''}</span></div>
+          <span role="status">{saving?'保存中…':saved&&!dirty?'已存本机':dirty?'未保存':''}</span></div>
         <textarea ref={editor} id={prefix+"-topic-writing-note"} value={note} hidden={detail} readOnly={locked}
           onSelect={event=>setSelectedNote(event.currentTarget.selectionEnd>event.currentTarget.selectionStart)}
           placeholder="写下你的观察、判断和疑问…" onChange={event=>{setNote(event.target.value);setSaved(false);setError('');}}/>

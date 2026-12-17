@@ -86,7 +86,7 @@ export async function run(ctx){
     await page.keyboard.press('Escape');
     await button('返回写作',writing).click();assert.equal(await body.inputValue(),next);
     await body.press('Control+s');
-    await writing.getByText('已保存',{exact:true}).waitFor();
+    await writing.getByText('已存本机',{exact:true}).waitFor();
     assert.equal(await label('资料一正文',writing).inputValue(),'折射望远镜');
     assert.equal(await body.inputValue(),next);
   });

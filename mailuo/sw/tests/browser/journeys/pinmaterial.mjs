@@ -34,7 +34,7 @@ export async function run(ctx){
     await select(bird);await button('写笔记',panel).click();
     const dialog=page.getByRole('dialog',{name:'主题写作'});
     await note(dialog).fill(plan);await button('浮窗写作',dialog).click();
-    await select(site);await button('锁定编辑对象',panel).click();await note(siteWindow).fill(path);
+    await select(site);await button('固定窗口',panel).click();await note(siteWindow).fill(path);
     assert.equal(await note(birdWindow).inputValue(),plan);
     await settle(page);
     const covered=[];
@@ -70,10 +70,10 @@ export async function run(ctx){
     await button('显示锁定窗口 · '+bird).click();
     assert.equal(await note(birdWindow).inputValue(),plan);
     await note(birdWindow).fill(plan+' 既往观察到3只。');
-    await button('保存笔记',birdWindow).click();await birdWindow.getByText('已保存',{exact:true}).waitFor();
+    await button('保存笔记',birdWindow).click();await birdWindow.getByText('已存本机',{exact:true}).waitFor();
     await button('待保存引文 · 1',siteWindow).click();
     await button('保存笔记和引文',siteWindow).click();
-    await siteWindow.getByText('已保存',{exact:true}).waitFor();
+    await siteWindow.getByText('已存本机',{exact:true}).waitFor();
     stored=await save('观鸟路线');
     const location=stored.records.find(r=>r.fields.name===site);
     assert.equal(location.mailuoNote,path);
