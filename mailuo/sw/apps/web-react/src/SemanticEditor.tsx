@@ -55,7 +55,10 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const choice=publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
   const type=choice?.type;
   const original=item??(seed?.typeId===typeId?seed:undefined);
-  const index=directions[typeId]??(publish?0:initialRoleIndex(choice?.assignments??[],original?.roles));
+  const defaultDirection=draft.replacePlaceholder&&type&&Object.keys(type.roles).length===2&&
+    type.roles.source?.label==='起点'&&type.roles.target?.label==='终点'
+    ?choice?.assignments.findIndex(assignment=>assignment.source?.[0]===pair[0]&&assignment.target?.[0]===pair[1]):-1;
+  const index=directions[typeId]??(publish?0:defaultDirection!==undefined&&defaultDirection>=0?defaultDirection:initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
   const quick=!!draft.replacePlaceholder;
   const title=quick?'命名连线':remove?'移除语义':item?'编辑语义':'添加语义';

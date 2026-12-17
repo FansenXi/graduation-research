@@ -124,7 +124,36 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         obstacles.push({x:x-r,y:y-r,width:2*r,height:2*r});
       }
       obstacles.push(...controlRects(root,true));
-      const lines=fieldRef.current?.pickGeometry()??[];
+      // Include the rest of the projected graph, including topic hierarchy lines.
+      // Their geometry is drawn by another field but they can still make a
+      // relation caption appear to belong to a neighbouring branch.
+      const lines=[...(fieldRef.current?.pickGeometry()??[])];
+      const lineKeys=new Set(lines.map(line=>line.renderId));
+      for(const edge of runtime.projection?.edges??[]){
+        if(lineKeys.has(edge.renderId))continue;
+        const a=runtime.frames.get(edge.endpointRenderIds[0]!),b=runtime.frames.get(edge.endpointRenderIds[1]!);
+        if(!a?.visible||!b?.visible||a.opacity<=0||b.opacity<=0)continue;
+        projected.fromArray(a.position).project(camera);if(Math.abs(projected.z)>1)continue;
+        const from={x:(projected.x*.5+.5)*width,y:(-.5*projected.y+.5)*height};
+        projected.fromArray(b.position).project(camera);if(Math.abs(projected.z)>1)continue;
+        const to={x:(projected.x*.5+.5)*width,y:(-.5*projected.y+.5)*height};
+        lines.push({renderId:edge.renderId,relationId:edge.relationId,from,to,widthPx:1,pattern:'solid',patternOffsetPx:0,opacity:Math.min(a.opacity,b.opacity),arrows:[]});
+      }
+      for(const node of runtime.projection?.nodes??[]){
+        const parent=node.topic?.parentRenderId;
+        if(!parent)continue;
+        const a=runtime.frames.get(parent),b=runtime.frames.get(node.renderId);
+        if(!a?.visible||!b?.visible||a.opacity<=0||b.opacity<=0)continue;
+        let previous:{x:number;y:number}|undefined;
+        // Match TopicCurves' cubic, sampled at its rendered segment boundaries.
+        for(let step=0;step<=16;step++){
+          const t=step/16,s=t*t*(3-2*t),ax=a.position,bx=b.position;
+          projected.set(ax[0]+(bx[0]-ax[0])*(.75*t+.25*s),ax[1]+(bx[1]-ax[1])*s,ax[2]+(bx[2]-ax[2])*t).project(camera);
+          const current=Math.abs(projected.z)<=1?{x:(projected.x*.5+.5)*width,y:(-.5*projected.y+.5)*height}:undefined;
+          if(previous&&current)lines.push({renderId:`topic:${node.renderId}:${step}`,relationId:'',from:previous,to:current,widthPx:1,pattern:'solid',patternOffsetPx:0,opacity:Math.min(a.opacity,b.opacity),arrows:[]});
+          previous=current;
+        }
+      }
       const lineIds=new Map(lines.map(line=>[line.renderId,line.relationId]));
       const occupied=new LabelCollisionIndex(2),segments=new LabelLineIndex(height);
       for(const box of obstacles)occupied.add(box);
