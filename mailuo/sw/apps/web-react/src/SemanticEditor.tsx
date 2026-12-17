@@ -146,7 +146,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
           {index===-1&&<option value={-1} disabled>选择角色分配</option>}
           {choice.assignments.map((assignment,i)=><option key={i} value={i}>{roleText(assignment)}</option>)}
         </select></label>}
-        {type&&<details open={!quick}><summary>说明与来源</summary>{type.fields.map(field=>{
+        {type&&<details open={!quick||!publish}><summary>说明与来源</summary>{type.fields.map(field=>{
           const value=original?original.fields[field.id]:field.defaultValue;
           const text=typeof value==='string'?value:value==null?'':JSON.stringify(value);
           return <div key={JSON.stringify([typeId,field.id])}>{fieldInput(field,inputs[typeId]?.[field.id]??text,
