@@ -26,15 +26,25 @@ export interface SemanticGeometry {
 export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>,
   relations:readonly RelationEntity[],typeName?:(typeId:string)=>string):SemanticGeometry|undefined{
   const multiple=new Map(relations.filter(r=>(r.mailuoSemantics?.items.length??0)>1).map(r=>[r.id,r.mailuoSemantics!.items]));
-  const byId=new Map(relations.map(relation=>[relation.id,relation]));
+  // An ordinary graph has nothing to compact. Resolve a binary name once
+  // per relation, even when several views draw it with multiple branches.
+  const titles=new Map<string,string>();
+  if(typeName)for(const relation of relations){
+    const items=relation.mailuoSemantics?.items;
+    if(items?.length!==1)continue;
+    const item=items[0]!;
+    if(item.relationTypeId.startsWith('relation.default.'))continue;
+    const participants=Object.values(item.roles).flat();
+    if(participants.length!==2||participants[0]===participants[1])continue;
+    const title=typeName(item.relationTypeId);
+    if(title)titles.set(relation.id,title);
+  }
+  if(!multiple.size&&!titles.size)return;
   const groups=new Map<string,Map<string,AuthoredSpatialEdge[]>>();
   const result:SemanticGeometry={edges:[],displays:new Map(),bySegment:new Map(),styles:new Map(styles)};
   for(const edge of edges){
     if(!multiple.has(edge.relationId)||!('branchId' in edge)){
-      const relation=byId.get(edge.relationId),style=styles.get(edge.renderId);
-      const item=relation?.mailuoSemantics?.items[0];
-      const participants=item&&Object.values(item.roles).flat();
-      const title=item&&!item.relationTypeId.startsWith('relation.default.')&&participants?.length===2&&new Set(participants).size===2?typeName?.(item.relationTypeId):undefined;
+      const title=titles.get(edge.relationId),style=styles.get(edge.renderId);
       if(style&&title&&!style.roleLabel)result.styles.set(edge.renderId,{...style,semanticTitle:title,captionScope:'relation'});
       result.edges.push(edge);continue;
     }
