@@ -30,7 +30,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   onSave:(value:RelationSemantic,publish?:RelationTypeDefinition)=>Promise<void>;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+  useEffect(()=>{const node=dialog.current!;node.showModal();node.querySelector<HTMLInputElement>('[data-semantic-title]')?.focus();return ()=>node.close();},[]);
   const {relation,item,seed,remove}=draft;
   const pair=draft.pair??directPair(relation)!;
   const [newId]=useState(()=>'relation.'+crypto.randomUUID());
@@ -113,7 +113,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
         </select></label>
         {publish&&<section className="semantic-type">
-          <label className="field">类型名称<input ref={titleField} autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
+          <label className="field">类型名称<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           <details><summary>自定义角色名称</summary><div>
             <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
