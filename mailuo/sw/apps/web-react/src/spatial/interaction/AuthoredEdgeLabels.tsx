@@ -5,6 +5,8 @@ import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
 import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from './label-placement.js';
 import {placeCrowdedCaptions} from './relation-captions.js';
 import './relation-captions.css';
+import {linkMarkLayer,markCaption} from './relation-mark-layer.js';
+import {placeLinkEnds} from './relation-marks.js';
 import {captionTrace} from './relation-trace.js';
 import type {LabelRecord} from '../contracts.js';
 import {placeEdgeLabels} from './edge-label-placement.js';
@@ -48,8 +50,9 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
   useEffect(()=>{
     const root=container.current;
     if(!root)return;
-    const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{text:string;width:number;height:number}>(),projected=new Vector3();
+    const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{key?:number;text:string;width:number;height:number}>(),projected=new Vector3();
     const leaders=new Map<string,HTMLDivElement>();
+    const marks=linkMarkLayer(root);
     const trace=captionTrace(root,()=>fieldRef.current?.pickGeometry()??[]);
     const captionButton=(renderId:string,persistent:boolean)=>{
       const button=document.createElement('button');
@@ -83,11 +86,17 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean}[]=[];
       const namedDisplays=new Set<string>();
       const {activeLayerId:active,records}=titles.current;
+      const branches=new Map<number,string[]>();
       const endpoints=new Map<string,string[]>();
       for(const label of labels??[]){
         if(!label.persistent||!label.displayId)continue;
         const name=records.get(label.endpointRenderIds[1]!)?.label;
         if(!name)continue;
+        if(label.linkKey){
+          const ids=branches.get(label.linkKey)??[];
+          ids.push(label.endpointRenderIds[1]!);
+          branches.set(label.linkKey,ids);
+        }
         const list=endpoints.get(label.displayId)??[];
         list.push(name);
         endpoints.set(label.displayId,list);
@@ -129,6 +138,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         }
         if(element.textContent!==label.text)element.textContent=label.text;
         if(interactive&&label.persistent){
+          if(element.getAttribute('aria-label')!==label.text)element.setAttribute('aria-label',label.text);
           element.setAttribute('aria-pressed',String(label.relationSelected));
           const description=endpoints.get(label.displayId??'')?.join('\n')??'';
           if(element.getAttribute('aria-description')!==description)element.setAttribute('aria-description',description);
@@ -138,20 +148,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
       for(const [id,leader] of leaders)if(!keep.has(id)){leader.remove();leaders.delete(id);}
-      if(!pending.length&&!preview){trace.refresh();return;}
+      if(!pending.length&&!preview){marks.clear();trace.refresh();return;}
       if(!measured){width=root.clientWidth;height=root.clientHeight;}
-      // Insert and update all captions first. Alternating DOM writes and
-      // offsetWidth reads forced a full layout for every new role.
-      for(const item of pending){
-        const {element,label}=item;
-        let size=measurements.get(label.renderId);
-        if(!size||size.text!==label.text||size.width<=0||size.height<=0){
-          size={text:label.text,width:element.offsetWidth,height:element.offsetHeight};
-          measurements.set(label.renderId,size);
-        }
-        item.width=size.width;
-        item.height=size.height;
-      }
       const obstacles=[...screenPositions.current.values()].filter(position=>position.visible)
         .map(position=>({x:position.x,y:position.y,width:position.width,height:position.height}));
       for(const node of runtime.projection?.nodes??[]){
@@ -163,6 +161,28 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         obstacles.push({x:x-r,y:y-r,width:2*r,height:2*r});
       }
       obstacles.push(...controlRects(root,true));
+      const occupied=new LabelCollisionIndex(2);
+      for(const box of obstacles)occupied.add(box);
+      const pairs=placeLinkEnds(pending.flatMap(({label})=>label.linkKey?
+        [{key:label.linkKey,ends:branches.get(label.linkKey)??[]}]:[]),screenPositions.current,width,height,occupied);
+      for(const ends of pairs.values())for(const mark of ends){obstacles.push(mark);occupied.add(mark);}
+      const shown=new Map<number,number>();
+      for(const {element,label} of pending)if(label.persistent){
+        markCaption(element,label.linkKey&&pairs.has(label.linkKey)?label.linkKey:undefined);
+      }
+      // Insert and update all captions first. Alternating DOM writes and
+      // offsetWidth reads forced a full layout for every new role.
+      for(const item of pending){
+        const {element,label}=item;
+        const key=label.linkKey&&pairs.has(label.linkKey)?label.linkKey:undefined;
+        let size=measurements.get(label.renderId);
+        if(!size||size.key!==key||size.text!==label.text||size.width<=0||size.height<=0){
+          size={key,text:label.text,width:element.offsetWidth,height:element.offsetHeight};
+          measurements.set(label.renderId,size);
+        }
+        item.width=size.width;
+        item.height=size.height;
+      }
       // Include the rest of the projected graph, including topic hierarchy lines.
       // Their geometry is drawn by another field but they can still make a
       // relation caption appear to belong to a neighbouring branch.
@@ -194,8 +214,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         }
       }
       const lineIds=new Map(lines.map(line=>[line.renderId,line.relationId]));
-      const occupied=new LabelCollisionIndex(2),segments=new LabelLineIndex(height);
-      for(const box of obstacles)occupied.add(box);
+      const segments=new LabelLineIndex(height);
       for(const line of lines)segments.add(line.from,line.to);
       const space={width,height,occupied,bodies:new LabelCollisionIndex(0),lines:segments};
       // A selected curve owns its anchor. Keep that world point unchanged and try
@@ -255,6 +274,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(rect){
           if(!item.priority)obstacles.push(rect);
           if(label.persistent){
+            if(label.linkKey&&pairs.has(label.linkKey))shown.set(label.linkKey,label.opacity);
             trace.place(element,rect);
             if(hoveredDisplay&&label.displayId===hoveredDisplay&&element instanceof HTMLButtonElement)branchButton=element;
           }
@@ -267,6 +287,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       for(const line of lines)if(line.displayId){
         obstacles.push({x:line.from.x-4,y:line.from.y-4,width:8,height:8});
       }
+      marks.update(pairs,shown);
       trace.refresh({width,height,obstacles,branchButton,preview});
     };
     const detach=runtime.overlays?.register('roles',frame);
@@ -277,7 +298,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const tick=()=>{frame();raf=requestAnimationFrame(tick);};
       raf=requestAnimationFrame(tick);
     }
-    return ()=>{trace.remove();detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();for(const leader of leaders.values())leader.remove();};
+    return ()=>{marks.clear();trace.remove();detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();for(const leader of leaders.values())leader.remove();};
   },[fieldRef,camera,screenPositions,runtime]);
   return <div ref={container} data-authored-edge-labels="1"
     style={{position:'absolute',inset:0,overflow:'hidden',pointerEvents:'none'}}/>;

@@ -70,3 +70,19 @@ test('margin names stay distinct, exclude absent displays and yield to controls 
   index.add({x:0,y:290,width:300,height:110});
   assert.equal(placeCrowdedCaptions(requests,lines,index,300,400).size,0);
 });
+
+test('unobstructed bottom rows read in display order even for unequal caption lengths',()=>{
+  const ids=['a','b','c','d'];
+  const lines=ids.map((id,i)=>line(id,id,60+i*10,60,150));
+  const requests=ids.map((id,i)=>req(id,id,{width:[80,130,100,115][i]}));
+  const occupied=new LabelCollisionIndex(2);
+  occupied.add({x:0,y:0,width:300,height:280});
+  const placed=placeCrowdedCaptions(requests,lines,occupied,300,500);
+  assert.equal(placed.size,4);
+  assert.ok([...placed.values()].every(entry=>entry.margin));
+  const order=[...placed.keys()].sort((a,b)=>{
+    const p=placed.get(a).rect,q=placed.get(b).rect;
+    return p.y-q.y||p.x-q.x;
+  });
+  assert.deepEqual(order,ids);
+});

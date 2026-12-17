@@ -157,12 +157,54 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
       // keyboard-focused or selected button at the moment of capture. The
       // original element still supplies each wrapped glyph's live position.
       const sample=item.cloneNode(false) as HTMLElement;
-      sample.removeAttribute('aria-pressed');sample.setAttribute('aria-hidden','true');
+      sample.removeAttribute('aria-pressed');sample.removeAttribute('data-traced');sample.setAttribute('aria-hidden','true');
       Object.assign(sample.style,{position:'fixed',left:'-10000px',top:'-10000px',transform:'none',pointerEvents:'none'});
       item.parentElement!.appendChild(sample);
       const style=getComputedStyle(sample);
       box(item,style);text(item,item,style,style);sample.remove();
     }else{box(item);text(item);}
+  }
+  // Link marks use generated content, which has no DOM text node for the
+  // range-based title painter. Draw the badge and its number together.
+  for(const item of overlay('[data-authored-edge-labels] [data-link-mark]'))if(isVisible(item)){
+    const value=item.getAttribute('data-link-mark');
+    if(!value||!/^\d+$/.test(value))continue;
+    const r=rect(item);
+    let left=Math.max(0,r.x),top=Math.max(0,r.y),right=Math.min(origin.width,r.x+r.width),bottom=Math.min(origin.height,r.y+r.height);
+    for(let parent=item.parentElement;parent&&parent!==host;parent=parent.parentElement){
+      const style=getComputedStyle(parent),p=parent.getBoundingClientRect();
+      if(/^(hidden|clip|auto|scroll)$/.test(style.overflowX)){
+        left=Math.max(left,p.left-origin.left+parent.clientLeft);right=Math.min(right,p.left-origin.left+parent.clientLeft+parent.clientWidth);
+      }
+      if(/^(hidden|clip|auto|scroll)$/.test(style.overflowY)){
+        top=Math.max(top,p.top-origin.top+parent.clientTop);bottom=Math.min(bottom,p.top-origin.top+parent.clientTop+parent.clientHeight);
+      }
+    }
+    if(right<=left||bottom<=top||alpha(item)<=0)continue;
+    // Sample a caption's ordinary state so its hover and traced rules cannot
+    // leak into the generated mark's computed styles.
+    const caption=item.closest<HTMLElement>('[data-relation-caption]');
+    const sample=item.cloneNode(false) as HTMLElement;
+    let sampleParent:HTMLElement=sample;
+    if(caption){
+      sampleParent=caption.cloneNode(false) as HTMLElement;
+      sampleParent.removeAttribute('aria-pressed');sampleParent.removeAttribute('data-traced');
+      sampleParent.appendChild(sample);
+    }
+    sampleParent.setAttribute('aria-hidden','true');
+    Object.assign(sampleParent.style,{position:'fixed',left:'-10000px',top:'-10000px',transform:'none',pointerEvents:'none'});
+    (caption?.parentElement??item.parentElement)!.appendChild(sampleParent);
+    const style=getComputedStyle(sample);
+    bounds?.include(left,top,right-left,bottom-top);
+    context.save();context.globalAlpha=alpha(item);
+    context.beginPath();context.rect(left,top,right-left,bottom-top);context.clip();
+    const radius=Math.min(parseFloat(style.borderTopLeftRadius)||0,r.width/2,r.height/2);
+    context.beginPath();context.roundRect(r.x,r.y,r.width,r.height,radius);
+    context.fillStyle=style.backgroundColor;context.fill();
+    context.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.fillStyle=style.color;context.textAlign='center';context.textBaseline='middle';
+    context.fillText(value,r.x+r.width/2,r.y+r.height/2);
+    context.restore();sampleParent.remove();
   }
   for(const item of overlay('.spatial-labels [data-title-leader]'))if(isVisible(item)){
     const style=getComputedStyle(item),matrix=new DOMMatrixReadOnly(style.transform),parent=item.offsetParent as HTMLElement|null;

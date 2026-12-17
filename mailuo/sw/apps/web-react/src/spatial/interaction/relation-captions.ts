@@ -84,7 +84,12 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
       if(best.leaderEnd)occupied.add(corridor(best.anchor,best.leaderEnd));
     }else missing.push(request);
   }
-  placeInMargin(missing,byDisplay,lines,occupied,width,height,result);
+  // The near-line pass processes wide names first. Restore display order
+  // for a shared margin so the visible reference numbers scan left to right.
+  if(missing.length){
+    const missed=new Set(missing);
+    placeInMargin(requests.filter(request=>missed.has(request)),byDisplay,lines,occupied,width,height,result);
+  }
   return result;
 }
 function corridor(a:Point,b:Point):LabelRect {
@@ -93,23 +98,45 @@ function corridor(a:Point,b:Point):LabelRect {
 
 /** Keep names whose strokes are surrounded by text together at the bottom.
  * Use only free runs, leaving a gap to the status bar and to the graph.
- * A distant name has no leader: the interactive trace identifies its display. */
+ * Distant names share their participants’ keys and still support tracing. */
 function placeInMargin(missing:readonly EdgeLabelRequest[],byDisplay:Map<string,LabelLine[]>,
   lines:readonly LabelLine[],occupied:LabelCollisionIndex,width:number,height:number,result:Map<string,CaptionPlacement>){
   if(!missing.length)return;
-  const remaining=[...missing];
+  const store=(request:EdgeLabelRequest,rect:LabelRect)=>{
+    const line=byDisplay.get(request.displayId!)![0]!;
+    occupied.add(rect);
+    result.set(request.renderId,{rect,anchor:line.from,anchorLineId:line.renderId,resolved:true,source:'fallback',margin:true});
+  };
+  const blocked=(rect:LabelRect)=>occupied.collides(rect)||lines.some(line=>lineIntersectsRect(line,rect));
+  // Try complete, ordered rows first. Only use fragmented gaps when a
+  // caption would collide with another part of the drawing.
+  const tiles:LabelRect[]=[];
+  let x=12,y=0,row=0;
+  for(const request of missing){
+    if(x+request.width>width-12){x=12;y+=row+4;row=0;}
+    tiles.push({x,y,width:request.width,height:request.height});
+    x+=request.width+6;
+    row=Math.max(row,request.height);
+  }
+  const top=height-60-y-row;
+  for(const rect of tiles)rect.y+=top;
+  if(top>=4&&tiles[0]!.y+tiles[0]!.height>=height*.8&&
+    tiles.every(rect=>rect.x+rect.width<=width-12&&!blocked(rect))){
+    missing.forEach((request,i)=>store(request,tiles[i]!));
+    return;
+  }
+  const remaining=[...missing].sort((a,b)=>b.width-a.width);
   const rowHeight=4+Math.min(...missing.map(r=>r.height));
   // Keep the transient save/open notification clear even after it fades.
   for(let bottom=height-60;bottom>=height*.8&&remaining.length;bottom-=rowHeight){
     let left=12;
     for(let i=0;i<remaining.length;i++){
-      const request=remaining[i]!,line=byDisplay.get(request.displayId!)![0]!;
+      const request=remaining[i]!;
       const rect={x:left,y:bottom-request.height,width:request.width,height:request.height};
       if(rect.y<4)continue;
       for(;rect.x+rect.width<=width-12;rect.x+=8){
-        if(occupied.collides(rect)||lines.some(line=>lineIntersectsRect(line,rect)))continue;
-        occupied.add(rect);
-        result.set(request.renderId,{rect,anchor:line.from,anchorLineId:line.renderId,resolved:true,source:'fallback',margin:true});
+        if(blocked(rect))continue;
+        store(request,rect);
         left=rect.x+rect.width+6;
         remaining.splice(i--,1);
         break;

@@ -71,6 +71,28 @@ export async function run({page,step,button,openProject,dir}){
     }
   });
 
+  await step('静止画面可按标记配对三条关系和共用主题',async()=>{
+    const actual=await captions.evaluateAll(labels=>{
+      const titles=new Map([...document.querySelectorAll('.spatial-label[data-visible="true"]')]
+        .map(el=>[el.dataset.renderId,el.querySelector('.spatial-label-text')?.textContent]));
+      return labels.map(label=>{
+        const key=label.querySelector('[data-link-mark]')?.dataset.linkMark;
+        const ends=[...document.querySelectorAll('[data-link-end]')].filter(el=>el.dataset.linkMark===key);
+        return {key,name:label.innerText,participants:ends.map(el=>titles.get(el.dataset.linkEnd)).sort()};
+      });
+    });
+    assert.equal(new Set(actual.map(a=>a.key)).size,3);
+    for(const [i,name] of names.entries()){
+      const link=actual.find(a=>a.name===name);
+      assert.ok(link?.key);
+      assert.deepEqual(link.participants,['中心',['甲','乙','丙'][i]].sort());
+    }
+    const boxes=await page.locator('.spatial-label:visible,[data-relation-caption]:visible,[data-link-end]:visible')
+      .evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
+    for(const [i,box] of boxes.entries())assert.ok(boxes.slice(i+1).every(other=>!overlaps(box,other)));
+    assert.equal(await page.locator('[data-relation-endpoints]:visible').count(),0);
+  });
+
   await step('悬停标出同一条关系的两端，移开后恢复',async()=>{
     const label=captions.filter({hasText:'咨询'});
     await label.hover();

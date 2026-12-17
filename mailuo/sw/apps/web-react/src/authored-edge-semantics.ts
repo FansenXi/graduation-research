@@ -43,12 +43,17 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
   }
   if(!multiple.size&&!titles.size)return;
   const groups=new Map<string,Map<string,AuthoredSpatialEdge[]>>();
+  // Number the display once, before clipping or selection can reorder its
+  // visible branches. Separate drawings of a record can have different links.
+  const keys=new Map<string,number>();
   const result:SemanticGeometry={edges:[],displays:new Map(),bySegment:new Map(),styles:new Map(styles)};
   for(const edge of edges){
     if(!multiple.has(edge.relationId)||!('branchId' in edge)){
       const title=titles.get(edge.relationId),style=styles.get(edge.renderId);
       if(style&&title&&(!style.roleLabel||style.captionScope==='relation')){
-        result.styles.set(edge.renderId,{...style,semanticTitle:style.roleLabel||title,captionScope:'relation'});
+        const hub='branchId' in edge?edge.endpointRenderIds[0]:undefined;
+        if(hub&&!keys.has(hub))keys.set(hub,keys.size+1);
+        result.styles.set(edge.renderId,{...style,semanticTitle:style.roleLabel||title,captionScope:'relation',...(hub?{linkKey:keys.get(hub)}:{})});
       }
       result.edges.push(edge);continue;
     }
