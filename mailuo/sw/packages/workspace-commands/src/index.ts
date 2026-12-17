@@ -882,12 +882,14 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   const semanticIds=new Set(graphOperations.flatMap(op=>
     op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'?[op.relationId]:[]));
   if(semanticIds.size){
-    if(viewOperations.length)throw Error('关系语义与图层显示将同步更新，请单独提交其他视图修改。');
+    if(viewOperations.some(op=>op.type!=='view.edit'||op.operations.some(item=>
+      item.type!=='node-display.add'&&item.type!=='relation-display.add')))
+      throw Error('关系语义与图层显示将同步更新，请单独提交其他视图修改。');
     synchronizeSemanticViews(input,workspace,before,after,semanticIds,changes,history);
   }
   if(viewOperations.length){
     const implicit=views.length===0;
-    const startingViews=workspaceStartingViews(views);
+    const startingViews=workspaceStartingViews(semanticIds.size?((workspace.views as ViewDefinition[]|undefined)??views):views);
     const startingById=new Map(startingViews.map(view=>[view.id,view]));
     const viewEditors=new Map<string,ViewTransaction>();
     for(const op of viewOperations){
@@ -943,7 +945,9 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       changedViews.set(id,next);
       // Only the history finalizer can borrow the old immutable view and
       // the privately staged result. Public batches own mutable copies.
-      changes.push({kind:'view',id,before:implicit?{present:false}:{present:true,value:history?previous:structuredClone(previous)},
+      const existing=changes.find(change=>change.kind==='view'&&change.id===id);
+      if(existing)existing.after={present:true,value:history?next:structuredClone(next)};
+      else changes.push({kind:'view',id,before:implicit?{present:false}:{present:true,value:history?previous:structuredClone(previous)},
         after:{present:true,value:history?next:structuredClone(next)}});
     }
     if(changedViews.size){
