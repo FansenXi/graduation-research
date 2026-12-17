@@ -5460,6 +5460,7 @@ function App(){
         authoredProjection={currentSpatialProjection} dragPreview={dragQueue.preview} authoredUnitScale={authoredCanvas.scene?.unitScale}
         authoredRegistry={versionedCanvas.registry}
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
+        showNodeContentAction={!detailsOpen||panelPlace==='hidden'}
         contentRecordIds={contentRecordIds}
         onOpenNodeContent={(id,renderId)=>{
           inspection.reset();

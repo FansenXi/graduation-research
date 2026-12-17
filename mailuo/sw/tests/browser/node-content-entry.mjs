@@ -27,8 +27,8 @@ try{
     // The first visible badge can belong to another noted record.
     await page.locator('#properties-dock .record-note').waitFor();
   });
-  const action=page.getByRole('button',{name:'读正文',exact:true});await action.waitFor();
-  await action.click();await page.locator('#properties-dock').waitFor({state:'visible'});
+  const action=page.getByRole('button',{name:'读正文',exact:true});
+  await action.waitFor({state:'hidden'});
   const preview=page.getByRole('button',{name:'预览',exact:true});
   assert.ok(await preview.isVisible(),'the project opens in editing mode');
   {
@@ -37,6 +37,10 @@ try{
     if(await details.getAttribute('aria-expanded')==='true')await details.click();
     const readingBadge=page.locator('.spatial-content-badge:visible').first();await readingBadge.waitFor();await readingBadge.click();
     await page.waitForFunction(()=>document.querySelector('.reader-details')?.getAttribute('aria-expanded')==='true');
+    await page.waitForTimeout(500);const cameraBefore=await page.evaluate(()=>window.__spatialDebug.snapshot().camera.target);
+    await page.mouse.move(1000,450,{steps:10});await page.waitForTimeout(400);
+    const cameraAfter=await page.evaluate(()=>window.__spatialDebug.snapshot().camera.target);
+    assert.ok(Math.hypot(...cameraBefore.map((v,i)=>v-cameraAfter[i]))<0.001,'badge click left a camera drag active');
     await details.click();
     const plain=page.locator('.spatial-label[data-content="false"]:visible').first();await plain.waitFor();
     const box=await plain.boundingBox();assert.ok(box);

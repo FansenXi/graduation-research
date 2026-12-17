@@ -190,6 +190,9 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     if(disposed||!enabled)return;
     const record=pointers.get(event.pointerId);
     if(!record)return;
+    // A release can be swallowed by an overlay or the browser. Never keep
+    // dragging a mouse after its buttons have actually been released.
+    if(event.pointerType==='mouse'&&event.buttons===0){resetInteraction();return;}
     record.x=event.clientX;
     record.y=event.clientY;
     if(pointers.size>=2){
@@ -287,7 +290,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     callbacks.tap?.(localPoint(event.clientX,event.clientY),event.pointerType,{additive});
   }
 
-  function onPointerUpWindow(event:PointerEvent):void{finishPointer(event,true);}
+  function onPointerUpWindow(event:PointerEvent):void{finishPointer(event,!guard(event));}
   function onPointerCancelWindow(event:PointerEvent):void{finishPointer(event,false);}
 
   // ------------------------------------------------------------------ native click suppression
@@ -331,8 +334,10 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   dom.addEventListener('contextmenu',onContextMenu);
   dom.addEventListener('dragstart',onDragStart);
   window.addEventListener('pointermove',onPointerMoveWindow,{passive:true});
-  window.addEventListener('pointerup',onPointerUpWindow,{passive:true});
-  window.addEventListener('pointercancel',onPointerCancelWindow,{passive:true});
+  // Capture releases before a descendant or React handler can stop propagation.
+  window.addEventListener('pointerup',onPointerUpWindow,{passive:true,capture:true});
+  window.addEventListener('pointercancel',onPointerCancelWindow,{passive:true,capture:true});
+  window.addEventListener('blur',resetInteraction);
 
   return {
     dispose(){
@@ -346,8 +351,9 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       dom.removeEventListener('contextmenu',onContextMenu);
       dom.removeEventListener('dragstart',onDragStart);
       window.removeEventListener('pointermove',onPointerMoveWindow);
-      window.removeEventListener('pointerup',onPointerUpWindow);
-      window.removeEventListener('pointercancel',onPointerCancelWindow);
+      window.removeEventListener('pointerup',onPointerUpWindow,true);
+      window.removeEventListener('pointercancel',onPointerCancelWindow,true);
+      window.removeEventListener('blur',resetInteraction);
       dom.style.touchAction=previousTouchAction;
       dom.style.userSelect=previousUserSelect;
     },

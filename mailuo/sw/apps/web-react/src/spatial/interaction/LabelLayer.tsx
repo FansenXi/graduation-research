@@ -36,6 +36,7 @@ export interface ScreenPositionEntry {
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
 export interface LabelLayerProps {
+  showNodeContentAction?:boolean;
   contentRecordIds?:ReadonlySet<string>;
   onOpenNodeContent?:(recordId:string,renderId:string)=>void;
   projection:SpatialProjection|null;
@@ -148,6 +149,7 @@ export function LabelLayer(props:LabelLayerProps){
   useLayoutEffect(()=>{propsRef.current=props;});
   const elementsRef=useRef(new Map<string,LabelElement>());
   const actionRef=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>{props.runtime.requestFrame();},[props.runtime,props.showNodeContentAction]);
 
   // The first WebGL frame for this projection may also be its last. Install
   // the matching node and label inputs before it can consume the overlay.
@@ -159,10 +161,7 @@ export function LabelLayer(props:LabelLayerProps){
     const renderIds=new Set<string>();
     function makeBadge(renderId:string){
       const badge=document.createElement('button');
-      badge.type='button';badge.className='spatial-content-badge';
-      badge.addEventListener('pointerdown',event=>event.stopPropagation());
-      badge.addEventListener('pointerup',event=>event.stopPropagation());
-      badge.addEventListener('dblclick',event=>event.stopPropagation());
+      badge.type='button';badge.className='spatial-content-badge';badge.dataset.spatialUi='';
       badge.addEventListener('click',event=>{event.stopPropagation();const item=elementsRef.current.get(renderId);
         if(item?.node.entityId)propsRef.current.onOpenNodeContent?.(item.node.entityId,renderId);});
       container!.appendChild(badge);return badge;
@@ -646,7 +645,7 @@ export function LabelLayer(props:LabelLayerProps){
       }
       const selectedEntry=current.selectedNodeRenderId?table.get(current.selectedNodeRenderId):undefined;
       const action=actionRef.current;
-      if(action&&selectedEntry?.visible&&selectedEntry.entityId&&current.onOpenNodeContent){
+      if(action&&current.showNodeContentAction&&selectedEntry?.visible&&selectedEntry.entityId&&current.onOpenNodeContent){
         const w=66,h=26,x=clamp(selectedEntry.x,4,Math.max(4,width-w-4));
         const locations=[{x,y:selectedEntry.y+selectedEntry.height+4},{x,y:selectedEntry.y-h-4},
           {x:selectedEntry.x+selectedEntry.width+4,y:selectedEntry.y},{x:selectedEntry.x-w-4,y:selectedEntry.y}];
@@ -695,9 +694,8 @@ export function LabelLayer(props:LabelLayerProps){
     data-spatial-label-layer="1"
     style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
   >
-    <button ref={actionRef} type="button" className="spatial-read-action"
-      onPointerDown={event=>event.stopPropagation()} onPointerUp={event=>event.stopPropagation()}
-      onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();
+    <button ref={actionRef} type="button" data-spatial-ui className="spatial-read-action"
+      onClick={event=>{event.stopPropagation();
         const entry=props.selectedNodeRenderId?props.screenPositions.current.get(props.selectedNodeRenderId):undefined;
         if(entry?.entityId)props.onOpenNodeContent?.(entry.entityId,entry.renderId);}}>读正文</button>
     {props.readingContext&&layeredReading(props.readingContext.scope)&&<>

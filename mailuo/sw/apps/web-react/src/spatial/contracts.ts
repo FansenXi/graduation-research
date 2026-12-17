@@ -319,6 +319,7 @@ export interface DisplayPick {
   layout?:ReadingContext;
 }
 interface ReadingInteraction {
+  showNodeContentAction?:boolean;
   contentRecordIds?:ReadonlySet<string>;
   onOpenNodeContent?:(recordId:string,renderId:string)=>void;
   displayPick?:DisplayPick;

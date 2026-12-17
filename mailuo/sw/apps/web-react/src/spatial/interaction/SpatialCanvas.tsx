@@ -1829,6 +1829,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       projection={adapter.projection}
       adapter={adapter}
       labels={adapter.labels}
+      showNodeContentAction={props.showNodeContentAction}
       contentRecordIds={props.contentRecordIds}
       onOpenNodeContent={props.onOpenNodeContent}
       camera={rig}
