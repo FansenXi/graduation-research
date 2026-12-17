@@ -18,8 +18,8 @@ function Fixture(){
   const [quotes,setQuotes]=useState<CitationLocator[]>([]);
   const [reveal,setReveal]=useState<{locator:CitationLocator}>();
   return <>
-    <div id="frame"><SourceComparison snapshot={snapshot} sourceTitle={id=>id==='a'?'资料甲':'资料乙'} linked={new Set(['a'])}
-      initial={{sourceId:'a',versionId:'a1',pageId:'p1'}} quotes={quotes} onTake={locator=>setQuotes(items=>[...items,locator])} reveal={reveal}/></div>
+    <div id="frame"><SourceComparison snapshot={snapshot} sourceTitle={id=>id==='a'?'资料甲':'资料乙'} linked={new Set([query.has('scoped')?'missing':'a'])} scoped={query.has('scoped')}
+      initial={query.has('scoped')?undefined:{sourceId:'a',versionId:'a1',pageId:'p1'}} quotes={quotes} onTake={locator=>setQuotes(items=>[...items,locator])} reveal={reveal}/></div>
     <div aria-label="摘录篮">{quotes.map((quote,index)=><button type="button" key={index} onClick={()=>setReveal({locator:quote})}>回到原文 {index+1}</button>)}</div>
     <output id="quotes">{JSON.stringify(quotes)}</output>
   </>;

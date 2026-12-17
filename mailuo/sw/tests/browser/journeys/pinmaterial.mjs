@@ -60,7 +60,8 @@ export async function run(ctx){
     await page.getByRole('group',{name:'窗口布局'}).getByRole('button',{name:/湿地公园/}).click();
     assert.equal(await note(siteWindow).inputValue(),path);
     await button('资料',siteWindow).click();
-    if(await button('查阅项目原文',siteWindow).isVisible())await button('查阅项目原文',siteWindow).click();
+    if(await button('查阅原文',siteWindow).isVisible())await button('查阅原文',siteWindow).click();
+    if(await button('查看全项目',siteWindow).isVisible())await button('查看全项目',siteWindow).click();
     await label('资料一查找原句',siteWindow).fill(phrase);
     await button('收下选文',siteWindow).click();
     await button('待保存引文 · 1',siteWindow).waitFor();

@@ -103,6 +103,13 @@ async function run(){
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/browser/source-comparison.html?versions`);
     await page.getByRole('button',{name:'对照资料'}).click();
     assert.equal(await page.getByLabel('资料二版本').inputValue(),'a2');
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/browser/source-comparison.html?scoped`);
+    assert.equal(await page.getByText('当前主题暂无收录的正文。').isVisible(),true);
+    assert.equal(await page.getByLabel('资料一正文').count(),0);
+    await page.getByRole('button',{name:'查看全项目'}).click();
+    assert.equal(await page.getByLabel('资料一来源').inputValue(),'a');
+    await page.getByRole('button',{name:'返回当前主题'}).click();
+    assert.equal(await page.getByText('当前主题暂无收录的正文。').isVisible(),true);
     assert.deepEqual(errors,[]);
     console.log('PASS source comparison search, exact Unicode and newline positions, keyboard, duplicate prevention, independent panes, reveal and narrow layout');
   }catch(error){if(errors.length)console.error('Browser errors:',errors);throw error;}finally{
