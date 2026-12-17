@@ -73,8 +73,7 @@ export function resolveAuthoredLayoutLabels(layers:AuthoredDisplayConfig['layers
     nodes.set(node.renderId,{text,width:Math.max(width(text,13,180,7),secondary?width(secondary,11,180,7):0),height:13*1.25+(secondary?12:0)});
   }
   for(const edge of graph.edges){
-    const style=edgeLayoutLabel(styles,edge.displayId,edge.branchId);
-    if(!style)continue;
+    const style=edgeLayoutLabel(styles,edge.displayId,edge.branchId)??{name:undefined,roleLabels:false};
     const relation=snapshot.relations.get(edge.relationId);
 
     const semantic=edge.semanticId?relation?.mailuoSemantics?.items.find(item=>item.id===edge.semanticId):undefined;
