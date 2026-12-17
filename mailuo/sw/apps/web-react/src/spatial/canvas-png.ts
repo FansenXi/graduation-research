@@ -79,8 +79,8 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
     const r=element.getBoundingClientRect();
     return {x:r.left-origin.left,y:r.top-origin.top,width:r.width,height:r.height};
   };
-  const box=(element:HTMLElement)=>{
-    const style=getComputedStyle(element),r=rect(element);
+  const box=(element:HTMLElement,style=getComputedStyle(element))=>{
+    const r=rect(element);
     bounds?.include(r.x,r.y,r.width,r.height);
     context.save();context.globalAlpha=alpha(element);
     const radius=Math.min(parseFloat(style.borderTopLeftRadius)||0,r.width/2,r.height/2);
@@ -92,8 +92,8 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
     }
     context.restore();
   };
-  const text=(element:HTMLElement,clip:HTMLElement=element)=>{
-    const style=getComputedStyle(element),clipStyle=getComputedStyle(clip),r=rect(clip);
+  const text=(element:HTMLElement,clip:HTMLElement=element,style=getComputedStyle(element),clipStyle=getComputedStyle(clip))=>{
+    const r=rect(clip);
     const left=r.x+(parseFloat(clipStyle.borderLeftWidth)||0)+(parseFloat(clipStyle.paddingLeft)||0);
     const right=r.x+r.width-(parseFloat(clipStyle.borderRightWidth)||0)-(parseFloat(clipStyle.paddingRight)||0);
     context.save();context.globalAlpha=alpha(element);
@@ -135,8 +135,35 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
   };
   const overlay=(selector:string)=>host.querySelectorAll<HTMLElement>(selector);
 
+  // Relation leaders sit beneath their captions. Their CSS transform rotates
+  // around the left centre; include the circular anchor in the crop as well.
+  for(const item of overlay('[data-relation-leader]'))if(isVisible(item)){
+    const style=getComputedStyle(item),matrix=new DOMMatrixReadOnly(style.transform),parent=item.offsetParent as HTMLElement|null;
+    const parentRect=parent?.getBoundingClientRect()??origin,r=rect(item);
+    const x=parentRect.left-origin.left+item.offsetLeft,y=parentRect.top-origin.top+item.offsetTop;
+    const pivotY=item.offsetHeight/2;
+    const anchorX=x+matrix.e+matrix.a*.5+matrix.c*(.5-pivotY);
+    const anchorY=y+pivotY+matrix.f+matrix.b*.5+matrix.d*(.5-pivotY);
+    bounds?.include(r.x,r.y,r.width,r.height);bounds?.include(anchorX-2.5,anchorY-2.5,5,5);
+    context.save();context.globalAlpha=alpha(item);context.fillStyle=style.backgroundColor;
+    context.translate(x,y+pivotY);context.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f);
+    context.translate(0,-pivotY);context.fillRect(0,0,item.offsetWidth,item.offsetHeight||1);
+    context.beginPath();context.arc(.5,.5,2.5,0,Math.PI*2);context.fill();context.restore();
+  }
   // Captions and semantic counts sit beneath the title overlay in the UI.
-  for(const item of overlay('[data-authored-edge-label],.semantic-badge > button'))if(isVisible(item)){box(item);text(item);}
+  for(const item of overlay('[data-authored-edge-label],.semantic-badge > button'))if(isVisible(item)){
+    if(item.hasAttribute('data-relation-caption')){
+      // Resolve the same CSS in its ordinary state, regardless of a hovered,
+      // keyboard-focused or selected button at the moment of capture. The
+      // original element still supplies each wrapped glyph's live position.
+      const sample=item.cloneNode(false) as HTMLElement;
+      sample.removeAttribute('aria-pressed');sample.setAttribute('aria-hidden','true');
+      Object.assign(sample.style,{position:'fixed',left:'-10000px',top:'-10000px',transform:'none',pointerEvents:'none'});
+      item.parentElement!.appendChild(sample);
+      const style=getComputedStyle(sample);
+      box(item,style);text(item,item,style,style);sample.remove();
+    }else{box(item);text(item);}
+  }
   for(const item of overlay('.spatial-labels [data-title-leader]'))if(isVisible(item)){
     const style=getComputedStyle(item),matrix=new DOMMatrixReadOnly(style.transform),parent=item.offsetParent as HTMLElement|null;
     const parentRect=parent?.getBoundingClientRect()??origin;
