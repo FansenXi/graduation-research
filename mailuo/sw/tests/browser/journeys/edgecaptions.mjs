@@ -29,7 +29,8 @@ export async function scenario({page,step,button,openProject,dir},reuse){
     if(reuse){await dialog.getByText('选择已有名称').click();await dialog.getByLabel('语义类型').selectOption('relation.existing');
       assert.equal(await dialog.getByLabel('角色分配').inputValue(),'0');}
     else await input.fill('共同负责');
-    await dialog.getByText('说明与来源').click();await dialog.getByLabel('说明',{exact:true}).fill('共同布置茶席');
+    if(!reuse)await dialog.getByText('说明与来源').click();
+    await dialog.getByLabel('说明',{exact:true}).fill('共同布置茶席');
     await button('保存名称',dialog).click();await dialog.waitFor({state:'hidden'});
     await button('退出连线').click();
   });
