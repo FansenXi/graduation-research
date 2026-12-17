@@ -1,4 +1,5 @@
 import {publishCanvasFrame} from '../canvas-frames';
+import './drag-target.css';
 import {dragProjector} from '../drag-preview.js';
 import {semanticHits} from '../../authored-edge-semantics.js';
 import {SemanticBadges} from './SemanticBadges.js';
@@ -654,6 +655,51 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       dragLayer:{scale:number;originX:number;originY:number}|undefined;
     let preparedDrag:{recordId:string;renderId:string;depth:number;layerId:string;label?:ScreenPositionEntry}|undefined;
     let activeDrag:CanvasNodeDrag|undefined;
+    const targetMarker=document.createElement('div');
+    targetMarker.className='spatial-drag-target';
+    targetMarker.hidden=true;
+    container.appendChild(targetMarker);
+    let target:{id:string;valid:boolean;ready:boolean}|undefined;
+    let targetTimer:number|undefined;
+    const clearTarget=()=>{
+      if(targetTimer!==undefined)window.clearTimeout(targetTimer);
+      targetTimer=undefined;target=undefined;targetMarker.hidden=true;
+    };
+    const updateTarget=(point:{x:number;y:number})=>{
+      const adapter=adapterRef.current,rig=rigRef.current,source=preparedDrag?.renderId;
+      if(!activeDrag?.targeting()||!adapter||!rig||!source){clearTarget();return;}
+      let found:{id:string;x:number;y:number;width:number;height:number;priority:number}|undefined;
+      for(const label of screenPositionsRef.current.values()){
+        if(label.renderId===source||!label.visible||label.kind!=='record'||point.x<label.x||point.x>label.x+label.width||point.y<label.y||point.y>label.y+label.height)continue;
+        if(!found||label.priority>found.priority)found={id:label.renderId,x:label.x,y:label.y,width:label.width,height:label.height,priority:label.priority};
+      }
+      if(!found){
+        let best=16*16;
+        const projected=new Vector3();
+        for(const node of adapter.projection.nodes){
+          if(node.renderId===source||node.kind!=='record')continue;
+          const frame=runtimeRef.current.frames.get(node.renderId);
+          if(!frame||!frame.visible||frame.opacity<FOREGROUND_OPACITY)continue;
+          projected.set(...frame.position).project(rig.camera);
+          if(projected.z>1||projected.z< -1)continue;
+          const x=(projected.x*.5+.5)*container.clientWidth,y=(-projected.y*.5+.5)*container.clientHeight;
+          const distance=(x-point.x)**2+(y-point.y)**2;
+          if(distance<best){best=distance;found={id:node.renderId,x:x-16,y:y-16,width:32,height:32,priority:0};}
+        }
+      }
+      if(!found){clearTarget();return;}
+      const valid=activeDrag.canDrop(found.id);
+      if(target?.id!==found.id||target.valid!==valid){
+        clearTarget();target={id:found.id,valid,ready:false};
+        if(valid)targetTimer=window.setTimeout(()=>{
+          if(target?.id===found!.id){target.ready=true;targetMarker.dataset.message='松开设为上级';targetMarker.dataset.ready='true';}
+        },400);
+      }
+      targetMarker.hidden=false;targetMarker.dataset.ready=String(!!target?.ready);
+      targetMarker.dataset.valid=String(valid);
+      targetMarker.dataset.message=valid?(target?.ready?'松开设为上级':'停留片刻设为上级'):'不能设为上级';
+      Object.assign(targetMarker.style,{left:`${found.x}px`,top:`${found.y}px`,width:`${found.width}px`,height:`${found.height}px`});
+    };
     // Per-layer local↔world transform: each author layer carries its own scale and world XY origin
     // (see authored-scale.ts). A node on layer L maps local p to world (originX + p.x·scale, originY − p.y·scale, depth),
     // so the inverse is p.x=(world.x−originX)/scale, p.y=(originY−world.y)/scale. Layers without an
@@ -826,8 +872,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           if(candidate.label)draggedTitle.current=candidate.label;
           return true;
         },
-        moveNodeDrag:point=>{const position=onDragPlane(point);if(position)activeDrag?.move(position);},
-        endNodeDrag:commit=>{if(!commit)releaseTitle();dragPlane=undefined;dragLayer=undefined;activeDrag?.end(commit);activeDrag=undefined;preparedDrag=undefined;},
+        moveNodeDrag:point=>{const position=onDragPlane(point);if(position)activeDrag?.move(position);updateTarget(point);},
+        endNodeDrag:commit=>{
+          const drop=target?(target.valid&&target.ready?target.id:null):undefined;
+          clearTarget();if(!commit||drop!==undefined)releaseTitle();dragPlane=undefined;dragLayer=undefined;
+          activeDrag?.end(commit,drop);activeDrag=undefined;preparedDrag=undefined;
+        },
         tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
         onGestureState:kind=>{departure=undefined;container.dataset.gesture=kind;},
@@ -896,6 +946,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       probeRef.current=null;
       gesturesRef.current=null;
       handle.dispose();
+      clearTarget();targetMarker.remove();
     };
   },[publishHover,clearHover]);
   useEffect(()=>{

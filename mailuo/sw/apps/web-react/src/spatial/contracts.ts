@@ -303,7 +303,11 @@ export interface CanvasNodeDrag {
   canBegin:(recordId:string,renderId:string)=>boolean;
   begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;
   move:(point:{x:number;y:number})=>void;
-  end:(commit:boolean)=>void;
+  /** A target is eligible only for a single, editable topic. */
+  targeting:()=>boolean;
+  canDrop:(renderId:string)=>boolean;
+  /** undefined means blank space; null means a rejected or unconfirmed target. */
+  end:(commit:boolean,target?:string|null)=>void;
 }
 
 /** An accepted user pick, scoped to a particular occurrence. Explicit

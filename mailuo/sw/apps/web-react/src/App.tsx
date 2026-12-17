@@ -3267,6 +3267,22 @@ function App(){
       return canvasDragTargets(recordId,renderId).chosen.every(node=>positions.has(node.renderId));
     }catch{return false;}
   }
+  const canvasReparentDrag=useRef<{sourceId:string;scope:string;revision:number}|undefined>(undefined);
+  function canCanvasReparent(renderId:string):boolean{
+    const drag=canvasReparentDrag.current,scene=authoredCanvas.scene;
+    if(!drag||!scene||!authoredConfig||dragQueue.pending)return false;
+    const source=authoredConfig.nodeDisplays.find(node=>node.id===drag.sourceId);
+    const hit=scene.graph.nodes.find(node=>node.renderId===renderId);
+    const target=hit&&'nodeDisplayId' in hit?authoredConfig.nodeDisplays.find(node=>node.id===hit.nodeDisplayId):undefined;
+    if(!source||!target||source.layerId!==target.layerId||source.mailuoParentDisplayId===target.id)return false;
+    const nodes=new Map(authoredConfig.nodeDisplays.map(node=>[node.id,node]));
+    const seen=new Set<string>();
+    for(let current:typeof target|undefined=target;current;current=current.mailuoParentDisplayId?nodes.get(current.mailuoParentDisplayId):undefined){
+      if(current.id===source.id||seen.has(current.id))return false;
+      seen.add(current.id);
+    }
+    return true;
+  }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
     if(!ws||!viewScopeId||!authoredCanvas.scene||projectRevision===undefined)return false;
     if(writingWorkspace.current&&!dragQueue.pending)return false;
@@ -3278,6 +3294,7 @@ function App(){
         return {renderId:node.renderId,nodeDisplayId:node.nodeDisplayId,position};
       });
       dragQueue.begin(viewScopeId,projectRevision,point,targets);
+      canvasReparentDrag.current=targets.length===1&&!dragQueue.pending?{sourceId:targets[0]!.nodeDisplayId,scope:viewScopeId,revision:projectRevision}:undefined;
       canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
       const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
       return true;
@@ -3287,7 +3304,25 @@ function App(){
     try{dragQueue.move(point);}
     catch(error){dragQueue.cancel();setNotice(`无法预览移动：${error instanceof Error?error.message:String(error)}`);}
   }
-  function endCanvasNodeDrag(commit:boolean){
+  function endCanvasNodeDrag(commit:boolean,target?:string|null){
+    const captured=canvasReparentDrag.current;
+    const eligible=target!=null&&canCanvasReparent(target);
+    canvasReparentDrag.current=undefined;
+    if(target!==undefined){
+      dragQueue.cancel();
+      if(!commit||!target||!eligible||!captured){if(commit)setNotice('已取消更改上级');return;}
+      const current=latestWorkspace.current;
+      const node=authoredCanvas.scene?.graph.nodes.find(item=>item.renderId===target);
+      const valid=()=>!!current&&current===latestWorkspace.current&&!writingWorkspace.current&&
+        workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,current)===captured.scope&&
+        projectService.historyState()?.revision===captured.revision;
+      if(!current||!node||!('nodeDisplayId' in node)||!valid()){setNotice('工作区已变化，请重新拖动。');return;}
+      void commitUnifiedHistory(current,{kind:'edit',operations:[{type:'topic.edit',viewId:current.view.id,
+        displayId:captured.sourceId,action:'parent',parentId:node.nodeDisplayId}]},valid)
+        .then(()=>setNotice('已更改上级主题'))
+        .catch(error=>setNotice(editFailureMessage(error,`未更改上级：${error instanceof Error?error.message:String(error)}`)));
+      return;
+    }
     void dragQueue.end(commit,async({targets,delta},scope,revision,owns)=>{
       const current=latestWorkspace.current;
       const valid=()=>owns()&&!!current&&current===latestWorkspace.current&&
@@ -3314,7 +3349,7 @@ function App(){
     !projectReadOnly&&!projectPreparing&&!restoreWriting&&!canvasCreateDraft&&!layerEditorOpen&&!stylePanelOpen&&
     !nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&!reveal;
   const canvasNodeDrag:CanvasNodeDrag|undefined=canvasDragEnabled?{tool:canvasMoveMode?'move':'select',
-    canBegin:canCanvasNodeDrag,begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
+    canBegin:canCanvasNodeDrag,begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,targeting:()=>!!canvasReparentDrag.current,canDrop:canCanvasReparent,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
   const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
     display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
