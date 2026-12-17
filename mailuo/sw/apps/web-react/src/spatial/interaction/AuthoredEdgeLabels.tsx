@@ -71,7 +71,6 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(restrictToRelation.current&&!label.relationSelected&&!label.persistent)continue;
         const priority=!label.persistent&&(label.relationSelected||!!label.focusRole);
         if(!label.persistent&&!detail&&!priority&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
-        if(label.persistent&&label.displayId){if(namedDisplays.has(label.displayId))continue;namedDisplays.add(label.displayId);}
         if(label.opacity<=0)continue;
         projected.fromArray(label.position).project(camera);
         if(projected.z< -1||projected.z>1)continue;
@@ -80,6 +79,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         }
         const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
         if(x<0||x>width||y<0||y>height)continue;
+        if(label.persistent&&label.displayId){if(namedDisplays.has(label.displayId))continue;namedDisplays.add(label.displayId);}
         keep.add(label.renderId);
         let element=elements.get(label.renderId);
         const interactive=priority&&!!selectRole.current;
