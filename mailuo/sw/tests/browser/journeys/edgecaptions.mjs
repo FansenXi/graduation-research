@@ -5,8 +5,10 @@ import {createHash} from 'node:crypto';
 import {encodeProject,decodeProject} from '../../../dist/project-files/src/index.js';
 import {inspectLayer} from '../authoring/geometry.mjs';
 
-export async function run({page,step,button,openProject,dir}){
+export const run=ctx=>scenario(ctx,false);
+export async function scenario({page,step,button,openProject,dir},reuse){
   const w=JSON.parse(await readFile(new URL('../../fixtures/record-fusion-independent-v3.json',import.meta.url)));
+  if(reuse)w.schema.relationTypes.push({id:'relation.existing',version:1,label:'共同负责',roles:{source:{min:1,max:1,label:'起点'},target:{min:1,max:1,label:'终点'}},fields:[{id:'description',label:'说明',dataType:'text'}]});
   w.id='caption-regression';w.relations=w.relations.filter(r=>r.id!=='rel:other');
   for(const v of w.views)v.authoredDisplay.relationDisplays=v.authoredDisplay.relationDisplays.filter(d=>d.relationId!=='rel:other');
   const bytes=Buffer.from(JSON.stringify(w)),hash=createHash('sha256').update(bytes).digest('hex');
@@ -24,7 +26,10 @@ export async function run({page,step,button,openProject,dir}){
     await pick('da');await button('连线').click();await pick('dc');
     const dialog=page.getByRole('dialog',{name:'命名连线'});await dialog.waitFor();
     const input=dialog.getByLabel('连线名称');assert.equal(await input.evaluate(el=>document.activeElement===el),true);
-    await input.fill('共同负责');await dialog.getByText('说明与来源').click();await dialog.getByLabel('说明',{exact:true}).fill('共同布置茶席');
+    if(reuse){await dialog.getByText('选择已有名称').click();await dialog.getByLabel('语义类型').selectOption('relation.existing');
+      assert.equal(await dialog.getByLabel('角色分配').inputValue(),'0');}
+    else await input.fill('共同负责');
+    await dialog.getByText('说明与来源').click();await dialog.getByLabel('说明',{exact:true}).fill('共同布置茶席');
     await button('保存名称',dialog).click();await dialog.waitFor({state:'hidden'});
     await button('退出连线').click();
   });

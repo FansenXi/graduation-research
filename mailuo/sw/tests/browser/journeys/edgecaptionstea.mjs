@@ -2,17 +2,19 @@ import assert from 'node:assert/strict';
 import {config,download,settle} from '../authoring/files.mjs';
 import {inspectLayer} from '../authoring/geometry.mjs';
 
-export async function run(ctx){
+export const run=ctx=>scenario(ctx,false);
+export async function scenario(ctx,share){
   const {page,step,button}=ctx;
-  const outline='春日茶会分工\n  小夏\n    采购茶叶\n    布置茶席\n  小林\n    制作茶点\n    冲泡茶水\n  小周\n    发送邀请\n    接待来宾';
+  const outline=share?'周六茶会分工\n  小周\n    采购茶叶\n    布置茶席\n  小夏\n    准备茶点\n  小杨\n    发送邀请\n    接待来宾':
+    '春日茶会分工\n  小夏\n    采购茶叶\n    布置茶席\n  小林\n    制作茶点\n    冲泡茶水\n  小周\n    发送邀请\n    接待来宾';
   let initial;
   const save=async name=>{const value=await download(ctx,name);await button('关闭项目文件').click();return value;};
   const frame=w=>inspectLayer(page,w,config(w).layers[0].name);
-  await step('建立茶会分工图并连接小周与布置茶席',async()=>{
+  await step(`建立茶会分工图并连接${share?'小夏':'小周'}与布置茶席`,async()=>{
     await button('新建项目').click();await button('从大纲建图').click();
     const dialog=page.getByRole('dialog',{name:'添加大纲'});await dialog.getByLabel('大纲内容').fill(outline);await button('添加',dialog).click();
     await settle(page);initial=await save('茶会初始图');
-    const scene=await frame(initial),source=scene.nodes.find(n=>n.name==='小周'),target=scene.nodes.find(n=>n.name==='布置茶席');
+    const scene=await frame(initial),source=scene.nodes.find(n=>n.name===(share?'小夏':'小周')),target=scene.nodes.find(n=>n.name==='布置茶席');
     assert.ok(source?.inside&&target?.inside);await page.mouse.click(source.x,source.y);await button('连线').click();await page.mouse.click(target.x,target.y);
     const naming=page.getByRole('dialog',{name:'命名连线'});await naming.waitFor();await naming.getByLabel('连线名称').fill('共同负责');await button('保存名称',naming).click();await naming.waitFor({state:'hidden'});await button('退出连线').click();
   });
