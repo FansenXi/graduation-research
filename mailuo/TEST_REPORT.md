@@ -1,5 +1,25 @@
 # V0.5 本地验收记录
 
+## 2026-12-17 · 首次试用的九类困难
+
+应用与测试提交 `457a92f58d5a80af7311931bf4b545db1a21dd67`，软件目录树 `5afba813636c24e35841ccee52b2bc58b1a45c15`。在独立目录从 Git 导出 sw、案例项目、evidence 和引文测试输入所在的 docs/acceptance/evidence/relation-reference-20261123。Linux、Node.js 24.22.3、Chromium 156.0.8078.79、SwiftShader。前后都使用桌面浏览器。原案例与复演图的主题数量、标题和窗口不一定相同，仅据此比较任务是否完成。
+
+| 检查 | 结果 |
+| --- | --- |
+| npm run build:project | TypeScript 与生产构建通过，Vite 仍有超过 500 kB 的分块提示 |
+| node tools/test-editor.mjs | 290 个运行时测试文件，1,735 项通过，失败、取消、跳过、TODO 均为 0 |
+| npm run test:data 与 npm run audit:pack | 18 项通过，科学史领域包有 67 条记录、94 条关系、7 条来源及 8 个分片 |
+| 1440 × 900 | 14 次流程，124 步通过 |
+| 1024 × 768 | 5 次流程，41 步通过 |
+| 独立专项脚本 | node-content-entry、content-gesture-regression、source-discovery、source-comparison 均通过 |
+| 证据复核 | 19 次流程全部检查页面异常和步骤截图，未记录页面脚本错误。离线对照报告含 33 张图，通过解码、并排、放大和窄屏检查 |
+
+浏览器测试使用 tests/browser/journeys/run.mjs，从首页开始点击，统计包含进入首页。两个窗口尺寸共同覆盖 projectnaming、topicdrop、pinrestore、pinmaterial 和 searchscope。宽窗另测 edgecaptions、edgecaptionsreuse、edgecaptionstea、edgecaptionsshare、topiccontrast、pinnededit、windowlayout、backtrack 和 pickcenter。另在 1366 × 768 下重演当前主题原文、切换全项目、关闭写作窗口和从编辑界面回首页，10 帧单列。
+
+无项目背景的代理在最终构建上独立试读预言彗星再次回归，保存判断后经最近项目重开并找到笔记，共 14 帧，未计入 165 步。代理通过来源栏找到英译本印刷页和扫描页，未在该次试用中核读外站。原页此前已另行核验，见[研究资料](RESEARCH_SOURCES.md)。展开说明增加了两行，包含 1680 年和 1682 年彗星的区别，读者感到变化不明显。重新打开进入编辑视图，需要再选一次主题。
+
+较早的实测发现未命名连线替换范围、取消选中后名称、窗口遮挡、相机残留拖动和导出焦点等问题。新增检查同时核对输出文件与交互结果。首次从 05f9d013 隔离导出时漏带了既有引文输入 valid-citation-input.mlproj，导致一个文件读取失败。最终目录按相同提交补入该测试输入，相关用例及全部运行时测试通过。此轮不包含性能基准、跨浏览器或移动端结论。
+
 ## 2026-12-15 · 基础操作与多窗口复验
 
 从提交 85011cde0fcdc267b7b400da11708e1a6e213f44 单独导出、编译服务和 Web 界面。Linux，Node.js 24.22.3，Chromium 156.0.8078.79，SwiftShader。应用源码和运行时测试与此版本一致，后续提交 1a2402ad、129ca8f7 只增加浏览器旅程与索引。26 次旅程使用同一构建，入口 HTML 的 SHA-256 为 `8510f93fe51e35389c330dbb394c5ec2258060ecf36255d50110afe3b706ac52`。

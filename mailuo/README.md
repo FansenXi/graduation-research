@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-17 · 首次阅读、建图与继续写作
+
+[交互规范](docs/编辑器功能与交互规范.md)列出选中、拖动、连线、查看引文和重新打开的行为。[设计决策](DECISIONS.md)界定名称、关系和本地窗口的归属。[交互复验](INTERACTION_ACCEPTANCE.md)记录试用中的绕路与判断标准，[验收记录](TEST_REPORT.md)列出构建版本和复现结果。[资料核验](RESEARCH_SOURCES.md)给出哈雷英译本的原页。
+
 ## 2026-12-15 · 连续建图与多窗口编辑
 
 [编辑器功能与交互规范](docs/编辑器功能与交互规范.md)介绍更改上级、锁定记录、管理面板和保存草稿。[决策](DECISIONS.md)记录窗口与显示、记录及项目历史的关系。[交互复验](INTERACTION_ACCEPTANCE.md)和[测试报告](TEST_REPORT.md)分别记录独立试用和自动复验。当前范围见[开发状态](PROJECT_STATUS.md)，模拟输入见[研究资料](RESEARCH_SOURCES.md)。
