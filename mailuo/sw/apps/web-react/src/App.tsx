@@ -3313,10 +3313,10 @@ function App(){
       if(!commit||!target||!eligible||!captured){if(commit)setNotice('已取消更改上级');return;}
       const current=latestWorkspace.current;
       const node=authoredCanvas.scene?.graph.nodes.find(item=>item.renderId===target);
-      const valid=()=>!!current&&current===latestWorkspace.current&&!writingWorkspace.current&&
+      const valid=()=>!!current&&current===latestWorkspace.current&&
         workspaceViewScope(cacheKeyRef.current,projectWriteContext.current.sessionId,current)===captured.scope&&
         projectService.historyState()?.revision===captured.revision;
-      if(!current||!node||!('nodeDisplayId' in node)||!valid()){setNotice('工作区已变化，请重新拖动。');return;}
+      if(!current||!node||!('nodeDisplayId' in node)||writingWorkspace.current||!valid()){setNotice('工作区已变化，请重新拖动。');return;}
       void commitUnifiedHistory(current,{kind:'edit',operations:[{type:'topic.edit',viewId:current.view.id,
         displayId:captured.sourceId,action:'parent',parentId:node.nodeDisplayId}]},valid)
         .then(()=>setNotice('已更改上级主题'))

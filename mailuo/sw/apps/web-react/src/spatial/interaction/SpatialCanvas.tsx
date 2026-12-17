@@ -659,11 +659,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     targetMarker.className='spatial-drag-target';
     targetMarker.hidden=true;
     container.appendChild(targetMarker);
-    let target:{id:string;valid:boolean;ready:boolean}|undefined;
-    let targetTimer:number|undefined;
+    let target:{id:string;valid:boolean}|undefined;
     const clearTarget=()=>{
-      if(targetTimer!==undefined)window.clearTimeout(targetTimer);
-      targetTimer=undefined;target=undefined;targetMarker.hidden=true;
+      target=undefined;targetMarker.hidden=true;
     };
     const updateTarget=(point:{x:number;y:number})=>{
       const adapter=adapterRef.current,rig=rigRef.current,source=preparedDrag?.renderId;
@@ -674,7 +672,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         if(!found||label.priority>found.priority)found={id:label.renderId,x:label.x,y:label.y,width:label.width,height:label.height,priority:label.priority};
       }
       if(!found){
-        let best=16*16;
+        let best=9*9;
         const projected=new Vector3();
         for(const node of adapter.projection.nodes){
           if(node.renderId===source||node.kind!=='record')continue;
@@ -684,20 +682,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           if(projected.z>1||projected.z< -1)continue;
           const x=(projected.x*.5+.5)*container.clientWidth,y=(-projected.y*.5+.5)*container.clientHeight;
           const distance=(x-point.x)**2+(y-point.y)**2;
-          if(distance<best){best=distance;found={id:node.renderId,x:x-16,y:y-16,width:32,height:32,priority:0};}
+          if(distance<best){best=distance;found={id:node.renderId,x:x-11,y:y-11,width:22,height:22,priority:0};}
         }
       }
       if(!found){clearTarget();return;}
       const valid=activeDrag.canDrop(found.id);
-      if(target?.id!==found.id||target.valid!==valid){
-        clearTarget();target={id:found.id,valid,ready:false};
-        if(valid)targetTimer=window.setTimeout(()=>{
-          if(target?.id===found!.id){target.ready=true;targetMarker.dataset.message='松开设为上级';targetMarker.dataset.ready='true';}
-        },400);
-      }
-      targetMarker.hidden=false;targetMarker.dataset.ready=String(!!target?.ready);
+      target={id:found.id,valid};
+      targetMarker.hidden=false;
       targetMarker.dataset.valid=String(valid);
-      targetMarker.dataset.message=valid?(target?.ready?'松开设为上级':'停留片刻设为上级'):'不能设为上级';
+      targetMarker.dataset.message=valid?'松开设为上级':'不能设为上级';
       Object.assign(targetMarker.style,{left:`${found.x}px`,top:`${found.y}px`,width:`${found.width}px`,height:`${found.height}px`});
     };
     // Per-layer local↔world transform: each author layer carries its own scale and world XY origin
@@ -874,7 +867,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         },
         moveNodeDrag:point=>{const position=onDragPlane(point);if(position)activeDrag?.move(position);updateTarget(point);},
         endNodeDrag:commit=>{
-          const drop=target?(target.valid&&target.ready?target.id:null):undefined;
+          const drop=target?(target.valid?target.id:null):undefined;
           clearTarget();if(!commit||drop!==undefined)releaseTitle();dragPlane=undefined;dragLayer=undefined;
           activeDrag?.end(commit,drop);activeDrag=undefined;preparedDrag=undefined;
         },
