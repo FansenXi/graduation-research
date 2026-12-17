@@ -229,3 +229,21 @@ test('fully placed layers publish a complete layout without a second render, eve
   delete input.config.nodeDisplays.at(-1).position;
   assert.equal(planAuthoredSpatial(input).layoutNow(),undefined,'a hidden layer still needs complete placement');
 });
+
+test('structural edits preserve first-level sides and sibling order across reopening',async()=>{
+  const {preserveTopicSides}=await import('../../dist/view-engine/src/topic-sides.js');
+  const old=[item('root'),item('wet','root'),item('woods','root'),item('hill','root'),item('leaf','wet')];
+  const before=layoutTopicForest(old);
+  const inserted=preserveTopicSides(old,[old[0],old[1],item('lake','root'),...old.slice(2)]);
+  const after=layoutTopicForest(inserted);
+  for(const node of old.slice(1))assert.equal(Math.sign(after.get(node.id).x),Math.sign(before.get(node.id).x));
+  assert.ok(after.get('wet').y<after.get('hill').y);
+  assert.deepEqual([...layoutTopicForest(JSON.parse(JSON.stringify(inserted)))],[...after]);
+  const removed=preserveTopicSides(inserted,inserted.filter(n=>n.id!=='wet'&&n.id!=='leaf'));
+  const deleted=layoutTopicForest(removed);
+  for(const id of ['woods','hill','lake'])assert.equal(Math.sign(deleted.get(id).x),Math.sign(after.get(id).x));
+  const children=preserveTopicSides(inserted,[...inserted,item('leaf2','wet')]);
+  assert.equal(Math.sign(layoutTopicForest(children).get('woods').x),Math.sign(after.get('woods').x));
+  const sameSide=inserted.filter(n=>n.mailuoParentDisplayId==='root'&&n.mailuoTopicSide==='right').map(n=>after.get(n.id).y);
+  for(let i=1;i<sameSide.length;i++)assert.ok(sameSide[i]>sameSide[i-1]);
+});

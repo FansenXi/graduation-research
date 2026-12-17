@@ -1,3 +1,4 @@
+import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,DomainSchema,RecordEntity,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 import type {CitationEntity,SourceVersionEntity} from '../../citation-engine/src/index.js';
 import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
@@ -39,7 +40,7 @@ function assertSupportedRows(w:Json){
     }
   }
   const config=w.views[0].authoredDisplay;
-  for(const n of config.nodeDisplays){keys(n,['id','entityId','layerId','position','fixed','mailuoParentDisplayId','mailuoCollapsed'],'节点显示');
+  for(const n of config.nodeDisplays){keys(n,['id','entityId','layerId','position','fixed','mailuoParentDisplayId','mailuoCollapsed','mailuoTopicSide'],'节点显示');
     if(n.position)keys(n.position,['x','y'],'节点位置');}
   for(const d of config.relationDisplays){keys(d,['id','relationId','layerId','branches'],'关系显示');
     for(const b of d.branches)keys(b,['id','role','participantId','nodeDisplayId','semanticId'],'关系分支');}
@@ -336,7 +337,7 @@ export function applyBranchTransfer(workspace:Record<string,unknown>,op:BranchTr
   const open=new Set<string>();let ancestor=parent;
   while(ancestor&&!open.has(ancestor.id)){open.add(ancestor.id);ancestor=ancestor.mailuoParentDisplayId?nodesById.get(ancestor.mailuoParentDisplayId):undefined;}
   const existing=config.nodeDisplays.map(n=>{if(!n.mailuoCollapsed||!open.has(n.id))return n;const {mailuoCollapsed:_,...expanded}=n;return expanded;});
-  let next:AuthoredDisplayConfig={...config,nodeDisplays:[...existing,...newNodes],relationDisplays:[...config.relationDisplays,...newLines]};
+  let next:AuthoredDisplayConfig={...config,nodeDisplays:preserveTopicSides(config.nodeDisplays,[...existing,...newNodes],config.layers),relationDisplays:[...config.relationDisplays,...newLines]};
   if(newNodes.some(n=>!n.position)&&layer.mailuoLayoutMode==='manual')next=assignNewManualLayerPositions(config,next);
   const sourceStyles=inspectAuthoredStyles(resultView),targetStyles=inspectAuthoredStyles(view);
   const nodeIds=new Set(newNodes.map(n=>n.id)),lineIds=new Set(newLines.map(d=>d.id));

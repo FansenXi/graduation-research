@@ -53,7 +53,7 @@ function knownPath(path:string[],isKey:boolean):boolean{
     if(p[2]==='authoredDisplay'){
       if(p.length===4&&one(p[3],['format','version']))return true;
       if(one(p[3],['layers','nodeDisplays','relationDisplays','transitions'])&&n(p[4])){
-        if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed','mailuoParentDisplayId','mailuoCollapsed']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
+        if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed','mailuoParentDisplayId','mailuoCollapsed','mailuoTopicSide']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
         if(p[3]==='nodeDisplays'&&p[5]==='position'&&(p.length===6&&isKey||p.length===7&&one(p[6],['x','y'])))return true;
         if(p[3]==='relationDisplays'&&p[5]==='branches'&&n(p[6])&&p.length===8&&one(p[7],['id','role','participantId','nodeDisplayId']))return true;
         if(p[3]==='layers'&&p[5]==='mailuoLayerDepth'&&p.length===7&&one(p[6],['format','version','depth']))return true;

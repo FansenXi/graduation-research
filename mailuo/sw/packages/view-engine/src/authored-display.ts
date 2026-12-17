@@ -70,6 +70,8 @@ export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConf
       id(node.mailuoParentDisplayId,`${label}.mailuoParentDisplayId`);
       hasParents=true;
     }
+    if(node.mailuoTopicSide!==undefined&&node.mailuoTopicSide!=='left'&&node.mailuoTopicSide!=='right')
+      throw Error(`${label}.mailuoTopicSide must be left or right`);
     if(node.mailuoCollapsed!==undefined&&typeof node.mailuoCollapsed!=='boolean')
       throw Error(`${label}.mailuoCollapsed must be a boolean`);
     // Legacy projects may contain a fixed flag before positions were materialized. Keep that state

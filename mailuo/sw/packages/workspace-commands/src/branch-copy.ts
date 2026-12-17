@@ -1,3 +1,4 @@
+import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import type {AuthoredDisplayConfig,AuthoredRelationDisplay,AuthoredViewNodeDisplay,DomainSchema,
   RecordEntity,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 import type {CitationEntity} from '../../citation-engine/src/index.js';
@@ -220,7 +221,7 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
     const {mailuoCollapsed,...expanded}=node;
     return expanded;
   });
-  let next:AuthoredDisplayConfig={...config,nodeDisplays:[...existing,...inserted],relationDisplays:[...config.relationDisplays,...newLines]};
+  let next:AuthoredDisplayConfig={...config,nodeDisplays:preserveTopicSides(config.nodeDisplays,[...existing,...inserted],config.layers),relationDisplays:[...config.relationDisplays,...newLines]};
   if(config.transitions){
     const internal=config.transitions.flatMap(t=>{
       const upper=nodeIds.get(t.upperNodeDisplayId),lower=nodeIds.get(t.lowerNodeDisplayId);

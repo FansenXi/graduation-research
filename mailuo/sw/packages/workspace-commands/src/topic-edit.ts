@@ -1,6 +1,6 @@
 import type {AuthoredViewNodeDisplay as Display} from '../../core-model/src/index.js';
 import type {PortablePack,PortablePackV2,PortablePackV3} from '../../package-io/src/index.js';
-import {checkAuthoredDisplay,initialTopicPosition} from '../../view-engine/src/index.js';
+import {checkAuthoredDisplay,initialTopicPosition,preserveTopicSides} from '../../view-engine/src/index.js';
 import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {indexWorkspaceIdentityOccurrences} from './deletion-opaque-references.js';
 import {mayContainIdentity} from './identity-reservations.js';
@@ -92,7 +92,8 @@ export function applyTopicEdit(workspace:Record<string,unknown>,op:TopicEdit):Re
       else nodes.push(display);
     }
   }
-  const nodeDisplays=op.action==='parent'?retainTopicParents(nodes):nodes;
+  const editedNodes=op.action==='parent'?retainTopicParents(nodes):nodes;
+  const nodeDisplays=op.action==='collapse'?editedNodes:preserveTopicSides(config.nodeDisplays,editedNodes,config.layers);
   const edited={...view,authoredDisplay:{...config,nodeDisplays}};
   return {...workspace,schema,records,views:raw.views.map(v=>v===view?edited:v)};
 }

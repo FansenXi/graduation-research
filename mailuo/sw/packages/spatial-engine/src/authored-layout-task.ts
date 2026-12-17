@@ -19,7 +19,7 @@ export function authoredLayoutKey({viewId,config,graph,unitScale,labels}:Authore
   // visibility and the reader's camera do not change the layout.
   return JSON.stringify([viewId,unitScale,
     config.layers.map(layer=>{const raw=layer as unknown as Record<string,unknown>;return [layer.id,raw.mailuoLayoutMode,raw.mailuoLayerDepth];}),
-    config.nodeDisplays.map(node=>[node.id,node.layerId,node.position,node.mailuoParentDisplayId]),
+    config.nodeDisplays.map(node=>[node.id,node.layerId,node.position,node.mailuoParentDisplayId,node.mailuoTopicSide]),
     graph.nodes.map(node=>node.kind==='record'
       ?[node.kind,node.renderId,node.nodeDisplayId,node.layerId]
       :[node.kind,node.renderId,node.displayId,node.layerId,node.memberRenderIds]),

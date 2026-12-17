@@ -189,3 +189,19 @@ test('reusing a selected parent in the destination links the new child to that p
   assert.equal(get(after,'copy:node:prep').mailuoParentDisplayId,second);
   assert.deepEqual(get(after,second),get(w,second));
 });
+
+test('automatic topic insertion and display deletion persist existing branch sides',async()=>{
+  const {layoutTopicForest}=await import('../../dist/layout-engine/src/topic-layout.js');
+  const w=sample();config(w).layers[0].mailuoLayoutMode='auto';
+  const first=applyTopicEdit(w,add(a,'first'));
+  const second=applyTopicEdit(first,add(a,'second'));
+  const before=layoutTopicForest(config(second).nodeDisplays);
+  const next=applyTopicEdit(second,add('node:first','middle','sibling'));
+  const geometry=layoutTopicForest(config(next).nodeDisplays);
+  for(const id of ['node:first','node:second'])assert.equal(Math.sign(geometry.get(id).x),Math.sign(before.get(id).x));
+  const reopened=(await decodeWorkspaceV3(JSON.stringify(next))).raw;
+  assert.deepEqual([...layoutTopicForest(config(reopened).nodeDisplays)],[...geometry]);
+  const plan=await previewNodeDisplayDeletion(reopened,{viewId,displayIds:['node:first']});
+  const after=plan.operations[0].operations.find(op=>op.key==='authoredDisplay').value.nodeDisplays;
+  assert.equal(Math.sign(layoutTopicForest(after).get('node:second').x),Math.sign(geometry.get('node:second').x));
+});

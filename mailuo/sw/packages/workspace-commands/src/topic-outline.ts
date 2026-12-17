@@ -1,3 +1,4 @@
+import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
 import type {PortablePack,PortablePackV2,PortablePackV3} from '../../package-io/src/index.js';
 import {checkAuthoredDisplay,createInitialAuthoredLayer} from '../../view-engine/src/index.js';
@@ -134,6 +135,6 @@ function applyOutline(workspace:Record<string,unknown>,op:TopicOutline,allowExis
       return {...node,position:{x:Number.isFinite(proposedX)?proposedX:originX,y:start+index*step},fixed:true};
     });
   }
-  const edited={...view,authoredDisplay:{...config,nodeDisplays:[...existing,...additions]}};
+  const edited={...view,authoredDisplay:{...config,nodeDisplays:preserveTopicSides(config.nodeDisplays,[...existing,...additions],config.layers)}};
   return {...workspace,schema,records:[...raw.records,...records],views:views.map(item=>item===view?edited:item)};
 }

@@ -88,6 +88,8 @@ export interface AuthoredViewNodeDisplay extends AuthoredNodeDisplay {
   position?:{x:number;y:number};fixed?:boolean;
   /** Local to a single layer of this view. This is a display ID, never a record or relation ID. */
   mailuoParentDisplayId?:string;
+  /** Preferred side for a first-level topic branch in automatic layout; absent uses legacy ordering. */
+  mailuoTopicSide?:'left'|'right';
   /** Suppress descendant displays in this view without deleting them or their relationships. */
   mailuoCollapsed?:boolean;
 }

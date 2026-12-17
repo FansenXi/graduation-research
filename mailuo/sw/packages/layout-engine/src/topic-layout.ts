@@ -4,13 +4,14 @@ import {topicChildren} from '../../view-engine/src/topic-hierarchy.js';
 import type {Position} from './index.js';
 
 
-/** Give each subtree a run of leaf rows. First-level branches alternate
- * right/left in authored order; descendants stay on that same side. The root
+/** Give each subtree a run of leaf rows. First-level branches use their saved side, or alternate
+ * right/left in authored order when no side is saved; descendants stay on that same side. The root
  * anchors the first tree even as new rows appear. No dependence on UUIDs,
  * relations, visibility, or collapsed state. */
 export function layoutTopicForest(nodes:readonly AuthoredViewNodeDisplay[]):Map<string,Position>{
   const result=new Map<string,Position>();
   const children=topicChildren(nodes);
+  const byId=new Map(nodes.map(node=>[node.id,node]));
   if(!children.size)return result;
   const roots=nodes.filter(n=>!n.mailuoParentDisplayId&&children.has(n.id));
 
@@ -27,7 +28,10 @@ export function layoutTopicForest(nodes:readonly AuthoredViewNodeDisplay[]):Map<
   let bottom:number|undefined;
   for(const root of roots){
     const sides=[[] as string[],[] as string[]];
-    children.get(root.id)!.forEach((id,i)=>sides[i%2]!.push(id));
+    children.get(root.id)!.forEach((id,i)=>{
+      const node=byId.get(id)!;
+      sides[node.mailuoTopicSide==='right'?0:node.mailuoTopicSide==='left'?1:i%2]!.push(id);
+    });
     const heights=sides.map(side=>side.reduce((sum,id)=>sum+spans.get(id)!,0));
     const radius=(Math.max(...heights)-1)*row/2;
     const center:number=bottom===undefined?0:bottom+row*1.5+radius;

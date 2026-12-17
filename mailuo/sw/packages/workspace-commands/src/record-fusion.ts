@@ -1,3 +1,4 @@
+import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
 import {inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
@@ -338,14 +339,14 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
     }
     for(const n of affected){
       displays.push({viewId:v.id,id:n.id,entityId:n.entityId,layerId:n.layerId,layerName:cfg.layers.find((layer:Json)=>layer.id===n.layerId)?.name??'未命名图层',position:copy(n.position??null),style:copy(style?.node?.displays?.find((s:Json)=>s.nodeDisplayId===n.id)?.style??null)});
-      if(!only(n,['id','entityId','layerId','position','fixed','mailuoParentDisplayId','mailuoCollapsed'])||n.position&&!only(n.position,['x','y']))block('display-extension','节点显示含未知扩展。',`${v.id}/${n.id}`);
+      if(!only(n,['id','entityId','layerId','position','fixed','mailuoParentDisplayId','mailuoCollapsed','mailuoTopicSide'])||n.position&&!only(n.position,['x','y']))block('display-extension','节点显示含未知扩展。',`${v.id}/${n.id}`);
       if(n.entityId===remove.id)n.entityId=keep.id;
     }
     if(v.id===op.viewId){
       const survivor=cfg.nodeDisplays.find((n:Json)=>n.id===op.keepDisplayId),position=cfg.nodeDisplays.find((n:Json)=>n.id===op.positionFromDisplayId);
       if(Object.hasOwn(position,'position'))survivor.position=copy(position.position);else delete survivor.position;
       if(Object.hasOwn(position,'fixed'))survivor.fixed=position.fixed;else delete survivor.fixed;
-      cfg.nodeDisplays=retainTopicParents(cfg.nodeDisplays.filter((n:Json)=>n.id!==removedDisplay));
+      cfg.nodeDisplays=preserveTopicSides(cfg.nodeDisplays,retainTopicParents(cfg.nodeDisplays.filter((n:Json)=>n.id!==removedDisplay)),cfg.layers);
       if(style?.node?.displays){
         const original=style.node.displays.find((s:Json)=>s.nodeDisplayId===op.styleFromDisplayId);
         style.node.displays=style.node.displays.filter((s:Json)=>!op.displayIds.includes(s.nodeDisplayId));

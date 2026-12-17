@@ -1,6 +1,6 @@
 import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,preserveTopicSides,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {planStructuralViewChange} from './structural-view-plan.js';
 import {requireJsonValue} from './versioned-batch.js';
 import {sameValue} from './value-equality.js';
@@ -37,7 +37,7 @@ export async function previewNodeDisplayDeletion(input:unknown,intent:NodeDispla
     if(!branches.length){removedDisplays.push({id:display.id,relationId:display.relationId,layerId:display.layerId});displayIds.add(display.id);return [];}
     return [{...display,branches}];
   });
-  const next={...before,nodeDisplays:retainTopicParents(before.nodeDisplays.filter(node=>!ids.has(node.id))),relationDisplays,
+  const next={...before,nodeDisplays:preserveTopicSides(before.nodeDisplays,retainTopicParents(before.nodeDisplays.filter(node=>!ids.has(node.id))),before.layers),relationDisplays,
     ...(before.transitions?{transitions:before.transitions.filter(route=>!ids.has(route.upperNodeDisplayId)&&!ids.has(route.lowerNodeDisplayId))}:{})};
   const styles=inspectAuthoredStyles(view);
   const nodeStyles=styles.status==='authored'?styles.config.node?.displays?.filter(item=>ids.has(item.nodeDisplayId)).length??0:0;
