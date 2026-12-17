@@ -29,7 +29,7 @@ export interface AuthoredEdgeLabelsProps {
   activeLayerId?:string|null;
   records:ReadonlyMap<string,LabelRecord>;
   screenPositions:{current:ScreenPositionTable};
-  runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'>>;
+  runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'|'hoveredBranchRenderId'|'hoveredRenderId'>>;
 }
 
 /** A title selects its own display even if an unrelated line lies behind it. */
@@ -73,7 +73,9 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       // Titles were just written. A size read here can force layout of the
       // entire canvas even when no relationship has a caption this frame.
       const labels=fieldRef.current?.labels();
-      if(!labels?.length&&!elements.size)return;
+      const topic=runtime.hoveredRenderId?screenPositions.current.get(runtime.hoveredRenderId):undefined;
+      const preview=topic?.visible&&topic.previewText?{rect:topic,text:topic.previewText}:undefined;
+      if(!labels?.length&&!elements.size&&!preview){trace.refresh();return;}
       let width=0,height=0,measured=false;
       const keep=new Set<string>();
       const detail=detailRef.current;
@@ -136,7 +138,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
       for(const [id,leader] of leaders)if(!keep.has(id)){leader.remove();leaders.delete(id);}
-      if(!pending.length){trace.refresh();return;}
+      if(!pending.length&&!preview){trace.refresh();return;}
+      if(!measured){width=root.clientWidth;height=root.clientHeight;}
       // Insert and update all captions first. Alternating DOM writes and
       // offsetWidth reads forced a full layout for every new role.
       for(const item of pending){
@@ -222,6 +225,9 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       for(const choice of placed.values())occupied.add(choice.rect);
       const crowded=placeCrowdedCaptions(requests.filter(request=>request.centered&&!placed.has(request.renderId)),
         lines,occupied,width,height);
+      const branch=runtime.hoveredBranchRenderId;
+      const hoveredDisplay=branch?lines.find(line=>line.renderId===branch)?.displayId:undefined;
+      let branchButton:HTMLElement|undefined;
       for(const item of pending){
         const {label,element}=item;
         const extra=crowded.get(label.renderId);
@@ -247,12 +253,21 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           ?'layout-preferred':'runtime-fallback';
         element.dataset.placement=extra?.margin?'margin':extra?.leaderEnd?'leader':extra?'inline':placement?'clear':'fallback';
         if(rect){
-          if(label.persistent)trace.place(element,rect,width,height);
+          if(!item.priority)obstacles.push(rect);
+          if(label.persistent){
+            trace.place(element,rect);
+            if(hoveredDisplay&&label.displayId===hoveredDisplay&&element instanceof HTMLButtonElement)branchButton=element;
+          }
           if(!placement&&!item.priority)occupied.add(rect);
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }
       }
-      trace.refresh();
+      // Captions may interrupt their own stroke, while a temporary
+      // preview should also leave the relation junctions unobstructed.
+      for(const line of lines)if(line.displayId){
+        obstacles.push({x:line.from.x-4,y:line.from.y-4,width:8,height:8});
+      }
+      trace.refresh({width,height,obstacles,branchButton,preview});
     };
     const detach=runtime.overlays?.register('roles',frame);
     // A standalone field may be driven by a separate WebGL clock.

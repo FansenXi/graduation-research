@@ -938,7 +938,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         container.dataset.nodeDraggable='true';
       else delete container.dataset.nodeDraggable;
       container.style.cursor=target||line||selectable?'pointer':'';
-      runtimeRef.current.setHoveredBranch(current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null);
+      // Preserve role previews in focus mode. A direct relation also
+      // supports tracing from the line back to its name in the overview.
+      const canTrace=current.readingContext?.scope==='focus'||(current.onSelectRelation&&!hit.blocked&&
+        !current.projectionPending&&edges.foreground[0]===line);
+      runtimeRef.current.setHoveredBranch(canTrace&&!record&&!target&&line?line.renderId:null);
       setHoveredHub(hub);
       publishHover(target??record);
     };

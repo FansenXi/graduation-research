@@ -16,7 +16,7 @@
   background: #12212b;
 }
 [data-authored-edge-labels] button[data-relation-caption] { pointer-events: auto; cursor: pointer; }
-[data-authored-edge-labels] [data-relation-caption]:is(:hover,:focus-visible,[aria-pressed=true]) {
+[data-authored-edge-labels] [data-relation-caption]:is(:hover,:focus-visible,[data-traced],[aria-pressed=true]) {
   opacity: 1 !important;
   border-color: #9edcf7;
   color: #fff;
@@ -55,11 +55,13 @@
   stroke-width: 2;
   stroke-linecap: round;
 }
+[data-title-preview],
 [data-relation-endpoints] {
   position: absolute;
   top: 0;
   left: 0;
   z-index: 3;
+  width: max-content;
   box-sizing: border-box;
   padding: 6px 10px;
   overflow: hidden;

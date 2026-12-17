@@ -79,9 +79,29 @@ export async function run({page,step,button,openProject,dir}){
     assert.deepEqual((await tip.innerText()).split('\n').sort(),['中心','甲'].sort());
     assert.equal(await page.locator('[data-relation-trace]').getAttribute('data-relation-trace'),
       await label.getAttribute('data-relation-caption'));
+    const tipRect=await tip.boundingBox();
+    for(const box of await page.locator('.spatial-label:visible,[data-relation-caption]:visible').evaluateAll(
+      els=>els.map(el=>el.getBoundingClientRect().toJSON()))){
+      assert.ok(!overlaps(box,tipRect),'悬停提示不应遮挡标题或关系名称');
+    }
     assert.equal(await page.getByRole('region',{name:'关系详情'}).count(),0);
     await page.mouse.move(5,5);
     await tip.waitFor({state:'hidden'});
+  });
+
+  await step('沿线反查名称，不打开提示或改变选择',async()=>{
+    const {nodes}=await page.evaluate(()=>window.__spatialDebug.diagnose());
+    const centre=nodes.find(n=>n.kind==='record'&&n.entityId==='a').screen;
+    const target=nodes.find(n=>n.kind==='record'&&n.entityId==='b').screen;
+    const host=await page.locator('[data-authored-edge-labels]').boundingBox();
+    await page.mouse.move(host.x+centre.x*.3+target.x*.7,host.y+centre.y*.3+target.y*.7);
+    const lit=captions.and(page.locator('[data-traced]'));
+    await lit.waitFor();
+    assert.equal(await lit.innerText(),'咨询');
+    assert.equal(await page.locator('[data-relation-endpoints]:visible').count(),0);
+    assert.equal(await page.getByRole('region',{name:'关系详情'}).count(),0);
+    await page.mouse.move(5,5);
+    await lit.waitFor({state:'hidden'});
   });
 
   for(const name of names)await step(`点击${name}名称查看对应关系`,async()=>{
