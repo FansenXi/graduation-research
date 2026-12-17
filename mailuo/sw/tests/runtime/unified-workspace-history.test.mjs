@@ -395,3 +395,21 @@ test('a V2 project remains V2 during ordinary editing and undo',async()=>{
   assert.deepEqual(session.workspace,initial);
   assert.deepEqual(initial,untouched,'opening and editing must not rewrite the source document');
 });
+
+test('topic sides undo and redo with the structural edit',async()=>{
+  const initial=await initialWorkspace();
+  initial.views[0].authoredDisplay.layers.find(layer=>layer.id==='layer:letters').mailuoLayoutMode='auto';
+  const api=commands.createWorkspaceHistoryApi();let session=await api.startWorkspaceSession(workspaceId,initial);
+  const topic=(id,name,action='child')=>({type:'topic.edit',viewId:'view:layers',displayId:id,action,name,
+    recordId:'record:'+name,nodeId:'node:'+name,typeId:'record.default.'+name});
+  session=await act(api,session,'side-first',edit([topic('node:a:letters','one')]));
+  session=await act(api,session,'side-second',edit([topic('node:a:letters','two')]));
+  const before=clone(session.workspace);
+  session=await act(api,session,'side-insert',edit([topic('node:one','between','sibling')]));
+  const inserted=clone(session.workspace);
+  const nodes=inserted.views[0].authoredDisplay.nodeDisplays;
+  assert.equal(nodes.find(n=>n.id==='node:one').mailuoTopicSide,'right');
+  assert.equal(nodes.find(n=>n.id==='node:two').mailuoTopicSide,'left');
+  session=await act(api,session,'side-undo',undo);assert.deepEqual(session.workspace,before);
+  session=await act(api,session,'side-redo',redo);assert.deepEqual(session.workspace,inserted);
+});
