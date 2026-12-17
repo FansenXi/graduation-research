@@ -3,6 +3,7 @@ import type {FieldDefinition,GraphSnapshot,RelationEntity,RelationSemantic,Relat
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 import {directPair,initialRoleIndex,roleAssignments,semanticValue} from './relation-semantic-form';
 import {disambiguateOptions} from './ReferenceSelect';
+import {automaticNameReuse,carryNameFields} from './semantic-name-reuse';
 import {createEditActivity} from './edit-activity';
 import {EditButton,useEditPending} from './EditButton';
 import './semantics.css';
@@ -52,13 +53,15 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const busy=useEditPending(activity);
   const [discard,setDiscard]=useState(false);
   const publish=typeId===newId;
-  const choice=publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
+  const matches=publish&&draft.replacePlaceholder&&quickType.label?types.filter(t=>t.label?.trim()===quickType.label):[];
+  const automatic=publish&&draft.replacePlaceholder?automaticNameReuse(titleInput.trim(),types,new Set(choices.map(entry=>entry.type.id)),start,end,inputs[newId]??{}):undefined;
+  const choice=automatic?choices.find(entry=>entry.type.id===automatic.id):publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
   const type=choice?.type;
   const original=item??(seed?.typeId===typeId?seed:undefined);
   const defaultDirection=draft.replacePlaceholder&&type&&Object.keys(type.roles).length===2&&
     type.roles.source?.label==='起点'&&type.roles.target?.label==='终点'
     ?choice?.assignments.findIndex(assignment=>assignment.source?.[0]===pair[0]&&assignment.target?.[0]===pair[1]):-1;
-  const index=directions[typeId]??(publish?0:defaultDirection!==undefined&&defaultDirection>=0?defaultDirection:initialRoleIndex(choice?.assignments??[],original?.roles));
+  const index=directions[typeId]??(publish&&!automatic?0:defaultDirection!==undefined&&defaultDirection>=0?defaultDirection:initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
   const quick=!!draft.replacePlaceholder;
   const title=quick?'命名连线':remove?'移除语义':item?'编辑语义':'添加语义';
@@ -72,9 +75,20 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const [checkType,setCheckType]=useState(false);
   const titleField=useRef<HTMLInputElement>(null);
   const startField=useRef<HTMLInputElement>(null);
-  const titleError=!quickType.label?'请填写类型名称。':types.some(t=>t.label?.trim()===quickType.label)?'项目已有同名类型。':'';
+  const titleError=!quickType.label?'请填写类型名称。':types.some(t=>t.label?.trim()===quickType.label)&&!automatic?(draft.replacePlaceholder?'请选择下方的已有名称，继续检查角色和字段。':'项目已有同名类型。'):'';
   const roleError=!start.trim()||!end.trim()||start.trim()===end.trim()?'请填写两个不同的角色名称。':'';
   const typeError=checkType&&publish&&(titleError||roleError);
+  function selectType(next:string){
+    if(draft.replacePlaceholder&&typeId===newId&&next!==newId){
+      const target=types.find(type=>type.id===next);
+      if(!target)return;
+      if(start!=='起点'||end!=='终点'){setError('已修改角色名称；请先恢复起点、终点，再选择已有名称。');return;}
+      const carried=carryNameFields(quickType,target,inputs[newId]??{},inputs[next]??{});
+      if(!carried){setError('已填写的字段无法安全带入此名称，请先核对或清空后再选择。');return;}
+      setInputs(previous=>({...previous,[next]:carried}));
+    }
+    setTypeId(next);setCheckType(false);setError('');
+  }
   async function submit(){
     if(activity.pending())return;
     if(publish&&(titleError||roleError)){
@@ -93,7 +107,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       if(missing.length)throw Error('请填写'+missing.map(f=>f.label||f.id).join('、')+'。');
       const value=semanticValue(type,roles,fields,item);
       if(draft.replacePlaceholder)value.id=`legacy-relation:${relation.id}`;
-      await onSave(value,publish?type:undefined);
+      await onSave(value,publish&&!automatic?type:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
@@ -111,13 +125,15 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     </div>
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
-        <details open={!quick}><summary>{quick?'选择已有名称':'语义类型'}</summary><label className="field">{quick?'已有名称':'语义类型'}<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>
+        <details open={!quick}><summary>{quick?'选择已有名称':'语义类型'}</summary><label className="field">{quick?'已有名称':'语义类型'}<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>selectType(e.target.value)}>
           {!item&&<option value="" disabled>选择语义类型</option>}
           {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
         </select></label></details>
         {publish&&<section className="semantic-type">
           <label className="field">{quick?'连线名称':'类型名称'}<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
+          {automatic&&<p role="status">将复用已有名称「{automatic.label}」，按当前起点和终点保存。</p>}
+          {matches.length>0&&!automatic&&<div><p>项目已有同名类型，请选择后检查角色和字段：</p>{matches.map(match=><button type="button" key={match.id} disabled={!choices.some(entry=>entry.type.id===match.id)} onClick={()=>selectType(match.id)}>使用 {options.find(option=>option.id===match.id)?.label??match.label}</button>)}</div>}
           <details><summary>自定义角色名称</summary><div>
             <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
