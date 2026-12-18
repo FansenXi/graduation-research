@@ -63,7 +63,8 @@ export function showHint(root:HTMLElement,tip:HTMLElement,text:string,anchor:Lab
     if(r.width&&r.height)obstacles.push({x:r.left-origin.left,y:r.top-origin.top,width:r.width,height:r.height});
   }
   if(tip.textContent!==text)tip.textContent=text;
-  if(!tip.parentNode)root.append(tip);
+  if(tip.parentNode!==root)root.append(tip);
+  delete tip.dataset.inGutter;
   let best:LabelRect|undefined,cost=Infinity;
   const all=obstacles.concat(markers);
   let previousWidth=Infinity;
@@ -82,7 +83,41 @@ export function showHint(root:HTMLElement,tip:HTMLElement,text:string,anchor:Lab
     }
     if(cost<90)break;
   }
-  if(!best){tip.remove();return;}
+  if(!best&&viewport.width>330){
+    // A broad strip above or below the diagram can hold a long paragraph
+    // in fewer lines, including in presentation mode without a side panel.
+    tip.style.maxWidth=(viewport.width-2*gap)+'px';
+    const bounds=tip.getBoundingClientRect();
+    const size={width:Math.ceil(bounds.width),height:Math.ceil(bounds.height)};
+    best=placeHint(anchor,size,viewport,all)??placeHint(anchor,size,viewport,obstacles);
+  }
+  if(!best){
+    // A paragraph may not fit anywhere between rows of a narrow diagram.
+    // Borrow a side panel only while the pointer remains over its source.
+    // Fixed positioning on the document avoids the canvas overflow clip.
+    const document=root.ownerDocument;
+    const left=origin.left,right=document.documentElement.clientWidth-origin.right;
+    const width=Math.min(320,Math.floor(Math.max(left,right))-2*gap);
+    if(width>=144){
+      tip.dataset.inGutter='';
+      tip.style.maxWidth=width+'px';
+      document.body.append(tip);
+      const {width:w,height:h}=tip.getBoundingClientRect();
+      if(h+2*gap<=origin.height){
+        const x=right>=left?origin.right+gap:origin.left-gap-w;
+        const dock=document.elementFromPoint(x+w/2,origin.top+origin.height/2)?.closest('aside');
+        const controls=[...(dock?.querySelectorAll('button,input,select,textarea,h2,h3,dt,dd,p,[role="heading"]')??[])]
+          .map(el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height)
+          .map(r=>({x:r.left-x+gap,y:r.top-origin.top,width:r.width,height:r.height}));
+        const free=placeHint({...anchor,x:anchor.x+origin.left-x+gap},{width:w,height:h},
+          {width:w+2*gap,height:origin.height},controls);
+        const y=origin.top+(free?.y??clamp(anchor.y+(anchor.height-h)/2,gap,origin.height-h-gap));
+        tip.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+        return;
+      }
+    }
+    tip.remove();return;
+  }
   tip.style.maxWidth=best.width+'px';
   tip.style.transform='translate('+best.x+'px,'+best.y+'px)';
 }

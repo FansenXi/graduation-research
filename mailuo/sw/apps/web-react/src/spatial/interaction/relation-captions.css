@@ -87,3 +87,8 @@
   line-height: 1.6;
   pointer-events: none;
 }
+[data-relation-endpoints][data-in-gutter], [data-full-title][data-in-gutter] {
+  position: fixed;
+  box-shadow: 0 3px 16px #0006;
+  border-color: #78c6f5;
+}

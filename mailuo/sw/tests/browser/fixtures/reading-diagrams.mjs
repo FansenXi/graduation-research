@@ -25,11 +25,14 @@ const links=[
 ];
 
 export async function readingDiagram(kind){
-  const story=kind==='novel';
+  const story=kind==='novel'||kind==='stress';
   const names=story?novel:editorial,definitions=story?judgments:links;
   const record=i=>kind+':record:'+i,node=i=>kind+':node:'+i;
   const records=names.map((name,i)=>({id:record(i),typeId:'topic',schemaVersion:1,fields:{name},
     ...(story&&i%4===1?{mailuoNote:'试读笔记 · '+name+'。有关说法仍需与原稿核对。'}:{})}));
+  if(kind==='stress')for(const i of [2,3,6,7,10,11,14,15,18,19,30]){
+    records[i].fields.name+='（校稿第'+i+'处）｜这一处仍须逐行核对，记录发生的时间、当事人说过的原话以及能够查证的证据。等原始材料和照片找齐之后，再判断是否可以采用，不能把旁人的猜测写成目击记录。';
+  }
   const nodeDisplays=names.map((_,i)=>({id:node(i),entityId:record(i),layerId:'one',
     ...(i?{mailuoParentDisplayId:node(i%4===1?0:i-(i-1)%4)}:{})}));
   const roles={source:{min:1,max:1,label:'起点'},target:{min:1,max:1,label:'终点'}};

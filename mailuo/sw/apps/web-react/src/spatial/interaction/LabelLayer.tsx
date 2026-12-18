@@ -722,6 +722,7 @@ export function LabelLayer(props:LabelLayerProps){
     props.runtime.requestFrame();
     return ()=>{
       detachHint();
+      hint.remove();
       detach();
       container.textContent='';
       elementsRef.current.clear();

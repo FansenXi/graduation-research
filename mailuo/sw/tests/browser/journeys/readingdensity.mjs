@@ -33,9 +33,14 @@ export async function assertHint(page,selector,expected){
   await tip.waitFor();
   assert.deepEqual((await tip.innerText()).split('\n').sort(),[...expected].sort());
   const covered=await tip.evaluate(el=>{
-    const r=el.getBoundingClientRect(),view=el.parentElement.getBoundingClientRect();
-    if(r.left<view.left||r.right>view.right||r.top<view.top||r.bottom>view.bottom)return ['outside canvas'];
-    return [...el.closest('.spatial-canvas-host').querySelectorAll(
+    const r=el.getBoundingClientRect(),canvas=document.querySelector('main .spatial-canvas-host');
+    const view=canvas.getBoundingClientRect();
+    if(r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)return ['outside window'];
+    if(el.hasAttribute('data-in-gutter')){
+      if(r.right>view.left&&r.left<view.right)return ['over canvas'];
+    }else if(r.left<view.left||r.right>view.right||r.top<view.top||r.bottom>view.bottom)return ['outside canvas'];
+    if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)return ['clipped'];
+    return [...canvas.querySelectorAll(
       '.spatial-label[data-visible=true],[data-authored-edge-label],[data-relation-key]')].filter(item=>{
         if(getComputedStyle(item).visibility==='hidden')return false;
         const b=item.getBoundingClientRect();
