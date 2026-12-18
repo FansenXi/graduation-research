@@ -13,6 +13,7 @@ import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWi
 import {LabelCollisionIndex} from './label-collision.js';
 import {controlRects,draggedTitleRect,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
+import type {RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -37,6 +38,7 @@ export interface ScreenPositionEntry {
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
 export interface LabelLayerProps {
+  pairs?:RelationPairs;
   showNodeContentAction?:boolean;
   contentRecordIds?:ReadonlySet<string>;
   onOpenNodeContent?:(recordId:string,renderId:string)=>void;
@@ -446,23 +448,28 @@ export function LabelLayer(props:LabelLayerProps){
         const root=!!node.topic&&!node.topic.parentRenderId;
         const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
         const note=element.badge?18:0;
-        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+note;
+        const strip=current.pairs?.nodes.get(key);
+        const reserved=note+(strip?.width??0);
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+reserved;
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
           active:isSelected||readingTarget||isRelationEndpoint||isFocusContext,
           layerId:node.layerId,currentLayerId,fullWidth,singleWidth:truncation,maxWidth:readingWidth,fontSize});
         const titleWidth=topicWidth??Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=topicWidth!==undefined||allowWrapping&&fullWidth>titleWidth;
-        const titleHeight=titleHeightFor(fontSize,fullWidth,titleWidth,wrapped);
+        const titleHeight=Math.max(titleHeightFor(fontSize,fullWidth-reserved,Math.max(1,titleWidth-reserved),wrapped),
+          strip?strip.height+2*TITLE_PADDING_Y:0);
         const detail=node.topic?.collapsed?'已折叠 · '+node.topic.foldedCount:pyramid?readingDate(record,magnification,isSelected,peer)
           :!authored&&isSelected?record.subLabel:undefined;
-        const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity):0;
+        const detailWidth=detail?measureLabelWidth(element,detail,pyramid?11:10,Infinity)+reserved:0;
         // Never abbreviate a date or drop its uncertainty to fit a title.
         const showDetail=!!detail&&(!pyramid||detailWidth<=truncation);
         const measured=showDetail?Math.max(titleWidth,Math.min(truncation,detailWidth)):titleWidth;
         const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
         const topicSizes=authored&&node.topic&&!stacked&&node.layerId===currentLayerId
-          ?topicTitleSizes(fullWidth,2*TITLE_PADDING_X+note,fontSize,readingWidth,showDetail?14:0,topicWidth):undefined;
+          ?topicTitleSizes(fullWidth,2*TITLE_PADDING_X+reserved,fontSize,readingWidth,showDetail?14:0,topicWidth):undefined;
+        if(strip&&topicSizes)for(const size of topicSizes)
+          size.height=Math.max(size.height,strip.height+2*TITLE_PADDING_Y+(showDetail?14:0));
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
@@ -566,6 +573,10 @@ export function LabelLayer(props:LabelLayerProps){
         const badge=candidate.element.badge;
         const leftPadding=(TITLE_PADDING_X+(badge?18:0))+'px';
         if(el.style.paddingLeft!==leftPadding)el.style.paddingLeft=leftPadding;
+        const strip=current.pairs?.nodes.get(candidate.key);
+        const rightPadding=(TITLE_PADDING_X+(strip?.width??0))+'px';
+        if(el.style.paddingRight!==rightPadding)el.style.paddingRight=rightPadding;
+        el.classList.toggle('has-relation-keys',!!strip);
         if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent){
           if(badge.style.display!=='block')badge.style.display='block';badge.style.transform=`translate3d(${rect.x}px,${rect.y}px,0)`;
           badge.setAttribute('aria-label',`读取 ${candidate.record.label} 的笔记或引文`);
@@ -631,7 +642,7 @@ export function LabelLayer(props:LabelLayerProps){
         }else if(el.dataset.topic)delete el.dataset.topic;
         const fontSize=`${candidate.fontSize}px`;
         if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
-        const titleHeight=rows?Math.ceil(candidate.fontSize*1.3*rows)+2*TITLE_PADDING_Y:candidate.titleHeight;
+        const titleHeight=rows?Math.max(Math.ceil(candidate.fontSize*1.3*rows),strip?.height??0)+2*TITLE_PADDING_Y:candidate.titleHeight;
         const showDetail=rect.height>titleHeight&&candidate.detail;
         if(showDetail&&sub.textContent!==showDetail)sub.textContent=showDetail;
         const subDisplay=showDetail?'block':'none';

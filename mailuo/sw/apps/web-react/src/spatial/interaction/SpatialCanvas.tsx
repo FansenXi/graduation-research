@@ -34,6 +34,7 @@ import {FrameMeter, observeLongTasks} from './frame-stats.js';
 import {LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
+import {relationPairs} from './relation-pairs.js';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import type {ScreenPositionEntry,ScreenPositionTable} from './LabelLayer.js';
 import {SpatialHud} from './SpatialHud.js';
@@ -1802,6 +1803,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const demand=props.dormant||adapter.authoredLayers&&!debugOpen;
   // Reading preview: the HUD names the single layer the reading focus lives in (its label, never the bare id).
   const readingLayerId=props.readingContext?.layerId??null;
+  const captionLayer=readingScope==='all'?null:readingLayerId??props.focusLayerId;
+  const pairs=useMemo(()=>relationPairs(adapter.semanticGeometry,captionLayer),[adapter.semanticGeometry,captionLayer]);
   const roleSelection=readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined;
   const readingLayerLabel=readingLayerId?adapter.spatialConfig.layers.find(layer=>layer.id===readingLayerId)?.label:undefined;
 
@@ -1851,6 +1854,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
     {!props.dormant&&<>
     <LabelLayer
+      pairs={pairs}
       projection={adapter.projection}
       adapter={illustrationAdapter??adapter}
       labels={adapter.labels}
@@ -1876,7 +1880,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       focusedSelection={!capture&&readingScope==='focus'&&!!props.selectedRelationId}
       onSelectRole={roleSelection}
       onSelectTitle={capture||props.projectionPending||props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}
-      activeLayerId={readingScope==='all'?null:readingLayerId??props.focusLayerId}
+      activeLayerId={captionLayer} pairs={pairs}
       selectedNodeRenderIds={capture?undefined:props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}

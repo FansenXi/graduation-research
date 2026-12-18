@@ -191,6 +191,18 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
     box(item);
     for(const part of item.querySelectorAll<HTMLElement>('.spatial-label-text,.spatial-label-sub'))if(isVisible(part))text(part,item);
   }
+  // Draw the same numbers last, above both the title and the caption fill.
+  // A two-digit number is one centred run, even at a non-integer pixel ratio.
+  for(const item of overlay('[data-relation-key]'))if(isVisible(item)){
+    const style=getComputedStyle(item),r=rect(item);
+    box(item,style);
+    context.save();
+    context.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.fillStyle=style.color;
+    context.textAlign='center';context.textBaseline='middle';
+    context.fillText(item.textContent??'',r.x+r.width/2,r.y+r.height/2);
+    context.restore();
+  }
 }
 
 export function downloadCanvasPng(blob:Blob,projectName:string):void{

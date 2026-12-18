@@ -70,7 +70,8 @@ export function showHint(root:HTMLElement,tip:HTMLElement,text:string,anchor:Lab
   for(const limit of [320,224,156,112]){
     if(limit>=previousWidth)continue;
     tip.style.maxWidth=Math.min(limit,viewport.width-2*gap)+'px';
-    const size={width:tip.offsetWidth,height:tip.offsetHeight};
+    const bounds=tip.getBoundingClientRect();
+    const size={width:Math.ceil(bounds.width),height:Math.ceil(bounds.height)};
     previousWidth=size.width;
     const open=placeHint(anchor,size,viewport,all);
     const slot=open??placeHint(anchor,size,viewport,obstacles);

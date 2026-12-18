@@ -12,7 +12,7 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
   const tip=document.createElement('div');
   tip.dataset.relationEndpoints='';
   tip.setAttribute('aria-hidden','true');
-  const placed=new Map<string,{element:HTMLElement;rect:LabelRect;nodes:readonly string[]}>();
+  const placed=new Map<string,{element:HTMLElement;rect?:LabelRect;nodes:readonly string[]}>();
   let hovered:HTMLElement|undefined,focused:HTMLElement|undefined,branch:string|null=null;
   let marked:HTMLElement[]=[];
   function clearMarks(){
@@ -23,10 +23,11 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
   function update(){
     if(!hovered&&!focused&&!branch){hide();return;}
     const lines=geometry();
-    const id=hovered?.dataset.relationCaption??lines.find(line=>line.renderId===branch)?.displayId??
+    const hit=branch?lines.find(line=>line.renderId===branch):undefined;
+    const id=hovered?.dataset.relationCaption??hit?.displayId??
       (focused?.matches(':focus-visible')?focused.dataset.relationCaption:undefined);
     const current=id&&placed.get(id);
-    if(!current){hide();return;}
+    if(!current||!current.rect&&hit?.displayId!==id){hide();return;}
     const {element,rect,nodes}=current;
     let d='';
     for(const line of lines){
@@ -46,7 +47,13 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     }
     for(const item of marked)item.dataset.traced=id;
     const text=element.getAttribute('aria-description');
-    if(text)showHint(root,tip,text,rect,positions.current);
+    if(text&&rect)showHint(root,tip,text,rect,positions.current);
+    else if(hit&&text){
+      // A completely surrounded name has no button on screen. Tracing the
+      // live stroke can still identify the relationship and both people.
+      const x=(hit.from.x+hit.to.x)/2,y=(hit.from.y+hit.to.y)/2;
+      showHint(root,tip,element.textContent+'\n'+text,{x,y,width:1,height:1},positions.current);
+    }
     else tip.remove();
   }
   return {
@@ -57,7 +64,7 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
       button.onblur=()=>{focused=undefined;update();};
     },
     begin(){placed.clear();},
-    place(element:HTMLElement,rect:LabelRect,nodes:readonly string[]){
+    place(element:HTMLElement,rect:LabelRect|undefined,nodes:readonly string[]){
       placed.set(element.dataset.relationCaption!,{element,rect,nodes});
     },
     refresh(renderId?:string|null){

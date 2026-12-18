@@ -74,6 +74,11 @@
 .spatial-labels .spatial-label-text {
   overflow-wrap: anywhere;
 }
+.spatial-labels .has-relation-keys .spatial-label-text:not(.wrapped) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .spatial-labels .spatial-label-text.wrapped {
   display: -webkit-box;
   -webkit-box-orient: vertical;

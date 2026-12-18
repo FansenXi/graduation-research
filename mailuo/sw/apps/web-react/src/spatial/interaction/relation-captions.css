@@ -16,6 +16,19 @@
   background: #12212b;
 }
 [data-authored-edge-labels] button[data-relation-caption] { pointer-events: auto; cursor: pointer; }
+[data-relation-key] {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+  border-radius: 5px;
+  text-align: center;
+  font: 700 11px/16px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #101d29;
+}
 [data-authored-edge-labels] [data-relation-caption]:is(:hover,:focus-visible,[aria-pressed=true],[data-traced]) {
   opacity: 1 !important;
   border-color: #9edcf7;

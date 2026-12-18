@@ -6,6 +6,7 @@ import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from '.
 import {placeCrowdedCaptions} from './relation-captions.js';
 import './relation-captions.css';
 import {captionTrace} from './relation-trace.js';
+import {pairOverlay,type RelationPairs} from './relation-pairs.js';
 import type {LabelRecord} from '../contracts.js';
 import {placeEdgeLabels} from './edge-label-placement.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
@@ -14,6 +15,7 @@ import type {SpatialRuntime} from '../runtime.js';
 import type {SelectRelationLine} from '../../network-display.js';
 
 export interface AuthoredEdgeLabelsProps {
+  pairs?:RelationPairs;
   fieldRef:{current:AuthoredEdgeFieldHandle|null};
   /** The same camera instance used by the WebGL scene. */
   camera:Camera;
@@ -33,14 +35,14 @@ export interface AuthoredEdgeLabelsProps {
 }
 
 /** A title selects its own display even if an unrelated line lies behind it. */
-export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,focusedSelection,onSelectRole,onSelectTitle,activeLayerId,records,screenPositions,runtime}:AuthoredEdgeLabelsProps){
+export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,focusedSelection,onSelectRole,onSelectTitle,activeLayerId,records,screenPositions,runtime,pairs}:AuthoredEdgeLabelsProps){
   const container=useRef<HTMLDivElement|null>(null);
   const restrictToRelation=useRef(focusedSelection);
   restrictToRelation.current=focusedSelection;
   const selectRole=useRef(onSelectRole);
   selectRole.current=onSelectRole;
-  const titles=useRef({onSelectTitle,activeLayerId,records});
-  titles.current={onSelectTitle,activeLayerId,records};
+  const titles=useRef({onSelectTitle,activeLayerId,records,pairs});
+  titles.current={onSelectTitle,activeLayerId,records,pairs};
   const selectedRef=useRef(selectedNodeRenderIds);
   selectedRef.current=selectedNodeRenderIds;
   const detailRef=useRef(false);
@@ -50,6 +52,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
     if(!root)return;
     const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{text:string;width:number;height:number}>(),projected=new Vector3();
     const leaders=new Map<string,HTMLDivElement>();
+    const keys=pairOverlay(root);
     const trace=captionTrace(root,()=>fieldRef.current?.pickGeometry()??[],screenPositions);
     const captionButton=(renderId:string,persistent:boolean)=>{
       const button=document.createElement('button');
@@ -81,7 +84,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const selected=selectedRef.current;
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean}[]=[];
       const namedDisplays=new Set<string>();
-      const {activeLayerId:active,records}=titles.current;
+      const {activeLayerId:active,records,pairs}=titles.current;
       const endpoints=new Map<string,string[]>();
       for(const label of labels??[]){
         if(!label.persistent||!label.displayId)continue;
@@ -127,6 +130,14 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           root.appendChild(element);elements.set(label.renderId,element);
         }
         if(element.textContent!==label.text)element.textContent=label.text;
+        if(label.persistent){
+          const pair=label.displayId?pairs?.displays.get(label.displayId):undefined;
+          const padding=pair&&pair.nodes.every(node=>screenPositions.current.get(node)?.visible)?(pair.width+8)+'px':'';
+          if(element.style.paddingLeft!==padding){
+            element.style.paddingLeft=padding;
+            measurements.delete(label.renderId);
+          }
+        }
         if(interactive&&label.persistent){
           element.setAttribute('aria-pressed',String(label.relationSelected));
           const description=endpoints.get(label.displayId??'')?.map(id=>records.get(id)?.label).join('\n')??'';
@@ -137,7 +148,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
       for(const [id,leader] of leaders)if(!keep.has(id)){leader.remove();leaders.delete(id);}
-      if(!pending.length){trace.refresh();return;}
+      if(!pending.length){keys.sweep();trace.refresh();return;}
       // Insert and update all captions first. Alternating DOM writes and
       // offsetWidth reads forced a full layout for every new role.
       for(const item of pending){
@@ -247,13 +258,18 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         element.dataset.placementSource=!rect?'unresolved':placement?.source==='layout'||selectedBox&&!selectedBox.atParticipant&&label.layoutPlacement
           ?'layout-preferred':'runtime-fallback';
         element.dataset.placement=extra?.margin?'margin':extra?.leaderEnd?'leader':extra?'inline':placement?'clear':'fallback';
+        const pair=label.persistent&&label.displayId?pairs?.displays.get(label.displayId):undefined;
+        if(rect&&pairs&&pair&&keys.paint(pair,pairs,screenPositions.current,rect)){
+          element.dataset.pairNumber=String(pair.number);
+        }else delete element.dataset.pairNumber;
+        if(label.persistent&&label.displayId&&titles.current.onSelectTitle)
+          trace.place(element,rect,endpoints.get(label.displayId)??[]);
         if(rect){
-          if(label.persistent&&label.displayId&&titles.current.onSelectTitle)
-            trace.place(element,rect,endpoints.get(label.displayId)??[]);
           if(!placement&&!item.priority)occupied.add(rect);
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }
       }
+      keys.sweep();
       trace.refresh(runtime.hoveredBranchRenderId);
     };
     const detach=runtime.overlays?.register('roles',frame);
@@ -264,7 +280,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const tick=()=>{frame();raf=requestAnimationFrame(tick);};
       raf=requestAnimationFrame(tick);
     }
-    return ()=>{trace.remove();detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();for(const leader of leaders.values())leader.remove();};
+    return ()=>{keys.remove();trace.remove();detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();for(const leader of leaders.values())leader.remove();};
   },[fieldRef,camera,screenPositions,runtime]);
   return <div ref={container} data-authored-edge-labels="1"
     style={{position:'absolute',inset:0,overflow:'hidden',pointerEvents:'none'}}/>;

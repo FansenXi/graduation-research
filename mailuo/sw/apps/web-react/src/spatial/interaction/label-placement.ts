@@ -132,9 +132,9 @@ export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,ma
   if(fullWidth<=220)add(fullWidth,1);
   const ink=fullWidth-extra;
   for(const rows of [2,3]){
-    if(ink<=rows*3*fontSize)break;
+    if(ink<rows*1.75*fontSize)break;
     // Allow a CJK punctuation pair or a short unbreakable word at a wrap.
-    const width=Math.ceil(ink/rows+fontSize*1.5)+extra;
+    const width=Math.ceil(ink/rows+fontSize*(ink<6*fontSize ? .65 : 1.5))+extra;
     if(rows===2&&preferredWidth&&preferredWidth>width)add(preferredWidth,rows);
     if(width<fullWidth)add(width,rows);
   }
