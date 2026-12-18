@@ -938,7 +938,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         container.dataset.nodeDraggable='true';
       else delete container.dataset.nodeDraggable;
       container.style.cursor=target||line||selectable?'pointer':'';
-      runtimeRef.current.setHoveredBranch(current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null);
+      runtimeRef.current.setHoveredBranch(!record&&!target&&!hit.blocked&&line?line.renderId:null);
       setHoveredHub(hub);
       publishHover(target??record);
     };

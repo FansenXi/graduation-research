@@ -74,6 +74,17 @@
 .spatial-labels .spatial-label-text {
   overflow-wrap: anywhere;
 }
+.spatial-labels .spatial-label-text.wrapped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.spatial-labels .spatial-label[data-traced] {
+  color: #e6f6ff;
+  background: #143247;
+  box-shadow: inset 0 0 0 1px #80d6fc;
+  opacity: 1 !important;
+}
 .spatial-labels .spatial-label[data-hovered="true"]:not([data-selected="true"]) {
   color: #cbecff;
   background: #102e42;
@@ -93,7 +104,7 @@
   cursor:pointer; z-index:10000;
 }
 .spatial-content-badge {
-  width:20px; height:22px; padding:0; border:0; background:transparent;
+  width:20px; height:20px; min-height:0; padding:0; border:0; background:transparent;
 }
 .spatial-content-badge:focus-visible { outline:2px solid #f6d394; border-radius:3px; }
 .spatial-read-action {
@@ -102,6 +113,6 @@
 }
 .spatial-read-action:hover, .spatial-read-action:focus-visible { background:#48391f; outline:2px solid #ffe3ac; }
 
-.spatial-labels .spatial-label[data-content="true"] .spatial-label-text::before {
-  content:"▤"; display:inline-block; width:18px; color:#efd19d;
+.spatial-labels .spatial-content-badge::before {
+  content:"▤"; color:#efd19d; font:13px/20px sans-serif;
 }

@@ -157,7 +157,7 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
       // keyboard-focused or selected button at the moment of capture. The
       // original element still supplies each wrapped glyph's live position.
       const sample=item.cloneNode(false) as HTMLElement;
-      sample.removeAttribute('aria-pressed');sample.setAttribute('aria-hidden','true');
+      sample.removeAttribute('aria-pressed');sample.removeAttribute('data-traced');sample.setAttribute('aria-hidden','true');
       Object.assign(sample.style,{position:'fixed',left:'-10000px',top:'-10000px',transform:'none',pointerEvents:'none'});
       item.parentElement!.appendChild(sample);
       const style=getComputedStyle(sample);

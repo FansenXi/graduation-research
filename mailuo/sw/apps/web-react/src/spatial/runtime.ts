@@ -136,7 +136,7 @@ export function resetSharedSpatialRuntime(reducedMotion:boolean):SpatialRuntime{
   return singleton;
 }
 
-type Overlay='titles'|'badges'|'roles'|'hud';
+type Overlay='titles'|'badges'|'roles'|'hud'|'hint';
 type RenderOverlay=(now:number,continuous:boolean)=>void;
 
 export class OverlayPasses {
@@ -150,5 +150,6 @@ export class OverlayPasses {
     this.jobs.get('badges')?.(now,continuous);
     this.jobs.get('roles')?.(now,continuous);
     this.jobs.get('hud')?.(now,continuous);
+    this.jobs.get('hint')?.(now,continuous);
   }
 }

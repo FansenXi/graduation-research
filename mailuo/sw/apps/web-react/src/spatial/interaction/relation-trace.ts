@@ -1,27 +1,35 @@
 import type {LabelRect} from './label-collision.js';
 import type {LabelLine} from './edge-label-placement.js';
+import {showHint} from './reading-hint.js';
+import type {ScreenPositionTable} from './LabelLayer.js';
 
-/** One transient SVG for the whole canvas. Geometry is read on demand, so
- * neither pointer movement nor keyboard navigation changes graph selection. */
-export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[]){
+/** Keyboard, caption and stroke hover all resolve through the same display.
+ * A display may have two branches, even when only one owns the button. */
+export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],positions:{current:ScreenPositionTable}){
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
   svg.append(path);
   const tip=document.createElement('div');
   tip.dataset.relationEndpoints='';
   tip.setAttribute('aria-hidden','true');
-  const positions=new WeakMap<HTMLElement,{rect:LabelRect;width:number;height:number}>();
-  function hide(){svg.remove();tip.remove();}
-  let hovered:HTMLElement|undefined,focused:HTMLElement|undefined;
+  const placed=new Map<string,{element:HTMLElement;rect:LabelRect;nodes:readonly string[]}>();
+  let hovered:HTMLElement|undefined,focused:HTMLElement|undefined,branch:string|null=null;
+  let marked:HTMLElement[]=[];
+  function clearMarks(){
+    for(const item of marked)delete item.dataset.traced;
+    marked=[];
+  }
+  function hide(){clearMarks();svg.remove();tip.remove();}
   function update(){
-    const button=hovered??(focused?.matches(':focus-visible')?focused:undefined);
-    const id=button?.dataset.relationCaption;
-    if(!id||button?.style.visibility==='hidden'||button?.parentNode!==root){
-      hide();
-      return;
-    }
+    if(!hovered&&!focused&&!branch){hide();return;}
+    const lines=geometry();
+    const id=hovered?.dataset.relationCaption??lines.find(line=>line.renderId===branch)?.displayId??
+      (focused?.matches(':focus-visible')?focused.dataset.relationCaption:undefined);
+    const current=id&&placed.get(id);
+    if(!current){hide();return;}
+    const {element,rect,nodes}=current;
     let d='';
-    for(const line of geometry()){
+    for(const line of lines){
       if(line.displayId!==id)continue;
       const {from,to}=line;
       d+='M'+from.x+' '+from.y+'L'+to.x+' '+to.y+
@@ -31,18 +39,15 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[])
     if(!svg.parentNode)root.prepend(svg);
     svg.dataset.relationTrace=id;
     if(path.getAttribute('d')!==d)path.setAttribute('d',d);
-    const position=positions.get(button),text=button.getAttribute('aria-description');
-    if(!position||!text){tip.remove();return;}
-    const {rect,width,height}=position;
-    const below=rect.y<height/2;
-    const center=Math.min(width-8,Math.max(8,rect.x+rect.width/2));
-    const cap=Math.min(320,width-16);
-    const x=Math.max(8,Math.min(width-8-cap,center-cap/2));
-    if(tip.textContent!==text)tip.textContent=text;
-    tip.style.width=cap+'px';
-    tip.style.maxHeight=(height/2-rect.height-16)+'px';
-    tip.style.transform='translate('+x+'px,'+(below?rect.y+rect.height+6:rect.y-6)+'px)'+(below?'':' translateY(-100%)');
-    if(!tip.parentNode)root.append(tip);
+    clearMarks();
+    marked.push(element);
+    for(const label of root.parentElement?.querySelectorAll<HTMLElement>('.spatial-label[data-visible="true"]')??[]){
+      if(nodes.includes(label.dataset.renderId!))marked.push(label);
+    }
+    for(const item of marked)item.dataset.traced=id;
+    const text=element.getAttribute('aria-description');
+    if(text)showHint(root,tip,text,rect,positions.current);
+    else tip.remove();
   }
   return {
     bind(button:HTMLButtonElement){
@@ -51,10 +56,12 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[])
       button.onfocus=()=>{focused=button;update();};
       button.onblur=()=>{focused=undefined;update();};
     },
-    place(element:HTMLElement,rect:LabelRect,width:number,height:number){
-      positions.set(element,{rect,width,height});
+    begin(){placed.clear();},
+    place(element:HTMLElement,rect:LabelRect,nodes:readonly string[]){
+      placed.set(element.dataset.relationCaption!,{element,rect,nodes});
     },
-    refresh(){
+    refresh(renderId?:string|null){
+      branch=renderId??null;
       if(hovered?.parentNode!==root)hovered=undefined;
       if(focused?.parentNode!==root)focused=undefined;
       update();

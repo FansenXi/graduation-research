@@ -59,6 +59,8 @@ interface LabelPlacement {
   stacked?:boolean;
   /** A visible title under the pointer keeps its original hit area. */
   pinned?:LabelRect;
+  /** Allow a topic to slide along its marker before abbreviating it. */
+  flexible?:boolean;
 }
 
 export interface LabelSpace {
@@ -115,13 +117,53 @@ export function editingTopicTitleWidth(options:{authored:boolean;reading:boolean
   return width<=maxWidth?width:undefined;
 }
 
-/** Try the full title without covering markers, then use its original compact
- * placement in a crowded view. Other label placement priorities stay unchanged. */
-export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,compact:Pick<LabelRect,'width'|'height'>){
-  const full=findTitleBox({...label,active:false},space);
-  if(full)return {rect:full,wrapped:true};
-  const short=findTitleBox({...label,...compact},space);
-  return short?{rect:short,wrapped:false}:undefined;
+type TitleSize=Pick<LabelRect,'width'|'height'>;
+export interface TopicTitleSize extends TitleSize {rows:number;truncated:boolean;}
+
+/** Keep note and padding space out of the text measure. Even a title shorter
+ * than the usual single-line limit may fit in a narrow gap on two lines. */
+export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,maxWidth:number,detailHeight:number,
+  preferredWidth?:number):TopicTitleSize[]{
+  const sizes:TopicTitleSize[]=[];
+  const add=(width:number,rows:number,truncated=false)=>{
+    if(width>maxWidth||width<=extra||sizes.some(s=>s.width===width&&s.rows===rows))return;
+    sizes.push({width,height:Math.ceil(fontSize*1.3*rows)+4+detailHeight,rows,truncated});
+  };
+  if(fullWidth<=220)add(fullWidth,1);
+  const ink=fullWidth-extra;
+  for(const rows of [2,3]){
+    if(ink<=rows*3*fontSize)break;
+    // Allow a CJK punctuation pair or a short unbreakable word at a wrap.
+    const width=Math.ceil(ink/rows+fontSize*1.5)+extra;
+    if(rows===2&&preferredWidth&&preferredWidth>width)add(preferredWidth,rows);
+    if(width<fullWidth)add(width,rows);
+  }
+  if(fullWidth>220)add(fullWidth,1);
+  for(const width of [Math.min(190,maxWidth),144,112,88,68,52]){
+    if(width<fullWidth&&width>=extra+fontSize*2)add(width,1,true);
+  }
+  return sizes;
+}
+
+/** Keep the current hit area on pointer entry. Try every complete layout
+ * before spending the last free space on an abbreviated, single-line label. */
+export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,compact:TitleSize,
+  sizes:readonly TopicTitleSize[]=[
+    {width:label.width,height:label.height,rows:2,truncated:false},
+    {...compact,rows:1,truncated:true},
+  ]){
+  const pin=label.pinned;
+  const pinned=pin&&sizes.find(s=>s.width===pin.width&&s.height===pin.height);
+  const ordered=pinned?[pinned,...sizes.filter(s=>s!==pinned)]:sizes;
+  for(const size of ordered){
+    const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,flexible:true},space);
+    if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+  }
+  // Only an active marker may displace a background body at extreme zoom.
+  if(label.active){
+    const rect=findTitleBox({...label,...compact},space);
+    if(rect)return {rect,wrapped:false,rows:1,truncated:true};
+  }
 }
 
 /** Leave room for the hover ring before the pointer arrives. */
@@ -228,6 +270,22 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
         if(box)return box;
       }
     }
+    if(label.flexible&&!overLine){
+      // Another row or a near-edge control may block the centre of a side
+      // while a small slide still leaves the marker against the title.
+      for(const sign of [-1,1]){
+        for(let offset=4;offset<h/2+4;offset+=4){
+          const top=centeredY+sign*offset;
+          const box=tryBox(x-w-gap,top)??tryBox(x+gap,top);
+          if(box)return box;
+        }
+        for(let offset=8;offset<w/2;offset+=8){
+          const left=centeredX+sign*offset;
+          const box=tryBox(left,y-h-gap)??tryBox(left,y+gap);
+          if(box)return box;
+        }
+      }
+    }
     // Keep a near caption on a quiet, opaque background ahead of a remote caption.
     if(!overLine)for(const side of sides){
       const box=cardinal(side,gap+h+4);
@@ -266,7 +324,9 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
     // Branch roles are placed last, after titles and semantic badges. Never
     // feed their own previous position back in as an obstacle.
     if(control.hasAttribute('data-authored-edge-label'))continue;
-    if(!includeBadges&&control.classList.contains('semantic-badge'))continue;
+    // The note button sits inside its title. Its previous frame must never
+    // drive that same title away from its own hit area.
+    if(control.classList.contains('spatial-content-badge')||!includeBadges&&control.classList.contains('semantic-badge'))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.x-origin.x,y:rect.y-origin.y,width:rect.width,height:rect.height});
   }

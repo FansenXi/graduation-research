@@ -11,7 +11,8 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
+import {controlRects,draggedTitleRect,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {showHint} from './reading-hint.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -287,7 +288,7 @@ export function LabelLayer(props:LabelLayerProps){
         fontSize:number;
         radius:number;
         wrapped:boolean;
-        compactTopic?:{width:number;height:number;titleHeight:number};
+        topicSizes?:TopicTitleSize[];
         detail?:string;
         titleWidth:number;
         titleHeight:number;
@@ -444,10 +445,11 @@ export function LabelLayer(props:LabelLayerProps){
         // carry hover, so hovering a title cannot move it out from under a click.
         const root=!!node.topic&&!node.topic.parentRenderId;
         const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
-        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+(element.el.dataset.content==='true'?18:0);
+        const note=element.badge?18:0;
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+note;
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
-          active:isSelected||isHovered||readingTarget||isRelationEndpoint||isFocusContext,
+          active:isSelected||readingTarget||isRelationEndpoint||isFocusContext,
           layerId:node.layerId,currentLayerId,fullWidth,singleWidth:truncation,maxWidth:readingWidth,fontSize});
         const titleWidth=topicWidth??Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=topicWidth!==undefined||allowWrapping&&fullWidth>titleWidth;
@@ -459,14 +461,13 @@ export function LabelLayer(props:LabelLayerProps){
         const showDetail=!!detail&&(!pyramid||detailWidth<=truncation);
         const measured=showDetail?Math.max(titleWidth,Math.min(truncation,detailWidth)):titleWidth;
         const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
-        const compactTitleHeight=titleHeightFor(fontSize,fullWidth,truncation,false);
-        const compactTopic=topicWidth===undefined?undefined:{width:truncation,
-          height:compactTitleHeight+(showDetail?14:0),titleHeight:compactTitleHeight};
+        const topicSizes=authored&&node.topic&&!stacked&&node.layerId===currentLayerId
+          ?topicTitleSizes(fullWidth,2*TITLE_PADDING_X+note,fontSize,readingWidth,showDetail?14:0,topicWidth):undefined;
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
           readingTarget,peer,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
-          radius:radiusFor(node),...(compactTopic&&{compactTopic}),...(showDetail&&{detail}),
+          radius:radiusFor(node),topicSizes,...(showDetail&&{detail}),
         });
       }
       candidates.sort((left,right)=>{
@@ -532,10 +533,11 @@ export function LabelLayer(props:LabelLayerProps){
           gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
-        const topicPlacement=sparse||markers.collides(anchor)||!candidate.compactTopic?undefined:
-          placeEditingTopicTitle(placement,space,candidate.compactTopic);
-        const available=candidate.compactTopic?topicPlacement?.rect:
-          sparse||markers.collides(anchor)?undefined:placeNodeTitle(placement,space,compact);
+        const blocked=sparse||markers.collides(anchor);
+        const topicPlacement=!blocked&&candidate.topicSizes?.length?
+          placeEditingTopicTitle({...placement,important:true,searchRows:false},space,
+            candidate.topicSizes[0],candidate.topicSizes):undefined;
+        const available=blocked?undefined:candidate.topicSizes?.length?topicPlacement?.rect:placeNodeTitle(placement,space,compact);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
         const optical=reading?.scope==='overhead'&&!candidate.selected&&!reading.targetRenderIds.has(candidate.key)
           ? runtime.overheadFocus.get(layer)?.sharp??1 : 1;
@@ -562,6 +564,8 @@ export function LabelLayer(props:LabelLayerProps){
         const transform=`translate3d(${rect.x}px, ${rect.y}px, 0)`;
         if(el.style.transform!==transform)el.style.transform=transform;
         const badge=candidate.element.badge;
+        const leftPadding=(TITLE_PADDING_X+(badge?18:0))+'px';
+        if(el.style.paddingLeft!==leftPadding)el.style.paddingLeft=leftPadding;
         if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent){
           if(badge.style.display!=='block')badge.style.display='block';badge.style.transform=`translate3d(${rect.x}px,${rect.y}px,0)`;
           badge.setAttribute('aria-label',`读取 ${candidate.record.label} 的笔记或引文`);
@@ -591,8 +595,14 @@ export function LabelLayer(props:LabelLayerProps){
         const boxWidth=`${rect.width}px`,boxHeight=`${rect.height}px`;
         if(el.style.width!==boxWidth)el.style.width=boxWidth;
         if(el.style.height!==boxHeight)el.style.height=boxHeight;
-        const wrap=candidate.wrapped&&topicPlacement?.wrapped!==false?'normal':'nowrap';
+        const wrap=(topicPlacement?.wrapped??candidate.wrapped)?'normal':'nowrap';
         if(el.style.whiteSpace!==wrap)el.style.whiteSpace=wrap;
+        const rows=topicPlacement?.rows;
+        const clampLines=rows&&rows>1?String(rows):'';
+        if(candidate.element.text.style.webkitLineClamp!==clampLines){
+          candidate.element.text.style.webkitLineClamp=clampLines;
+          candidate.element.text.classList.toggle('wrapped',!!clampLines);
+        }
         const hover=String(candidate.hovered&&!candidate.selected);
         if(el.dataset.hovered!==hover)el.dataset.hovered=hover;
         const path=String(onTrail);
@@ -621,7 +631,7 @@ export function LabelLayer(props:LabelLayerProps){
         }else if(el.dataset.topic)delete el.dataset.topic;
         const fontSize=`${candidate.fontSize}px`;
         if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
-        const titleHeight=topicPlacement?.wrapped===false?candidate.compactTopic!.titleHeight:candidate.titleHeight;
+        const titleHeight=rows?Math.ceil(candidate.fontSize*1.3*rows)+2*TITLE_PADDING_Y:candidate.titleHeight;
         const showDetail=rect.height>titleHeight&&candidate.detail;
         if(showDetail&&sub.textContent!==showDetail)sub.textContent=showDetail;
         const subDisplay=showDetail?'block':'none';
@@ -676,8 +686,31 @@ export function LabelLayer(props:LabelLayerProps){
         try{update();}catch{/* labels must never break the canvas */}
       }
     });
+    // Labels deliberately have pointer-events:none. Use the canvas picker
+    // and the actual clipped text instead of a native title hit target.
+    const hint=document.createElement('div');
+    hint.dataset.fullTitle='';
+    hint.setAttribute('aria-hidden','true');
+    const detachHint=props.runtime.overlays.register('hint',()=>{
+      const {hoveredRenderId:id,screenPositions}=propsRef.current;
+      const label=id&&elementsRef.current.get(id),rect=id&&screenPositions.current.get(id);
+      if(label&&rect){
+        const {text,el,record}=label;
+        if(!rect.visible){
+          showHint(container,hint,record.label,{x:rect.anchorX-10,y:rect.anchorY-10,width:20,height:20},screenPositions.current);
+          return;
+        }
+        if(el.scrollWidth>el.clientWidth||el.scrollHeight>el.clientHeight||
+          text.scrollWidth>text.clientWidth||text.scrollHeight>text.clientHeight){
+          showHint(container,hint,record.label,rect,screenPositions.current);
+          return;
+        }
+      }
+      hint.remove();
+    });
     props.runtime.requestFrame();
     return ()=>{
+      detachHint();
       detach();
       container.textContent='';
       elementsRef.current.clear();

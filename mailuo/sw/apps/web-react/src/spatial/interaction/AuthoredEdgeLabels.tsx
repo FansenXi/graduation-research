@@ -29,7 +29,7 @@ export interface AuthoredEdgeLabelsProps {
   activeLayerId?:string|null;
   records:ReadonlyMap<string,LabelRecord>;
   screenPositions:{current:ScreenPositionTable};
-  runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'>>;
+  runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'|'hoveredBranchRenderId'>>;
 }
 
 /** A title selects its own display even if an unrelated line lies behind it. */
@@ -50,7 +50,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
     if(!root)return;
     const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{text:string;width:number;height:number}>(),projected=new Vector3();
     const leaders=new Map<string,HTMLDivElement>();
-    const trace=captionTrace(root,()=>fieldRef.current?.pickGeometry()??[]);
+    const trace=captionTrace(root,()=>fieldRef.current?.pickGeometry()??[],screenPositions);
     const captionButton=(renderId:string,persistent:boolean)=>{
       const button=document.createElement('button');
       button.type='button';
@@ -74,6 +74,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       // entire canvas even when no relationship has a caption this frame.
       const labels=fieldRef.current?.labels();
       if(!labels?.length&&!elements.size)return;
+      trace.begin();
       let width=0,height=0,measured=false;
       const keep=new Set<string>();
       const detail=detailRef.current;
@@ -87,7 +88,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         const name=records.get(label.endpointRenderIds[1]!)?.label;
         if(!name)continue;
         const list=endpoints.get(label.displayId)??[];
-        list.push(name);
+        list.push(label.endpointRenderIds[1]!);
         endpoints.set(label.displayId,list);
       }
       for(const label of labels??[]){
@@ -128,7 +129,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(element.textContent!==label.text)element.textContent=label.text;
         if(interactive&&label.persistent){
           element.setAttribute('aria-pressed',String(label.relationSelected));
-          const description=endpoints.get(label.displayId??'')?.join('\n')??'';
+          const description=endpoints.get(label.displayId??'')?.map(id=>records.get(id)?.label).join('\n')??'';
           if(element.getAttribute('aria-description')!==description)element.setAttribute('aria-description',description);
         }
         element.style.opacity=String(label.opacity);
@@ -247,12 +248,13 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           ?'layout-preferred':'runtime-fallback';
         element.dataset.placement=extra?.margin?'margin':extra?.leaderEnd?'leader':extra?'inline':placement?'clear':'fallback';
         if(rect){
-          if(label.persistent)trace.place(element,rect,width,height);
+          if(label.persistent&&label.displayId&&titles.current.onSelectTitle)
+            trace.place(element,rect,endpoints.get(label.displayId)??[]);
           if(!placement&&!item.priority)occupied.add(rect);
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }
       }
-      trace.refresh();
+      trace.refresh(runtime.hoveredBranchRenderId);
     };
     const detach=runtime.overlays?.register('roles',frame);
     // A standalone field may be driven by a separate WebGL clock.
