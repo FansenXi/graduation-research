@@ -48,8 +48,10 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const choices=types.map(type=>({type,assignments:roleAssignments(type,pair,snapshot)})).filter(entry=>entry.assignments.length);
   const options=disambiguateOptions(choices.map(({type})=>({id:type.id,label:type.label||type.id,
     context:Object.entries(type.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')})));
-  const initial=item?.relationTypeId??seed?.typeId??'';
-  const [typeId,setTypeId]=useState(initial||newId);
+  // Only a newly drawn placeholder starts in quick naming mode. Adding a
+  // claim to an existing relationship requires an explicit type choice.
+  const initial=item?.relationTypeId??seed?.typeId??(draft.replacePlaceholder?newId:'');
+  const [typeId,setTypeId]=useState(initial);
   const [inputs,setInputs]=useState<Record<string,Record<string,string>>>({});
   const [directions,setDirections]=useState<Record<string,number>>({});
   const [activity]=useState(createEditActivity),[error,setError]=useState('');
@@ -79,7 +81,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(typeId!==(initial||newId)||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName)){setDiscard(true);return;}
+    if(!discard&&(typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
