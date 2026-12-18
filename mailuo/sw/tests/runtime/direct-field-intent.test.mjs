@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename,dirname,join} from 'node:path';
 import {LocalProjectAuthority,ProjectOutcomeUnknown} from '../../tools/local-project-authority.mjs';
 import {createProjectServer} from '../../tools/local-project-server.mjs';
 import {encodeProject,decodeProject} from '../../dist/project-files/src/project-codec.js';
@@ -212,7 +212,7 @@ test('real HTTP capability, delta replies, replay and legacy preview checks',asy
   // with a new identity.
   const originalLink=fs.link,originalRead=fs.readFile;let inject=true,failProof=false;
   fs.link=async (...args)=>{const value=await originalLink(...args);if(inject){inject=false;failProof=true;throw Error('simulated response loss');}return value;};
-  fs.readFile=async (...args)=>{if(failProof&&String(args[0]).includes('/history/')){failProof=false;throw Object.assign(Error('simulated proof read failure'),{code:'EIO'});}return originalRead(...args);};
+  fs.readFile=async (...args)=>{if(failProof&&basename(dirname(String(args[0])))==='history'){failProof=false;throw Object.assign(Error('simulated proof read failure'),{code:'EIO'});}return originalRead(...args);};
   syncBuiltinESMExports();
   try{
     const lost=direct(1,{groupId:randomUUID(),edits:[field('恢复请求')]});
@@ -230,7 +230,7 @@ test('unknown outcomes for apply and cancel reconcile their original receipts af
   const root=await temporary(t),sample=await fixture(),authority=new LocalProjectAuthority(root),opened=await authority.open(sample.bytes),id=opened.sessionId,client=opened.clientId;
   const originalLink=fs.link,originalRead=fs.readFile;let inject=false,failProof=false;
   fs.link=async (...args)=>{const value=await originalLink(...args);if(inject){inject=false;failProof=true;throw Error('simulated loss after publication');}return value;};
-  fs.readFile=async (...args)=>{if(failProof&&String(args[0]).includes('/history/')){failProof=false;throw Object.assign(Error('simulated proof read failure'),{code:'EIO'});}return originalRead(...args);};
+  fs.readFile=async (...args)=>{if(failProof&&basename(dirname(String(args[0])))==='history'){failProof=false;throw Object.assign(Error('simulated proof read failure'),{code:'EIO'});}return originalRead(...args);};
   syncBuiltinESMExports();
   t.after(()=>{fs.link=originalLink;fs.readFile=originalRead;syncBuiltinESMExports();});
   const groupId=randomUUID(),req=direct(0,{groupId,edits:[field('待核对')]});
