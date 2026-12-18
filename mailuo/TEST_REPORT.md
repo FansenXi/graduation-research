@@ -1,5 +1,31 @@
 # V0.5 本地验收记录
 
+## 2026-12-18 · Windows 画布阅读与编号
+
+在 Windows 上按提交导出独立源码目录，用锁文件安装依赖。Node.js 24.18.0、npm 11.16.0、Python 3.12.11、Edge 159.0.4402.55，无头浏览器使用 SwiftShader。对照基线 `ef438c7f`，最终产品 `4b59726c`。本轮没有测量 50 ms 响应目标。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| `npm run build:project`、`npm run test:core` | 通过。Vite 提示部分产物超过 500 kB |
+| `node tools/test-editor.mjs` | 首轮 `f75ac331` 通过 1,761 项。最终版发现 298 个测试文件，通过 1,766 项。失败、取消、跳过和 TODO 均为 0 |
+| `python -m unittest discover -s tests -p "test_*.py" -v` | 18 项通过 |
+| `python tools/pack_editor.py audit --pack domain-packs/包名` | history-of-science 为 67 条记录、94 条关系、7 个来源、8 个分片。history-seed 为 142 条记录、179 条关系、17 个来源、27 个分片。两包均通过 |
+| `node tools/build_spatial_policy.mjs --check` | 56 个锚点、3 层、2 项展开配置，结果一致 |
+| `node tests/browser/canvas-png-relation-overlays.cjs` | 关系引线、锚点、换行、普通状态颜色通过 |
+| 浏览器操作 | 14 个流程按窗口执行 17 组，共 142 步通过。7 组首屏另测悬停与读图，见[交互复验](INTERACTION_ACCEPTANCE.md) |
+
+在 `sw` 构建后执行 `node tests/browser/journeys/run.mjs linkpairs 新的证据目录 1024`。将流程名与窗口替换为下表组合。浏览器从首页打开隔离副本，导出和历史操作均不写回原件。
+
+| 宽度 | 流程 |
+| --- | --- |
+| 1024、1440 | [readingdensity](sw/tests/browser/journeys/readingdensity.mjs)、[linkpairs](sw/tests/browser/journeys/linkpairs.mjs)、relationnames |
+| 1024 | [longtitles](sw/tests/browser/journeys/longtitles.mjs)、relationpanel |
+| 1440 | edgecaptions、edgecaptionsreuse、edgecaptionstea、edgecaptionsshare、selectdrag、topicdrop、firsttopic、topiccontrast、roles |
+
+**基线问题**　桌面旧副本比目标落后 834 个提交。核对并清理 13 个上游已移走的旧路径后，生产构建通过。35 个 JSONL 分片恢复到 Git 原始字节，清单与索引未改。基线有两项故障注入只匹配 Unix 路径，修正后保留原断言。基线与初版编号代码还在 roles 的第 4 步自动选中了新类型。区分空白线与已有关系后，原流程 10 步通过。
+
+**依赖**　本机 `npm audit --json` 报告 Zod 一项高危告警，建议修复涉及主版本变化。未更改依赖和锁文件。
+
 ## 2026-12-17 · 关系名称的放置、选择与导出
 
 从 fdecc4c6 导出隔离目录，使用 Linux、Node.js 24.22.3 与 Chromium 156.0.8078.79 验证。生产构建通过，Vite 仍提示部分包超过 500 kB。完整编辑器测试 1,752 项通过，失败、跳过、取消与 TODO 均为零。数据测试 18 项通过，领域包审计覆盖 67 条记录、94 条关系、7 个来源、8 个分片。未重测编辑性能。
