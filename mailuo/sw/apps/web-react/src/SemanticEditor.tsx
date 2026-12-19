@@ -73,18 +73,25 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const choice=automatic?choices.find(entry=>entry.type.id===automatic.id):publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
   const type=choice?.type;
   const original=item??(seed?.typeId===typeId?seed:undefined);
-  const defaultDirection=draft.replacePlaceholder&&type&&Object.keys(type.roles).length===2&&
-    type.roles.source?.label==='起点'&&type.roles.target?.label==='终点'
-    ?choice?.assignments.findIndex(assignment=>assignment.source?.[0]===pair[0]&&assignment.target?.[0]===pair[1]):-1;
-  const index=directions[typeId]??(publish&&!automatic?0:defaultDirection!==undefined&&defaultDirection>=0?defaultDirection:initialRoleIndex(choice?.assignments??[],original?.roles));
-  const roles=choice?.assignments[index];
   const quick=!!draft.replacePlaceholder;
+  // Preserve the user's endpoint order by identity. The schema of a reused
+  // type can enumerate its two roles in a different order than a new type.
+  const [swapped,setSwapped]=useState(false);
+  const from=pair[swapped?1:0],to=pair[swapped?0:1];
+  const directed=quick&&type&&Object.keys(type.roles).length===2&&
+    (publish||type.roles.source?.label==='起点'&&type.roles.target?.label==='终点');
+  const defaultDirection=directed?choice?.assignments.findIndex(assignment=>
+    assignment.source?.[0]===from&&assignment.target?.[0]===to):-1;
+  const index=directions[typeId]??(defaultDirection!==undefined&&defaultDirection>=0?defaultDirection:
+    publish&&!automatic&&!quick?0:initialRoleIndex(choice?.assignments??[],original?.roles));
+  const roles=choice?.assignments[index];
+  const canSwap=quick&&publish&&roles&&choice?.assignments.some(a=>a.source?.[0]===to&&a.target?.[0]===from);
   const title=quick?'命名连线':remove?'移除语义':item?'编辑语义':'添加语义';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
+    if(!discard&&(swapped||typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
@@ -153,7 +160,12 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     <header><h2>{title}</h2><button type="button" aria-label="关闭" disabled={busy} onClick={cancel}>×</button></header>
     <div className="semantic-body">
     <div className="semantic-pair">
-      <span>{name(pair[0])}　◇　{name(pair[1])}</span>
+      {canSwap?<div className="semantic-direction" role="group" aria-label="连线方向">
+        <span aria-live="polite"><small>{start.trim()||'起点'}</small><b>{name(from)}</b></span>
+        <span aria-hidden="true">→</span>
+        <span aria-live="polite"><small>{end.trim()||'终点'}</small><b>{name(to)}</b></span>
+        <button type="button" disabled={busy||discard} aria-label="交换起点和终点" onClick={()=>{setSwapped(previous=>!previous);setError('');}}>交换</button>
+      </div>:<span>{name(pair[0])}　◇　{name(pair[1])}</span>}
       {layers.length>0&&<details className="semantic-scope">
         <summary>同步到 {layers.length} 个图层</summary>
         <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>

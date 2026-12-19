@@ -64,3 +64,16 @@
 .semantic-item > details { border:0; }
 .semantic-item > details > summary { padding-right:64px; }
 .semantic-rename { position:absolute; right:4px; top:7px; }
+
+.semantic-direction {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  flex:1 1 100%;
+  padding:2px 0;
+}
+.semantic-direction span { overflow-wrap:anywhere; }
+.semantic-direction small { display:block; color:var(--ml-text-muted); font-size:11px; }
+.semantic-direction b { display:block; color:var(--ml-text); font-weight:500; }
+.semantic-direction button { padding:3px 8px; min-height:27px; }
