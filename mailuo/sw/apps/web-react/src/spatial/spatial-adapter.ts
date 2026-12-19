@@ -183,12 +183,16 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     projection={...projection,nodes:keptNodes,edges,stems,researchCenter:center,detailCenters:centers,lineageId:lineage.id,focusDepth:planeDepth,layers:projection.layers.map(layer=>layer.semanticLevel==='overview'?{...layer,weightTarget:input.level==='research'?(organizationView?.skeletonLayerWeight??.55):1}:layer)};
   }
 
-  // Authored display layers are independent by design: all visible layers used to carry weight 1.
-  // The focus layer keeps full weight while the remaining context layers recede. Hidden layers stay 0.
+  // Visual emphasis follows the editing layer while it is visible. If it is
+  // hidden, keep the editing and picking target unchanged but give the first
+  // visible projection layer full weight. Projection visibility also includes
+  // temporary reveals; reader projections have no editing focus here.
   if(input.authoredProjection&&input.focusLayerId){
+    const visibleLayers=projection.layers.filter(layer=>layer.weightTarget>0);
+    const visualFocus=visibleLayers.find(layer=>layer.id===input.focusLayerId)?.id??visibleLayers[0]?.id;
     projection={...projection,layers:projection.layers.map(layer=>({
       ...layer,
-      weightTarget:focusedLayerWeight(layer.id,input.focusLayerId,layer.weightTarget),
+      weightTarget:focusedLayerWeight(layer.id,visualFocus,layer.weightTarget),
     }))};
   }
 
