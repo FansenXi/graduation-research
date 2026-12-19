@@ -1,4 +1,5 @@
 import {useEffect, useLayoutEffect, useRef} from 'react';
+import {canvasButtonGroup} from './canvas-button-group.js';
 import {Vector3} from 'three';
 import type {PerspectiveCamera} from 'three';
 import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingContext, SpatialAdapterResult} from '../contracts.js';
@@ -165,7 +166,7 @@ export function LabelLayer(props:LabelLayerProps){
     const renderIds=new Set<string>();
     function makeBadge(renderId:string){
       const badge=document.createElement('button');
-      badge.type='button';badge.className='spatial-content-badge';badge.dataset.spatialUi='';badge.title='阅读内容';
+      badge.type='button';badge.tabIndex=-1;badge.className='spatial-content-badge';badge.dataset.spatialUi='';badge.title='阅读内容';
       badge.addEventListener('click',event=>{event.stopPropagation();const item=elementsRef.current.get(renderId);
         if(item?.node.entityId)propsRef.current.onOpenNodeContent?.(item.node.entityId,renderId);});
       container!.appendChild(badge);return badge;
@@ -244,6 +245,7 @@ export function LabelLayer(props:LabelLayerProps){
     const container=containerRef.current;
     if(!container)return;
 
+    const books=canvasButtonGroup(container,'button.spatial-content-badge');
     let lastUpdate=0;
 
     const update=()=>{
@@ -622,6 +624,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent&&
           (reading?.scope!=='overhead'||!!frames.get(candidate.key)?.visible)){
           if(badge.style.display!=='block')badge.style.display='block';badge.style.transform=`translate3d(${rect.x}px,${rect.y}px,0)`;
+          books.visible(badge,candidate.selected||!!current.readingContext&&layer===reading?.layerId);
           const label=`读取 ${candidate.record.label} 的正文、笔记或引文`;
           if(badge.getAttribute('aria-label')!==label)badge.setAttribute('aria-label',label);
           // Give the opening plane a distinct, directly actionable book icon.
@@ -719,6 +722,7 @@ export function LabelLayer(props:LabelLayerProps){
           element.el.style.opacity='0';
         }
       }
+      books.commit();
       const selectedEntry=current.selectedNodeRenderId?table.get(current.selectedNodeRenderId):undefined;
       const action=actionRef.current;
       if(action&&current.showNodeContentAction&&selectedEntry?.visible&&selectedEntry.entityId&&current.onOpenNodeContent){
@@ -777,6 +781,7 @@ export function LabelLayer(props:LabelLayerProps){
     });
     props.runtime.requestFrame();
     return ()=>{
+      books.dispose();
       detachHint();
       hint.remove();
       detach();
@@ -789,7 +794,7 @@ export function LabelLayer(props:LabelLayerProps){
   },[]);
 
   return <div
-    className="spatial-labels"
+    className="spatial-labels" role="group" aria-label="画布记录" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
     data-reading-scope={props.readingContext?.scope}
     ref={containerRef}
     data-spatial-label-layer="1"

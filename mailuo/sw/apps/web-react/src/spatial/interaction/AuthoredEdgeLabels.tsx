@@ -1,4 +1,5 @@
 import {useEffect,useRef} from 'react';
+import {canvasButtonGroup} from './canvas-button-group.js';
 import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
@@ -54,11 +55,12 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
     if(!root)return;
     const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{key?:number;text:string;width:number;height:number}>(),projected=new Vector3();
     const leaders=new Map<string,HTMLDivElement>();
+    const captions=canvasButtonGroup(root,'button');
     const marks=linkMarkLayer(root);
     const trace=captionTrace(root,()=>fieldRef.current?.pickGeometry()??[],screenPositions);
     const captionButton=(renderId:string,persistent:boolean)=>{
       const button=document.createElement('button');
-      button.type='button';
+      button.type='button';button.tabIndex=-1;
       button.dataset.spatialUi='1';
       if(persistent)trace.bind(button);
       button.onclick=()=>{
@@ -143,7 +145,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
       for(const [id,leader] of leaders)if(!keep.has(id)){leader.remove();leaders.delete(id);}
-      if(!pending.length){marks.clear();trace.refresh();return;}
+      if(!pending.length){captions.commit();marks.clear();trace.refresh();return;}
       const obstacles=[...screenPositions.current.values()].filter(position=>position.visible)
         .map(position=>({x:position.x,y:position.y,width:position.width,height:position.height}));
       for(const node of runtime.projection?.nodes??[]){
@@ -275,11 +277,13 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(label.persistent&&label.displayId&&titles.current.onSelectTitle)
           trace.place(element,rect,endpoints.get(label.displayId)??[]);
         if(rect){
+          if(element instanceof HTMLButtonElement)captions.visible(element,!!label.relationSelected);
           if(item.key)shown.set(item.key,label.opacity);
           if(!placement&&!item.priority)occupied.add(rect);
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }
       }
+      captions.commit();
       marks.update(pairs,shown);
       trace.refresh(runtime.hoveredBranchRenderId);
     };
@@ -291,8 +295,9 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const tick=()=>{frame();raf=requestAnimationFrame(tick);};
       raf=requestAnimationFrame(tick);
     }
-    return ()=>{marks.clear();trace.remove();detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();for(const leader of leaders.values())leader.remove();};
+    return ()=>{captions.dispose();marks.clear();trace.remove();detach?.();cancelAnimationFrame(raf);for(const element of elements.values())element.remove();for(const leader of leaders.values())leader.remove();};
   },[fieldRef,camera,screenPositions,runtime]);
-  return <div ref={container} data-authored-edge-labels="1"
+  return <div ref={container} data-authored-edge-labels="1" role="group" aria-label="画布关系"
+    aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
     style={{position:'absolute',inset:0,overflow:'hidden',pointerEvents:'none'}}/>;
 }
