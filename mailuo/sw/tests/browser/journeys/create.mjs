@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
+import {settle} from '../authoring/files.mjs';
 
 /** Use only the visible canvas, its rendered text and the named desktop controls. */
 export async function run({page,step,button,dir,width}) {
@@ -49,6 +50,8 @@ export async function run({page,step,button,dir,width}) {
   });
   await step('选择连线',async()=>{
     await button('连线').click();
+    await page.getByText('起点：'+end,{exact:true}).waitFor();
+    await button('取消起点（继续连线）').click();
     await page.getByText('请选择起点。',{exact:true}).waitFor();
     // Check the actual rendered targets, independently of label collision
     // avoidance. A warmed empty canvas must not keep its placeholder camera.
@@ -59,12 +62,17 @@ export async function run({page,step,button,dir,width}) {
     const [a,b]=points;
     assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=32,'首批节点在初始视野中应能分开点选');
   });
-  const nameBox=name=>page.locator('.spatial-label:visible').filter({hasText:name}).first().boundingBox();
-  async function point(name,connected=false){
-    const box=await nameBox(name);
-    assert.ok(box,'画布中应显示节点名称 '+name);
-    const belowLine=connected&&box.y>(await nameBox(name===start?end:start)).y;
-    return {x:box.x+box.width/2,y:belowLine?box.y-8:box.y+box.height+8};
+  // Text may sit beside the point, not above it. Click its visible marker.
+  async function point(name){
+    await settle(page);
+    const title=page.locator('.spatial-label:visible').filter({hasText:name}).first();
+    await title.waitFor();
+    return title.evaluate(el=>{
+      const p=window.__spatialDebug.diagnose().nodes.find(n=>n.renderId===el.dataset.renderId&&n.frame.visible&&n.screen.inFront);
+      const box=document.querySelector('main .spatial-canvas-host canvas').getBoundingClientRect();
+      if(!p)throw Error('画布中找不到可见的节点 '+el.textContent);
+      return {x:box.x+p.screen.x,y:box.y+p.screen.y};
+    });
   }
   await step('点选牛顿作为起点',async()=>{
     const {x,y}=await point(start);
@@ -74,11 +82,14 @@ export async function run({page,step,button,dir,width}) {
   await step('点选莱布尼茨作为终点',async()=>{
     const {x,y}=await point(end);
     await page.mouse.click(x,y);
-    await page.getByText(/已建立关系/).first().waitFor();
+    const dialog=page.getByRole('dialog',{name:'命名连线'});
+    await dialog.waitFor();await button('暂不命名',dialog).click();
+    await dialog.waitFor({state:'hidden'});
+    await page.getByText('请选择起点。',{exact:true}).waitFor();
   });
   await step('退出连线',async()=>button('退出连线').click());
   await step('选择移动工具',async()=>button('移动').click());
-  const original=await point(start,true);
+  const original=await point(start);
   const delta={x:width===1024?28:48,y:84};
   await step('拖动牛顿节点',async()=>{
     await page.mouse.move(original.x,original.y);
@@ -91,19 +102,19 @@ export async function run({page,step,button,dir,width}) {
     await button('移动并转为手动排布').click();
     await page.getByText(/已移动/).first().waitFor();
   });
-  const moved=await point(start,true);
+  const moved=await point(start);
   if(Math.hypot(moved.x-original.x,moved.y-original.y)<10)issues.push('确认移动后节点仍停在原位');
   await step('撤销移动并查看节点复位',async()=>{
     await button('撤销').click();
     await page.getByText('已撤销',{exact:true}).first().waitFor();
   });
   await step('切回选择工具',async()=>button('选择').click());
-  const undone=await point(start,true);
+  const undone=await point(start);
   if(Math.hypot(undone.x-original.x,undone.y-original.y)>5)issues.push('撤销后节点没有回到原位');
   const details=page.getByRole('region',{name:'关系详情'});
   const choice=page.getByText('选择关系线',{exact:true});
   await step('点击连线中点',async()=>{
-    const a=await point(start,true),b=await point(end,true);
+    const a=await point(start),b=await point(end);
     await page.mouse.click((a.x+b.x)/2,(a.y+b.y)/2);
     await details.or(choice).first().waitFor();
   });
