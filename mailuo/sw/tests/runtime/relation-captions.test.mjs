@@ -86,3 +86,13 @@ test('unobstructed bottom rows read in display order even for unequal caption le
   });
   assert.deepEqual(order,ids);
 });
+
+test('background suppression measures attenuation relative to authored opacity',async()=>{
+  const bundle=await build({entryPoints:['apps/web-react/src/spatial/interaction/relation-captions.ts'],bundle:true,write:false,format:'esm',platform:'node'});
+  const {suppressBackgroundCaption}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+  const state={focused:true,selected:false,opacity:.25,authoredOpacity:.25};
+  assert.equal(suppressBackgroundCaption(state),false,'a deliberately translucent current-layer caption remains');
+  assert.equal(suppressBackgroundCaption({...state,opacity:.05}),true,'strong depth attenuation is suppressed');
+  assert.equal(suppressBackgroundCaption({...state,opacity:.05,selected:true}),false,'selected relationships remain');
+  assert.equal(suppressBackgroundCaption({...state,opacity:.05,focused:false}),false,'ordinary view retains authored content');
+});

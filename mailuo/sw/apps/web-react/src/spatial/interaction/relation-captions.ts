@@ -144,3 +144,9 @@ function placeInMargin(missing:readonly EdgeLabelRequest[],byDisplay:Map<string,
     }
   }
 }
+
+/** Suppress only a strong background attenuation, independent of the
+ * author's chosen opacity. Selected relationships stay available. */
+export function suppressBackgroundCaption(input:{focused:boolean;selected:boolean;opacity:number;authoredOpacity:number}):boolean{
+  return input.focused&&!input.selected&&input.authoredOpacity>0&&input.opacity<input.authoredOpacity*.3;
+}

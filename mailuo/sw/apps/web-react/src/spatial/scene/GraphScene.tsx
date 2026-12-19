@@ -319,7 +319,14 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const drawn=adapter.semanticGeometry?.edges??projection.edges;
     const edges=fadingEdges.length?[...drawn,...fadingEdges]:drawn;
     const recordRenderIds=new Set(allNodes.filter(node=>node.kind==='record').map(node=>node.renderId));
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds,roleHub,competing);
+    if(adapter.authoredLayers){
+      // Restore relationship legibility only on the current reading layer.
+      // Overhead optical handoffs retain their own attenuation.
+      const relationAttention=context?.subjectRenderId&&context.layerId&&context.scope!=='overhead'
+        ?{layerId:context.layerId,layerWeight:layerWeights.get(context.layerId)??0,activeHubs,
+          ...((spatialReading(context.scope)||(!!reading&&!!adapter.readingPlanes))?{crossLayerHubs}: {})}:undefined;
+      authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds,roleHub,competing,relationAttention);
+    }
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;

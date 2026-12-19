@@ -1,3 +1,4 @@
+import {relationOpacity} from './relation-opacity.js';
 import {forwardRef,useEffect,useImperativeHandle,useMemo,useRef} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
@@ -37,6 +38,8 @@ export interface AuthoredEdgeLabel {
   text:string;
   position:Vec3;
   opacity:number;
+  /** Author opacity before focus and layer attenuation. */
+  authoredOpacity:number;
   /** Endpoints let the host keep the selected node's branch labels while dropping the rest at far zoom. */
   endpointRenderIds:readonly string[];
   relationSelected:boolean;
@@ -51,7 +54,7 @@ export interface AuthoredEdgeLabel {
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>,roleHub?:string,competing?:ReadonlyMap<string,ReadonlySet<string>>):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>,roleHub?:string,competing?:ReadonlyMap<string,ReadonlySet<string>>,attention?:{layerId:string;layerWeight:number;activeHubs:ReadonlySet<string>;crossLayerHubs?:ReadonlySet<string>}):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -70,7 +73,6 @@ type Point={x:number;y:number};
 type Segment={from:Point;to:Point};
 type Buffers={capacity:number;positions:Float32Array;colors:Float32Array;widths:Float32Array;
   opacities:Float32Array;patterns:Float32Array;kinds:Float32Array};
-const clamp01=(value:number)=>Math.min(1,Math.max(0,value));
 const validStyle=(style:ResolvedAuthoredEdgeStyle|undefined):style is ResolvedAuthoredEdgeStyle=>!!style&&
   /^#[\da-f]{6}$/i.test(style.color)&&Number.isFinite(style.widthPx)&&style.widthPx>0&&
   Number.isFinite(style.opacity)&&style.opacity>=0&&style.opacity<=1&&
@@ -223,7 +225,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
-    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds,roleHub,competing){
+    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds,roleHub,competing,attention){
       const maxSegments=Math.max(1,edges.length*24+16);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
@@ -278,7 +280,12 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         if(!validStyle(style)){state.missingStyles.push(edge.renderId);continue;}
         const a=frames.get(edge.endpointRenderIds[0]!),b=frames.get(edge.endpointRenderIds[1]!);
         if(!a||!b)continue;
-        const opacity=style.opacity*clamp01(Math.min(a.opacity,b.opacity));
+        const emphasis=relationOpacity({authored:style.opacity,hubOpacity:a.opacity,endOpacity:b.opacity,
+          hubWeight:a.weight,endWeight:b.weight,visible:a.visible&&b.visible,
+          inFocusLayer:!!attention&&'layerId' in edge&&edge.layerId===attention.layerId&&
+            (!attention.crossLayerHubs||attention.activeHubs.has(edge.endpointRenderIds[0]!)||!attention.crossLayerHubs.has(edge.endpointRenderIds[0]!)),
+          layerWeight:attention?.layerWeight??0,incident:!!attention?.activeHubs.has(edge.endpointRenderIds[0]!)});
+        const opacity=emphasis.line;
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
         const layoutPlacement=edge.edgeLabelPlacement;
@@ -365,7 +372,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           const label=style.semanticTitle??(showRoles?(style.selectionRoleLabel??style.roleLabel):style.roleLabel);
           if(label){
             const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
-            state.labels.push({renderId:edge.renderId,text:label,opacity,
+            state.labels.push({renderId:edge.renderId,text:label,opacity:style.semanticTitle?emphasis.caption:opacity,authoredOpacity:style.opacity,
               position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,persistent:!!style.semanticTitle,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
               ...('layerId' in edge&&typeof edge.layerId==='string'?{layerId:edge.layerId}:{}),

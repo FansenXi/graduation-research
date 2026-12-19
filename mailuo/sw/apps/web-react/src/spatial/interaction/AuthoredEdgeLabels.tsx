@@ -4,7 +4,7 @@ import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
 import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from './label-placement.js';
-import {placeCrowdedCaptions} from './relation-captions.js';
+import {placeCrowdedCaptions,suppressBackgroundCaption} from './relation-captions.js';
 import './relation-captions.css';
 import type {RelationPairs} from './relation-pairs.js';
 import {linkMarkLayer,markCaption} from './relation-mark-layer.js';
@@ -48,6 +48,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
   titles.current={onSelectTitle,activeLayerId,records,pairs};
   const selectedRef=useRef(selectedNodeRenderIds);
   selectedRef.current=selectedNodeRenderIds;
+  const spaceSubjectRef=useRef(spaceSubject);
+  spaceSubjectRef.current=spaceSubject;
   const detailRef=useRef(false);
   detailRef.current=!spaceSubject&&(semanticZoom??1)>=.95;
   useEffect(()=>{
@@ -141,11 +143,21 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           if(element.getAttribute('aria-description')!==description)element.setAttribute('aria-description',description);
         }
         element.style.opacity=String(label.opacity);
+        // Suppressed background captions retain trace metadata without
+        // reserving space or publishing endpoint numbers.
+        if(label.persistent&&suppressBackgroundCaption({focused:!!(spaceSubjectRef.current||selectedRef.current?.size),
+          selected:label.relationSelected,opacity:label.opacity,authoredOpacity:label.authoredOpacity})){
+          element.style.visibility='hidden';
+          markCaption(element,undefined);
+          leaders.get(label.renderId)?.remove();leaders.delete(label.renderId);
+          if(label.displayId&&titles.current.onSelectTitle)trace.place(element,undefined,endpoints.get(label.displayId)??[]);
+          continue;
+        }
         pending.push({label,element,x,y,width:0,height:0,priority});
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
       for(const [id,leader] of leaders)if(!keep.has(id)){leader.remove();leaders.delete(id);}
-      if(!pending.length){captions.commit();marks.clear();trace.refresh();return;}
+      if(!pending.length){captions.commit();marks.clear();trace.refresh(runtime.hoveredBranchRenderId);return;}
       const obstacles=[...screenPositions.current.values()].filter(position=>position.visible)
         .map(position=>({x:position.x,y:position.y,width:position.width,height:position.height}));
       for(const node of runtime.projection?.nodes??[]){
