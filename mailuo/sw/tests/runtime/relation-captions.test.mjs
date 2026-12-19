@@ -137,3 +137,22 @@ test('ignoring one endpoint marker does not ignore another overlapping obstacle'
   assert.equal(index.collides({x:12,y:15,width:2,height:2},endpoint),false);
   assert.equal(index.collides({x:28,y:15,width:2,height:2},endpoint),true);
 });
+
+test('a relation title on either branch names that display only, independently of paint order',()=>{
+  const edges=['x','y','x','y'].map((hub,i)=>({relationId:'r',renderId:'e'+i,branchId:'b'+i,displayId:hub,endpointRenderIds:[hub,'node'+i]}));
+  const styles=new Map(edges.map(edge=>[edge.renderId,{opacity:1}]));
+  const caption={opacity:1,roleLabel:'预言与后来的观测',captionScope:'relation'};
+  styles.set('e2',caption);
+  const labels=list=>semanticGeometry(list,styles,[relation],()=>'史料关联').styles;
+  for(const order of [edges,[...edges].reverse()]){
+    const result=labels(order);
+    assert.deepEqual(edges.map(edge=>result.get(edge.renderId).semanticTitle),['预言与后来的观测','史料关联','预言与后来的观测','史料关联']);
+  }
+  styles.set('e0',{...caption,roleLabel:'提出预言'});
+  assert.equal(labels(edges).get('e2').semanticTitle,undefined);
+  assert.equal(labels(edges).get('e0').roleLabel,'提出预言');
+  styles.set('e0',{...caption,roleLabel:'发信人',captionScope:'branch'});
+  assert.equal(labels(edges).get('e0').semanticTitle,undefined);
+  styles.set('e0',{opacity:1});styles.set('e2',{...caption,opacity:0});
+  assert.equal(labels(edges).get('e0').semanticTitle,'史料关联');
+});

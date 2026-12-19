@@ -12,11 +12,11 @@ import {authoredReadingRoutes} from '../../dist/view-engine/src/authored-reading
 const root=new URL('../../apps/web-react/src/',import.meta.url);
 const require=createRequire(root),{createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const bundle=await build({stdin:{resolveDir:fileURLToPath(root),contents:
-  "export {ReadingDestinations} from './ReadingDestinations'; export {readingRouteNames} from './reading-route-names'"},
+  "export {ReadingDestinations} from './ReadingDestinations'; export {readingRouteNames,readingEvidenceName} from './reading-route-names'"},
   platform:'node',format:'cjs',jsx:'automatic',packages:'external',bundle:true,write:false});
 const result={exports:{}};
 new Function('module','exports','require',bundle.outputFiles[0].text)(result,result.exports,require);
-const {readingRouteNames,ReadingDestinations}=result.exports;
+const {readingRouteNames,readingEvidenceName,ReadingDestinations}=result.exports;
 const file=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
 const project=await decodeProject(await readFile(file));
 const {views,editor}=await decodeWorkspaceV3(JSON.stringify(project.workspace));
@@ -96,4 +96,26 @@ test('a second display of the same person in the destination layer does not borr
   const names=readingRouteNames(copy,snapshot,'name');
   assert.equal(names(prediction,other),undefined);
   assert.equal(names(prediction,link),'哈雷提出预言');
+});
+
+
+test('a destination can expose a shared judgment without turning it into another route',()=>{
+  const displayId='four:discoveries:guide-comet',origin='guide:comet';
+  const options=routes(view,displayId);
+  const route=options.find(r=>r.node.entityId==='event:comet-return');
+  const source={view,snapshot,displayId,labelField:'name'};
+  const before=structuredClone(route);
+  assert.equal(readingRouteNames(view,snapshot,'name')(displayId,route),undefined);
+  assert.equal(readingEvidenceName(source,origin,route),'后来再次观测');
+  assert.deepEqual(route,before);
+  assert.equal(readingEvidenceName(source,'unrelated',route),undefined);
+  assert.equal(readingEvidenceName(source,route.node.entityId,route),undefined);
+  assert.equal(readingEvidenceName(source,origin,{...route,evidence:[]}),undefined);
+  assert.equal(readingEvidenceName(source,origin,{...route,evidence:[...route.evidence,...route.evidence]}),undefined);
+  const id=route.evidence[0].relationId,relation=snapshot.relations.get(id);
+  for(const patch of [{mailuoRelationCompletion:{}},{fields:{}},{typeId:'other'},
+    {roles:{a:[origin],b:[route.node.entityId,'someone']}},{mailuoSemantics:{items:[{},{}]}}]){
+    const relations=new Map(snapshot.relations);relations.set(id,{...relation,...patch});
+    assert.equal(readingEvidenceName({...source,snapshot:{...snapshot,relations}},origin,route),undefined);
+  }
 });

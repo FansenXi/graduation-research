@@ -44,11 +44,26 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
   if(!multiple.size&&!titles.size)return;
   const groups=new Map<string,Map<string,AuthoredSpatialEdge[]>>();
   const result:SemanticGeometry={edges:[],displays:new Map(),bySegment:new Map(),styles:new Map(styles)};
+  // A label on either painted branch may name its whole display. Choosing
+  // the first branch would let its generic type hide a title on the other end.
+  // Scope the choice to the display hub, never to the shared relation.
+  const displayTitles=new Map<string,string|null>();
+  if(titles.size)for(const edge of edges){
+    if(!('branchId' in edge)||!titles.has(edge.relationId))continue;
+    const style=styles.get(edge.renderId);
+    if(style?.captionScope!=='relation'||style.opacity<=0)continue;
+    const name=style.roleLabel?.trim();if(!name)continue;
+    const hub=edge.endpointRenderIds[0],old=displayTitles.get(hub);
+    displayTitles.set(hub,old===undefined||old===name?name:null);
+  }
   for(const edge of edges){
     if(!multiple.has(edge.relationId)||!('branchId' in edge)){
       const title=titles.get(edge.relationId),style=styles.get(edge.renderId);
       if(style&&title&&(!style.roleLabel||style.captionScope==='relation')){
-        result.styles.set(edge.renderId,{...style,semanticTitle:style.roleLabel||title,captionScope:'relation'});
+        const authored='branchId' in edge?displayTitles.get(edge.endpointRenderIds[0]):undefined;
+        // Different authored names describe separate branches. Let each
+        // keep its own label instead of promoting one to the whole display.
+        if(authored!==null)result.styles.set(edge.renderId,{...style,semanticTitle:authored||style.roleLabel||title,captionScope:'relation'});
       }
       result.edges.push(edge);continue;
     }

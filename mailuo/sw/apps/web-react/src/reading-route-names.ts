@@ -56,3 +56,18 @@ export function readingRouteNames(view:ViewDefinition,snapshot:AuthoredDisplayGr
     if(caption&&route.evidence?.some(item=>item.relationId===caption.relationId))return caption.name;
   };
 }
+
+/** A saved transition may also have one unambiguous, named judgment about
+ * its two records. This is context, never the cause or direction of travel. */
+export function readingEvidenceName(source:ReadingRouteSource,fromId:string|undefined,route:AuthoredReadingRoute):string|undefined{
+  if(!fromId||fromId===route.node.entityId||route.evidence?.length!==1)return;
+  const evidence=route.evidence[0],relation=source.snapshot.relations.get(evidence.relationId);
+  if(!relation||relation.typeId!==evidence.relationTypeId||relation.mailuoRelationCompletion)return;
+  const semantics=relation.mailuoSemantics?.items;
+  if(semantics&&(semantics.length!==1||semantics[0]?.completion))return;
+  const assertion=semantics?.[0]??relation;
+  const members=Object.values(assertion.roles).flat();
+  if(members.length!==2||!members.includes(fromId)||!members.includes(route.node.entityId))return;
+  const value=assertion.fields[source.labelField];
+  return typeof value==='string'&&value.trim()?value.trim():undefined;
+}

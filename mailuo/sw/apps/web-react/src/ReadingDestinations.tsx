@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {readingRouteNames,type ReadingRouteSource} from './reading-route-names';
+import {readingEvidenceName,readingRouteNames,type ReadingRouteSource} from './reading-route-names';
 import type {AuthoredReadingRoute} from '../../../packages/view-engine/src/authored-reading-routes.js';
 
 type Destination=AuthoredReadingRoute & {id:string;renderId:string;label:string;prefix:string};
@@ -36,7 +36,7 @@ export function ReadingDestinations({options,onTravel,active,onHighlight,onInspe
       </div>}
       {items.map(item=>{
         const {id,node,label,prefix,renderId,direction}=item;
-        const caption=source&&captions?.(source.displayId,item);
+        const caption=source&&(captions?.(source.displayId,item)??readingEvidenceName(source,currentRecordId,item));
         // Disambiguation appends a suffix to label. Keep it and the full accessible name.
         const name=label.slice(prefix.length);
         const same=node.entityId===currentRecordId;
