@@ -1,5 +1,24 @@
 # V0.5 本地验收记录
 
+## 2026-12-19 · 合并版隔离构建
+
+产品提交 `4bdc7f9f`，双亲为 `294d21c1` 和 `0aef0010`。从仓库根用 Git 按提交导出 mailuo，在独立目录的 sw 内用锁文件离线安装。Windows，Git 2.47.1.windows.2，core.autocrlf=true，Node.js 24.18.0，Python 3.12.11，Edge 159.0.4402.55，SwiftShader。生产首页 SHA-256 为 `5881211de86e329782802aee90d3da8b6eb021c62fef79c3a126c8f54e537b96`。
+
+| 检查 | 结果 |
+| --- | --- |
+| `npm run build:project`、`npm run test:core` | 均通过。Vite 仍提示部分产物大于 500 kB |
+| `node tools/test-editor.mjs` | 301 个测试文件，1,782 项通过，失败、取消、跳过、TODO 均为 0 |
+| `python -m unittest discover -s tests -p "test_*.py" -v` | 18 项通过 |
+| 领域包审计及空间策略 | history-of-science 为 67 条记录、94 条关系、7 个来源、8 个分片。history-seed 为 142 条记录、179 条关系、17 个来源、27 个分片。策略 56 个锚点、3 层、2 项展开配置一致 |
+| `node tests/browser/canvas-png-relation-overlays.cjs` | 引线、标记、透明度、裁剪、导出后恢复高亮通过 |
+| 浏览器 | 23 组编辑与阅读操作 235 步，另两组牛顿通信 36 步，共 25 组 271 步。页面脚本错误 0 |
+
+以 `node tests/browser/journeys/run.mjs 流程名 新的证据目录 宽度` 重放。1024 与 1440 均运行 readingdensity、linkpairs、sharedmarks、relationnames。1024 另跑 longtitles、relationpanel。1440 另跑 edgecaptions、edgecaptionsshare、edgecaptionsreuse、edgecaptionstea、roles、selectdrag、topicdrop、firsttopic、topiccontrast、previewcycle、directselect、topicguard、topicmove。
+
+首次导出检查按不透明原色匹配，未识别与底色混合的编号。改为根据实际透明度核对每个独立色块并检查深色文字。原牛顿通信流程在打开详情前查找书目按钮而超时。仅测试提交 `58da322d` 按当前操作打开正文、重新聚焦哈雷并沿显式入口进入写作与付印层。在上述同一构建上执行 `node tests/browser/focus-roles.mjs 新的证据目录` 对应的两种窗口，保留原有的 10 和 13 个节点及位置检查，增加四角色和无二元误标检查。原件和测试副本均保持不变。
+
+[交互复验](INTERACTION_ACCEPTANCE.md)另列首屏、配对和悬停结果。没有重新测量 50 ms 响应目标。
+
 ## 2026-12-18 · Windows 画布阅读与编号
 
 在 Windows 上按提交导出独立源码目录，用锁文件安装依赖。Node.js 24.18.0、npm 11.16.0、Python 3.12.11、Edge 159.0.4402.55，无头浏览器使用 SwiftShader。对照基线 `ef438c7f`，最终产品 `4b59726c`。本轮没有测量 50 ms 响应目标。
