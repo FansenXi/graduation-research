@@ -13,6 +13,9 @@ const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const workspace=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 workspace.formatVersion='0.5.3';workspace.exchange={format:'mailuo-exchange',version:1};
 workspace.views=workspace.views.slice(0,1);
+workspace.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'书信证据'}]}];
+const locator={sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'书信'};
+workspace.citations=[{id:'citation:first',target:{kind:'relation',id:'relation:letter',semanticId:'semantic:first'},locator,originalLocator:structuredClone(locator),history:[],status:'verified'}];
 const base=workspace.schema.relationTypes[0];
 base.roles={sender:{min:1,max:1,label:'发信人'},recipient:{min:1,max:1,label:'收信人'}};
 base.fields[0].label='简述';base.fields[1].label='来源';
@@ -50,6 +53,7 @@ async function snapshot(){return (await decodeProject(await download())).workspa
 function verify(w,label,checkDisplays=true){
   const relation=w.relations.find(r=>r.id==='relation:letter');const other=w.relations.find(r=>r.id==='relation:other');
   assert.deepEqual(other,baseline.relations.find(r=>r.id==='relation:other'));
+  assert.deepEqual(w.citations,baseline.citations);assert.deepEqual(w.sourceVersions,baseline.sourceVersions);
   const oldRelation=baseline.relations.find(r=>r.id==='relation:letter');
   assert.equal(relation.id,oldRelation.id);assert.deepEqual(relation.roles,oldRelation.roles);assert.deepEqual(relation.fields,oldRelation.fields);
   const withoutClassification=({typeId,schemaVersion,revision,mailuoSemantics,...rest})=>rest;
@@ -60,6 +64,7 @@ function verify(w,label,checkDisplays=true){
   const original=baseline.relations.find(r=>r.id==='relation:letter').mailuoSemantics.items[0];
   assert.deepEqual({...item,relationTypeId:original.relationTypeId,schemaVersion:original.schemaVersion},original);
   assert.equal(w.schema.relationTypes.find(t=>t.id===base.id).label,'通信');
+  assert.equal(w.schema.relationTypes.filter(t=>t.label==='共同整理').length,label==='共同整理'?1:0);
 }
 try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

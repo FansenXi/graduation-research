@@ -156,6 +156,10 @@ try{
   await page.goto(url);
   await importFixture(page);
   const panel=await inspect(page);
+  await button(panel,'改名').click();
+  const legacyRename=page.getByRole('dialog',{name:'编辑语义'});
+  assert.equal(await legacyRename.getByLabel('语义名称').inputValue(),'通信');
+  await button(legacyRename,'取消').click();await legacyRename.waitFor({state:'hidden'});
   await button(panel,'添加语义').click();
   const add=page.getByRole('dialog',{name:'添加语义'});
   await fillTeaching(add,'初次授课');
@@ -206,10 +210,10 @@ try{
   await snapshot(page,'讲授天文学');
   await button(panel,'添加语义').click();
   await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
-  await add.getByLabel('角色分配').selectOption({label:'起点 · 叶宁　/　终点 · 陈冬'});
   await button(add,'保存语义').click();
   await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
   await add.getByLabel('类型名称').fill('共同研究');
+  await add.getByText('自定义角色名称',{exact:true}).click();
   await add.getByLabel('起点角色').fill('提议人');
   await add.getByLabel('终点角色').fill('协作者');
   await add.getByLabel('说明').fill('共同整理笔记');
@@ -226,6 +230,7 @@ try{
   const added=extended.relations[0].mailuoSemantics.items;
   assert.equal(added.length,3);
   const quick=added.find(item=>item.relationTypeId===created.id);
+  assert.deepEqual(quick.roles,{source:['person:a'],target:['person:b']});
   assert.equal(quick.fields.description,'共同整理笔记');
   assert.equal(quick.fields.source_id,'source:letter');
   assert.equal(created.roles.source.label,'提议人');
