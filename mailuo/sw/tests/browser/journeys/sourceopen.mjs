@@ -8,15 +8,15 @@ export async function run({openProject,page,step,button}){
   const reader=page.getByRole('region',{name:'记录内容'});
   const link=reader.getByRole('link',{name:/哈雷致牛顿，1686 年 5 月 22 日/});
   const status=page.getByRole('status').filter({hasText:'已请求在新标签页打开'});
-  const request=Promise.withResolvers(),release=Promise.withResolvers();
+  const release=Promise.withResolvers();
   const context=page.context(),source='https://rcin.org.pl/Content/235304/6087.pdf';
   let attempts=0;
   await context.route(source+'*',async route=>{
-    attempts++;request.resolve(route.request());
+    attempts++;
     await release.promise;
     await route.fulfill({status:403,contentType:'text/plain',body:'Unavailable'});
   });
-  let opened;
+  let opened,request;
   await step('从记录详情找到哈雷来信的直接链接',async()=>{
     await button('搜索').click();await page.getByLabel('搜索知识对象').fill(title);
     const first=page.getByRole('region',{name:'搜索结果'}).getByRole('button').first();
@@ -27,8 +27,9 @@ export async function run({openProject,page,step,button}){
   try{
     await step('点击一次，外站尚未回应时就能确认浏览器已发出打开请求',async()=>{
       opened=page.waitForEvent('popup');
+      request=context.waitForEvent('request',req=>req.url().startsWith(source));
       await link.click();await status.waitFor();
-      assert.ok((await request.promise).isNavigationRequest());
+      assert.ok((await request).isNavigationRequest());
       assert.equal(attempts,1);
       assert.equal(await link.getAttribute('data-source-requested'),'true');
       assert.ok(await status.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>0&&r.bottom<innerHeight&&r.left>=0&&r.right<=innerWidth;}));
@@ -39,7 +40,7 @@ export async function run({openProject,page,step,button}){
     await tab.waitForLoadState();
     assert.equal(await tab.locator('body').innerText(),'Unavailable');
     assert.equal(await tab.evaluate(()=>window.opener),null);
-    assert.equal((await request.promise).headers().referer,undefined);
+    assert.equal((await request).headers().referer,undefined);
     assert.equal(attempts,1);
     await tab.close();
     await status.waitFor({state:'hidden'});

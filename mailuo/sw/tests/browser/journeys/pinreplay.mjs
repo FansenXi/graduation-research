@@ -79,7 +79,9 @@ export async function run(ctx){
       const after=await copy('核对后'),op=calls[0].action.operations[0];
       created=structuredClone(before);
       created.records.push({...original,id:op.recordId,fields:{name:child},revision:1,mailuoNote:note});
-      config(created).nodeDisplays.push({id:op.nodeId,entityId:op.recordId,layerId:anchor.layerId,mailuoParentDisplayId:anchor.id});
+      // The first child of an independent automatic root takes the right side.
+      config(created).nodeDisplays.push({id:op.nodeId,entityId:op.recordId,layerId:anchor.layerId,
+        mailuoParentDisplayId:anchor.id,mailuoTopicSide:'right'});
       const expected=structuredClone(created);
       expected.records[0].mailuoNote=later;expected.records[0].revision++;
       assert.deepEqual(after,expected);
