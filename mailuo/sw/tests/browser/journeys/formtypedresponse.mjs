@@ -15,7 +15,7 @@ export async function run(ctx){
   const committed={kind:'request',operations:['commit','commit-field-intent']},ready={kind:'button',label:'下载副本',enabled:true};
   await openProject(copy);let before,after;
   await step('为人物类型添加数字与是非字段',async()=>{
-    await chooseCommand(button,'记录','记录与关系类型');const type=page.getByLabel('记录类型操作');await type.click();await page.keyboard.press('End');await page.keyboard.press('Enter');
+    await chooseCommand(button,'记录','记录类型');const type=page.getByLabel('记录类型操作');await type.click();await page.keyboard.press('End');await page.keyboard.press('Enter');
     assert.equal(await type.locator('option:checked').innerText(),'修改「人物」');
     for(const [index,label,arrows] of [[2,'评估分',2],[3,'已核对',3]]){
       await button('添加记录字段').click();await page.getByLabel('字段 '+index+' 名称',{exact:true}).fill(label);

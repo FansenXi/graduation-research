@@ -87,10 +87,10 @@ export async function run({page,button,openProject,step,dir}){
     await checkList(3);
     await checkTeaching('讲授天文学','陈冬','叶宁');
   });
-  await step('从类型面板展开自定义关系类型',async()=>{
-    await chooseCommand(button,'记录','记录与关系类型');
-    await page.getByText('记录与关系类型',{exact:true}).waitFor();
-    await page.getByText('自定义关系类型',{exact:true}).click();
+  await step('从关系菜单直接进入关系类型，略过记录字段表单',async()=>{
+    await chooseCommand(button,'关系','关系类型');
+    await page.getByLabel('关系类型名称',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('记录类型操作').count(),0);
   });
   await step('定义书稿校订，分别填写撰稿人和校订人',async()=>{
     await page.getByLabel('关系类型名称',{exact:true}).fill(type);

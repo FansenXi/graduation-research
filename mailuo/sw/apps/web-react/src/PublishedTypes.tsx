@@ -8,6 +8,7 @@ import './published-types.css';
 type Target='record'|'relation';
 type Choice={target:Target;id:string;version:number;label:string};
 type Props={
+  first:Target;
   schema:DomainSchema;
   snapshot:GraphSnapshot;
   recordNames:readonly ReferenceOption[];
@@ -66,7 +67,7 @@ export function PublishedTypes(props:Props){
   function group(target:Target){
     const defs=target==='record'?recordTypes:relationTypes;
     const names=new Map((target==='record'?props.recordNames:props.relationNames).map(option=>[option.id,option.label]));
-    return !!defs.length&&<section aria-label={caption(target)}>
+    return !!defs.length&&<section key={target} aria-label={caption(target)}>
       <h3>{caption(target)}</h3>
       <ul>{defs.map(({id,version})=>{
         const label=names.get(id)??id;
@@ -78,7 +79,7 @@ export function PublishedTypes(props:Props){
   }
   return <details className="published-types">
     <summary>管理已发布类型（{count}）</summary>
-    {group('record')}{group('relation')}
+    {group(props.first)}{group(props.first==='record'?'relation':'record')}
     {choice&&<RemovalDialog {...props} choice={choice} close={()=>setChoice(undefined)}/>}
   </details>;
 }

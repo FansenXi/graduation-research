@@ -19,7 +19,7 @@ export async function run(ctx){
   const close=()=>button('关闭编辑面板').click();
   const checked=field=>page.getByRole('combobox',{name:field,exact:true}).locator('option:checked');
   async function inspect(){
-    await chooseCommand(button,'记录','记录与关系类型');
+    await chooseCommand(button,'记录','记录类型');
     await control.waitFor();
     if(!await remove('记录','人物').isVisible())await control.click();
     await remove('记录','人物').waitFor();
@@ -76,11 +76,18 @@ export async function run(ctx){
     assert.equal(added.label,book);assert.deepEqual(without,base);
   });
   await step('新建誊录关系，用校勘底本限制起点角色',async()=>{
-    await chooseCommand(button,'记录','记录与关系类型');
-    await page.getByText('自定义关系类型',{exact:true}).click();
+    await chooseCommand(button,'关系','关系类型');
     await page.getByLabel('关系类型名称',{exact:true}).fill(copy);
-    const constraint=page.getByRole('listbox',{name:'允许的记录类型'}).first();
-    await constraint.selectOption({label:book});
+    const role=page.getByRole('group',{name:'角色 1',exact:true});
+    const constraint=role.locator('summary');
+    assert.match(await constraint.innerText(),/不限/);
+    await constraint.click();
+    const person=role.getByRole('checkbox',{name:'人物',exact:true});
+    await person.check();await role.getByRole('checkbox',{name:book,exact:true}).check();
+    assert.match(await constraint.innerText(),/人物、校勘底本/);
+    await person.uncheck();await constraint.click();
+    assert.ok((await constraint.innerText()).includes(book));
+    assert.match(await page.getByRole('group',{name:'角色 2',exact:true}).locator('summary').innerText(),/不限/);
     await button('发布关系类型').click();
     assert.equal(await checked('关系类型').innerText(),copy);
     await close();

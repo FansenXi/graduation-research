@@ -63,7 +63,7 @@ export async function run({page,step,button,openProject,dir}){
 
   await openProject(practice);
   await step('打开类型，导入包含未声明必填项的定义，检查错误和发布限制',async()=>{
-    await chooseCommand(button,'记录','记录与关系类型');
+    await chooseCommand(button,'记录','记录类型');
     await chooseFile(schemaFile,'缺少字段',{...schema,required:['missing']});
     await page.getByRole('alert').filter({hasText:'必须引用 properties 中已声明的字段'}).waitFor();
     assert.equal(await button('发布导入类型').count(),0);
@@ -166,7 +166,7 @@ export async function run({page,step,button,openProject,dir}){
   });
   const confirm=page.getByRole('checkbox',{name:'确认移除字段「页数」及其值'});
   await step('给校对字段改名，移除页数字段，核对受影响的记录和文献数量',async()=>{
-    await close();await chooseCommand(button,'记录','记录与关系类型');
+    await close();await chooseCommand(button,'记录','记录类型');
     await select(page.getByLabel('记录类型操作'),'修改「'+typeName+'」');
     await page.getByLabel('字段 3 名称',{exact:true}).fill('校对进度');
     await button('移除此字段',page.getByRole('group',{name:'字段 2',exact:true})).click();

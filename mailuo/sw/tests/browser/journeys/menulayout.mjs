@@ -75,6 +75,7 @@ export async function run(ctx){
     await focused(panel('关系').getByRole('button').last());
     await page.keyboard.press('Home');await focused(button('新建关系'));
     await page.keyboard.press('ArrowDown');
+    await focused(button('关系类型',panel('关系')));await page.keyboard.press('ArrowDown');
     const input=panel('关系').getByRole('searchbox');await focused(input);
     await page.keyboard.insertText('无此人物');await input.press('ArrowLeft');
     await unique('关系');
@@ -101,6 +102,37 @@ export async function run(ctx){
     await dock.waitFor({state:'hidden'});
     await menu('视图').click();await button('显示层级').click();await closed();
     await dock.waitFor();await settle(page);
-    assert.deepEqual(await download(ctx,'检查后'),baseline);
+    assert.deepEqual(await download(ctx,'检查后'),baseline);await button('关闭项目文件').click();
+  });
+  const types=async kind=>{
+    await menu(kind).click();await unique(kind);
+    await button(kind+'类型',panel(kind)).click();await closed();
+  };
+  const record=page.getByLabel('类型名称',{exact:true}),relation=page.getByLabel('关系类型名称',{exact:true});
+  const pending=page.getByRole('dialog',{name:'未应用的编辑'}),draft='未发布的口述史';
+  await step('从记录菜单打开记录类型，填写名称，重复进入时保留草稿',async()=>{
+    await types('记录');await record.fill(draft);
+    assert.equal(await relation.count(),0);
+    await types('记录');assert.equal(await record.inputValue(),draft);
+    assert.equal(await pending.count(),0);
+  });
+  await step('同一套类型管理切换到关系，也须先处理记录草稿',async()=>{
+    await types('关系');await pending.waitFor();await button('继续编辑',pending).click();
+    assert.equal(await record.inputValue(),draft);assert.equal(await relation.count(),0);
+    await types('关系');await button('放弃并切换',pending).click();
+    await relation.waitFor();
+    assert.equal(await record.count(),0);
+    assert.equal(await page.getByLabel('角色 1 名称').inputValue(),'起点');
+    assert.equal(await page.getByLabel('角色 2 名称').inputValue(),'终点');
+    await relation.fill('人物访谈');
+  });
+  await step('反向切换也保护角色和名称，放弃后新表单干净，项目未改变',async()=>{
+    const role=page.getByLabel('角色 1 名称');
+    await role.fill('采访人');await types('记录');await button('继续编辑',pending).click();
+    assert.equal(await relation.inputValue(),'人物访谈');assert.equal(await role.inputValue(),'采访人');
+    await types('记录');await button('放弃并切换',pending).click();
+    assert.equal(await record.inputValue(),'');await types('关系');
+    assert.equal(await relation.inputValue(),'');assert.equal(await role.inputValue(),'起点');
+    await button('关闭编辑面板').click();assert.deepEqual(await download(ctx,'放弃类型草稿'),baseline);
   });
 }

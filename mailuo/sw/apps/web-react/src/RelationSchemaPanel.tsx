@@ -2,6 +2,7 @@ import {useState} from 'react';
 import type {RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import type {ReferenceOption} from './ReferenceSelect';
+import './relation-schema.css';
 
 type RoleDraft={key:number;id:string;name:string;min:string;max:string;allowedTypes:string[]};
 const newRole=(key:number,id=`role.${crypto.randomUUID()}`,name=''):RoleDraft=>({key,id,name,min:'1',max:'1',allowedTypes:[]});
@@ -43,21 +44,33 @@ export function RelationSchemaPanel({recordTypes,onPublish,onStructureChange}:{
       setError('');
     }catch(problem){setError(String(problem));}finally{setPublishing(false);}
   }
-  return <details>
-    <summary>自定义关系类型</summary>
+  return <>
     <label className="field">关系类型名称<input value={label} onChange={event=>setLabel(event.target.value)}/></label>
-    {roles.map((role,index)=><fieldset key={role.key}>
-      <legend>角色 {index+1}</legend>
-      <label className="field">角色 {index+1} 名称<input value={role.name} onChange={event=>change(role.key,{name:event.target.value})}/></label>
-      <label className="field">最少端点<input type="number" min="0" value={role.min} onChange={event=>change(role.key,{min:event.target.value})}/></label>
-      <label className="field">最多端点<input type="number" min="0" value={role.max} placeholder="不限" onChange={event=>change(role.key,{max:event.target.value})}/></label>
-      <label className="field">允许的记录类型<select multiple value={role.allowedTypes}
-        onChange={event=>change(role.key,{allowedTypes:[...event.target.selectedOptions].map(option=>option.value)})}>
-        {recordTypes.map(type=><option key={type.id} value={type.id}>{type.label}</option>)}
-      </select></label>
-      <button type="button" disabled={roles.length===1} onClick={()=>{onStructureChange();setRoles(current=>current.filter(item=>item.key!==role.key));}}>移除此角色</button>
-    </fieldset>)}
-    <p className="help">未选择记录类型时，该角色接受所有记录类型。</p>
+    {roles.map((role,index)=>{
+      const selected=new Set(role.allowedTypes);
+      const allowed=recordTypes.filter(type=>selected.has(type.id)).map(type=>type.label).join('、');
+      return <fieldset key={role.key} className="schema-role" aria-label={'角色 '+(index+1)}>
+        <div className="schema-role-title">
+          <label className="field">角色 {index+1} 名称<input value={role.name} onChange={event=>change(role.key,{name:event.target.value})}/></label>
+          <button type="button" disabled={roles.length===1} aria-label={'移除角色 '+(index+1)} title="移除此角色"
+            onClick={()=>{onStructureChange();setRoles(current=>current.filter(item=>item.key!==role.key));}}>×</button>
+        </div>
+        <label className="field">最少端点<input type="number" min="0" value={role.min} onChange={event=>change(role.key,{min:event.target.value})}/></label>
+        <label className="field">最多端点<input type="number" min="0" value={role.max} placeholder="不限" onChange={event=>change(role.key,{max:event.target.value})}/></label>
+        {!!recordTypes.length&&<details>
+          <summary>允许的记录类型<span title={allowed||undefined}>{allowed||'不限'}</span></summary>
+          <div className="schema-role-options">
+            {recordTypes.map(type=><label key={type.id}>
+              <input type="checkbox" checked={selected.has(type.id)} onChange={event=>{
+                // Preserve the published type order used by a native multi-select.
+                const enabled=event.target.checked;
+                change(role.key,{allowedTypes:recordTypes.filter(option=>
+                  option.id===type.id?enabled:selected.has(option.id)).map(option=>option.id)});
+              }}/>{type.label}</label>)}
+          </div>
+        </details>}
+      </fieldset>;
+    })}
     <button type="button" onClick={()=>{onStructureChange();setRoles(current=>[...current,newRole(Math.max(...current.map(role=>role.key))+1)]);}}>添加角色</button>
     <FieldDefinitionEditor title="关系字段" addLabel="添加关系字段" fields={fields} onChange={next=>{
       if(next.length!==fields.length)onStructureChange();
@@ -65,5 +78,5 @@ export function RelationSchemaPanel({recordTypes,onPublish,onStructureChange}:{
     }}/>
     <button type="button" className="primary" disabled={publishing} onClick={()=>void publish()}>发布关系类型</button>
     {error&&<p role="alert">{error}</p>}
-  </details>;
+  </>;
 }

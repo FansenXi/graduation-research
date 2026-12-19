@@ -1174,6 +1174,12 @@ function App(){
     if(switchingTarget)after.select();else after?.();
   }
   changeModeRef.current=changeMode;
+  const [typeTarget,setTypeTarget]=useState<'record'|'relation'>('record');
+  function editTypes(target:'record'|'relation'){
+    if(mode==='schema'&&typeTarget===target){editors.showSelection();return;}
+    // A change of type family owns a new form, even inside schema mode.
+    changeMode('schema',false,{select:()=>{setTypeTarget(target);chooseSchemaTarget('');}});
+  }
   const [schemaTargetId,setSchemaTargetId]=useState(''),[newLabel,setNewLabel]=useState('');
   const [recordTypeFields,setRecordTypeFields]=useState<EditableField[]>(defaultRecordTypeFields);
   const [migrationDefaults,setMigrationDefaults]=useState<Record<string,string>>({});
@@ -5530,8 +5536,7 @@ function App(){
         {!previewReading&&<>
           <ProjectMenus mode={mode} disabled={editMenuDisabled} resourceDisabled={resourceDisabled}
             firstNode={firstNodeForm} createRecord={()=>changeMode('record',false,{select:resetRecordForm})}
-            searchRecords={empty?undefined:openKnowledgeSearch} editTypes={()=>changeMode('schema')}
-            explore={authoredConfig?undefined:()=>changeMode('explore')}
+            searchRecords={empty?undefined:openKnowledgeSearch} typeTarget={typeTarget} editTypes={editTypes}
             createRelation={()=>changeMode('relation',false,{select:()=>{
               loadRelationDraft(undefined);setRelationDisplayChoices({});setCanvasLinkCompletion(undefined);
             }})}
@@ -5545,6 +5550,7 @@ function App(){
                 select:id=>changeMode('context',false,{select:()=>chooseContext(id)})},
             ]}/>
           <WorkbenchMenu name="视图">{()=><>
+            {!authoredConfig&&<button type="button" disabled={editMenuDisabled} onClick={()=>changeMode('explore')}>探索</button>}
             <button type="button" aria-pressed={hierarchyOpen} aria-controls="structure-dock"
               onClick={()=>setHierarchyPlace(editorHierarchy?'hidden':'docked')}>{hierarchyOpen?'隐藏层级':'显示层级'}</button>
             {ws&&!projectReadOnly&&<GuardedButton blockedBy={layerActivity} type="button" aria-haspopup="dialog"
@@ -6098,7 +6104,7 @@ function App(){
             recent={newSourceOpen} sourceTitle={id=>referenceSourceNames.get(id)??'未命名来源'}
             disabled={extract.disabled} open={extract.open}/>}
         <div className="empty-workspace-actions empty-workspace-files">
-          {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
+          {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>editTypes('record')}>新建记录类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>
       </section>:semanticConfig&&<div className="atlas-heading"><h1>知识的形成与传递</h1></div>}
@@ -6131,7 +6137,7 @@ function App(){
       </div>}
       {!previewReading&&!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
-          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?(recordDraftTarget?'编辑记录':firstNodeForm?'新建节点':'新建记录'):mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
+          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?(typeTarget==='record'?'记录类型':'关系类型'):mode==='record'?(recordDraftTarget?'编辑记录':firstNodeForm?'新建节点':'新建记录'):mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
           {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {panelData?.recordTypes.get(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
@@ -6478,7 +6484,7 @@ function App(){
           if(!plan.unchanged)await commitUnifiedHistory(current,{kind:'edit',operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.commitContext(plan));
         }}/>}
       {mode==='schema'&&<div className="form">
-        {ws&&snapshot&&canvasSchema&&<PublishedTypes key={draftSession} schema={canvasSchema} snapshot={snapshot}
+        {ws&&snapshot&&canvasSchema&&<PublishedTypes key={draftSession} first={typeTarget} schema={canvasSchema} snapshot={snapshot}
           recordNames={typeOptions} relationNames={relationTypeOptions}
           hasDraft={editorDraftDirty} disabled={projectReadOnly||projectPreparing||!!historyOutcome}
           review={({target,id,version})=>projectService.previewSchemaMigration({mode:'remove',target,id,expectedVersion:version})}
@@ -6493,6 +6499,7 @@ function App(){
             }else if(relationType===intent.id){setRelationType('');setRelRoles({});setRelationValues({});}
             setNotice('已删除类型，可撤销。');
           }}/>}
+        {typeTarget==='record'?<>
         {!!types.length&&<label className="field">记录类型操作<select data-inspector-navigation value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
           <option value="">新建记录类型</option>
           {typeOptions.map(type=>
@@ -6538,7 +6545,7 @@ function App(){
           setTypeId(value.id);setValues({});setMode('record');clearEditorDraft();
           setNotice('已导入记录类型');
         }}/>}
-        {ws&&<RelationSchemaPanel recordTypes={typeOptions} onStructureChange={markEditorDraft} onPublish={async value=>{
+        </>:ws&&<RelationSchemaPanel recordTypes={typeOptions} onStructureChange={markEditorDraft} onPublish={async value=>{
           if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
           const plan=await projectService.previewSchemaMigration({mode:'publish',target:'relation',value});
           await commitUnifiedHistory(ws,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitSchemaMigration(plan));
