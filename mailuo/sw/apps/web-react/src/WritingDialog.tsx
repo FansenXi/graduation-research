@@ -91,6 +91,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const [note,setNote]=useState(savedNote);
   const [creating,setCreating]=useState(!record);
   const [name,setName]=useState(()=>excerptTitle(selection?.excerpt??''));
+  const suggestedName=useRef(!!selection?.excerpt);
   const [layerId,setLayer]=useState(session.layerId??'');
   const [parentId,setParent]=useState(session.parentId??'');
   const [basket,setBasket]=useState<CitationLocator[]>(selection?[selection]:[]);
@@ -108,13 +109,18 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const allQuotes=useMemo(()=>[...previous,...basket],[previous,basket]);
   const take=useCallback((locator:CitationLocator)=>{
     setBasket(list=>[...list,locator]);setSaved(false);setError('');
-    if(creating)setName(current=>current||excerptTitle(locator.excerpt??''));
-  },[creating]);
+    if(creating&&!name){
+      suggestedName.current=true;
+      setName(excerptTitle(locator.excerpt??''));
+    }
+  },[creating,!!name]);
   const remove=useCallback((index:number)=>{
     setBasket(items=>items.filter((_,i)=>i!==index));setSaved(false);setError('');
   },[]);
   const locate=useCallback((locator:CitationLocator)=>{setMaterial(true);setVisited(true);setBrowse(true);setReveal({locator});},[]);
   const destinations=useMemo(()=>record?[]:config?.nodeDisplays.filter(n=>n.layerId===layerId)??[],[config,layerId,record]);
+  const parentDisplay=creating&&parentId&&!record?destinations.find(node=>node.id===parentId):undefined;
+  const parentTitle=parentDisplay?recordName(parentDisplay.entityId):session.title;
   const textDirty=creating?!!(name||note):note!==savedNote;
   const dirty=textDirty||basket.length>0||fieldsDirty;
   // Draft ownership changes only at the clean/dirty boundary. The workbench
@@ -174,6 +180,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     const input=editor.current;
     // Selection offsets refer to the textarea's LF-normalized value, even for CRLF notes.
     const idea=next&&input?input.value.slice(input.selectionStart,input.selectionEnd):'';
+    suggestedName.current=next;
     setMaterial(false);setShowFields(false);setSelectedNote(false);setCreating(next);setNote(next?idea:savedNote);setName(next?excerptTitle(idea||basket[0]?.excerpt||''):'');
     setError('');setSaved(false);
     if(next)dialog.current?.querySelector('.writing-sheet')?.scrollTo(0,0);
@@ -263,12 +270,19 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
               {destinations.map(node=><option key={node.id} value={node.id}>{recordName(node.entityId)}</option>)}
             </select></label>
           </div>}
-          <input ref={nameInput} aria-label="主题名称" placeholder={record?'子主题名称':'主题名称'} value={name} readOnly={locked}
-            onChange={event=>{setName(event.target.value);setError('');}}/>
+          <input ref={nameInput} aria-label="主题名称" placeholder={parentId?'子主题名称':'主题名称'} value={name} readOnly={locked}
+            onClick={event=>{
+              // Offer the generated excerpt for replacement exactly once.
+              // Respect a drag selection and any further caret placement.
+              const el=event.currentTarget;
+              if(suggestedName.current&&!event.shiftKey&&el.selectionStart===el.selectionEnd)el.select();
+              suggestedName.current=false;
+            }}
+            onChange={event=>{suggestedName.current=false;setName(event.target.value);setError('');}}/>
         </>}
         {creating&&record&&!!savedNote.trim()&&!note&&!name&&!basket.length&&<NoteParagraphs
           value={savedNote} disabled={locked} choose={paragraph=>{
-            setNote(paragraph);setName(excerptTitle(paragraph));setError('');nameInput.current?.focus();
+            suggestedName.current=true;setNote(paragraph);setName(excerptTitle(paragraph));setError('');nameInput.current?.focus();
           }}/>}
         <div className="writing-label"><label hidden={detail} htmlFor={prefix+"-topic-writing-note"}>主题笔记</label>
           <span role="status">{saving?'保存中…':saved&&!dirty?'已存本机':dirty?'未保存':''}</span></div>
@@ -281,9 +295,9 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
         </div>}
         {alert&&<div role="alert">{alert}</div>}
         <footer>
-          <span>{creating&&!record&&!basket.length?'请先收下选文':record&&!creating?'各图共享':record?'上级 · '+session.title:''}</span>
+          <span>{creating&&!record&&!basket.length?'请先收下选文':record&&!creating?'各图共享':parentId?'上级 · '+parentTitle:''}</span>
           <button type="button" className="primary" title="Ctrl / ⌘ + S" disabled={saving||(!ready&&!onRecover)}
-            onClick={()=>void save()}>{onRecover?'重试并核对保存':creating?record?'创建子主题':'创建主题':fieldsDirty?textDirty||basket.length?'保存修改':'保存属性':basket.length?textDirty?'保存笔记和引文':'保存引文':detail&&!textDirty?'保存属性':'保存笔记'}</button>
+            onClick={()=>void save()}>{onRecover?'重试并核对保存':creating?parentId?'创建子主题':'创建主题':fieldsDirty?textDirty||basket.length?'保存修改':'保存属性':basket.length?textDirty?'保存笔记和引文':'保存引文':detail&&!textDirty?'保存属性':'保存笔记'}</button>
         </footer>
       </section>
     </div>
