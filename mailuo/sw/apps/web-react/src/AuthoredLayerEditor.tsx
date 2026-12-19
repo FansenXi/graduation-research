@@ -234,10 +234,19 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
 
   const participants=relation?Object.entries(relation.roles).flatMap(([role,ids])=>
     [...new Set(ids)].map(id=>({role,id,key:JSON.stringify([role,id])}))):[];
+  // An absent entry means the user has not made a choice; an empty entry is an explicit omission.
+  const resolvedBindings=Object.fromEntries(participants.map(({id,key})=>{
+    const matches=layerNodes.filter(item=>item.entityId===id);
+    const selected=bindings[key];
+    return [key,selected===undefined?(matches.length===1?matches[0]!.id:undefined):
+      selected===''?'':matches.some(item=>item.id===selected)?selected:undefined];
+  }));
+  const unresolvedParticipants=participants.filter(({key})=>resolvedBindings[key]===undefined);
+  const hasDisplayedParticipant=participants.some(({key})=>!!resolvedBindings[key]);
   async function addRelation(){
-    if(!layer||!relation)return;
+    if(!layer||!relation||unresolvedParticipants.length||!hasDisplayedParticipant)return;
     const branches:AuthoredRelationBranch[]=participants.flatMap(({role,id,key})=>{
-      const display=layerNodes.find(item=>item.id===bindings[key]&&item.entityId===id);
+      const display=layerNodes.find(item=>item.id===resolvedBindings[key]&&item.entityId===id);
       return display?[{id:newId('branch'),role,participantId:id,nodeDisplayId:display.id}]:[];
     });
     if(!branches.length){setError('请为要显示的角色选择已有节点');return;}
@@ -427,18 +436,27 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             <legend>关系显示</legend>
             <ReferenceSelect label="引用已有关系" value={relationId} onChange={value=>{setRelationId(value);setBindings({});}} placeholder="选择关系"
               options={relationOptions}/>
-            {participants.map(({role,id,key})=><label className="field" key={key}>{roleName(relationId,role)} · {recordName(id)}
-              <select value={bindings[key]??''} onChange={event=>{
-                const value=event.target.value;
-                setBindings(previous=>({...previous,[key]:value}));
-              }}>
-                <option value="">暂不显示</option>
-                {layerNodes.filter(item=>item.entityId===id).map(item=><option key={item.id} value={item.id}>
-                  {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
-                </option>)}
-              </select>
-            </label>)}
-            <EditButton type="button" className="zoom-chip" disabled={!relationId||!Object.values(bindings).some(Boolean)} onAction={addRelation}>添加关系显示</EditButton>
+            {participants.map(({role,id,key})=>{
+              const matches=layerNodes.filter(item=>item.entityId===id);
+              let pending='__pending__';while(matches.some(item=>item.id===pending))pending+='_';
+              return <label className="field" key={key}>{roleName(relationId,role)} · {recordName(id)}
+                <select value={resolvedBindings[key]??pending} onChange={event=>{
+                  const value=event.target.value;
+                  setBindings(previous=>({...previous,[key]:value}));
+                }}>
+                  <option value={pending} disabled>请选择显示方式</option>
+                  <option value="">暂不显示</option>
+                  {matches.map(item=><option key={item.id} value={item.id}>
+                    {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
+                  </option>)}
+                </select>
+                {!matches.length&&<span>本层没有此对象的显示，可先添加节点显示或选择暂不显示。</span>}
+                {matches.length>1&&resolvedBindings[key]===undefined&&<span>本层有多处显示，请选择一处或选择暂不显示。</span>}
+              </label>;
+            })}
+            {!!relationId&&unresolvedParticipants.length>0&&<p role="status">请处理以下角色：{unresolvedParticipants.map(({role,id})=>`${roleName(relationId,role)} · ${recordName(id)}`).join('、')}。</p>}
+            {!!relationId&&!unresolvedParticipants.length&&!hasDisplayedParticipant&&<p role="status">请至少选择一个角色的节点显示。</p>}
+            <EditButton type="button" className="zoom-chip" disabled={!relationId||!!unresolvedParticipants.length||!hasDisplayedParticipant} onAction={addRelation}>添加关系显示</EditButton>
             {!!layerRelations.length&&<ul className="layer-display-list">
               {layerRelations.map(display=><li key={display.id}>
                 {relationName(display.relationId)} · {display.branches.length} 条分支{' '}

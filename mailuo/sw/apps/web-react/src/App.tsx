@@ -2505,6 +2505,12 @@ function App(){
   const choiceTarget=directChoices.find(candidate=>candidate.id===relationChoice?.selected);
   const alreadyShown=!!choiceTarget&&authoredConfig?.relationDisplays.some(display=>
     display.relationId===choiceTarget.id&&display.layerId===relationChoice?.layerId);
+  const referenceCandidate=relationChoice?.candidates.find(candidate=>candidate.id===relationChoice.selected);
+  const referenceUnready=relationChoice&&!relationChoice.canvas&&referenceCandidate?Object.entries(referenceCandidate.roles).flatMap(([role,ids])=>ids.flatMap((id,index)=>{
+    const matches=authoredConfig?.nodeDisplays.filter(node=>node.layerId===relationChoice.layerId&&node.entityId===id)??[];
+    const selected=relationChoice.bindings[JSON.stringify([role,index])];
+    return matches.length===0||matches.length>1&&!matches.some(node=>node.id===selected)?[{role,id}]:[];
+  })):[];
   function relationLayers(relationId:string){
     // Deduplicate actual view/layer identities, even when two layers share a label.
     return (ws?.viewEditors??[]).flatMap(editor=>{
@@ -5296,14 +5302,15 @@ function App(){
             return matches.length>1?<label className="field" key={key}>{roleLabel(role,type?.roles[role]?.label)}「{referenceRecordNames.get(id)??'未命名节点'}」的显示位置
               <select value={relationChoice.bindings[key]??''} onChange={event=>setRelationChoice({...relationChoice,bindings:{...relationChoice.bindings,[key]:event.target.value}})}>
                 <option value="">请选择</option>{matches.map((node,position)=><option key={node.id} value={node.id}>第 {position+1} 处{node.position?`（${node.position.x}, ${node.position.y}）`:''}</option>)}
-              </select></label>:matches.length===0?<p key={key}>「{referenceRecordNames.get(id)??'未命名节点'}」不在目标图层，请先添加显示。</p>:null;
+              </select></label>:matches.length===0?<p key={key}>{roleLabel(role,type?.roles[role]?.label)}「{referenceRecordNames.get(id)??'未命名节点'}」不在目标图层，请先添加显示。</p>:null;
           }))}
         </div>;
       })}
       </div>
       {choiceTarget&&<p className="semantic-target">{layerName(relationChoice.layerId)} · {alreadyShown?'已引用':'未引用'}</p>}
+      {!!referenceUnready.length&&<p role="status">请先处理以下角色：{referenceUnready.map(({role,id})=>`${roleLabel(role,relationTypes.find(item=>item.id===referenceCandidate?.typeId)?.roles[role]?.label)} · ${referenceRecordNames.get(id)??'未命名节点'}`).join('、')}。</p>}
       {relationChoice.error&&<p role="alert">{relationChoice.error}</p>}
-      <footer><EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown} onAction={()=>acceptRelationChoice('reference')}>引用已有关系</EditButton>{' '}
+      <footer><EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown||!!referenceUnready.length} onAction={()=>acceptRelationChoice('reference')}>引用已有关系</EditButton>{' '}
       {directChoices.length?<button type="button" className="primary" disabled={relationChoiceBusy||!!relationChoice.outcome||!choiceTarget}
         onClick={addFromChoice}>添加语义</button>:<EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onAction={()=>acceptRelationChoice('new')}>新建独立关系</EditButton>}{' '}
       <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button></footer>
