@@ -5,8 +5,9 @@ import type {EditActivity} from './edit-activity';
 import {parseOutline,type OutlineItem} from './outline-parser';
 import './outline-dialog.css';
 
-export function OutlineDialog({control,activity,targetName,existingNames,stale,blocked,error,recovery,cancel,recover,submit,clearError}:{
+export function OutlineDialog({control,activity,targetName,existingNames,stale,blocked,error,recovery,cancel,recover,submit,clearError,returnFocus,focusCanvas}:{
   control:object;activity:EditActivity;targetName?:string;stale:boolean;blocked:boolean;error:string;
+  returnFocus:React.MutableRefObject<boolean>;focusCanvas:()=>void;
   existingNames:ReadonlySet<string>;
   recovery?:{busy:boolean;message:string};cancel:()=>void;recover:()=>void;
   submit:(items:OutlineItem[])=>void;clearError:()=>void;
@@ -29,14 +30,17 @@ export function OutlineDialog({control,activity,targetName,existingNames,stale,b
   const alert=stale?'原位置已变化，请保留内容并返回画布重新选择。':error||recovery?.message||parsed.error;
   useLayoutEffect(()=>{
     const el=ref.current!;
+    returnFocus.current=false;
     el.showModal();el.querySelector<HTMLTextAreaElement>('textarea')?.focus();
-    return ()=>el.close();
+    return ()=>{const owned=el.contains(document.activeElement);el.close();if(owned&&returnFocus.current)focusCanvas();};
   },[]);
   function confirm(event:FormEvent){
     event.preventDefault();
     if(busy||composing||stale)return;
-    if(recovery)recover();
-    else if(parsed.items.length&&!parsed.error)submit(parsed.items);
+    if(recovery||parsed.items.length&&!parsed.error){
+      ref.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+      if(recovery)recover();else submit(parsed.items);
+    }
   }
   return <dialog ref={ref} className="topic-dialog outline-dialog" role="dialog" aria-labelledby="outline-heading"
     onCancel={event=>{event.preventDefault();if(!busy)cancel();}}>
@@ -46,7 +50,7 @@ export function OutlineDialog({control,activity,targetName,existingNames,stale,b
       <div className="outline-body">
         <div className="outline-input">
           <textarea aria-label="大纲内容" value={draft}
-            placeholder={'- 主题一\n  - 子主题\n- 主题二'} disabled={busy} readOnly={stale||!!recovery}
+            placeholder={'- 主题一\n  - 子主题\n- 主题二'} readOnly={busy||stale||!!recovery}
             onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}
             onChange={event=>{setDraft(event.target.value);if(error)clearError();}}/>
           {!!duplicates.names.length&&<p>{duplicates.names.slice(0,3).map(name=>`「${name}」`).join('、')}{duplicates.names.length>3?`等 ${duplicates.names.length} 个名称`:''}

@@ -5053,6 +5053,7 @@ function App(){
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
     recordMatchName:id=>getName(snapshot?.records.get(id),ws?.presentation)||'未命名记录',
+    focusCanvas:()=>{const canvas=topicCanvas.current?.querySelector('canvas');if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}},
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
     cutSourceId:cutMark?.session===draftSession&&cutMark.revision===revision&&cutMark.viewId===ws?.view.id&&
       cutMark.nodes.length===1?cutMark.nodes[0].id:undefined,
@@ -5121,6 +5122,20 @@ function App(){
     await commitUnifiedHistory(current,{kind:'edit',groupId:intent.groupId,operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.publishFieldInput(intent,valid));
     setNotice('已重命名节点，可撤销。');
   }
+  function focusTopicCanvas(next?:{name:string;submit:boolean}){
+    if(next){
+      const draft=canvasRename,current=latestWorkspace.current;
+      if(!draft||!current||!viewScopeId||current.view.id!==draft.viewId||
+        draft.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||
+        !sameValue(canvasSelectionRef.current,draft.selection))return false;
+      const config=current.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
+      const target=config?.nodeDisplays.find(item=>item.id===draft.selection[0]?.nodeDisplayId&&item.entityId===draft.recordId);
+      return !!target&&topicTools.handoff(target,revisionClock.current,viewScopeId,next.name,next.submit);
+    }
+    const canvas=topicCanvas.current?.querySelector('canvas');
+    if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
+    return true;
+  }
   const topicDialogOpen=!!topicTools.prompt;
   useLayoutEffect(()=>{
     const request=displayReveal.current;
@@ -5135,7 +5150,7 @@ function App(){
     displayReveal.current=undefined;
     // The first name input unmounts on commit. Leave any newer focus
     // (for example a field clicked while the canvas was loading) alone.
-    if(!request.focusCanvas||request.mode==='record'&&document.activeElement!==document.body)return;
+    if(!request.focusCanvas||document.activeElement!==document.body&&document.activeElement!==topicCanvas.current?.querySelector('canvas'))return;
     const canvas=topicCanvas.current?.querySelector('canvas');
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
@@ -5182,7 +5197,7 @@ function App(){
   }
   const unsavedCount=editors.windows.filter(item=>item.dirty).length;
   const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
-  return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)}
+  return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)} onCommitted={focusTopicCanvas}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
     {historyOutcome?.session===draftSession&&!topicDialogOpen&&!historyOutcome.writerId&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
