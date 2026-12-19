@@ -1,10 +1,23 @@
-import {Color,type BufferAttribute,type Vector3,type Camera} from 'three';
+import {Color,type BufferAttribute,Vector3,type Camera} from 'three';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
-import {clearUploadedRanges,updateRange} from './attribute-updates.js';
+import {clearUploadedRanges,sameFloat32,updateRange} from './attribute-updates.js';
 import {LineBuffers} from './line-buffers.js';
 
 export interface TopicLink {parent:string;child:string}
+
+// Highlight only the immediate family of the inspected display. If the
+// same pair also has an authored relation, its arrow owns the path.
+export function topicDirections(links:readonly TopicLink[],subject:string,hubs:ReadonlySet<string>,
+  branches:ReadonlyMap<string,readonly {endpointRenderIds:readonly string[]}[]>){
+  const peers=new Set<string>();
+  for(const hub of hubs)for(const edge of branches.get(hub)??[]){
+    const id=edge.endpointRenderIds[1];if(id)peers.add(id);
+  }
+  return new Set(links.filter(({parent,child})=>
+    (parent===subject&&!peers.has(child))||(child===subject&&!peers.has(parent))));
+}
+type DirectionView={camera:Camera;width:number;height:number;directions:ReadonlySet<TopicLink>};
 
 const steps=16,verticesPerCurve=steps*2;
 // Both label passes must sample the same cubic as the rendered line. Keep
@@ -58,9 +71,53 @@ export class TopicCurves {
   private position?:BufferAttribute;
   private source=new Float64Array(0);
   private count=0;
+  private readonly marked:number[]=[];
+  private readonly point=new Vector3();
 
-  update(links:readonly TopicLink[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selected?:ReadonlySet<string>){
-    this.buffer.reserve(links.length*verticesPerCurve);
+  // Append a small chevron in the direction of the sampled curve. Reuse
+  // its world vertices, so a drag, zoom or layer animation stays in sync.
+  private marks(view:DirectionView,vertex:number){
+    const {positions,colors}=this.buffer,{camera,width,height}=view;
+    const v=this.point;
+    let moved=false,tinted=false;
+    for(const start of this.marked){
+      // Use an interior sample, away from the children's markers and from
+      // the common trunk shared by siblings. Skip links too short at this zoom.
+      const tip=start+2*Math.round(steps*2/3)-1;
+      v.fromArray(positions,3*tip).project(camera);
+      const x=v.x,y=v.y,z=v.z;
+      if(!(Math.abs(x)<1&&Math.abs(y)<1&&Math.abs(z)<=1))continue;
+      v.fromArray(positions,3*(start+verticesPerCurve-1)).project(camera);
+      // NDC spans two units. Reserve 24 CSS pixels at the child.
+      if(Math.hypot((x-v.x)*width,(y-v.y)*height)<2*24)continue;
+      v.fromArray(positions,3*(tip-1)).project(camera);
+      const dx=(x-v.x)*width,dy=(y-v.y)*height,length=Math.hypot(dx,dy);
+      if(!(length>1))continue;
+      const ux=dx/length,uy=dy/length;
+      for(let side=-1;side<=1;side+=2){
+        // Project the 7 by 8 CSS pixel cue back to the curve's depth.
+        v.set(x-2*(7*ux+side*4*uy)/width,y-2*(7*uy-side*4*ux)/height,z).unproject(camera);
+        const p=3*vertex;
+        if(!sameFloat32(positions[p]!,v.x)||!sameFloat32(positions[p+1]!,v.y)||!sameFloat32(positions[p+2]!,v.z)){
+          v.toArray(positions,p);moved=true;
+        }
+        for(let j=0;j<3;j++){
+          const dest=p+3+j,value=positions[tip*3+j]!;
+          if(positions[dest]!==value){positions[dest]=value;moved=true;}
+        }
+        for(let j=0;j<8;j++){
+          const dest=4*vertex+j,value=colors[start*4+(j%4)]!;
+          if(colors[dest]!==value){colors[dest]=value;tinted=true;}
+        }
+        vertex+=2;
+      }
+    }
+    return {vertex,moved,tinted};
+  }
+
+  update(links:readonly TopicLink[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selected?:ReadonlySet<string>,view?:DirectionView){
+    this.marked.length=0;
+    this.buffer.reserve(links.length*verticesPerCurve+(view?.directions.size??0)*4);
     const position=this.geometry.getAttribute('position') as BufferAttribute|undefined;
     if(!position)return;
     const color=this.geometry.getAttribute('color') as BufferAttribute;
@@ -73,7 +130,8 @@ export class TopicCurves {
     }
     const {positions,colors}=this.buffer,source=this.source;
     let slot=0,positionFirst=Infinity,positionLast=-1,colorFirst=Infinity,colorLast=-1;
-    for(const {parent,child} of links){
+    for(const link of links){
+      const {parent,child}=link;
       const from=frames.get(parent),to=frames.get(child);
       if(!from||!to)continue;
       const active=selected?.has(parent)||selected?.has(child)||from.attention==='subject'||to.attention==='subject';
@@ -94,10 +152,18 @@ export class TopicCurves {
         if(colorLast<0)colorFirst=vertex;
         colorLast=vertex+verticesPerCurve-1;
       }
+      if(active&&view?.directions.has(link))this.marked.push(vertex);
       slot++;
     }
     this.count=slot;
-    this.geometry.setDrawRange(0,slot*verticesPerCurve);
+    let end=slot*verticesPerCurve;
+    if(view&&this.marked.length&&view.width>0&&view.height>0){
+      const marks=this.marks(view,end);
+      if(marks.moved){positionFirst=Math.min(positionFirst,end);positionLast=marks.vertex-1;}
+      if(marks.tinted){colorFirst=Math.min(colorFirst,end);colorLast=marks.vertex-1;}
+      end=marks.vertex;
+    }
+    this.geometry.setDrawRange(0,end);
     updateRange(position,positionFirst,positionLast);
     updateRange(color,colorFirst,colorLast);
   }

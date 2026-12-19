@@ -1,10 +1,11 @@
+import {OrthographicCamera,Vector3} from 'three';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {build} from 'esbuild';
 
 const result=await build({entryPoints:['apps/web-react/src/spatial/scene/topic-curves.ts'],
   bundle:true,platform:'node',format:'esm',write:false});
-const {TopicCurves}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+const {TopicCurves,topicDirections}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 
 function scene(count){
   const field=new TopicCurves(),frames=new Map(),links=[];
@@ -78,4 +79,45 @@ test('an endpoint change smaller than a Float32 step can move an interior vertex
   assert.equal(position.array[0],1);
   assert.notEqual(position.array[21],prior);
   assert.deepEqual(position.updateRanges,[{start:0,count:96}]);
+});
+
+test('hierarchy hints only follow the inspected display and yield to authored links on the same pair',()=>{
+  const links=[{parent:'root',child:'middle'},{parent:'middle',child:'leaf'},{parent:'leaf',child:'outside'}];
+  const branches=new Map([['hub',[{endpointRenderIds:['hub','middle']},{endpointRenderIds:['hub','root']}]]]);
+  assert.deepEqual([...topicDirections(links,'middle',new Set(),branches)],links.slice(0,2));
+  assert.deepEqual([...topicDirections(links,'middle',new Set(['hub']),branches)],[links[1]]);
+  assert.deepEqual([...topicDirections(links,'root',new Set(['hub']),branches)],[]);
+  assert.deepEqual([...topicDirections(links,'other-occurrence',new Set(),branches)],[]);
+});
+
+test('a cue follows the child on either side, remains constant in pixels and needs no upload at rest',()=>{
+  const {field,frames,links,flush}=scene(1);
+  const camera=new OrthographicCamera(-2,2,1,-1,.01,100);
+  camera.position.z=4;camera.updateMatrixWorld();
+  const view={camera,width:640,height:320,directions:new Set(links)};
+  const draw=()=>field.update(links,frames,new Set(['p0']),view);
+  const projected=i=>new Vector3().fromBufferAttribute(field.geometry.attributes.position,i).project(camera)
+    .multiply(new Vector3(view.width/2,view.height/2,0));
+  for(const side of [-1,1]){
+    const end=frames.get('c0');end.position=[side,0,0];
+    for(const zoom of [1,1.5]){
+      camera.zoom=zoom;camera.updateProjectionMatrix();draw();flush();
+      assert.equal(field.geometry.drawRange.count,36);
+      const tip=projected(33);
+      assert.ok(tip.distanceTo(projected(35))<.001&&tip.x*side>60&&tip.x*side<160*zoom);
+      for(const i of [32,34])assert.ok(Math.abs((tip.x-projected(i).x)*side-7)<.01);
+      assert.ok(Math.abs(projected(32).distanceTo(projected(34))-8)<.01);
+      const {position,color}=field.geometry.attributes;
+      const versions=[position.version,color.version];
+      draw();
+      assert.deepEqual([position.version,color.version],versions);
+    }
+  }
+  camera.zoom=.2;camera.updateProjectionMatrix();draw();
+  assert.equal(field.geometry.drawRange.count,32);
+  camera.zoom=1;camera.updateProjectionMatrix();draw();
+  assert.equal(field.geometry.drawRange.count,36);
+  field.update(links,frames);
+  assert.equal(field.geometry.drawRange.count,32);
+  field.geometry.dispose();
 });

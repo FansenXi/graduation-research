@@ -5,6 +5,7 @@ import type {SpatialEdge, SpatialNode} from '../../../../../packages/spatial-eng
 import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
+import {topicDirections} from './topic-curves.js';
 import {TopicLinkField,type TopicLink} from './TopicLinkField.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
 import {AuthoredNodeField,type AuthoredNodeFieldHandle} from './AuthoredNodeField.js';
@@ -93,6 +94,10 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
     const subject=(props.readingContext??adapter.editAttention)?.subjectRenderId;
     return new Set(projection.edges.filter(edge=>subject&&edge.endpointRenderIds[1]===subject).map(edge=>edge.endpointRenderIds[0]));
   },[projection.edges,props.readingContext,adapter.editAttention]);
+  const directions=useMemo(()=>{
+    if(!topicLinks.length||!adapter.editAttention?.subjectRenderId||props.readingContext)return;
+    return topicDirections(topicLinks,adapter.editAttention.subjectRenderId,activeHubs,relationBranches);
+  },[topicLinks,adapter.editAttention?.subjectRenderId,props.readingContext,activeHubs,relationBranches]);
   const crossLayerHubs=useMemo(()=>{
     const ids=new Set<string>();
     if(!adapter.readingPlanes)return ids;
@@ -398,7 +403,7 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
     <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} preparing={preparing}
       visible={!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)}/>
     {!preparing&&<StemField adapter={adapter} runtime={runtime} />}
-    {!preparing&&!!topicLinks.length&&<TopicLinkField links={topicLinks} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
+    {!preparing&&!!topicLinks.length&&<TopicLinkField links={topicLinks} directions={directions} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
     {preparing||adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
