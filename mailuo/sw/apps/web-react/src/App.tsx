@@ -5345,6 +5345,7 @@ function App(){
   const unsavedCount=editors.windows.filter(item=>item.dirty).length;
   const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
   const showTopicActions=!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode;
+  const previewIncludesHidden=layerWorkspaceMode==='edit'&&authoredConfig?.layers.some(layer=>!layer.visible);
   return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)} onCommitted={focusTopicCanvas}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
     {historyOutcome?.session===draftSession&&!topicDialogOpen&&!historyOutcome.writerId&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
@@ -5446,9 +5447,11 @@ function App(){
 
 
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>layerWorkspaceMode!=='preview'&&(!authoredConfig||x!=='explore')).map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
-      {authoredConfig&&<button type="button" className="tool-group-start" aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
+      {authoredConfig&&<button type="button" className="tool-group-start"
+        aria-label={previewIncludesHidden?'预览':undefined} aria-description={previewIncludesHidden?'全部图层，包括编辑时隐藏的图层':undefined}
+        aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
         onClick={()=>changeMode('explore',false,()=>setPreviewMode(layerWorkspaceMode!=='preview',undefined,
-          previewReading?.fromFile?readingSelectedDisplay:undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
+          previewReading?.fromFile?readingSelectedDisplay:undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':previewIncludesHidden?'预览全部图层':'预览'}</button>}
 
       {authoredConfig&&<button type="button" title="导出画布 PNG" disabled={exportDisabled}
         onClick={()=>exportCanvas('content')}>导出图片</button>}

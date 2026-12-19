@@ -126,7 +126,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                 </button>
                 {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
                 <EditButton blockedBy={blockedBy} type="button" className="authoring-layer-list__visibility"
-                  aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
+                  aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`编辑时${layer.visible?'隐藏':'显示'}此图层`}
                   onAction={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</EditButton>}
                 <GuardedButton blockedBy={blockedBy} control={layer} type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
                   aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}

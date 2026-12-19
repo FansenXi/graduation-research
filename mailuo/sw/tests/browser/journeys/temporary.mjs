@@ -68,7 +68,10 @@ export async function run({page,step,button,openProject}){
     await checkTemporary();
   });
   await step('进入逐层展开预览，核对四层总数和只读操作',async()=>{
-    await button('预览').click();
+    const preview=button('预览');
+    assert.equal(await preview.innerText(),'预览全部图层');
+    assert.match(await preview.getAttribute('aria-description'),/编辑时隐藏/);
+    await preview.click();
     await checkPreview('逐层展开',totals);
     await button('空间').click();
     await checkPreview('空间',totals);
