@@ -65,6 +65,9 @@ export async function run({page,step,button,width}){
     await page.waitForFunction(before=>window.__spatialDebug.snapshot().camera.target.some((v,i)=>Math.abs(v-before[i])>.01),cameraBefore);
     await settle(page);
     const after=await marker();
-    assert.ok(Math.hypot(after.x-box.width/2,after.y-box.height/2)<3,JSON.stringify({after,box}));
+    // Centre within the usable viewport, excluding the space reserved for controls.
+    const bounds=await page.evaluate(()=>window.__spatialDebug.snapshot().viewOffset);
+    const error=Math.hypot(after.x-bounds.x-bounds.width/2,after.y-bounds.y-bounds.height/2);
+    assert.ok(error<1,JSON.stringify({after,bounds,error}));
   });
 }
