@@ -18,6 +18,16 @@ test('screen cell index preserves the greedy overlap predicate across cell edges
   }
 });
 
+test('releasing a reserved rectangle keeps overlapping reservations indexed',()=>{
+  const index=new LabelCollisionIndex(0,32);
+  const first={x:25,y:25,width:50,height:20},second={x:65,y:25,width:30,height:20};
+  index.add(first);index.add(second);index.remove(first);
+  assert.equal(index.collides({x:30,y:30,width:2,height:2}),false);
+  assert.equal(index.collides({x:70,y:30,width:2,height:2}),true);
+  index.remove(second);
+  assert.equal(index.collides({x:70,y:30,width:2,height:2}),false);
+});
+
 const placement=await build({entryPoints:['apps/web-react/src/spatial/interaction/label-placement.ts'],bundle:true,write:false,format:'esm',platform:'node'});
 const {LabelLineIndex,draggedTitleRect,placeNodeTitle,placeParticipantRole,planeRuleWidth,stepDirection,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
 const room=()=>({width:530,height:370,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(370)});

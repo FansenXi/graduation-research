@@ -61,6 +61,10 @@ interface LabelPlacement {
   pinned?:LabelRect;
   /** Allow a topic to slide along its marker before abbreviating it. */
   flexible?:boolean;
+  /** Keep a displaced editing title connected without crossing another marker. */
+  avoidLeaderBodies?:boolean;
+  /** Bound relocation work after an existing title budget has been reserved. */
+  boundedSearch?:boolean;
 }
 
 export interface LabelSpace {
@@ -139,10 +143,11 @@ export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,ma
   };
   if(fullWidth<=220)add(fullWidth,1);
   const ink=fullWidth-extra;
-  for(const rows of [2,3]){
-    if(ink<rows*1.75*fontSize)break;
+  for(const rows of [2,3,4]){
+    if(ink<rows*1.4*fontSize)break;
+    if(rows===4&&ink>8.5*fontSize)break;
     // Allow a CJK punctuation pair or a short unbreakable word at a wrap.
-    const width=Math.ceil(ink/rows+fontSize*(ink<6*fontSize ? .65 : 1.5))+extra;
+    const width=Math.ceil(ink/rows+fontSize*(ink<6*fontSize||rows===4 ? .65 : 1.5))+extra;
     if(rows===2&&preferredWidth&&preferredWidth>width)add(preferredWidth,rows);
     if(width<fullWidth)add(width,rows);
   }
@@ -163,22 +168,62 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
   const pin=label.pinned;
   const pinned=pin&&sizes.find(s=>s.width===pin.width&&s.height===pin.height);
   const ordered=pinned?[pinned,...sizes.filter(s=>s!==pinned)]:sizes;
-  // Stay next to the marker before looking in a different row. Never
-  // move a short name across its neighbour just to clear a background line.
-  for(const size of ordered){
-    const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,searchRows:false,flexible:true},space);
-    if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
-  }
-  if(label.searchRows){
-    for(const size of ordered){
-      const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,important:false},space);
-      if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+  // Try complete nearby boxes and free rows without crossing a line before
+  // accepting a crossed fallback. Keep a pinned pointer target stable.
+  if(pin){
+    const size=pinned;
+    if(size){
+      const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,searchRows:false,flexible:true},space);
+      if(rect&&rect.x===pin.x&&rect.y===pin.y)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
     }
   }
+  const complete=ordered.filter(size=>!size.truncated),short=ordered.filter(size=>size.truncated);
+  const place=(group:readonly TopicTitleSize[],rows:boolean,avoidLines:boolean)=>{
+    for(const size of group){
+      const request={...label,width:size.width,height:size.height,active:false,avoidLeaderBodies:true,
+        ...(rows?{important:false}:{searchRows:false,flexible:!label.boundedSearch})};
+      const rect=findTitleBox(request,space,avoidLines);
+      if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+    }
+  };
+  const nearComplete=place(complete,false,true);
+  if(nearComplete)return nearComplete;
+  // If a line is the only obstacle to a nearby complete title, look for a
+  // complete free row before abbreviating it. Other crowding keeps the
+  // established preference for a short title close to its marker.
+  const crossed=place(complete,false,false);
+  if(label.searchRows&&crossed&&(space.lines.crosses(crossed.rect)||space.foreground?.crosses(crossed.rect))){
+    const clear=place(complete,true,true);if(clear)return clear;
+  }
+  const nearShort=place(short,false,true);
+  if(nearShort)return nearShort;
+  if(label.searchRows){
+    const clear=place(complete,true,true)??place(short,true,true);if(clear)return clear;
+  }
+  const fallback=place(ordered,false,false)??(label.searchRows?place(ordered,true,false):undefined);
+  if(fallback)return fallback;
   // Only an active marker may displace a background body at extreme zoom.
   if(label.active){
     const rect=findTitleBox({...label,...compact},space);
     if(rect)return {rect,wrapped:false,rows:1,truncated:true};
+  }
+}
+
+/** Reserve the original compact-first budget before improving crossed titles. */
+export function reserveEditingTopicTitle(label:LabelPlacement,space:LabelSpace,sizes:readonly TopicTitleSize[]){
+  const pin=label.pinned,pinned=pin&&sizes.find(s=>s.width===pin.width&&s.height===pin.height);
+  const ordered=pinned?[pinned,...sizes.filter(s=>s!==pinned)]:sizes;
+  for(const size of ordered){
+    const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,searchRows:false,flexible:true},space);
+    if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+  }
+  if(label.searchRows)for(const size of ordered){
+    const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,important:false},space);
+    if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+  }
+  if(label.active&&sizes.length){
+    const size=sizes[0],rect=findTitleBox({...label,width:size.width,height:size.height},space);
+    if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
   }
 }
 
@@ -248,15 +293,27 @@ export function placeParticipantRole(label:Pick<LabelPlacement,'anchorX'|'anchor
     important:false,active:false,gap:markerLabelGap(markerRadius)},space);
 }
 
-function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{
+function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):LabelRect|undefined{
   const {anchorX:x,anchorY:y,width:w,height:h,preferred='above',gap}=label;
-  const limitX=space.width-margin-w,limitY=space.height-margin-h;
-  if(limitX<margin||limitY<margin)return;
+  const edge=label.avoidLeaderBodies?4:margin;
+  const limitX=space.width-edge-w,limitY=space.height-edge-h;
+  if(limitX<edge||limitY<edge)return;
   let overLine:LabelRect|undefined,overBody:LabelRect|undefined,overRoute:LabelRect|undefined;
+  const leaderBlocked=(box:LabelRect)=>{
+    if(!label.avoidLeaderBodies)return false;
+    const targetX=clamp(x,box.x,box.x+box.width),targetY=clamp(y,box.y,box.y+box.height);
+    const dx=targetX-x,dy=targetY-y,length=Math.hypot(dx,dy);
+    for(let d=gap+2;d<length;d+=4){
+      const px=x+dx*d/length,py=y+dy*d/length;
+      if(space.bodies.collides({x:px-1,y:py-1,width:2,height:2}))return true;
+    }
+    return false;
+  };
   const tryBox=(left:number,top:number)=>{
-    if(left<margin||left>limitX||top<margin||top>limitY)return;
+    if(left<edge||left>limitX||top<edge||top>limitY)return;
     // The DOM, occlusion tests and pointer regions all use the same pixel grid.
     const box={x:Math.round(left),y:Math.round(top),width:w,height:h};
+    if(leaderBlocked(box))return;
     if(space.occupied.collides(box))return;
     if(space.bodies.collides(box)){
       // At extreme zoom-out an entire grid can be tighter than a single glyph.
@@ -274,7 +331,7 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
   // canvas, keep its width on that side as it wraps above or below the marker.
   const inset=Math.min(w/2,32);
   const align=preferred==='left'?w-inset:preferred==='right'?inset:w/2;
-  const centeredX=clamp(x-align,margin,limitX),centeredY=clamp(y-h/2,margin,limitY);
+  const centeredX=clamp(x-align,edge,limitX),centeredY=clamp(y-h/2,edge,limitY);
   const cardinal=(side:Side,d:number)=>{
     switch(side){
       case 'above':return tryBox(centeredX,y-h-d);
@@ -284,15 +341,15 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
     }
   };
   const pinned=label.pinned;
-  if(pinned&&pinned.width===w&&pinned.height===h&&pinned.x>=margin&&pinned.y>=margin&&
-    pinned.x<=limitX&&pinned.y<=limitY&&!space.occupied.collides(pinned)&&!space.bodies.collides(pinned))return pinned;
+  if(pinned&&pinned.width===w&&pinned.height===h&&pinned.x>=edge&&pinned.y>=edge&&
+    pinned.x<=limitX&&pinned.y<=limitY&&!space.occupied.collides(pinned)&&!space.bodies.collides(pinned)&&!leaderBlocked(pinned))return pinned;
   const first=cardinal(preferred,gap);
   if(first)return first;
   for(const side of sides)if(side!==preferred){
     const box=cardinal(side,gap);
     if(box)return box;
   }
-  if(label.stacked&&label.important&&!overLine){
+  if(label.stacked&&label.important&&(!overLine||avoidLines)){
     // In perspective, a cluster can be several markers wide. Search the
     // perimeter in short steps so nearby siblings keep separate hit areas.
     const reach=label.active?Math.max(space.width,space.height):label.searchRows?6*h:3*h;
@@ -302,12 +359,12 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
           ??tryBox(centeredX+offset,y-h-d)??tryBox(centeredX+offset,y+d);
         if(box)return box;
       }
-      if(overLine)return overLine;
+      if(overLine&&!avoidLines)return overLine;
       // A short detour is worthwhile, but do not strand a title far from
       // its marker solely to keep a line uninterrupted.
-      if(overRoute&&d>=gap+h)return overRoute;
+      if(overRoute&&d>=gap+h&&!avoidLines)return overRoute;
     }
-    return overRoute;
+    return avoidLines?undefined:overRoute;
   }
   if(label.important){
     for(const top of [y-h-gap,y+gap]){
@@ -316,7 +373,7 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
         if(box)return box;
       }
     }
-    if(label.flexible&&!overLine){
+    if(label.flexible&&(!overLine||avoidLines)){
       // Another row or a near-edge control may block the centre of a side
       // while a small slide still leaves the marker against the title.
       for(const sign of [-1,1]){
@@ -333,7 +390,7 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
       }
     }
     // Keep a near caption on a quiet, opaque background ahead of a remote caption.
-    if(!overLine)for(const side of sides){
+    if(!overLine||avoidLines)for(const side of sides){
       const box=cardinal(side,gap+h+4);
       if(box)return box;
     }
@@ -341,25 +398,25 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
   // A row of nodes staggered by a few pixels can leave a channel just tall
   // enough for a title. Probe the gaps, staying close to the marker and
   // keeping the short leader meaningful. Never shift background captions.
-  if(label.searchRows&&!overLine){
+  if(label.searchRows&&(!overLine||avoidLines)){
     const directions=preferred==='above'?[-1,1]:[1,-1];
     const step=Math.max(8,Math.round(w/12));
     const reach=label.important?3*h:Math.min(60,3*h);
     for(let dy=0;dy<=reach;dy+=label.important?1:3){
       for(const sign of directions){
         const top=sign>0?y+gap+dy:y-gap-h-dy;
-        if(top<margin||top>limitY)continue;
+        if(top<edge||top>limitY)continue;
         for(let dx=0;dx<w/2;dx+=step){
           for(const left of dx?[centeredX-dx,centeredX+dx]:[centeredX]){
             const box=tryBox(left,top);
             if(box)return box;
           }
         }
-        if(overLine)return overLine;
+        if(overLine&&!avoidLines)return overLine;
       }
     }
   }
-  return overLine??overRoute??overBody;
+  return avoidLines?undefined:overLine??overRoute??overBody;
 }
 
 /** The external toolbar is a sibling of the spatial workspace, outside its WebGL host. */

@@ -12,7 +12,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
 import {markHeight,type KeyStrip,type RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
@@ -155,6 +155,7 @@ export function LabelLayer(props:LabelLayerProps){
   const propsRef=useRef(props);
   useLayoutEffect(()=>{propsRef.current=props;});
   const elementsRef=useRef(new Map<string,LabelElement>());
+  const budgetRef=useRef(new Map<string,{rect:NonNullable<ReturnType<typeof reserveEditingTopicTitle>>;anchorX:number;anchorY:number;label:string;entityId?:string;layerId:string}>());
   const actionRef=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>{props.runtime.requestFrame();},[props.runtime,props.showNodeContentAction,props.contentRecordIds]);
 
@@ -341,7 +342,10 @@ export function LabelLayer(props:LabelLayerProps){
         // Reserve the future highlight on every available destination. Adding
         // it on hover would displace neighbouring titles under the next click.
         const destination=reading?.targetRenderIds.has(node.renderId)||reading?.localRenderIds?.has(node.renderId);
-        const radius=Math.max(radiusFor(node),destination?visualTokens.size.previousRingPx:0);
+        const editingPeer=authored&&!current.readingContext&&!stacked&&node.topic&&node.layerId===currentLayerId&&
+          node.renderId!==current.selectedNodeRenderId&&node.renderId!==hoveredRenderId;
+        const radius=Math.max(editingPeer?Math.max(visualTokens.size.previousRingPx,
+          visualTokens.size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1)):radiusFor(node),destination?visualTokens.size.previousRingPx:0);
         bodies.add({x:point.x-radius,y:point.y-radius,width:2*radius,height:2*radius});
       }
       runtime.viewportRecordCount=current.adapter?.authoredLayers&&perspective?viewportRecords:undefined;
@@ -351,6 +355,23 @@ export function LabelLayer(props:LabelLayerProps){
       };
       for(const edge of current.adapter?.semanticGeometry?.edges??projection?.edges??[]){
         addSegment(edge.endpointRenderIds[0],edge.endpointRenderIds[1]);
+      }
+      // TopicLinkField draws its own curves, outside the semantic edge list.
+      // Sample the same sixteen segments in world space before projection so
+      // perspective and animation use the geometry the user actually sees.
+      if(perspective)for(const node of projection?.nodes??[]){
+        const parent=node.topic?.parentRenderId;
+        if(!parent)continue;
+        const a=frames.get(parent),b=frames.get(node.renderId);
+        if(!a?.visible||!b?.visible||Math.min(a.opacity,b.opacity)*.78<.02)continue;
+        let previous=projectToCanvas(perspective,a.position,width,height);
+        for(let step=1;step<=16;step++){
+          const t=step/16,s=t*t*(3-2*t),ax=a.position,bx=b.position;
+          const point:Vec3=[ax[0]+(bx[0]-ax[0])*(.75*t+.25*s),ax[1]+(bx[1]-ax[1])*s,ax[2]+(bx[2]-ax[2])*t];
+          const next=projectToCanvas(perspective,point,width,height);
+          if(previous&&next&&Math.abs(previous.ndcZ)<=1&&Math.abs(next.ndcZ)<=1)lines.add(previous,next);
+          previous=next;
+        }
       }
       const steps=new Map<string,{x:number;y:number}[]>();
       for(const link of [...runtime.readingLinks,...runtime.readingTrail]){
@@ -548,11 +569,46 @@ export function LabelLayer(props:LabelLayerProps){
       const focusingRoute=hoveredRenderId&&reading?.targetRenderIds.has(hoveredRenderId);
       table.clear();
       const placedKeys=new Set<string>();
+      // Give every ordinary editing title its compact-first space before
+      // relocating crossed labels. A relocation may use only unreserved
+      // space, so an early large box cannot hide a later title.
+      const reservations=new Map<string,NonNullable<ReturnType<typeof reserveEditingTopicTitle>>>();
+      const budgetMode=!!(authored&&!current.readingContext&&!stacked&&candidates.length&&candidates.every(c=>c.editingTopic&&!current.pairs?.nodes.get(c.key)));
+      if(budgetMode){
+        const baseSpace={...space,lines:new LabelLineIndex(height),foreground:undefined};
+        const baseMarkers=new LabelCollisionIndex(0);
+        const nextBudget=new Map<string,{rect:NonNullable<ReturnType<typeof reserveEditingTopicTitle>>;anchorX:number;anchorY:number;label:string;entityId?:string;layerId:string}>();
+        for(const candidate of candidates){
+          const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
+          if(baseMarkers.collides(anchor)||!candidate.topicSizes?.length)continue;
+          const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0),ink=candidate.fullWidth-extra;
+          const sizes=candidate.topicSizes.filter(size=>size.rows<=3&&(size.rows!==3||ink>=3*1.75*candidate.fontSize));
+          if(!sizes.length)continue;
+          const previous=candidate.previousTopic,active=candidate.selected||candidate.hovered,budget=budgetRef.current.get(candidate.key);
+          const pinned=active&&previous?.visible&&previous.entityId===candidate.node.entityId&&previous.layerId===candidate.node.layerId&&
+            Math.abs(previous.anchorX-candidate.anchorX)<.5&&Math.abs(previous.anchorY-candidate.anchorY)<.5?previous:
+            budget&&!budget.rect.truncated&&budget.label===candidate.record.label&&budget.entityId===candidate.node.entityId&&
+            budget.layerId===candidate.node.layerId&&Math.abs(budget.anchorX-candidate.anchorX)<.5&&
+            Math.abs(budget.anchorY-candidate.anchorY)<.5?budget.rect.rect:undefined;
+          const near={pinned,stacked,searchRows:true,anchorX:candidate.anchorX,anchorY:candidate.anchorY,
+            width:candidate.width,height:candidate.height,preferred:candidate.outward??candidate.node.labelPlacement,
+            important:true,active:active||!!overview,gap:markerLabelGap(candidate.radius)};
+          let placed=reserveEditingTopicTitle(near,baseSpace,sizes);
+          if(candidate.relaxedVertical&&placed)placed=relaxEditingTopicTitle(near,baseSpace,sizes,placed,candidate.relaxedVertical);
+          if(!placed)continue;
+          reservations.set(candidate.key,placed);occupied.add(placed.rect);baseMarkers.add(anchor);
+          nextBudget.set(candidate.key,{rect:placed,anchorX:candidate.anchorX,anchorY:candidate.anchorY,label:candidate.record.label,
+            entityId:candidate.node.entityId,layerId:candidate.node.layerId});
+        }
+        budgetRef.current=nextBudget;
+      }else budgetRef.current.clear();
       // Measure title density per plane in CSS pixels. Foreground titles always
       // get a placement attempt and only successful placements use space. The
       // remaining width admits landmarks without filling every distant plane.
       const remaining=pyramid?new Map<string,number>():undefined;
       for(const candidate of candidates){
+        const reservation=reservations.get(candidate.key);
+        if(reservation)occupied.remove(reservation.rect);
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
         const layer=candidate.node.layerId;
@@ -563,7 +619,8 @@ export function LabelLayer(props:LabelLayerProps){
         const previousTopic=candidate.previousTopic;
         const stableTopic=previousTopic?.visible&&!previousTopic.titleTruncated&&previousTopic.entityId===candidate.node.entityId&&
           previousTopic.layerId===layer&&Math.abs(previousTopic.anchorX-candidate.anchorX)<.5&&
-          Math.abs(previousTopic.anchorY-candidate.anchorY)<.5?previousTopic:undefined;
+          Math.abs(previousTopic.anchorY-candidate.anchorY)<.5&&(candidate.selected||
+          !lines.crosses(previousTopic)&&!foreground?.crosses(previousTopic))?previousTopic:undefined;
         const pinned=held&&held.renderId===candidate.key&&held.entityId===candidate.node.entityId&&held.layerId===layer
           ?draggedTitleRect(held,candidate)
           :candidate.hovered&&!candidate.selected&&lastHover?.visible&&
@@ -575,10 +632,10 @@ export function LabelLayer(props:LabelLayerProps){
           gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
-        const blocked=sparse||markers.collides(anchor);
+        const blocked=sparse||markers.collides(anchor)||budgetMode&&!reservation;
         let strip=current.pairs?.nodes.get(candidate.key);
         const sizes=candidate.topicSizes;
-        const near={...placement,important:true,searchRows:!strip};
+        const near={...placement,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
         const belowSizes=()=>{
           if(!strip||!sizes||candidate.detail)return [];
           const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
@@ -598,10 +655,15 @@ export function LabelLayer(props:LabelLayerProps){
             topicPlacement=retained;strip={...strip,placement:'below'};
           }
         }
+        if(!blocked&&reservation&&!space.lines.crosses(reservation.rect)&&!space.foreground?.crosses(reservation.rect))topicPlacement=reservation;
         topicPlacement??=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
         if(candidate.editingTopic&&candidate.relaxedVertical&&!strip&&sizes&&topicPlacement){
           topicPlacement=relaxEditingTopicTitle(near,space,sizes,topicPlacement,candidate.relaxedVertical);
         }
+        const retainedPin=pinned&&topicPlacement?.rect.x===pinned.x&&topicPlacement.rect.y===pinned.y&&
+          topicPlacement.rect.width===pinned.width&&topicPlacement.rect.height===pinned.height;
+        if(reservation&&!retainedPin&&(!topicPlacement||space.lines.crosses(topicPlacement.rect)||space.foreground?.crosses(topicPlacement.rect)||
+          topicPlacement.truncated&&!reservation.truncated))topicPlacement=reservation;
         // Keep a truncated title under the pointer until hover ends.
         const keepHoveredAbbreviation=candidate.hovered&&!candidate.selected&&pinned===lastHover&&
           !!lastHover?.titleTruncated&&!!topicPlacement?.truncated;

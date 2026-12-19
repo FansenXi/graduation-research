@@ -35,4 +35,14 @@ export class LabelCollisionIndex {
       if(cell)cell.push(rect);else this.cells.set(key,[rect]);
     }
   }
+  remove(rect:LabelRect):void{
+    const b=this.bounds(rect);
+    for(let y=b.top;y<=b.bottom;y++)for(let x=b.left;x<=b.right;x++){
+      const key=`${x},${y}`,cell=this.cells.get(key);
+      if(!cell)continue;
+      const index=cell.indexOf(rect);
+      if(index>=0)cell.splice(index,1);
+      if(!cell.length)this.cells.delete(key);
+    }
+  }
 }
