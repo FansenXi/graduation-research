@@ -7,7 +7,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/apps/web-react/src/s
   export * from './label-placement.ts';
   export * from './label-collision.ts';
 `},bundle:true,write:false,format:'esm',platform:'node'});
-const {placeHint,topicTitleSizes,placeEditingTopicTitle,LabelCollisionIndex,LabelLineIndex,controlRects,labelOverlaps}=
+const {placeHint,topicTitleSizes,placeEditingTopicTitle,relaxEditingTopicTitle,LabelCollisionIndex,LabelLineIndex,controlRects,labelOverlaps}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 const anchor={x:100,y:80,width:70,height:22};
@@ -100,4 +100,53 @@ test('a previously visible complete title keeps its position until space is occu
   const moved=placeEditingTopicTitle(options,s,shapes[0],shapes);
   assert.ok(!moved||!labelOverlaps(moved.rect,{x:pinned.x+8,y:pinned.y+8,width:6,height:6},1));
   assert.ok(!moved||moved.rect.x!==pinned.x||moved.rect.y!==pinned.y);
+});
+
+
+test('a clear edge topic uses a nearby wider box and keeps its previous hit area',()=>{
+  const s={width:878,height:500,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(500)};
+  const label={anchorX:754,anchorY:200,gap:19,preferred:'right',important:true,active:false,width:96,height:55};
+  const sizes=[{width:96,height:55,rows:3,truncated:false},{width:207,height:21,rows:1,truncated:false}];
+  s.bodies.add({x:739,y:185,width:30,height:30});
+  const original=placeEditingTopicTitle(label,s,sizes[0],sizes);
+  assert.equal(original.rows,3);
+  const relaxed=relaxEditingTopicTitle(label,s,sizes,original,'above');
+  assert.equal(relaxed.rows,1);
+  assert.ok(relaxed.rect.y+relaxed.rect.height<=label.anchorY-label.gap+1);
+  assert.ok(!s.occupied.collides(relaxed.rect)&&!s.bodies.collides(relaxed.rect));
+  const pinned={...label,pinned:relaxed.rect};
+  const retained=placeEditingTopicTitle(pinned,s,sizes[0],sizes);
+  assert.deepEqual(relaxEditingTopicTitle(pinned,s,sizes,retained,'above').rect,relaxed.rect);
+  // A neighbouring marker in the extra clearance makes the wider box
+  // unavailable; the earlier complete title remains instead.
+  s.bodies.add({x:relaxed.rect.x-10,y:relaxed.rect.y+5,width:3,height:3});
+  assert.deepEqual(relaxEditingTopicTitle(label,s,sizes,original,'above'),original);
+});
+
+test('the relaxed candidate avoids an indexed branch and a neighbouring title',()=>{
+  const s={width:878,height:500,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(500)};
+  const label={anchorX:754,anchorY:200,gap:19,preferred:'right',important:true,active:false,width:96,height:55};
+  const sizes=[{width:96,height:55,rows:3,truncated:false},{width:207,height:21,rows:1,truncated:false}];
+  s.bodies.add({x:739,y:185,width:30,height:30});
+  const original=placeEditingTopicTitle(label,s,sizes[0],sizes);
+  const relaxed=relaxEditingTopicTitle(label,s,sizes,original,'above');
+  s.lines.add({x:relaxed.rect.x,y:relaxed.rect.y+10},{x:relaxed.rect.x+relaxed.rect.width,y:relaxed.rect.y+10});
+  const result=relaxEditingTopicTitle(label,s,sizes,original,'above');
+  assert.ok(result===original||!s.lines.crosses(result.rect));
+  s.occupied.add({x:relaxed.rect.x,y:relaxed.rect.y,width:relaxed.rect.width,height:relaxed.rect.height});
+  const next=relaxEditingTopicTitle(label,s,sizes,original,'above');
+  assert.ok(next===original||!s.occupied.collides(next.rect));
+});
+
+test('a clear topic near the left edge can expand below its marker',()=>{
+  const s={width:878,height:500,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(500)};
+  const label={anchorX:124,anchorY:200,gap:19,preferred:'left',important:true,active:false,width:96,height:55};
+  const sizes=[{width:96,height:55,rows:3,truncated:false},{width:207,height:21,rows:1,truncated:false}];
+  s.bodies.add({x:109,y:185,width:30,height:30});
+  const original=placeEditingTopicTitle(label,s,sizes[0],sizes);
+  assert.equal(original.rows,3);
+  const relaxed=relaxEditingTopicTitle(label,s,sizes,original,'below');
+  assert.equal(relaxed.rows,1);
+  assert.ok(relaxed.rect.y>=label.anchorY+label.gap-1);
+  assert.ok(relaxed.rect.x>=8&&!s.bodies.collides(relaxed.rect));
 });

@@ -182,6 +182,36 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
   }
 }
 
+/** In free space, let a three-line title use a wider one- or two-line box.
+ * Keep the candidate next to its marker and leave one text row of clearance
+ * for neighbouring markers and titles. An existing hit box stays fixed. */
+export function relaxEditingTopicTitle(label:LabelPlacement,space:LabelSpace,sizes:readonly TopicTitleSize[],
+  current:NonNullable<ReturnType<typeof placeEditingTopicTitle>>,vertical:'above'|'below'='above'){
+  if(label.pinned||current.truncated||current.rows<3)return current;
+  const clearance=Math.ceil(current.rect.height/current.rows);
+  for(const size of sizes){
+    if(size.truncated||size.rows>2||size.width<=current.rect.width)continue;
+    const rect=findTitleBox({...label,width:size.width,height:size.height,preferred:vertical,important:false,active:false,searchRows:false,flexible:false},space);
+    if(!rect)continue;
+    const dx=Math.max(rect.x-label.anchorX,0,label.anchorX-(rect.x+rect.width));
+    const dy=Math.max(rect.y-label.anchorY,0,label.anchorY-(rect.y+rect.height));
+    if(Math.hypot(dx,dy)>label.gap+2||space.lines.crosses(rect)||space.foreground?.crosses(rect))continue;
+    let halo:LabelRect;
+    if(rect.y+rect.height<=label.anchorY){
+      halo={x:rect.x-clearance,y:rect.y-clearance,width:rect.width+2*clearance,height:rect.height+clearance};
+    }else if(rect.y>=label.anchorY){
+      halo={x:rect.x-clearance,y:rect.y,width:rect.width+2*clearance,height:rect.height+clearance};
+    }else if(rect.x+rect.width<=label.anchorX){
+      halo={x:rect.x-clearance,y:rect.y-clearance,width:rect.width+clearance,height:rect.height+2*clearance};
+    }else{
+      halo={x:rect.x,y:rect.y-clearance,width:rect.width+clearance,height:rect.height+2*clearance};
+    }
+    if(space.occupied.collides(halo)||space.bodies.collides(halo))continue;
+    return {rect,wrapped:size.rows>1,rows:size.rows,truncated:false};
+  }
+  return current;
+}
+
 /** Leave room for the hover ring before the pointer arrives. */
 export function markerLabelGap(radius:number){
   return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+4);

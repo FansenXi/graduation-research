@@ -12,7 +12,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
 import {markHeight,type KeyStrip,type RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
@@ -300,6 +300,7 @@ export function LabelLayer(props:LabelLayerProps){
         topicSizes?:TopicTitleSize[];
         fullWidth:number;
         outward?:'left'|'right';
+        relaxedVertical?:'above'|'below';
         detail?:string;
         titleWidth:number;
         titleHeight:number;
@@ -501,6 +502,7 @@ export function LabelLayer(props:LabelLayerProps){
         }
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,outward:side,
+          relaxedVertical:side&&parent?(anchorY>parent.y+fontSize?'below':'above'):undefined,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
           readingTarget,peer,editingTopic,previousTopic:editingTopic?table.get(key):undefined,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
           radius:radiusFor(node),topicSizes,fullWidth,...(showDetail&&{detail}),
@@ -597,6 +599,9 @@ export function LabelLayer(props:LabelLayerProps){
           }
         }
         topicPlacement??=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
+        if(candidate.editingTopic&&candidate.relaxedVertical&&!strip&&sizes&&topicPlacement){
+          topicPlacement=relaxEditingTopicTitle(near,space,sizes,topicPlacement,candidate.relaxedVertical);
+        }
         // Keep a truncated title under the pointer until hover ends.
         const keepHoveredAbbreviation=candidate.hovered&&!candidate.selected&&pinned===lastHover&&
           !!lastHover?.titleTruncated&&!!topicPlacement?.truncated;
