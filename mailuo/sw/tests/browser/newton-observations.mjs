@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {runReader,newtonCase as c} from './reader-journey.mjs';
+await runReader(async({page,button,point,press,down,step})=>{
+  const body=page.getByRole('region',{name:'记录内容'});
+  await point('gravity-select',c.gravity);
+  await press('gravity-details','详情','读取引力命题');
+  assert.match(await body.innerText(),/向心力指向椭圆焦点.*平方成反比/s);
+  await press('gravity-close','详情','收起');
+  await point('light-select',c.white);
+  await down('prism-select',c.prism);
+  await press('prism-details','详情','读取棱镜实验');
+  assert.match(await body.innerText(),/长形光像恢复为圆形/);
+  await press('prism-close','详情','收起');
+  await point('comet-select',c.comet);
+  await press('comet-details','详情','读取彗星预言');
+  assert.match(await body.innerText(),/轨道要素一致.*周期间隔的差异可能有物理原因/s);
+  await step('time',['button','查看全图时间'],async()=>{
+    await button('时间').click();const time=page.getByRole('region',{name:'时间顺序'});await time.getByLabel('时间范围').selectOption({label:'整张图'});
+    const dated=time.locator('.ob-group').filter({hasText:'按记录时间'});
+    const row=dated.locator('.ob-row').filter({hasText:c.sighting});
+    await row.waitFor();assert.match(await row.innerText(),/1758-12-25/);await row.scrollIntoViewIfNeeded();
+    const unknown=time.locator('.ob-group').filter({hasText:'日期未录'});
+    assert.equal(await unknown.locator('.ob-row').filter({hasText:c.sighting}).count(),0);
+  });
+  await press('time-close','返回记录','返回彗星');
+  await press('comet-close','详情','收起');
+  await down('sighting-select',c.sighting);
+  await press('sighting-details','详情','读取回归观测');
+  assert.match(await body.innerText(),/1758 年 12 月 25 日/);
+});

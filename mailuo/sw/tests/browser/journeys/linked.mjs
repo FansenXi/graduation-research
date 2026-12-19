@@ -187,7 +187,9 @@ export async function run(context){
     await page.mouse.move(7,105);
     await page.locator('.spatial-label[data-hovered="true"]:visible').waitFor({state:'hidden'});
     const focused=destination(letter).and(page.locator(':focus'));
-    for(let i=0;i<50&&!await focused.isVisible();i++)await page.keyboard.press('Tab');
+    let tabs=0;
+    for(;tabs<50&&!await focused.isVisible();tabs++)await page.keyboard.press('Tab');
+    console.log('到来信的 Tab 次数',tabs);
     assert.ok(await focused.isVisible(),'键盘未能到达哈雷的来信');
     await preview(letter);
   });
