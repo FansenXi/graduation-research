@@ -23,7 +23,9 @@ await runReader(async({page,button,step,point,press,down,frames})=>{
   }
 
   await point('comet',comet);
-  assert.equal(await button('详情').getAttribute('aria-expanded'),'true','首次点标题即应读到内容');
+  assert.equal(await button('详情').getAttribute('aria-expanded'),'false','首次点标题应保留收起的详情栏');
+  await press('open-comet','读正文','打开所选记录的正文');
+  assert.equal(await button('详情').getAttribute('aria-expanded'),'true');
   await reading('comet',comet);
   await down('sighting',sighting);
   await reading('sighting',sighting);
@@ -56,7 +58,7 @@ await runReader(async({page,button,step,point,press,down,frames})=>{
 
   await point('intro-halley',halley);
   await reading('intro-halley',halley,intro);
-  await point('printing-halley',halley+' · '+printing);
+  await step('printing-halley',['click','在写作与付印中查看哈雷'],()=>route(printing,halley).click());
   await reading('printing-halley',halley,printing);
   assert.notEqual(frames['printing-halley'].subject,frames['intro-halley'].subject);
   await point('letter',errata);
@@ -68,6 +70,7 @@ await runReader(async({page,button,step,point,press,down,frames})=>{
   await reading('october',errata,october);
   await point('corrections',corrections);
   await reading('corrections',corrections,october);
+  await press('all-paget','全图','在手稿视图显示全部材料');
   await point('paget',paget);
   await reading('paget',paget,october);
 

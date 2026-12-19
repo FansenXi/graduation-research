@@ -19,7 +19,7 @@ try{
  const label=page.locator('.spatial-label:visible').filter({hasText:'克虏伯公司'}).first();await label.waitFor();
  const box=await label.boundingBox();await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
  await page.waitForTimeout(700);await page.screenshot({path:join(output,'selected.png')});
- const action=page.getByRole('button',{name:process.env.EXPECT_BODY==='1'?'查看详情':'读正文',exact:true});
+ const action=page.getByRole('button',{name:'查看详情',exact:true});
  await action.waitFor();await action.click();await page.waitForTimeout(400);await page.screenshot({path:join(output,'opened.png')});
  assert.match(await page.locator('#properties-dock').innerText(),/克虏伯公司/);
  assert.deepEqual(errors,[]);console.log('PASS empty record action and details');
