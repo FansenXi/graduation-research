@@ -62,3 +62,7 @@
 .writing-paragraphs h3 {font-size:12px;color:var(--ml-text-muted);margin:0 0 4px}
 .writing-paragraphs button {display:-webkit-box;width:100%;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;
   -webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:5px 8px;line-height:1.6;margin:3px 0}
+
+@media(max-width:800px){
+  .writing-dialog[data-note-only=true] .writing-sheet {order:-1;border-top:0;border-bottom:1px solid var(--ml-line-strong)}
+}

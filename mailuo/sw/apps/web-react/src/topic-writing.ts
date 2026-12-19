@@ -9,7 +9,7 @@ export interface SourcePage {sourceId:string;versionId:string;pageId:string}
 export interface WritingSession {
   scope:string;revision:number;viewId:string;
   record?:RecordEntity;summary?:string;parentId?:string;title?:string;linked?:ReadonlySet<string>;
-  initial?:SourcePage;selection?:CitationLocator;layerId?:string;
+  initial?:SourcePage;selection?:CitationLocator;layerId?:string;noteOnly?:boolean;
 }
 export type WritingEdit={created?:{recordId:string;nodeId:string;parentId:string|null;viewId:string;quoteCount:number};operations:unknown[]};
 

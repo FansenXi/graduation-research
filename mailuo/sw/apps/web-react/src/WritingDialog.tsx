@@ -85,7 +85,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const dialog=useRef<HTMLDialogElement>(null),editor=useRef<HTMLTextAreaElement>(null);
   const frame=useFloatingFrame(dialog,floating,slot,()=>onPlace('docked'),'editor',count,item.frame,onFrame);
   const composing=useRef(false),pending=useRef<WritingEdit|undefined>(undefined);
-  const {record,selection}=session;
+  const {record,selection,noteOnly}=session;
   const savedNote=typeof record?.mailuoNote==='string'?record.mailuoNote:'';
   const [note,setNote]=useState(savedNote);
   const [creating,setCreating]=useState(!record);
@@ -98,8 +98,8 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const [confirm,setConfirm]=useState<'close'|'switch'|undefined>(),[error,setError]=useState('');
   const [selectedNote,setSelectedNote]=useState(false);
   const hasText=useMemo(()=>[...snapshot.sourceVersions.values()].some(v=>v.pages?.some(p=>p.text?.trim())),[snapshot.sourceVersions]);
-  const [browse,setBrowse]=useState(()=>!record||[...snapshot.sourceVersions.values()].some(v=>
-    session.linked?.has(v.sourceId)&&v.pages?.some(p=>p.text?.trim())));
+  const [browse,setBrowse]=useState(()=>!noteOnly&&(!record||[...snapshot.sourceVersions.values()].some(v=>
+    session.linked?.has(v.sourceId)&&v.pages?.some(p=>p.text?.trim()))));
   const [visited,setVisited]=useState(browse);
   const showMaterial=hasText||!!session.linked?.size||!!session.summary;
   const previous=useMemo(()=>!record||creating?[]:[...snapshot.citations.values()].filter(c=>
@@ -200,7 +200,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     creating&&!canCreate?'请回到原视图并恢复上级主题后再创建。':error;
   const shelf={snapshot,sourceTitle,onReveal:locate,disabled:locked};
   return <dialog ref={dialog} role={pinned?'region':'dialog'} aria-label={pinned?'锁定编辑 · '+session.title:'主题写作'}
-    data-placement={item.placement} data-material={material} data-fields={detail} hidden={!visible}
+    data-placement={item.placement} data-material={material} data-fields={detail} data-note-only={!!noteOnly} hidden={!visible}
     onPointerDownCapture={floating?onRaise:undefined} onFocusCapture={floating?onRaise:undefined}
     style={floating?{zIndex:level}:undefined} className="writing-dialog"  data-sources={showMaterial} data-reading={hasText&&browse}
     onCancel={event=>{event.preventDefault();close();}}
@@ -232,12 +232,12 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
         onClick={()=>setMaterial(false)}>待保存引文 · {basket.length}</button>}
       {record&&(!pinned||material)&&hasText&&browse&&(session.summary||!!session.linked?.size)&&<button className="zoom-chip" type="button"
         onClick={()=>setBrowse(false)}>主题资料</button>}
-      {record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
+      {!noteOnly&&record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
         <button type="button" hidden={pinned&&!creating} disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
         <button type="button" disabled={locked||!canCreate} aria-pressed={creating} aria-label="提炼子主题" title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
           {selectedNote&&!creating?'从选段提炼子主题':'提炼子主题'}</button>
       </div>}
-      {!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')} title="固定窗口">浮窗写作</button>}
+      {!noteOnly&&!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')} title="固定窗口">浮窗写作</button>}
       {!pinned&&<button type="button" className="zoom-chip" disabled={locked} onClick={close}>关闭</button>}
     </header>
     <div className="writing-layout" inert={!!confirm}>
@@ -247,7 +247,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
             disabled={locked} onTake={take} reveal={reveal} sourceTitle={sourceTitle}/>
         </div>}
         {!browse&&<TopicMaterial session={session} snapshot={snapshot} sourceTitle={sourceTitle}
-          open={hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>}
+          open={!noteOnly&&hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>}
       </div>}
       <section className="writing-sheet" aria-label="写作区">
         {detail&&<fieldset disabled={locked} className="pinned-fields">{properties!(fields,changeField,prefix)}</fieldset>}
@@ -274,7 +274,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
         <textarea ref={editor} id={prefix+"-topic-writing-note"} value={note} hidden={detail} readOnly={locked}
           onSelect={event=>setSelectedNote(event.currentTarget.selectionEnd>event.currentTarget.selectionStart)}
           placeholder="写下你的观察、判断和疑问…" onChange={event=>{setNote(event.target.value);setSaved(false);setError('');}}/>
-        {!detail&&!!allQuotes.length&&<div className="writing-shelf">
+        {!noteOnly&&!detail&&!!allQuotes.length&&<div className="writing-shelf">
           {!!basket.length&&<><h3>待保存引文 · {basket.length}</h3><Shelf {...shelf} items={basket} onRemove={remove}/></>}
           {!!previous.length&&<details open={!basket.length}><summary>已存引文 · {previous.length}</summary><Shelf {...shelf} items={previous}/></details>}
         </div>}

@@ -93,3 +93,5 @@
 .record-heading .record-pin[aria-pressed=true] {color:var(--ml-accent);background:var(--ml-accent-bg)}
 .record-identity .record-heading .record-excerpt {flex:1;min-width:0}
 .record-identity .record-heading:has(.record-pin) {gap:5px}
+
+.record-reading .record-write { align-self:flex-start; margin-top:2px; }

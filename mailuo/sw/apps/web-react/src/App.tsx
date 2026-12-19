@@ -4576,8 +4576,9 @@ function App(){
   const canReturn=showLayerReturn&&canTravelLayer(previewReading?'reading-selection':undefined);
   const previewTools=singleReader&&!!authoredConfig&&!!readingSelectedDisplay&&layerWorkspaceMode==='preview'&&canTravelLayer();
   const canExitTemporary=layerWorkspaceMode==='edit'&&!restoreWriting&&!savingRelation&&canTravelLayer('relation');
-  const layerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||
+  const writerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
+  const layerToolsDisabled=writerToolsDisabled||layerWorkspaceMode==='preview';
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
   const explicitRecordLayer=recordLayerId?authoredConfig?.layers.find(layer=>layer.id===recordLayerId):undefined;
   const canRefreshSession=!editors.windows.length&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&
@@ -4816,8 +4817,9 @@ function App(){
     displayReveal.current=revealMode?{renderId,scope:viewScopeId,mode:revealMode,group,
       focusCanvas:revealMode==='explore'||empty&&!types.length}:undefined;
   }
-  const writingBlocked=layerToolsDisabled||historyDraftBlocked||historyPending||!!livePending||!!pendingDraftAction||
+  const noteWritingBlocked=writerToolsDisabled||historyDraftBlocked||historyPending||!!livePending||!!pendingDraftAction||
     !!externalRevision||!!hasBatchPositionDraft||!!savingCitation||!!spatialProjectionPending||canvasCreateMode||canvasMoveMode;
+  const writingBlocked=noteWritingBlocked||layerWorkspaceMode==='preview';
   function writingRecord(record:RecordEntity,title:string){
     const type=panelData?.recordTypes.get(record.typeId);
     const text=type?.fields.find(f=>f.dataType==='text'&&typeof record.fields[f.id]==='string');
@@ -4835,6 +4837,19 @@ function App(){
       const display=selectedNodeDisplay&&canvasSelection.length<=1?selectedNodeDisplay:undefined;
       editors.open({scope:viewScopeId,viewId:ws.view.id,revision,...writingRecord(record,title),
         parentId:display?.nodeDisplayId,layerId:display?.layerId},pin);
+    },
+  }:undefined;
+  const readerWrite=ws&&viewScopeId&&workspaceCitations?.evidence&&!projectReadOnly?{
+    disabled:layerWorkspaceMode==='preview'?!!noteWritingBlocked||editors.windows.some(item=>item.session.record?.id===selectedRecord?.id):!!writingBlocked,
+    open(){
+      if(!selectedRecord||!ws||!viewScopeId)return;
+      if(layerWorkspaceMode!=='preview'){writer?.open(selectedRecord,readingTitle||'未命名记录');return;}
+      if(noteWritingBlocked||writingWorkspace.current||editors.windows.some(item=>item.session.record?.id===selectedRecord.id)||
+        selectedRecord.id!==selectedRecordRef.current)return;
+      const display=readingSelectedDisplay;
+      if(!display||display.entityId!==selectedRecord.id)return;
+      editors.open({scope:viewScopeId,viewId:ws.view.id,revision,...writingRecord(selectedRecord,readingTitle||'未命名记录'),
+        parentId:display.id,layerId:display.layerId,noteOnly:true});
     },
   }:undefined;
   const extract=ws&&viewScopeId&&writer&&(authoredConfig?.layers.length||empty&&!Object.hasOwn(ws.view,AUTHORED_DISPLAY_KEY))?{
@@ -4864,9 +4879,15 @@ function App(){
     }
   }
   async function saveWriting(item:WritingWindow,writing:WritingSession,edit:WritingEdit,fields:Record<string,string>){
-    if(!ws||writingBlocked||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current)
+    if(!ws||(writing.noteOnly?noteWritingBlocked:writingBlocked)||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current)
       throw Error('当前编辑尚未完成，请稍后再保存。');
     const {record}=writing;
+    if(writing.noteOnly){
+      const op=edit.operations[0] as {type?:unknown;expectedRevision?:unknown;value?:RecordEntity}|undefined;
+      if(layerWorkspaceMode!=='preview'||!record||edit.created||Object.keys(fields).length||edit.operations.length!==1||
+        op?.type!=='record.upsert'||op.expectedRevision!==(record.revision??0)||typeof op.value?.mailuoNote!=='string'||
+        !sameValue(op.value,{...record,mailuoNote:op.value.mailuoNote}))throw Error('当前阅读仅可保存主题笔记。');
+    }
     if(record&&Object.keys(fields).length){
       const type=panelData?.recordTypes.get(record.typeId);
       if(!type||Object.keys(fields).some(key=>!type.fields.some(f=>f.id===key)))throw Error('记录类型已变化，请核对属性。');
@@ -4926,7 +4947,7 @@ function App(){
     const type=pinned&&writing.record&&panelData?.recordTypes.get(writing.record.typeId);
     const canCreate=!pinned||writing.scope===viewScopeId&&!!authoredConfig?.nodeDisplays.some(node=>
       node.id===writing.parentId&&node.entityId===writing.record?.id&&node.layerId===writing.layerId);
-    return <WritingDialog key={item.id} item={item} slot={editors.floating.indexOf(item)} count={editors.floating.length} session={writing} stale={stale} blocked={!!writingBlocked} canCreate={canCreate}
+    return <WritingDialog key={item.id} item={item} slot={editors.floating.indexOf(item)} count={editors.floating.length} session={writing} stale={stale} blocked={!!(writing.noteOnly?noteWritingBlocked:writingBlocked)} canCreate={canCreate}
       visible={item.placement==='modal'||item.placement==='floating'||item===visibleDock}
       level={item.id===editors.stack.at(-1)?38:Math.min(37,22+editors.stack.indexOf(item.id))}
       onRaise={()=>editors.raise(item.id)} onPlace={where=>editors.place(item.id,where)} onFrame={frame=>editors.patch(item.id,{frame})}
@@ -5800,7 +5821,7 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading writer={writer} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading writer={writer} onWrite={readerWrite} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}

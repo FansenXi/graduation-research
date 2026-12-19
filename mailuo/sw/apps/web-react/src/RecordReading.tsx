@@ -56,13 +56,14 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,expanded,onExpand}:{
+export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,onWrite,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;writer?:Writer;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
   expanded?:boolean;onExpand?:(open:boolean)=>void;
   navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
+  onWrite?:{disabled:boolean;open:()=>void};
 }){
   const reader=useRef<HTMLElement>(null);
   const identity=JSON.stringify([record.id,displayId]);
@@ -109,6 +110,8 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
       <h3>主题笔记</h3>
       <Excerpt as="p" lines={5} label="笔记" value={record.mailuoNote}/>
     </div>}
+    {onWrite&&<button type="button" className="record-edit record-write" disabled={onWrite.disabled} onClick={onWrite.open}>
+      {typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
     {tools}
     {navigation}
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
@@ -178,10 +181,10 @@ export function RecordSources({record,type,snapshot,citations,citationActions,wr
     })}</ul>;
   }
   return <>
-    {(!!entries.length||canRead||writer)&&<div className={editing?'record-source-editor':'record-reading__field'}>
+    {(!!entries.length||canRead||editing&&writer)&&<div className={editing?'record-source-editor':'record-reading__field'}>
       <div className="record-heading">{!!entries.length&&<h3>{editing?'引文':'来源'}</h3>}
         {editing&&writer&&<PinRecord {...{writer,record,title}}/>}
-        {writer&&<button type="button" className="record-edit" disabled={writer.disabled}
+        {editing&&writer&&<button type="button" className="record-edit" disabled={writer.disabled}
           onClick={()=>writer.open(record,title)}>{typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
         {canRead&&<RecordSourceAction recordId={record.id} title={title} snapshot={citations}
           linked={linked} sourceTitle={sourceName} actions={citationActions}/>}
