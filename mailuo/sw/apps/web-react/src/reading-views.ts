@@ -89,3 +89,14 @@ function byCoverage(a:ReadingLocation,b:ReadingLocation){
 export function otherLocations(views:readonly ReadingView[],currentId:string){
   return views.flatMap(view=>view.id===currentId?[]:view.locations).sort(byCoverage);
 }
+
+/** otherLocations ranks occurrences by coverage. Show the best occurrence
+ * in each view, leaving only repeated appearances behind the disclosure. */
+export function groupReadingLocations(locations:readonly ReadingLocation[]){
+  const shown=new Set<string>(),primary:ReadingLocation[]=[],others:ReadingLocation[]=[];
+  for(const item of locations){
+    if(shown.has(item.viewId))others.push(item);
+    else{shown.add(item.viewId);primary.push(item);}
+  }
+  return {primary,others};
+}

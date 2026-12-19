@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {settle} from '../authoring/files.mjs';
+
+export async function run({page,openProject,step,button}){
+  const record='《原理》1687 初版',book='《原理》从手稿到初版',network='从观测到出版';
+  const reader=page.getByRole('region',{name:'记录内容'});
+  const choices=reader.getByRole('group',{name:'其他视图中的同一记录'});
+  const location=(view,layer)=>button('在「'+view+'」中查看 · '+layer,choices);
+  const manuscript=location(book,'皇家学会决定印刷');
+  await openProject('newton',{read:true});
+  await step('从阅读工具栏找初版，直接看到成书和协作两种读法',async()=>{
+    await button('搜索').click();
+    await page.getByLabel('搜索知识对象').fill(record);
+    const first=page.getByRole('region',{name:'搜索结果'}).getByRole('button').first();
+    assert.ok((await first.innerText()).startsWith(record));
+    await first.click();
+    await reader.getByRole('heading',{name:record,exact:true}).waitFor();
+    await settle(page);
+    await manuscript.waitFor();
+    assert.ok(await location(network,'《原理》：写作与付印').isVisible());
+    assert.equal(await choices.getByRole('button').count(),2);
+  });
+  await step('展开后仍能找到同一读法中的另一处显示',async()=>{
+    const more=choices.locator('summary');await more.click();
+    await location(network,'开卷导览').waitFor();
+    await more.click();
+    assert.equal(await choices.getByRole('button').count(),2);
+  });
+  await step('从成书读法打开皇家学会决定印刷，核对初版和来路',async()=>{
+    await manuscript.click();
+    const view=page.getByRole('combobox',{name:'当前视图'});
+    await page.locator('.canvas-status-layer strong').filter({hasText:'皇家学会决定印刷'}).waitFor();
+    await settle(page);
+    assert.equal(await view.getAttribute('title'),book);
+    await reader.getByRole('heading',{name:record,exact:true}).waitFor();
+    await button('返回上一视点').or(button('沿来路返回')).first().click();
+    await page.locator('.canvas-status-layer strong').filter({hasText:'著作、书信与手稿'}).waitFor();
+    await manuscript.waitFor();
+    assert.equal(await view.getAttribute('title'),'三项发现 · 分类阅读');
+  });
+}

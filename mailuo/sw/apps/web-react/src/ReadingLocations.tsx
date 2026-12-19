@@ -1,10 +1,10 @@
-import type {ReadingLocation} from './reading-views';
+import {groupReadingLocations,type ReadingLocation} from './reading-views';
 
 export function ReadingLocations({locations,onTravel}:{
   locations:readonly ReadingLocation[];onTravel:(location:ReadingLocation)=>void;
 }){
   if(!locations.length)return null;
-  const [first,...others]=locations;
+  const {primary,others}=groupReadingLocations(locations);
   const link=(item:ReadingLocation)=><button type="button" key={JSON.stringify([item.viewId,item.node.id])}
     aria-label={`在「${item.viewLabel}」中查看 · ${item.layerLabel}`} onClick={()=>onTravel(item)}>
     <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -13,7 +13,7 @@ export function ReadingLocations({locations,onTravel}:{
     <span>{item.viewLabel}<small>{item.layerLabel}</small></span><span aria-hidden="true">→</span>
   </button>;
   return <div className="reading-locations" role="group" aria-label="其他视图中的同一记录">
-    {link(first)}
+    {primary.map(link)}
     {!!others.length&&<details><summary>其他位置 · {others.length}</summary>{others.map(link)}</details>}
   </div>;
 }

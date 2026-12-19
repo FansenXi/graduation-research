@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 import {decodeProject} from '../../dist/project-files/src/index.js';
 
 const result=await build({entryPoints:['apps/web-react/src/reading-views.ts'],platform:'node',format:'esm',bundle:true,write:false});
-const {readingViews,otherLocations,readingLayerLabel}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+const {readingViews,otherLocations,groupReadingLocations,readingLayerLabel}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 const input=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
 const {workspace,manifest}=await decodeProject(await readFile(input));
 const keyed=items=>new Map(items.map(item=>[item.id,item]));
@@ -77,4 +77,18 @@ test('history and cross-view links share authored occurrence order even after ra
   for(const {node,layerLabel} of v.locations)assert.equal(readingLayerLabel(view,node.layerId,node.id),layerLabel);
   assert.equal(readingLayerLabel(view,'layer:overview',original.id),'书信 · 同名第 1 个');
   assert.equal(readingLayerLabel(view,'layer:principia','unknown'),'书信 · 同名第 2 个');
+});
+
+test('every view supplies one direct destination; disclosure is only for repeated occurrences',()=>{
+  const input=['n','n','p','n','h','p'].map((viewId,i)=>({viewId,viewLabel:'同名读法',node:{id:String(i)}}));
+  const {primary,others}=groupReadingLocations(input);
+  assert.deepEqual(primary,[input[0],input[2],input[4]]);
+  assert.deepEqual(others,[input[1],input[3],input[5]]);
+  const locations=otherLocations(readingViews(workspace.views,graph,'r:principia'),manifest.defaultViewId);
+  const edition=groupReadingLocations(locations);
+  assert.equal(edition.primary.length,2);
+  assert.equal(edition.primary[0].viewId,'view:network');
+  assert.equal(edition.primary[1].viewId,'view:principia-reading');
+  assert.equal(edition.others.length,1);
+  assert.equal(edition.others[0].viewId,'view:network');
 });
