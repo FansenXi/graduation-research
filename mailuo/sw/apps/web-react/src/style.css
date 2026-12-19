@@ -907,7 +907,13 @@ button.primary:only-child,
   font-size:12px;
   color:var(--ml-text-muted);
 }
-.source-version-pages button.source-page-extract { margin-top:6px; }
+.source-version-pages .source-page-heading {
+  position:sticky;
+  top:0;
+  padding:5px 0;
+  background:var(--ml-panel-raised);
+  z-index:1;
+}
 .source-version-editor {
   display:flex;
   flex-direction:column;

@@ -25,13 +25,13 @@ function VersionPages({version,title,extract,initiallyExpanded}:{version:SourceV
         <select data-inspector-navigation aria-label={title+'的页面'} value={page.pageId} onChange={event=>setSelected(event.target.value)}>
           {pages.map((item,i)=><option key={item.pageId} value={item.pageId}>{pageLabel(item.pageId,item.label,i)}</option>)}
         </select>}
-      <p ref={body} key={page.pageId} className="citation-page">{page.text||'此页未收录正文'}</p>
-      {extract&&page.text?.trim()&&<button type="button" className="primary source-page-extract" disabled={extract.disabled}
+      {extract&&page.text?.trim()&&<div className="source-page-heading"><button type="button" className="primary source-page-extract" disabled={extract.disabled}
         onMouseDown={event=>event.preventDefault()} onClick={()=>{
           const address={sourceId:version.sourceId,versionId:version.versionId,pageId:page.pageId};
           const selection=body.current&&selectedExcerpt(body.current,page.text!);
           extract.open(address,selection?.range?{...address,excerpt:selection.excerpt,range:{...selection.range}}:undefined);
-        }}>从原文提炼主题</button>}
+        }}>从原文提炼主题</button></div>}
+      <p ref={body} key={page.pageId} className="citation-page">{page.text||'此页未收录正文'}</p>
     </>}
   </details>;
 }
