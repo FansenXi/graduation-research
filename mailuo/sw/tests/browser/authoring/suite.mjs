@@ -40,7 +40,7 @@ for(const width of [1440,1024]){
 }
 add('newton','readfocusreturn','readfocusreturn',{width:1024});
 for(const width of [1440,1024]){
-  for(const name of ['shelftargets','shelfspace','menulayout','repeatquotes'])add('basics',name+width,name,{width});
+  for(const name of ['shelftargets','shelfspace','menulayout','repeatquotes','copy'])add('basics',name+width,name,{width});
 }
 add('basics','roleallocation');
 add('basics','editresume');

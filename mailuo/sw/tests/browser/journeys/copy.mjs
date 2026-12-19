@@ -43,7 +43,10 @@ export async function run({page,step,button,openProject,dir,width}){
   await step('取消切换，回到主界面核对状态',async()=>{
     await button('取消',guard).click();
     await button('关闭项目文件').click();
-    await expectText(page.getByRole('navigation',{name:'项目操作'}),/已请求副本 · 原文件未写回/,'顶栏未保留当前副本请求状态');
+    const status=page.locator('.project-unsaved-state');
+    await status.waitFor();
+    await expectText(status,/已请求副本 · 原文件未写回/,'顶栏未保留当前副本请求状态');
+    assert.ok(await status.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'顶栏截断了原文件状态');
   });
   await step('再次修改师生并打开项目菜单，检查旧副本状态',async()=>{
     await editTeaching(later);
