@@ -62,8 +62,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
     const elements=new Map<string,HTMLElement>(),measurements=new Map<string,{key?:number;text:string;width:number;height:number}>(),projected=new Vector3();
     const leaders=new Map<string,HTMLDivElement>();
     const captions=canvasButtonGroup(root,'button');
-    const marks=linkMarkLayer(root);
     const trace=captionTrace(root,()=>fieldRef.current?.pickGeometry()??[],screenPositions);
+    const marks=linkMarkLayer(root,trace.bindEnd);
     const captionButton=(renderId:string,persistent:boolean)=>{
       const button=document.createElement('button');
       button.type='button';button.tabIndex=-1;
@@ -190,7 +190,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         return [{key:pair.number,ends}];
       }),screenPositions.current,width,height,occupied);
       for(const ends of pairs.values())for(const mark of ends){obstacles.push(mark);occupied.add(mark);}
-      const shown=new Map<number,number>();
+      const shown=new Map<number,HTMLElement>();
       for(const item of pending)if(item.label.persistent){
         if(item.key&&!pairs.has(item.key))item.key=undefined;
         markCaption(item.element,item.key);
@@ -327,7 +327,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           trace.place(element,rect,endpoints.get(label.displayId)??[]);
         if(rect){
           if(element instanceof HTMLButtonElement)captions.visible(element,!!label.relationSelected);
-          if(item.key)shown.set(item.key,label.opacity);
+          if(item.key)shown.set(item.key,element);
           if(!placement&&!item.priority)occupied.add(rect);
           element.style.transform=`translate3d(${Math.round(rect.x)}px,${Math.round(rect.y)}px,0)`;
         }

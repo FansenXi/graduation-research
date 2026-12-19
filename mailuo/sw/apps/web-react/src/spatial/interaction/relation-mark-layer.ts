@@ -23,30 +23,34 @@ export function markCaption(element:HTMLElement,key:number|undefined){
 
 /** Reuse nodes across camera ticks. A missing caption clears both marks
  * even when the two record titles themselves remain on screen. */
-export function linkMarkLayer(root:HTMLElement){
-  const elements=new Map<number,HTMLElement[]>();
+export function linkMarkLayer(root:HTMLElement,bindEnd:(mark:HTMLElement,caption:HTMLButtonElement)=>void){
+  const elements=new Map<number,{caption:HTMLElement;ends:HTMLElement[]}>();
   return {
-    update(pairs:ReturnType<typeof placeLinkEnds>,shown:Map<number,number>){
-      for(const [key,ends] of elements)if(!shown.has(key)){
+    update(pairs:ReturnType<typeof placeLinkEnds>,shown:Map<number,HTMLElement>){
+      for(const [key,{ends}] of elements)if(!shown.has(key)){
         for(const el of ends)el.remove();
         elements.delete(key);
       }
-      for(const [key,opacity] of shown){
+      for(const [key,caption] of shown){
         const marks=pairs.get(key)!;
-        let ends=elements.get(key);
-        if(!ends){
-          ends=marks.map(()=>makeMark(key));
+        let group=elements.get(key);
+        // A number is local to the current projection. Rebind even if a
+        // different caption has just inherited the same number.
+        if(group?.caption!==caption){
+          for(const el of group?.ends??[])el.remove();
+          const ends=marks.map(()=>makeMark(key));
+          if(caption instanceof HTMLButtonElement)for(const el of ends)bindEnd(el,caption);
           root.append(...ends);
-          elements.set(key,ends);
+          group={caption,ends};elements.set(key,group);
         }
         for(const [i,mark] of marks.entries()){
-          const el=ends[i]!;
+          const el=group.ends[i]!;
           if(el.dataset.linkEnd!==mark.end)el.dataset.linkEnd=mark.end;
-          el.style.opacity=String(opacity);
+          el.style.opacity=caption.style.opacity;
           el.style.transform='translate('+mark.x+'px,'+mark.y+'px)';
         }
       }
     },
-    clear(){for(const ends of elements.values())for(const el of ends)el.remove();elements.clear();},
+    clear(){for(const {ends} of elements.values())for(const el of ends)el.remove();elements.clear();},
   };
 }

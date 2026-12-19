@@ -368,9 +368,9 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
   if(!host)return [];
   const origin=container.getBoundingClientRect(),result:LabelRect[]=[];
   for(const control of host.querySelectorAll<HTMLElement>('[data-spatial-ui],.canvas-toolbar > *,.canvas-reveal-banner,.status-bar-3d')){
-    // Branch roles are placed last, after titles and semantic badges. Never
-    // feed their own previous position back in as an obstacle.
-    if(control.hasAttribute('data-authored-edge-label'))continue;
+    // All children of the edge overlay (captions, roles and both numbered
+    // ends) are placed after titles. Their previous frame is never an obstacle.
+    if(control.closest('[data-authored-edge-labels]'))continue;
     // Ignore a note button during its own title pass. The edge overlay
     // runs later and needs the current button's actual hit rectangle.
     if(!includeBadges&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')))continue;

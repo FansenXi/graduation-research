@@ -33,6 +33,7 @@ link('newton','newtonLinks','six','newton');
 for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
 for(const name of ['openread','canvasfocus','readbreadth','readrelations','readedition','sametopic','readswitch','readnote','readnoteaccess','readnoteconflict','readnotesmall','readnotesnapshot','sourcepriority','resumetopic','comparewrite','recordquote','quoteplaces'])add('newton',name);
 add('newton','sourceopen');
+for(const width of [1440,1024])add('newton','markread'+width,'markread',{width});
 add('newton','readfocusreturn','readfocusreturn',{width:1024});
 add('basics','editresume');
 add('basics','topicbranch');

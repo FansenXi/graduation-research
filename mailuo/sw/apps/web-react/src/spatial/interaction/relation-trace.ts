@@ -35,7 +35,7 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     if(!hovered&&!focused&&!branch){hide();return;}
     const lines=geometry();
     const hit=branch?lines.find(line=>line.renderId===branch):undefined;
-    const id=hovered?.dataset.relationCaption??hit?.displayId??
+    const id=hovered?.dataset.relationCaption??hovered?.dataset.linkCaption??hit?.displayId??
       (focused?.matches(':focus-visible')?focused.dataset.relationCaption:undefined);
     const current=id&&placed.get(id);
     if(!current||!current.rect&&hit?.displayId!==id){hide();return;}
@@ -53,6 +53,8 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     if(path.getAttribute('d')!==d){path.setAttribute('d',d);outline.setAttribute('d',d);}
     clearMarks();
     marked.push(element);
+    const key=element.firstElementChild?.getAttribute('data-link-mark');
+    if(key)marked.push(...root.querySelectorAll<HTMLElement>(`[data-link-end][data-link-mark="${key}"]`));
     for(const label of root.parentElement?.querySelectorAll<HTMLElement>('.spatial-label[data-visible="true"]')??[]){
       if(nodes.includes(label.dataset.renderId!))marked.push(label);
     }
@@ -75,10 +77,24 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     }
     else tip.remove();
   }
+  function bindHover(el:HTMLElement){
+    el.onpointerenter=()=>{hovered=el;update();};
+    el.onpointerleave=()=>{if(hovered===el){hovered=undefined;update();}};
+  }
   return {
+    // Alternate pointer targets for the same caption. Keyboard and assistive
+    // technology keep a single action with the full title and endpoint names.
+    bindEnd(mark:HTMLElement,caption:HTMLButtonElement){
+      mark.dataset.spatialUi='1';
+      mark.dataset.linkCaption=caption.dataset.relationCaption;
+      bindHover(mark);
+      mark.onclick=()=>{
+        if(mark.parentNode===root&&caption.parentNode===root&&caption.style.visibility==='visible'&&
+          mark.dataset.linkCaption===caption.dataset.relationCaption)caption.click();
+      };
+    },
     bind(button:HTMLButtonElement){
-      button.onpointerenter=()=>{hovered=button;update();};
-      button.onpointerleave=()=>{hovered=undefined;update();};
+      bindHover(button);
       button.onfocus=()=>{focused=button;update();};
       button.onblur=()=>{focused=undefined;update();};
     },
