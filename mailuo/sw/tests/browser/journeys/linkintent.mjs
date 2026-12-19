@@ -18,6 +18,7 @@ export async function run(ctx){
   }
   async function nameLink(from,to,title){
     await click(to);await naming.waitFor();
+    await page.getByRole('status').filter({hasText:'已建立关系，尚未命名'}).waitFor();
     assert.deepEqual(await pair.locator('b').allTextContents(),[from,to]);
     await naming.getByLabel('连线名称').fill(title);
     await button('保存名称',naming).click();await naming.waitFor({state:'hidden'});

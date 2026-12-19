@@ -2690,7 +2690,7 @@ function App(){
     if(latestWorkspace.current!==current||draftClock.current!==choice.draftRevision||!choice.canvas&&authoringLayerRef.current!==choice.activeLayerId||relationChoiceGeneration.current!==choice.generation||cacheKeyRef.current!==choice.key)throw Error('工作区或输入已变化，请取消后重新选择；输入仍然保留。');
     return current;
   }
-  function canvasRelationNotice(current:Workspace,sourceDisplayId:string,targetDisplayId:string,reference:boolean){
+  function canvasRelationNotice(current:Workspace,sourceDisplayId:string,targetDisplayId:string,reference:boolean,naming=false){
     const inspection=inspectAuthoredDisplay(current.view);
     if(inspection.status==='authored'){
       const hidden=[sourceDisplayId,targetDisplayId].some(id=>{
@@ -2699,7 +2699,7 @@ function App(){
       });
       if(hidden)return `${reference?'已引用已有关系':'已建立关系'}；端点所在图层已隐藏，显示该图层后可查看完整连线。`;
     }
-    return reference?'已引用已有关系':'已建立关系，可继续选择下一条线的起点。';
+    return reference?'已引用已有关系':naming?'已建立关系，尚未命名':'已建立关系，可继续选择下一条线的起点。';
   }
   async function acceptRelationChoice(kind:'reference'|'new'){
     const choice=relationChoice;if(!choice||writingWorkspace.current||relationChoiceBusyRef.current)return;
@@ -2770,14 +2770,18 @@ function App(){
     }
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成。');
     writingWorkspace.current=true;setCanvasCommitPending(true);
+    let naming=false;
     try{const result=await projectService.commitCanvasLink(preview);setWs(result.workspace);
       if(selection.kind==='new'||selection.id.startsWith('relation.default.')){
         const added=[...result.workspace.editor.snapshot.relations.values()].filter(r=>!current.editor.snapshot.relations.has(r.id));
-        if(added.length===1&&isBlankCanvasLink(added[0]!,result.workspace.editor.schema.getRelationType(added[0]!.typeId)))setSemanticDraft({workspace:result.workspace,relation:added[0]!,pair:[pending.sourceRecordId,pending.targetRecordId],replacePlaceholder:true});
+        if(added.length===1&&isBlankCanvasLink(added[0]!,result.workspace.editor.schema.getRelationType(added[0]!.typeId))){
+          naming=true;
+          setSemanticDraft({workspace:result.workspace,relation:added[0]!,pair:[pending.sourceRecordId,pending.targetRecordId],replacePlaceholder:true});
+        }
       }
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
     finally{writingWorkspace.current=false;setCanvasCommitPending(false);}
-    if(pending.generation===relationChoiceGeneration.current){setCanvasTypeChoice(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setNotice(canvasRelationNotice(current,pending.sourceDisplayId,pending.targetDisplayId,false));}
+    if(pending.generation===relationChoiceGeneration.current){setCanvasTypeChoice(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setNotice(canvasRelationNotice(current,pending.sourceDisplayId,pending.targetDisplayId,false,naming));}
   }
   async function runCanvasTyped(pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'},verified?:Readonly<Record<string,unknown>>){
     if(canvasTypeBusyRef.current)return;
