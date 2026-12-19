@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {download,settle} from '../authoring/files.mjs';
 import {readingMap} from './linked.mjs';
@@ -61,7 +62,7 @@ export async function run(ctx){
   await step('拖到右边缘停靠，切到来源面板，再从标签找回未保存笔记',async()=>{
     await move(placed.x+42,placed.y+18,page.viewportSize().width-5,220);
     await button('浮动窗口',editor).waitFor();
-    await button('来源').click();await editor.waitFor({state:'hidden'});
+    await chooseCommand(button,'资料','管理来源');await editor.waitFor({state:'hidden'});
     await button('显示锁定窗口 · '+title).click();
     assert.equal(await note(editor).inputValue(),text);
   });

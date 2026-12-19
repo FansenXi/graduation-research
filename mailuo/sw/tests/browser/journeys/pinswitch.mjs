@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readingMap} from './linked.mjs';
 
@@ -15,7 +16,7 @@ export async function run(ctx){
     await heading(title).waitFor();await button('固定窗口',panel).click();await note.fill(draft);
   });
   await step('取消切换保留草稿，保存后撤销再重做，笔记跟随项目内容',async()=>{
-    await button('新建工作区').click();await button('放弃草稿并新建工作区',decision).waitFor();
+    await chooseCommand(button,'项目文件','新建工作区');await button('放弃草稿并新建工作区',decision).waitFor();
     await button('取消',decision).click();assert.equal(await note.inputValue(),draft);
     await note.press('Control+s');await editor.getByText('已存本机',{exact:true}).waitFor();
     for(const [action,value] of [['撤销',''],['重做',draft]]){
@@ -31,7 +32,7 @@ export async function run(ctx){
       held.resolve();await release.promise;await route.continue();
     },{times:1});
     await step('延迟新工作区的创建响应，旧窗口不再接收新的键入',async()=>{
-      await button('新建工作区').click();
+      await chooseCommand(button,'项目文件','新建工作区');
       await button('新建工作区',decision).click();
       await held.promise;
       const box=await page.locator('.writing-dialog textarea').first().boundingBox();

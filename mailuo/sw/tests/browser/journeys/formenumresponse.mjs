@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // A schema imported through the visible editor supplies a real enum control.
 import assert from 'node:assert/strict';
 import {constants,copyFile,readFile,writeFile} from 'node:fs/promises';
@@ -16,7 +17,7 @@ export async function run(ctx){
   const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
   await openProject(copy);let before;
   await step('从类型面板导入含枚举的观测簿类型',async()=>{
-    await button('类型').click();const input=page.getByLabel('选择 JSON Schema 文件',{exact:true});
+    await chooseCommand(button,'记录','记录与关系类型');const input=page.getByLabel('选择 JSON Schema 文件',{exact:true});
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),input.click()]);await chooser.setFiles(schemaFile);
     await button('发布导入类型').click();await page.getByRole('status').filter({hasText:'已导入记录类型'}).waitFor();
     const type=page.getByRole('combobox',{name:'记录类型',exact:true});assert.equal(await type.locator('option:checked').innerText(),'观测簿');

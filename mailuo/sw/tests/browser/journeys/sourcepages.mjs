@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Save a two-page source, check the actual text through the catalog, then
 // verify that reading the pages did not silently create or modify a version.
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ export async function run(ctx){
   const select=entry.getByRole('combobox',{name:version+'的页面'});
   await openProject('demo');
   await step('在来源目录添加《观测手记》，录入两页文字',async()=>{
-    await button('来源').click();
+    await chooseCommand(button,'资料','管理来源');
     await page.getByLabel('来源标题',{exact:true}).fill(title);
     await button('创建来源').click();
     await entry.locator('summary').first().click();

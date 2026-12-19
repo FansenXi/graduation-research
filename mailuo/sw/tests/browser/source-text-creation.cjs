@@ -21,13 +21,13 @@ const button=(host,name)=>host.getByRole('button',{name,exact:true});
   async function history(action){await button(page,action).click();await status('已'+action).waitFor();}
   async function capture(name){await page.screenshot({path:path.join(dir,name+'.png')});}
   try{
-    await page.goto(base);await button(page,'新建项目').click();await page.getByRole('heading',{name:'空工作区'}).waitFor();await button(page,'来源').click();
+    await page.goto(base);await button(page,'新建项目').click();await page.getByRole('heading',{name:'空工作区'}).waitFor();await button(page,'资料').click();await button(page,'管理来源').click();
     // An invalid file never replaces the current fields; cancelled drafts leave no source.
     await title.fill('保留的草稿');await location.fill('虚构档案 1');await body.fill('未提交的草稿');
     await file.setInputFiles({name:'替换.txt',mimeType:'text/plain',buffer:Buffer.from('不得覆盖')});await status('请先清空正文').waitFor();assert.equal(await body.inputValue(),'未提交的草稿');
     await button(page,'取消').click();assert.equal(await title.inputValue(),'');assert.equal(await body.inputValue(),'');
     await file.setInputFiles({name:'慢速.txt',mimeType:'text/plain',buffer:Buffer.from('旧文件内容')});await page.getByText('正在读取 慢速.txt',{exact:true}).waitFor();assert.ok(await button(page,'创建来源').isDisabled());await body.fill('读取期间写入');await page.waitForTimeout(1800);assert.equal(await body.inputValue(),'读取期间写入');await button(page,'取消').click();
-    await file.setInputFiles({name:'慢速.txt',mimeType:'text/plain',buffer:Buffer.from('旧项目内容')});await button(page,'返回工作区首页').click();const discard=button(page,'放弃草稿并返回首页');if(await discard.isVisible())await discard.click();await button(page,'新建项目').click();await button(page,'来源').click();await page.waitForTimeout(1800);assert.equal(await body.inputValue(),'');assert.equal(await title.inputValue(),'');
+    await file.setInputFiles({name:'慢速.txt',mimeType:'text/plain',buffer:Buffer.from('旧项目内容')});await button(page,'返回工作区首页').click();const discard=button(page,'放弃草稿并返回首页');if(await discard.isVisible())await discard.click();await button(page,'新建项目').click();await button(page,'资料').click();await button(page,'管理来源').click();await page.waitForTimeout(1800);assert.equal(await body.inputValue(),'');assert.equal(await title.inputValue(),'');
     await title.fill('文件失败后保留');await location.fill('失败前的定位');
     await file.setInputFiles({name:'错误.txt',mimeType:'text/plain',buffer:Buffer.from([0xff,0xfe,0x61])});await status('有效的 UTF-8').waitFor();assert.equal(await body.inputValue(),'');assert.equal(await title.inputValue(),'文件失败后保留');assert.equal(await location.inputValue(),'失败前的定位');
     await file.setInputFiles({name:'空白.md',mimeType:'text/plain',buffer:Buffer.from(' \n\t')});await status('文件正文为空').waitFor();assert.equal(await title.inputValue(),'文件失败后保留');await button(page,'取消').click();
@@ -68,7 +68,7 @@ const button=(host,name)=>host.getByRole('button',{name,exact:true});
     const extracted=await download('extracted');const record=extracted.records.find(r=>r.fields.name==='虚构资料主题');assert.ok(record);const quote=extracted.citations.find(c=>c.target.id===record.id);assert.ok(quote);assert.equal(quote.locator.sourceId,s1.id);assert.equal(quote.locator.excerpt,text1+'丙');assert.deepEqual(quote.locator.range,{start:0,end:Array.from(text1+'丙').length});
     await history('撤销');assert.deepEqual(await download('undo-extraction'),both);await history('重做');assert.deepEqual(await download('redo-extraction'),extracted);await capture('extracted');
     await button(page,'返回工作区首页').click();const dialog=page.getByRole('dialog',{name:'未保存的修改'});if(await dialog.isVisible())await button(dialog,'返回首页').click();await page.getByRole('heading',{name:'打开项目'}).waitFor();
-    const chooser=page.waitForEvent('filechooser');await button(page,'打开项目').click();await (await chooser).setFiles(path.join(dir,'redo-extraction.mlproj'));await button(page,'来源').click();await page.getByText('虚构乙',{exact:true}).click();await page.getByText('初版 · 正文',{exact:true}).last().click();await page.getByText('乙的虚构记录。',{exact:false}).waitFor();await capture('reopened');
+    const chooser=page.waitForEvent('filechooser');await button(page,'打开项目').click();await (await chooser).setFiles(path.join(dir,'redo-extraction.mlproj'));await button(page,'资料').click();await button(page,'管理来源').click();await page.getByText('虚构乙',{exact:true}).click();await page.getByText('初版 · 正文',{exact:true}).last().click();await page.getByText('乙的虚构记录。',{exact:false}).waitFor();await capture('reopened');
     console.log('PASS source text creation, validation, cancel, atomic history, extraction and reopening');
   }catch(error){await page.screenshot({path:path.join(dir,'failure.png')});fs.writeFileSync(path.join(dir,'failure.txt'),await page.locator('body').innerText());throw error;}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

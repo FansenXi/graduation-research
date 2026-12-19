@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
@@ -69,7 +70,7 @@ export async function scenario(ctx,share){
     await page.mouse.click(topic.x,topic.y);await settle(page);
     const selection=()=>page.evaluate(()=>window.__spatialDebug.snapshot().selectedId);
     const before=await selection();assert.ok(before);
-    const [png]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+    const [png]=await Promise.all([page.waitForEvent('download'),chooseCommand(button,'视图','导出图片')]);
     assert.match(png.suggestedFilename(),/周六茶会分工.*\.png$/);
     await png.saveAs(join(ctx.dir,'分工.png'));await settle(page);
     assert.equal(await selection(),before);
@@ -86,7 +87,7 @@ export async function scenario(ctx,share){
     const canvas=await page.locator('.spatial-canvas-host canvas').first().boundingBox();
     await page.mouse.click(canvas.x+canvas.width*.5,canvas.y+canvas.height*.68);await settle(page);
     assert.ok(!(await page.evaluate(()=>window.__spatialDebug.snapshot().selectedId)));
-    const [png]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+    const [png]=await Promise.all([page.waitForEvent('download'),chooseCommand(button,'视图','导出图片')]);
     const a=await readFile(join(ctx.dir,'分工.png')),b=await readFile(await png.path());
     const height=await page.locator('.spatial-canvas-host canvas').first().evaluate(node=>node.height);
     assert.ok(a.readUInt32BE(20)<height,'单层完整主题图裁去多余纵向空白');

@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // node tests/browser/journeys/run.mjs semanticroundtrip /tmp/semantic-roundtrip 1440
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -87,7 +88,7 @@ export async function run({page,button,openProject,step,dir}){
     await checkTeaching('讲授天文学','陈冬','叶宁');
   });
   await step('从类型面板展开自定义关系类型',async()=>{
-    await button('类型').click();
+    await chooseCommand(button,'记录','记录与关系类型');
     await page.getByText('记录与关系类型',{exact:true}).waitFor();
     await page.getByText('自定义关系类型',{exact:true}).click();
   });

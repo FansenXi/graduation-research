@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {download,settle} from '../authoring/files.mjs';
+
+// No scripted route changes or direct application commands. Every action
+// starts from the same visible controls as the reader and the author.
+export async function run(ctx){
+  const {page,step,button,openProject,dir,width,height}=ctx;
+  const bar=page.getByRole('navigation',{name:'工作模式',exact:true});
+  const menu=name=>button(name,bar);
+  const panel=name=>page.getByRole('group',{name:name==='窗口'?'窗口布局':name+'菜单',exact:true});
+  const focused=async locator=>assert.ok(await locator.evaluate(el=>el===document.activeElement),
+    'current focus: '+await page.evaluate(()=>document.activeElement.outerHTML.slice(0,165)));
+  const closed=async()=>{
+    await bar.locator('button[aria-expanded=true]').waitFor({state:'hidden'});
+    assert.equal(await page.locator('.workbench-menu').count(),0);
+  };
+  const unique=async name=>{
+    await panel(name).waitFor();
+    assert.equal(await menu(name).getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('.workbench-menu').count(),1);
+    assert.equal(await button('关闭项目文件').isVisible(),false);
+  };
+  let baseline;
+  await openProject('newton');
+  await step('检查菜单、状态和切换视图是否被顶栏裁切',async()=>{
+    baseline=await download(ctx,'检查前');await button('关闭项目文件').click();
+    const measurements=[];
+    for(const w of [900,960,1024,1152,1280,1440,width]){
+      await page.setViewportSize({width:w,height});
+      const result=await page.evaluate(()=>{
+        const root=document.querySelector('.bar');
+        const box=root.getBoundingClientRect();
+        const groups=Array.from(root.children,el=>({
+          id:el.className,hidden:el.scrollWidth-el.clientWidth,width:el.getBoundingClientRect().width,
+        }));
+        const missing=Array.from(root.querySelectorAll('button, select'),el=>{
+          const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          if(r.width&&(r.left<box.left-1||r.right>box.right+1||r.bottom>box.bottom+1||
+              !el.contains(document.elementFromPoint(x,y))))return el.getAttribute('aria-label')||el.textContent;
+        }).filter(Boolean);
+        return {width:innerWidth,missing,groups};
+      });
+      measurements.push(result);
+    }
+    await writeFile(join(dir,'geometry.json'),JSON.stringify(measurements,null,2));
+    for(const result of measurements){
+      assert.deepEqual(result.missing,[],JSON.stringify(result));
+      for(const group of result.groups.filter(g=>['app-menus','bar-tools','global-actions'].includes(g.id)))
+        assert.ok(group.hidden<2,JSON.stringify(result));
+    }
+    await settle(page);
+  });
+  await step('点击菜单切换或再次点击收起，点标题和滚动条内侧不应关闭',async()=>{
+    await menu('资料').click();await unique('资料');
+    await panel('资料').getByRole('region',{name:'来源',exact:true}).locator('.resource-total').click();
+    await unique('资料');await menu('关系').click();await unique('关系');
+    await menu('关系').click();await closed();
+    await menu('记录').click();await unique('记录');
+    await page.locator('.project-unsaved-state').click();await closed();
+    await menu('项目文件').click();await button('关闭项目文件').waitFor();
+    await menu('窗口').click();await unique('窗口');
+  });
+  await step('Escape 恢复按钮焦点，键盘从文件逐项切换到关系',async()=>{
+    await page.keyboard.press('Escape');await closed();await focused(menu('窗口'));
+    await page.keyboard.press('ArrowRight');await focused(menu('项目文件'));
+    await page.keyboard.press('ArrowDown');await focused(button('下载项目副本'));
+    await page.keyboard.press('ArrowRight');await unique('记录');
+    await page.keyboard.press('ArrowRight');await unique('关系');
+    await focused(button('新建关系'));
+  });
+  await step('键盘移动、搜索、空结果和焦点离开',async()=>{
+    await page.keyboard.press('End');
+    await focused(panel('关系').getByRole('button').last());
+    await page.keyboard.press('Home');await focused(button('新建关系'));
+    await page.keyboard.press('ArrowDown');
+    const input=panel('关系').getByRole('searchbox');await focused(input);
+    await page.keyboard.insertText('无此人物');await input.press('ArrowLeft');
+    await unique('关系');
+    assert.equal(await input.evaluate(el=>el.selectionStart),3);
+    await page.keyboard.press('Tab');await closed();await focused(menu('资料'));
+    await page.keyboard.press('ArrowUp');await unique('资料');
+    await focused(panel('资料').getByRole('button').last());
+    await page.keyboard.press('Shift+Tab');await closed();await focused(menu('关系'));
+  });
+  await step('跨菜单键盘切换后只留当前菜单，浏览器焦点丢失时收起',async()=>{
+    await page.keyboard.press('Enter');await unique('关系');
+    await page.keyboard.press('ArrowLeft');await unique('记录');
+    await page.keyboard.press('ArrowLeft');await focused(button('下载项目副本'));
+    await page.keyboard.press('Escape');await closed();await focused(menu('项目文件'));
+    await menu('视图').click();await unique('视图');
+    // Supplement the pointer and keyboard journeys with a synthetic window
+    // blur because headless Chromium keeps background targets focused.
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await closed();await menu('视图').click();await unique('视图');
+  });
+  await step('执行命令关闭菜单，再次显示层级，不改变项目',async()=>{
+    await button('隐藏层级').click();await closed();
+    const dock=page.getByRole('complementary',{name:'层级面板'});
+    await dock.waitFor({state:'hidden'});
+    await menu('视图').click();await button('显示层级').click();await closed();
+    await dock.waitFor();await settle(page);
+    assert.deepEqual(await download(ctx,'检查后'),baseline);
+  });
+}

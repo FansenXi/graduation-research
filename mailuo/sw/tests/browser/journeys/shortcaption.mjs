@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -63,7 +64,7 @@ export async function run({page,step,openProject,dir,button}){
       assert.equal(await caption.locator('[data-link-mark]').getAttribute('data-link-mark'),number);
       const keys=await page.locator('[data-link-mark]:visible').evaluateAll(nodes=>nodes.map(el=>({color:getComputedStyle(el).backgroundColor,opacity:.85})));
       assert.equal(keys.length,fixture.workspace.relations.length*3);
-      const [download]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+      const [download]=await Promise.all([page.waitForEvent('download'),chooseCommand(button,'视图','导出图片')]);
       const path=join(dir,`${kind}-${reverse}.png`);await download.saveAs(path);await verifyPng(page,await readFile(path),keys);
     });
     if(index<cases.length-1)await step('回到首页',async()=>{

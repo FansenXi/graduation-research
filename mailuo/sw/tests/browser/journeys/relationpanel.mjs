@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 
@@ -10,7 +11,7 @@ export async function run({page,step,button,openProject,dir}){
   };
   await openProject('demo');
   await step('打开关系表单并检查窄窗口中的操作',async()=>{
-    await button('关系').click();
+    await chooseCommand(button,'关系','新建关系');
     await page.setViewportSize({width:390,height:640});
     await within(button('取消',form));await within(button('建立关系',form));
     assert.equal(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
@@ -48,7 +49,7 @@ export async function run({page,step,button,openProject,dir}){
     await button('取消',form).click();await button('放弃并关闭',confirm).click();
     await form.waitFor({state:'hidden'});
     await page.setViewportSize({width:1024,height:768});
-    await button('关系').click();
+    await chooseCommand(button,'关系','新建关系');
     assert.equal(await form.getByRole('button',{name:/^移除/}).count(),0);
     await button('取消',form).click();await form.waitFor({state:'hidden'});
   });

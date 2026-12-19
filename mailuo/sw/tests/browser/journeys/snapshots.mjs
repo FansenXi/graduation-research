@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs snapshots /tmp/snapshots 1440
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -26,7 +27,7 @@ export async function run({page,step,button,openProject,dir}){
   const recent=page.getByRole('region',{name:'项目',exact:true});
   const history=recent.locator('.history-branches');
   const active=()=>new URL(page.url()).searchParams.get('project-session');
-  const openMenu=()=>button('版本快照').click();
+  const openMenu=()=>chooseCommand(button,'项目文件','版本快照');
   const closeMenu=()=>button('关闭版本快照').click();
   const checkpoint=(action,label)=>menu.getByRole('button',{name:new RegExp('^'+action+'快照 '+label+' · 修订 ')});
   const signature=sender=>page.locator('.spatial-label:visible').getByText(sender+' · 通信',{exact:true});

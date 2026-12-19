@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs typeremoval /tmp/remove-types 1440
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -18,7 +19,7 @@ export async function run(ctx){
   const close=()=>button('关闭编辑面板').click();
   const checked=field=>page.getByRole('combobox',{name:field,exact:true}).locator('option:checked');
   async function inspect(){
-    await button('类型').click();
+    await chooseCommand(button,'记录','记录与关系类型');
     await control.waitFor();
     if(!await remove('记录','人物').isVisible())await control.click();
     await remove('记录','人物').waitFor();
@@ -75,7 +76,7 @@ export async function run(ctx){
     assert.equal(added.label,book);assert.deepEqual(without,base);
   });
   await step('新建誊录关系，用校勘底本限制起点角色',async()=>{
-    await button('类型').click();
+    await chooseCommand(button,'记录','记录与关系类型');
     await page.getByText('自定义关系类型',{exact:true}).click();
     await page.getByLabel('关系类型名称',{exact:true}).fill(copy);
     const constraint=page.getByRole('listbox',{name:'允许的记录类型'}).first();

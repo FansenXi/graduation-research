@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -62,7 +63,7 @@ export async function run(ctx){
     });
     for(const child of ['从旧馆到新馆：分阶段开放','每周六共读：家庭走进新馆']){
       await step('从同一份资料提炼另一条分支 · '+child,async()=>{
-        await button('来源').click();
+        await chooseCommand(button,'资料','管理来源');
         const entry=page.locator('.source-entry').first();
         const start=button('从原文提炼主题',entry);
         if(!await start.isVisible())await entry.locator('summary').first().click();

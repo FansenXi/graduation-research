@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -65,7 +66,7 @@ export async function run(ctx){
     await measure('显示人物层');
   });
   await step('进入研究语境，选择已改名的练习专题，退出编辑表单',async()=>{
-    await button('研究语境').click();
+    await chooseCommand(button,'资料','研究语境');
     await subject.selectOption({label:current});await option(current);
     await page.getByLabel('专题名称',{exact:true}).waitFor();
     await button('取消').click();await history.waitFor();

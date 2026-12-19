@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -169,7 +170,7 @@ export async function run(ctx){
     await settle(page);
   });
   await step('导出 PNG，按像素检查每个数字底色和文字',async()=>{
-    const [download]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+    const [download]=await Promise.all([page.waitForEvent('download'),chooseCommand(button,'视图','导出图片')]);
     const file=join(dir,'diagram.png');await download.saveAs(file);
     await verifyPng(page,await readFile(file),initial.keys);
   });

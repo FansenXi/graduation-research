@@ -1,9 +1,10 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // The catalog, session and snapshots come from real UI actions. Only the
 // first attempted creation after returning home is held and rejected.
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button}){
-  const create=button('新建项目'),menu=button('版本快照');
+  const create=button('新建项目');
   const region=page.getByRole('region',{name:'项目',exact:true});
   const rows=region.locator('.project-row');
   const history=rows.locator('.history-branches');
@@ -17,7 +18,7 @@ export async function run({page,step,button}){
     await button('关闭编辑面板').click();
     id=new URL(page.url()).searchParams.get('project-session');
     assert.ok(id);
-    await menu.click();
+    await chooseCommand(button,'项目文件','版本快照');
     for(const label of ['初稿','清样']){
       await page.getByLabel('快照名称').fill(label);
       await button('保存命名快照').click();

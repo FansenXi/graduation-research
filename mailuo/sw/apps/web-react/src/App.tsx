@@ -121,8 +121,8 @@ import {canvasEditShortcut} from './canvas-edit-shortcuts';
 import {DisplayRemovalSummary} from './DisplayRemovalSummary';
 import {CanvasRenameDialog} from './CanvasRenameDialog';
 import type {TopicDraftSnapshot} from './topic-draft-queue';
-import {WorkbenchMenu} from './WorkbenchMenu';
-import {ProjectResources} from './ProjectResources';
+import {WorkbenchMenu,useMenuKeys} from './WorkbenchMenu';
+import {ProjectMenus} from './ProjectMenus';
 import './workbench-menus.css';
 import {useDismissiblePopup} from './use-dismissible-popup';
 
@@ -272,9 +272,10 @@ function FieldInput({field,value,onChange,references,idPrefix,onFocus,onBlur,onC
 }
 function ReadingHistory({count,children}:{count:number;children:()=>ReactNode}){
   const [open,setOpen]=useState(false);
-  const menu=useDismissiblePopup<HTMLDetailsElement>(open,()=>setOpen(false));
+  const anchor=useRef<HTMLElement>(null);
+  const menu=useDismissiblePopup<HTMLDetailsElement>(open,()=>setOpen(false),anchor,'menu');
   return <details ref={menu} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>足迹 {count}</summary>
+    <summary ref={anchor}>足迹 {count}</summary>
     <div>{open&&children()}</div>
   </details>;
 }
@@ -396,6 +397,7 @@ function App(){
   const [projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
   const projectPanelAnchor=useRef<HTMLButtonElement>(null);
   const projectPanelRef=useDismissiblePopup<HTMLDivElement>(projectPanelOpen,()=>setProjectPanelOpen(false),projectPanelAnchor,'menu');
+  const fileKeys=useMenuKeys(projectPanelOpen,setProjectPanelOpen,projectPanelAnchor,projectPanelRef);
   const [editorDraftDirtyBase,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
   const [literatureDrafts,setLiteratureDrafts]=useState<Record<string,string>>({});
   const [confirmedLiterature,setConfirmedLiterature]=useState<Record<string,string>>({});
@@ -4386,6 +4388,9 @@ function App(){
       const revision=draftClock.current;
       requestDraftAction({kind:'record',session,recordId},true,'target',()=>{if(intent===transitionIntent.current&&stillCurrent()&&draftClock.current===revision)startNewRecord(true,true);else setNotice('项目、视图、对象或输入已变化，请重新操作。');});return;
     }
+    resetRecordForm();
+  }
+  function resetRecordForm(){
     clearLiteratureDrafts();liveRecordGroup.current=undefined;setRecordDraftTarget(undefined);setValues({});clearEditorDraft();
   }
   function editSelected(transfer=false){
@@ -5447,32 +5452,24 @@ function App(){
         <GuardedButton blockedBy={layerActivity} type="button"
           disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}
           ref={projectPanelAnchor} aria-label="项目文件" aria-expanded={projectPanelOpen} aria-controls="project-files"
-          onClick={()=>setProjectPanelOpen(value=>!value)}>{previewReading?'项目文件':'文件'}</GuardedButton>
+          onClick={event=>fileKeys.toggle(event.detail===0)} onKeyDown={fileKeys.onKey}>{previewReading?'项目文件':'文件'}</GuardedButton>
         {!previewReading&&<>
-          <WorkbenchMenu name="记录" disabled={editMenuDisabled} active={mode==='record'||mode==='schema'}>{()=><>
-            <button type="button" onClick={()=>changeMode('record')}>
-              {recordDraftTarget?'编辑记录 · '+referenceRecordNames.get(recordDraftTarget.record.id):firstNodeForm?'新建节点':'新建记录'}
-            </button>
-            {!empty&&<button type="button" onClick={openKnowledgeSearch}>查找记录</button>}
-            <button type="button" onClick={()=>changeMode('schema')}>记录与关系类型</button>
-            {!authoredConfig&&<button type="button" onClick={()=>changeMode('explore')}>探索</button>}
-          </>}</WorkbenchMenu>
-          <WorkbenchMenu name="关系" disabled={editMenuDisabled} active={mode==='relation'}>{()=><>
-            <button type="button" onClick={()=>changeMode('relation',false,editingRelation?
-              {select:()=>{loadRelationDraft(undefined);setRelationDisplayChoices({});}}:undefined)}>新建关系</button>
-            <ProjectResources disabled={resourceDisabled} groups={[
-              {label:'语义关系',entries:relationReferences(),select:id=>changeMode('explore',false,{select:()=>openRelationLine(id)})},
-            ]}/>
-          </>}</WorkbenchMenu>
-          <WorkbenchMenu name="资料" disabled={editMenuDisabled} active={mode==='source'||mode==='context'}>{()=><>
-            <button type="button" onClick={()=>changeMode('source')}>管理来源</button>
-            <button type="button" onClick={()=>changeMode('context')}>研究语境</button>
-            <ProjectResources disabled={resourceDisabled} groups={[
-              {label:'来源',entries:fieldReferences['source-reference'],select:id=>changeMode('source',false,{select:()=>loadSource(id)})},
+          <ProjectMenus mode={mode} disabled={editMenuDisabled} resourceDisabled={resourceDisabled}
+            firstNode={firstNodeForm} createRecord={()=>changeMode('record',false,{select:resetRecordForm})}
+            searchRecords={empty?undefined:openKnowledgeSearch} editTypes={()=>changeMode('schema')}
+            explore={authoredConfig?undefined:()=>changeMode('explore')}
+            createRelation={()=>changeMode('relation',false,{select:()=>{
+              loadRelationDraft(undefined);setRelationDisplayChoices({});setCanvasLinkCompletion(undefined);
+            }})}
+            relations={()=>({label:'语义关系',entries:relationReferences(),
+              select:id=>changeMode('explore',false,{select:()=>openRelationLine(id)})})}
+            manageSources={()=>changeMode('source')} manageContexts={()=>changeMode('context')}
+            resources={()=>[
+              {label:'来源',entries:fieldReferences['source-reference'],
+                select:id=>changeMode('source',false,{select:()=>loadSource(id)})},
               {label:'专题',entries:(ws?.contexts??[]).map(item=>({id:item.context.id,label:item.context.label})),
                 select:id=>changeMode('context',false,{select:()=>chooseContext(id)})},
             ]}/>
-          </>}</WorkbenchMenu>
           <WorkbenchMenu name="视图">{()=><>
             <button type="button" aria-pressed={hierarchyOpen} aria-controls="structure-dock"
               onClick={()=>setHierarchyPlace(editorHierarchy?'hidden':'docked')}>{hierarchyOpen?'隐藏层级':'显示层级'}</button>
@@ -5517,8 +5514,6 @@ function App(){
         </svg>详情
       </button>}
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
-
-
       {authoredConfig&&<button type="button" className="tool-group-start"
         aria-label={previewIncludesHidden?'预览':undefined} aria-description={previewIncludesHidden?'全部图层，包括编辑时隐藏的图层':undefined}
         aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
@@ -5547,8 +5542,9 @@ function App(){
       {restoreWriting&&<>正在完成专题恢复，暂不能切换项目、保存或打开画布工具。 </>}
       {queuedRestoreChoice?.session===draftSession&&(restoreWriting||queuedRestoreChoice.ready?`完成后切换${queuedRestoreChoice.kind==='view'?'视图':queuedRestoreChoice.kind==='context'?'专题':'工作模式'}。`:<>专题恢复未完成，已保留{queuedRestoreChoice.kind==='view'?'视图':queuedRestoreChoice.kind==='context'?'专题':'工作模式'}选择。 <button type="button" onClick={()=>setQueuedRestoreChoice(value=>value&&({...value,ready:true}))}>继续切换{queuedRestoreChoice.kind==='view'?'视图':queuedRestoreChoice.kind==='context'?'专题':'工作模式'}</button> <button type="button" onClick={()=>setQueuedRestoreChoice(undefined)}>取消切换</button></>)}
     </div>}
-    {<div id="project-files" className="project-file-panel" ref={projectPanelRef} hidden={!projectPanelOpen}>
-      <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
+    {<div id="project-files" className="project-file-panel" ref={projectPanelRef} hidden={!projectPanelOpen} onKeyDown={fileKeys.onKey}>
+      <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>
+      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
         refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||projectNameDraft!==undefined||projectNameBusy||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>

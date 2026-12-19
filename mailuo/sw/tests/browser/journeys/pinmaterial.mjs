@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Replay a first-time author's route from two drafts to an original source
 // and back. Check the quote against the input page rather than the UI badge.
 import assert from 'node:assert/strict';
@@ -46,7 +47,7 @@ export async function run(ctx){
   });
   await step('两份草稿停靠后，进入来源并录入一页新的观察手记',async()=>{
     await button('停靠右侧',siteWindow).click();await button('停靠右侧',birdWindow).click();
-    await button('来源').click();await label('来源标题').fill(title);await button('创建来源').click();
+    await chooseCommand(button,'资料','管理来源');await label('来源标题').fill(title);await button('创建来源').click();
     const entry=page.locator('.source-entry').filter({has:page.locator('summary').filter({hasText:title})});
     await entry.locator('summary').first().click();await button('添加正文版本',entry).click();
     await label('版本名称',entry).fill(version);

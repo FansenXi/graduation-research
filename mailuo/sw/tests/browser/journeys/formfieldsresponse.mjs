@@ -48,7 +48,7 @@ export async function run(ctx){
     target.fields.source_ids.push('src:nasa-comet-return-1758');assert.deepEqual(recordAfter,expected);
   });
   await step('打开来源表单并输入标题与定位',async()=>{
-    const open=button('来源');await measure(open,{name:'来源 · 打开表单',event:'click',
+    await button('资料').click();const open=button('管理来源');await measure(open,{name:'来源 · 打开表单',event:'click',
       complete:{all:[{kind:'text',selector:'label.field',text:'来源标题'},
         {kind:'text',selector:'label.field',text:'链接或档案定位'}]}},()=>open.click());
     const titleInput=page.getByLabel('来源标题',{exact:true}),uri=page.getByLabel('链接或档案定位',{exact:true});

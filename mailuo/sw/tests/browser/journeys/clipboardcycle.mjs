@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // node tests/browser/journeys/run.mjs clipboardcycle /tmp/clipboard-cycle 1440
 import assert from 'node:assert/strict';
 import {copyFile,readFile} from 'node:fs/promises';
@@ -82,7 +83,7 @@ export async function run({page,step,button,openProject,dir}){
 
   await openProject(sample);
   await step('修改人物类型，给原有两条记录添加归档状态',async()=>{
-    await button('类型').click();
+    await chooseCommand(button,'记录','记录与关系类型');
     await choose(page.getByLabel('记录类型操作'),'修改「人物」');
     await button('添加记录字段').click();
     await page.getByLabel('字段 2 名称',{exact:true}).fill('归档状态');

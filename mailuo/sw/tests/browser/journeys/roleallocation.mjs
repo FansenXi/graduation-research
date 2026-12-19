@@ -1,5 +1,8 @@
 // MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs roleallocation <new-directory> 1440
 import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {decodeProject,encodeProject,replaceProjectWorkspace} from '../../../dist/project-files/src/index.js';
 import {fileURLToPath} from 'node:url';
 import {download,load,settle} from '../authoring/files.mjs';
 import {inspectLayer} from '../authoring/geometry.mjs';
@@ -19,7 +22,16 @@ export async function run(ctx){
     assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
 
-  await openProject('demo');
+  // With no preference, linking now goes straight to naming. A project with
+  // a retired default must explicitly ask for a replacement before proceeding.
+  const raw=await readFile(new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url));
+  const project=await decodeProject(raw);
+  const workspace={...project.workspace,mailuoEditorPreferences:{
+    format:'mailuo-editor-preferences',version:1,defaultCanvasRelationTypeId:'fixture.retired',
+  }};
+  const file=join(ctx.dir,'更换失效的默认关系类型.mlproj');
+  await writeFile(file,await encodeProject(await replaceProjectWorkspace(project,new TextEncoder().encode(JSON.stringify(workspace)))));
+  await openProject(file);
   let nodes;
   await step('在通信层创建林秋并核对原项目中的两人',async()=>{
     await button('画布建点').click();
@@ -60,6 +72,7 @@ export async function run(ctx){
     await button('连线').click();await node('叶宁');
     await page.getByText('起点：叶宁',{exact:true}).waitFor();await node('林秋');
     const dialog=page.getByRole('dialog',{name:'选择连线关系类型'});
+    await dialog.getByRole('alert').filter({hasText:'默认关系类型已不存在'}).waitFor();
     await dialog.getByRole('radio',{name:'师生'}).check();
     await button('继续',dialog).click();
     await check('老师',[],'已选 0 / 1 · 缺 1');

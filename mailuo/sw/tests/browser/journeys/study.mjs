@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -23,7 +24,7 @@ export async function run({page,button,step,dir,openProject}){
   }
   await openProject(practice);
   await step('在来源目录新建模拟笔记并填写档案定位',async()=>{
-    await button('来源').click();
+    await chooseCommand(button,'资料','管理来源');
     await label('来源标题').fill(original);
     await label('链接或档案定位').fill(location);
     await button('创建来源').click();

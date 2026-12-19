@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Compare a real excerpt with an explicitly synthetic exercise page, create
 // one child topic through the visible writing controls, and inspect the saved
 // project after undo, redo and reopen. No workspace state is injected.
@@ -125,7 +126,7 @@ export async function run(ctx){
   await openProject('newton');
   let before,after,mockSource,mockSourceVersion;
   await step('在来源中新建明确标注模拟的练习材料，录入一页正文',async()=>{
-    await button('来源').click();
+    await chooseCommand(button,'资料','管理来源');
     await label('来源标题').fill(mockTitle);
     await button('创建来源').click();
     await entry.locator('summary').first().click();

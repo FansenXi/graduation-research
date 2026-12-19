@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 
 export async function run({page,button,step,openProject}){
@@ -5,7 +6,7 @@ export async function run({page,button,step,openProject}){
   const form=page.getByRole('complementary',{name:'研究编辑器'});
   const author=form.getByRole('region',{name:'作者参与者'});
   await step('在牛顿项目打开关系表单，选择《原理》的三个角色',async()=>{
-    await button('关系').click();
+    await chooseCommand(button,'关系','新建关系');
     await form.getByRole('combobox',{name:'关系类型',exact:true}).selectOption({label:'《原理》的写作与付印'});
     await author.waitFor();
     assert.equal(await form.locator('.relation-role').count(),3);

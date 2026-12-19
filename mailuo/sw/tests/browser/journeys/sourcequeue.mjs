@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Keep typing while the server has committed but its reply has not arrived.
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
@@ -28,7 +29,7 @@ export async function run(ctx,{lostReply=false,legacy=false}={}){
   });
   await step('从首页新建空项目，在来源面板输入第一条资料',async()=>{
     await button('新建项目').click();await button('新建节点').waitFor();
-    await button('来源').click();await fill(first);assert.deepEqual(await draft(),first);
+    await chooseCommand(button,'资料','管理来源');await fill(first);assert.deepEqual(await draft(),first);
   });
   const handled=Promise.withResolvers(),release=Promise.withResolvers();
   page.on('request',request=>{

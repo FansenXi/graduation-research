@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -15,7 +16,7 @@ export async function run(ctx){
       const frame=await inspectPairs(page,w);
       const nodeId=JSON.stringify(['node-display',w.views[0].id,'editorial:node:'+source]);
       assert.equal(frame.keys.filter(k=>k.node===nodeId).length,14);
-      const [download]=await Promise.all([page.waitForEvent('download'),button('导出图片').click()]);
+      const [download]=await Promise.all([page.waitForEvent('download'),chooseCommand(button,'视图','导出图片')]);
       const file=join(dir,'shared-'+source+'.png');
       await download.saveAs(file);
       await verifyPng(page,await readFile(file),frame.keys);

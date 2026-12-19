@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs semanticcycle /tmp/semantic-cycle 1440
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -255,7 +256,7 @@ export async function run({page,step,button,openProject,dir}){
   await step('回到首页，准备复查替换收件人后的文件',home);
   await openProject(changed.path);
   await step('从关系面板核对收件人为丙，原件与输入副本均未改写',async()=>{
-    await button('关系').click();
+    await chooseCommand(button,'关系','新建关系');
     const picker=form.getByLabel('现有关系',{exact:true});
     await picker.selectOption({label:await picker.locator('option').filter({hasText:'通信别名'}).innerText()});
     await button('移除收件人「丙」',form).waitFor();

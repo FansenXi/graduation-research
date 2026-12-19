@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Start with research material, before there is a single object on the map.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
@@ -16,7 +17,7 @@ export async function run(ctx){
   const body=label('主题笔记',writing);
   const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
   await step('从空项目登记两页观察资料',async()=>{
-    await button('新建项目').click();await button('来源').click();
+    await button('新建项目').click();await chooseCommand(button,'资料','管理来源');
     await label('来源标题').fill(source);await button('创建来源').click();
     await entry.locator('summary').first().click();await button('添加正文版本',entry).click();
     await label('版本名称',entry).fill(version);

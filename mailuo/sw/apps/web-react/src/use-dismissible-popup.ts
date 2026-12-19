@@ -24,11 +24,17 @@ export function useDismissiblePopup<T extends HTMLElement>(open:boolean,onClose:
     const inside=(target:EventTarget|null)=>target instanceof Node&&
       (ref.current?.contains(target)||anchor?.current?.contains(target));
     const leave=(event:Event)=>{if(!inside(event.target))close();};
+    // Pointer-down on a scrollbar, a heading or padding moves focus to the
+    // document body before the click. The gesture still belongs to this menu.
+    let holding=false;
+    const press=(event:PointerEvent)=>{holding=!!inside(event.target);leave(event);};
+    const release=()=>{holding=false;};
     const blur=(event:FocusEvent)=>{
       if(!inside(event.target)||inside(event.relatedTarget))return;
       // Buttons may be replaced during a command, or a filter may remove
       // a result. Wait for the actual next focus before dismissing a menu.
       if(event.relatedTarget){close();return;}
+      if(holding)return;
       const from=event.target;
       queueMicrotask(()=>{
         if(from instanceof HTMLElement&&from.isConnected&&!from.matches(':disabled')&&!inside(document.activeElement))close();
@@ -43,7 +49,9 @@ export function useDismissiblePopup<T extends HTMLElement>(open:boolean,onClose:
       }
       close();
     };
-    document.addEventListener('pointerdown',leave,true);
+    document.addEventListener('pointerdown',press,true);
+    document.addEventListener('pointerup',release,true);
+    document.addEventListener('pointercancel',release,true);
     document.addEventListener('keydown',onKey,true);
     if(kind==='menu'){
       document.addEventListener('focusin',leave,true);
@@ -52,7 +60,9 @@ export function useDismissiblePopup<T extends HTMLElement>(open:boolean,onClose:
     }
     return ()=>{
       closers.delete(self);
-      document.removeEventListener('pointerdown',leave,true);
+      document.removeEventListener('pointerdown',press,true);
+      document.removeEventListener('pointerup',release,true);
+      document.removeEventListener('pointercancel',release,true);
       document.removeEventListener('keydown',onKey,true);
       document.removeEventListener('focusin',leave,true);
       document.removeEventListener('focusout',blur,true);

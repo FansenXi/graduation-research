@@ -43,7 +43,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
   const [openMenu,setOpenMenu]=useState<string>();
   const panelId=useId();
   const menuAnchor=useRef<HTMLButtonElement>(null);
-  const menuRef=useDismissiblePopup<HTMLDivElement>(!!openMenu,()=>setOpenMenu(undefined),menuAnchor);
+  const menuRef=useDismissiblePopup<HTMLDivElement>(!!openMenu,()=>setOpenMenu(undefined),menuAnchor,'menu');
   useEffect(()=>setListState(previous=>observeLayerCount(previous,layers.length)),[layers.length]);
   useEffect(()=>{if(preview||!layers.some(layer=>layer.id===openMenu))setOpenMenu(undefined);},[preview,layers,openMenu]);
   function reorder(id:string,index:number){

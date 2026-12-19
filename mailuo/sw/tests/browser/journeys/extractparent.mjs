@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import {config,download,settle} from '../authoring/files.mjs';
 import {readingMap} from './linked.mjs';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ export async function run(ctx){
    await page.locator('main canvas:focus').waitFor();await button('关闭编辑面板').click();await heading(root).waitFor();await settle(page);
  });
  await step('从新增的通告提炼另一主题',async()=>{
-   await button('来源').click();
+   await chooseCommand(button,'资料','管理来源');
    await page.getByLabel('来源标题',{exact:true}).fill('图书馆通告');
    await page.getByLabel('正文',{exact:true}).fill(text);await button('创建来源').click();
    await button('从原文提炼主题').click();

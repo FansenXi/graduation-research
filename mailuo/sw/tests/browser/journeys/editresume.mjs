@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 
 // Starts at the real home page and resumes a real, locally stored session.
@@ -26,7 +27,7 @@ export async function run({page,step,button}){
     const node=await page.evaluate(()=>{const canvas=document.querySelector('.spatial-canvas-host canvas'),r=canvas.getBoundingClientRect(),n=window.__spatialDebug.diagnose().nodes.find(n=>n.kind==='record'&&n.frame?.visible);return {x:r.left+n.screen.x,y:r.top+n.screen.y};});await page.mouse.click(node.x,node.y);await selectedRecord();
     session=new URL(page.url()).searchParams.get('project-session');assert.ok(session);
     await page.waitForFunction(session=>!!localStorage.getItem('mailuo.work-location.v1:'+session),session);location=await page.evaluate(session=>localStorage.getItem('mailuo.work-location.v1:'+session),session);assert.ok(JSON.parse(location).displayId);
-    await button('版本快照').click();await page.getByLabel('快照名称').fill('恢复测试');await button('保存命名快照').click();await page.getByRole('button',{name:/^预览快照 恢复测试/}).waitFor();await button('关闭版本快照').click();
+    await chooseCommand(button,'项目文件','版本快照');await page.getByLabel('快照名称').fill('恢复测试');await button('保存命名快照').click();await page.getByRole('button',{name:/^预览快照 恢复测试/}).waitFor();await button('关闭版本快照').click();
   });
   await step('从首页重开保留选区，直接用 Enter 和 Tab 建题',async()=>{
     const camera=await page.evaluate(()=>window.__spatialDebug.snapshot().camera);await home();await resume();await selectedRecord();await page.waitForFunction(()=>document.activeElement?.tagName==='CANVAS');

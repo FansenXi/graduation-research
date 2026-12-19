@@ -14,8 +14,12 @@ export async function run(ctx){
     if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
     return saved;
   }
-  function checkTotal(count){
-    return shelf.getByRole('button',{name:new RegExp('^语义关系\\s*'+count+'$')}).waitFor();
+  async function checkTotal(count){
+    await button('关系').click();
+    const links=shelf.getByRole('region',{name:'语义关系'});
+    assert.equal(await links.getByRole('button').count(),count);
+    assert.equal((await links.locator('.resource-total').innerText()).replace(/\s/g,''),'语义关系'+count);
+    await page.keyboard.press('Escape');await shelf.waitFor({state:'hidden'});
   }
   async function remove(result){
     await result.click();
@@ -30,7 +34,6 @@ export async function run(ctx){
   assert.equal(displays(initial).length,2);
   let remaining,removed;
   await step('移除陈冬在通信层的显示，保留人物层的定位入口',async()=>{
-    await shelf.getByText('项目总计',{exact:true}).waitFor();
     await checkTotal(initial.relations.length);
     await search.fill('陈冬');
     await remove(results.getByRole('button',{name:/^陈冬 · 通信/}));

@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -17,7 +18,7 @@ export async function run({page,button,step,dir,openProject}){
   const subject=page.getByRole('combobox',{name:'专题',exact:true});
   await openProject(practice);
   await step('新建练习专题，选取既有馆藏资料作为专题来源',async()=>{
-    await button('研究语境').click();
+    await chooseCommand(button,'资料','研究语境');
     await button('新建专题').click();
     await label('专题名称').fill(topic);
     await label('专题范围').fill('按人物整理两条阅读线索，仅用于录入练习。');
@@ -68,7 +69,7 @@ export async function run({page,button,step,dir,openProject}){
   });
   await openProject(copy);
   await step('再次进入专题，复查来源、成员和路径',async()=>{
-    await button('研究语境').click();
+    await chooseCommand(button,'资料','研究语境');
     await subject.selectOption({label:updated});
     await button('编辑专题').click();
     assert.equal(await label('专题名称').inputValue(),updated);

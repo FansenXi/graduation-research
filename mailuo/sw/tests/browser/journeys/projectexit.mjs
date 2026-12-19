@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Start on the workspace home page. All data is produced through the editor.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
@@ -36,7 +37,7 @@ export async function run({page,step,button,dir}){
     if(strict)await dialog.getByText('已请求下载当前版本',{exact:true}).waitFor();
   });
   await step('取消返回并尝试新建工作区',async()=>{
-    await dismiss.click();await button('新建工作区').click();await dialog.waitFor();
+    await dismiss.click();await chooseCommand(button,'项目文件','新建工作区');await dialog.waitFor();
     if(strict)await button('新建工作区',dialog).waitFor();
   });
   await step('取消新建，撤销建点，检查副本已过时',async()=>{

@@ -43,6 +43,7 @@
 }
 .workbench-menu:has(.project-resources) { width:min(354px,calc(100vw - 12px)); }
 .workbench-menu :is(button,input) { font:inherit; }
+.workbench-menu > button { display:block; }
 .workbench-menu button {
   flex:none;
   text-align:left;
@@ -77,6 +78,7 @@
   overflow:auto;
   min-height:0;
   max-height:60vh;
+  scroll-padding-top:34px;
   overscroll-behavior:contain;
 }
 .workbench-menu .resource-total {

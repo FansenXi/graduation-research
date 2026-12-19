@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Synthetic exercise. The two occurrences are intentionally the same string,
 // following a supplementary character and a line break in the second page.
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ export async function run(ctx){
   }
   await openProject('newton');
   await step('登记两页模拟校稿单，第二页有表情符号、换行和两处相同原句',async()=>{
-    await button('来源').click();
+    await chooseCommand(button,'资料','管理来源');
     await label('来源标题').fill(title);
     await button('创建来源').click();
     await source.locator('summary').first().click();

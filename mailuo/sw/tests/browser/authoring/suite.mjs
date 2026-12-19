@@ -39,6 +39,10 @@ for(const width of [1440,1024]){
   add('newton','pairreading'+width,'pairreading',{width});
 }
 add('newton','readfocusreturn','readfocusreturn',{width:1024});
+for(const width of [1440,1024]){
+  for(const name of ['shelftargets','shelfspace','menulayout'])add('basics',name+width,name,{width});
+}
+add('basics','roleallocation');
 add('basics','editresume');
 add('basics','topicguard');
 add('basics','topiccontinue');

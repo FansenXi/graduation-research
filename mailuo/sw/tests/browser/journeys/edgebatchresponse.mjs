@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // Select and edit two real records, then cut two unlinked appearances to a
 // different layer. Every measured action originates in the visible interface.
 import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ export async function run(ctx){
   }
   await openProject(copy);
   await step('为两位人物添加可批量编辑的归档状态',async()=>{
-    await button('类型').click();await choose(page.getByLabel('记录类型操作'),'修改「人物」');
+    await chooseCommand(button,'记录','记录与关系类型');await choose(page.getByLabel('记录类型操作'),'修改「人物」');
     await button('添加记录字段').click();await page.getByLabel('字段 2 名称',{exact:true}).fill('归档状态');
     await page.getByLabel('为旧记录填写「归档状态」默认值').fill(start);await button('执行类型迁移').click();
     await page.getByText('已更新工作区',{exact:true}).waitFor();await button('关闭编辑面板').click();await ready();

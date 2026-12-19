@@ -1,3 +1,4 @@
+import {chooseCommand} from '../authoring/menus.mjs';
 // MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs manageviews /tmp/edited-views 1440
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
@@ -16,7 +17,7 @@ export async function run({page,button,dir,step,openProject}){
   const field=manager.getByRole('textbox',{name:'视图名称'});
   const fresh='校勘',copy='通信观察副本',updated='通信与人物';
   async function open(){
-    await button('管理视图').click();
+    await chooseCommand(button,'视图','管理视图');
     await manager.waitFor();
   }
   async function confirm(name){
