@@ -1874,6 +1874,25 @@ button[data-edit-pending][aria-busy="true"]::after {
   border-color:var(--ml-accent);
   color:var(--ml-text);
 }
+.empty-workspace-create > button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:34px;
+  padding-inline:10px;
+  white-space:nowrap;
+}
+.empty-workspace-create svg {
+  width:15px;
+  height:15px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.4;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.empty-workspace-create .source-formats { color:var(--ml-text-muted); font-size:11px; }
 .empty-workspace-files { margin-top:12px; }
 .empty-workspace-files .zoom-chip { border-color:transparent; background:none; }
 .source-composer { min-width:0; }

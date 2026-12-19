@@ -18,11 +18,16 @@ export async function run(ctx){
   ];
   const choose=button('选择文本文件'),save=button('创建来源');
   const body=page.getByLabel('正文',{exact:true}),title=page.getByLabel('来源标题',{exact:true});
-  await step('在空白项目直接选择从资料提炼',async()=>{
+  const enter=button('从资料提炼',page.getByRole('region',{name:'空工作区'}));
+  await step('新建项目，先核对入口能辨认支持的文本格式',async()=>{
     if(width===1440)await page.setViewportSize({width:1280,height:800});
     await button('新建项目').click();
-    const enter=button('从资料提炼',page.getByRole('region',{name:'空工作区'}));
-    await exposed(enter);await enter.click();await exposed(choose);
+    await exposed(enter);
+    await exposed(enter.getByText('TXT / MD',{exact:true}));
+  });
+  await step('在空白项目直接选择从资料提炼',async()=>{
+    await enter.click();await exposed(choose);
+    assert.equal(await page.locator('.source-text-picker input[type=file]').getAttribute('accept'),'.txt,.md');
   });
   for(const [name,text] of files){
     await step('选取「'+name+'」，不用翻过其他来源就能提交',async()=>{

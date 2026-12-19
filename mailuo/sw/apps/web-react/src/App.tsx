@@ -5932,14 +5932,19 @@ function App(){
       </section>}
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
-        <div className="empty-workspace-actions">
-          <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>{types.length>0?'创建首条记录':'新建节点'}</button>
+        <div className="empty-workspace-actions empty-workspace-create">
+          <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
+            {types.length>0?'创建首条记录':'新建节点'}</button>
           {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
           {!projectReadOnly&&<button type="button" className="zoom-chip" aria-pressed={mode==='source'} disabled={layerToolsDisabled}
+            title="选择 TXT、Markdown 文件或粘贴原文" aria-description="选择 TXT、Markdown 文件或粘贴原文"
             onClick={()=>changeMode('source',false,()=>{
               const form=sourceComposer.current;
               if(form){form.open=true;form.scrollIntoView({block:'nearest'});}
-            })}>从资料提炼</button>}
+            })}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6l4 4v9H3zM9 2v4h4M6 9h4M6 12h3"/></svg>
+            从资料提炼 <span className="source-formats" aria-hidden="true">TXT / MD</span></button>}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
         </div>
         <div className="empty-workspace-actions empty-workspace-files">

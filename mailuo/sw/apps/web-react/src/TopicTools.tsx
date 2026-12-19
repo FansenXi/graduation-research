@@ -491,7 +491,9 @@ export function useTopicTools(props:Props){
     {pasteAction}
   </div>;
   const emptyOutlineButton=canStartOutline&&viewId&&<GuardedButton blockedBy={activity} type="button" className="zoom-chip"
-    disabled={!enabled} onClick={()=>openOutline('empty')}>从大纲建图</GuardedButton>;
+    disabled={!enabled} onClick={()=>openOutline('empty')}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h9M5 8h9M5 13h9M2 8h.2M2 13h.2"/></svg>
+      从大纲建图</GuardedButton>;
   const outline=dialog?.action==='outline'?dialog:undefined;
   const currentTarget=outline?.target&&config?.nodeDisplays.find(node=>node.id===outline.target!.id);
   const outlineStale=!!outline&&!props.recovery&&(!!outline.invalid||outline.revision!==revision||
