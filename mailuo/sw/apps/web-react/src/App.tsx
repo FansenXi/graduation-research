@@ -351,6 +351,7 @@ function App(){
   const [canvasLinkReveal,setCanvasLinkReveal]=useState<{viewScope:string;layerId:string;nodeDisplayId:string}>();
   const [canvasTypeChoice,setCanvasTypeChoice]=useState<{pending:CanvasLinkPending;selection:{kind:'type';id:string}|{kind:'new'}|null;error?:string;outcome?:'committed'|'unknown'}>();
   const [canvasTypeBusy,setCanvasTypeBusy]=useState(false),canvasTypeBusyRef=useRef(false);
+  const canvasTypeLocked=canvasTypeBusy||!!canvasTypeChoice;
   const canvasTypeRun=useRef<symbol|undefined>(undefined);
   const [canvasCommitPending,setCanvasCommitPending]=useState(false);
   const [canvasTargetChecking,setCanvasTargetChecking]=useState(false);
@@ -1450,7 +1451,7 @@ function App(){
     window.addEventListener('keydown',cancel);return ()=>window.removeEventListener('keydown',cancel);
   },[canvasLinkMode]);
   useEffect(()=>{
-    if(!canvasTypeChoice)return;
+    if(!canvasTypeLocked)return;
     const cancel=(event:KeyboardEvent)=>{
       if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
       event.preventDefault();event.stopImmediatePropagation();
@@ -1458,7 +1459,7 @@ function App(){
       setCanvasTypeChoice(undefined);setCanvasLinkReveal(undefined);setNotice('已取消类型选择，可继续选择终点。');
     };
     window.addEventListener('keydown',cancel,true);return()=>window.removeEventListener('keydown',cancel,true);
-  },[canvasTypeChoice]);
+  },[canvasTypeLocked]);
   useEffect(()=>{
     if(!relationChoice||semanticDraft)return;
     const cancel=(event:KeyboardEvent)=>{
@@ -2015,7 +2016,7 @@ function App(){
   }
   chooseSearchResultRef.current=chooseSearchResult;
   function chooseSearchDisplay(record:RecordEntity,displayId:string,additive:boolean,afterLive=false,discardPosition=false,discardLiterature=false){
-    if(canvasLinkMode&&(canvasTargetRun.current||canvasTypeChoice||writingWorkspace.current))return;
+    if(canvasLinkMode&&(canvasTargetRun.current||canvasTypeLocked||writingWorkspace.current))return;
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     const current=latestWorkspace.current,inspected=current&&inspectAuthoredDisplay(current.view),config=inspected?.status==='authored'?inspected.config:undefined;
     if(!current||!config||!workspaceHas(current,'records',record.id))return;
@@ -2569,7 +2570,7 @@ function App(){
       requestDraftAction(positionOwner,true,'target',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision||id&&!workspaceHas(latestWorkspace.current,'records',id))return;setPositionHistoryDraft(false);selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true,discardPosition:true});});return;
     }
     if(canvasLinkMode){
-      if(!id||!renderId||!ws||writingWorkspace.current||canvasTargetRun.current||canvasTypeChoice)return;
+      if(!id||!renderId||!ws||writingWorkspace.current||canvasTargetRun.current||canvasTypeLocked)return;
       const current=latestWorkspace.current,inspected=current&&inspectAuthoredDisplay(current.view);
       const node=inspected?.status==='authored'&&current?.view.id===ws.view.id?inspected.config.nodeDisplays.find(candidate=>
         candidate.entityId===id&&JSON.stringify(['node-display',current.view.id,candidate.id])===renderId):undefined;
@@ -2826,8 +2827,9 @@ function App(){
       setCanvasTypeChoice({pending,selection:null,error:'项目原来的默认关系类型已不存在，请明确选择类型。'});return;
     }
     const selection=selected?{kind:'type' as const,id:selected}:{kind:'new' as const};
-    setCanvasTypeChoice({pending,selection});
-    if(selection)await runCanvasTyped(pending,selection,'verified' in targetRead?targetRead.verified:undefined);
+    // The project has a valid default, or this is an unnamed new link.
+    // Only ask for a choice when the saved preference cannot be used.
+    await runCanvasTyped(pending,selection,'verified' in targetRead?targetRead.verified:undefined);
   }
   async function finishCanvasLink(current:Workspace,sourceDisplayId:string,targetDisplayId:string){
     if(canvasTargetRun.current)return;
@@ -5201,7 +5203,7 @@ function App(){
   const leaveRecordForTopic=mode==='record'?(run:()=>void)=>changeMode('explore',false,run):undefined;
   const topicTools=useTopicTools({
     canFocusCanvas:()=>{const canvas=topicCanvas.current?.querySelector('canvas');return !!canvas&&!canvas.closest('[inert]')&&canvas.getClientRects().length>0;},
-    canvasFocusReady:spatialReady&&!spatialProjectionPending&&!projectPreparing&&!relationChoiceBusy&&!participantReview&&!canvasTypeChoice,
+    canvasFocusReady:spatialReady&&!spatialProjectionPending&&!projectPreparing&&!relationChoiceBusy&&!participantReview&&!canvasTypeLocked,
     onLocate:node=>selectAuthoredDisplay(node,'explore'),
     activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,activeRevealId:wholeEditingLayerId,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
@@ -5246,7 +5248,7 @@ function App(){
     !canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&!layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&
     !fusionSelection&&!batchPositionOpen&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&
     !historyOutcome&&!historyPending&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!externalRevision&&!spatialProjectionPending&&!livePending&&
-    !restoreWriting&&!writingWorkspace.current&&!relationChoiceBusy&&!participantReview&&!canvasTypeChoice&&!canvasRename&&!topicTools.prompt;
+    !restoreWriting&&!writingWorkspace.current&&!relationChoiceBusy&&!participantReview&&!canvasTypeLocked&&!canvasRename&&!topicTools.prompt;
   function openCanvasRename(){
     if(!canEditCanvasSelection||!ws||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current||canvasSelectionRef.current.length!==1)return;
     const selection=structuredClone(canvasSelectionRef.current),record=workspaceRecord(ws,selection[0]!.recordId);
@@ -5346,7 +5348,7 @@ function App(){
   }
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
   const editMenuDisabled=!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation;
-  const resourceDisabled=!!restoreWriting||cutPanelOpen||!!reveal||!!participantReview||!!canvasTypeChoice||relationChoiceBusy;
+  const resourceDisabled=!!restoreWriting||cutPanelOpen||!!reveal||!!participantReview||canvasTypeLocked||relationChoiceBusy;
   const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
   const nextDestination=nextRoute&&routeOptions.find(item=>item.node.id===nextRoute.node.id&&item.direction==='enter');
   const originName=previousLayerVisit&&referenceRecordNames.get(previousLayerVisit.recordId);
@@ -5441,14 +5443,14 @@ function App(){
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
       <button type="button" onClick={()=>finishManualLayoutPrompt(true)}>{manualLayoutPrompt.auto?'启用自动排布':'移动并转为手动排布'}</button>
     </section>}
-    <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
+    <header className="bar" inert={relationChoiceBusy||!!participantReview||canvasTypeLocked?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络首页</button>} </div>
       {historyInBar&&canReturn&&(!previewReadingPlan||readingHistory)&&<div className="record-history reading-return">
         {!previewReadingPlan&&<ReadingReturn destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>}
         {readingHistory}
       </div>}
       <nav className="app-menus" aria-label={previewReading?'文件操作':'工作模式'}
-        inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+        inert={relationChoiceBusy||!!participantReview||canvasTypeLocked?true:undefined}>
         <GuardedButton blockedBy={layerActivity} type="button"
           disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}
           ref={projectPanelAnchor} aria-label="项目文件" aria-expanded={projectPanelOpen} aria-controls="project-files"
@@ -5495,7 +5497,7 @@ function App(){
     </nav><div className="project-title">{projectNameDraft!==undefined?<form onSubmit={event=>{event.preventDefault();void commitProjectName();}}><input autoFocus aria-label="项目名称" maxLength={180} value={projectNameDraft} disabled={projectNameBusy} onChange={event=>setProjectNameDraft(event.currentTarget.value)} onCompositionStart={()=>{projectNameComposing.current=true;}} onCompositionEnd={()=>{projectNameComposing.current=false;}} onBlur={()=>void commitProjectName()} onKeyDown={event=>{if(event.nativeEvent.isComposing||projectNameComposing.current||event.nativeEvent.keyCode===229){if(event.key==='Enter')event.preventDefault();return;}if(event.key==='Escape'){event.preventDefault();setProjectNameDraft(undefined);}}}/></form>:<button type="button" title="修改项目名称" aria-label={`修改项目名称：${projectFile?.name??'未命名项目'}`} disabled={!projectFile||projectReadOnly||projectPreparing} onClick={()=>setProjectNameDraft(projectFile?.name??'未命名项目')}>{projectFile?.name??'未命名项目'} <span aria-hidden="true">✎</span></button>}
       {projectSessionId&&<span className="project-unsaved-state" title={transferLabel}>{transferLabel}</span>}
     </div>
-    <nav className="bar-tools" aria-label={previewReading?'工作模式':'画布视图'} inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+    <nav className="bar-tools" aria-label={previewReading?'工作模式':'画布视图'} inert={relationChoiceBusy||!!participantReview||canvasTypeLocked?true:undefined}>
       {previewReading&&!empty&&<button type="button" className="reading-search" aria-label="搜索" title="搜索" aria-controls="structure-dock"
         disabled={projectPreparing} aria-expanded={hierarchyOpen&&dockTab==='search'} onClick={openKnowledgeSearch}>
         <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -5656,7 +5658,7 @@ function App(){
           onAction={confirmParticipantEdit}>确认修改</EditButton>
       </footer>
     </RelationChoiceDialog>}
-    <aside {...hierarchy.props} id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+    <aside {...hierarchy.props} id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||canvasTypeLocked?true:undefined}>
       {hierarchy.handle}
       <div className="dock-title">{hierarchy.panel.place!=='floating'&&<strong>层级</strong>}
         {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor(true)}>新建图层</button>
@@ -5773,7 +5775,7 @@ function App(){
       {!authoredConfig&&<p className="dock-hint">当前视图还没有图层。</p>}
       {hierarchy.grip}
     </aside>
-    <main ref={topicCanvas} className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
+    <main ref={topicCanvas} className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||canvasTypeLocked||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>
       <div className="canvas-toolbar">
         {authoredConfig&&<div className="canvas-tool-capsule" data-preview={layerWorkspaceMode==='preview'} role="group" aria-label="画布工具">
@@ -6012,7 +6014,7 @@ function App(){
         onReset={()=>setCanvasCreateConfirmed(false)} onEmpty={()=>setCanvasCreateDraft(undefined)}/>}
       <div className="topic-host" ref={setTopicHost}/>
     </main>
-    <aside {...inspector.props} id="properties-dock" className="properties-dock" data-covered={!!visibleDock||undefined} aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||panelPlace==='hidden'||replacingPanel} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
+    <aside {...inspector.props} id="properties-dock" className="properties-dock" data-covered={!!visibleDock||undefined} aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||panelPlace==='hidden'||replacingPanel} inert={projectPreparing||relationChoiceBusy||!!participantReview||canvasTypeLocked?true:undefined}>
       {inspector.handle}
       {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具" inert={spatialProjectionPending||undefined}>
         <div className="canvas-link-status__text" role="status">

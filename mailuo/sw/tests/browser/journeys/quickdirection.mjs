@@ -41,6 +41,16 @@ export async function run(ctx){
     await button('添加',d).click();await heading('河岸改造').waitFor();
     await button('适配视图').click();await count(4);
   });
+  // A final screenshot cannot detect a transient type dialog. Count every
+  // mount while the user connects endpoints and names the resulting link.
+  await page.evaluate(()=>{
+    window.typePrompts=0;
+    new MutationObserver(changes=>{
+      for(const change of changes)for(const node of change.addedNodes){
+        if(node instanceof Element&&node.matches('dialog[aria-label="选择连线关系类型"]'))window.typePrompts++;
+      }
+    }).observe(document.body,{childList:true,subtree:true});
+  });
   let saved;
   for(const i of [0,1]){
     const a=phases[i+1],b=phases[i];
@@ -49,7 +59,7 @@ export async function run(ctx){
       await heading(a).waitFor();await button('连线').click();
       await page.getByText('起点：'+a,{exact:true}).waitFor();
       await page.mouse.click(...await center(b));
-      await dialog.waitFor();assert.deepEqual(await pair.locator('b').allTextContents(),[a,b]);
+      await dialog.waitFor();assert.equal(await page.evaluate(()=>window.typePrompts),0);assert.deepEqual(await pair.locator('b').allTextContents(),[a,b]);
     });
     await step('交换起点与终点，'+(i?'复用':'新建')+'“先于”',async()=>{
       if(i)await dialog.getByLabel('连线名称').fill('先于');
