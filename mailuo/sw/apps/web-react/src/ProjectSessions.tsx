@@ -2,7 +2,7 @@ import {lastEditedSession} from './recent-session';
 import {memo,useEffect,useRef,useState,type ReactNode} from 'react';
 import type {RemoteProjectListing} from './project-client';
 import {checkpointLabel} from './checkpoint-label';
-import {identitySuffix,instant,relativeWhen,sameSecond,when} from './project-time';
+import {identitySuffix,instant,sameSecond,when} from './project-time';
 
 type Group={items:RemoteProjectListing[];name:string;timePeers:readonly RemoteProjectListing[]};
 const sourceName=(item:RemoteProjectListing,linked:boolean)=>item.source?.kind==='new'?'新建项目':item.source?.kind==='file'?'来自文件':
@@ -61,19 +61,13 @@ function SessionTree({items,name,timePeers}:Group){
   return <ul className="session-roots">{roots.map(renderSession)}</ul>;
 }
 
-function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:Group&{
-  groupTime:string|null;groupPrecision:boolean;groupTag?:string;
+function SessionGroup({items,timePeers,name,previous,groupTime,groupPrecision,groupTag}:Group&{
+  previous:string|null;groupTime:string|null;groupPrecision:boolean;groupTag?:string;
 }){
-  const [expanded,setExpanded]=useState(false),[historyVisible,setHistoryVisible]=useState(false);
-  const latest=items[0]!;
+  const [expanded,setExpanded]=useState(false);
   const earliest=when(groupTime,groupPrecision);
   const hasUnknown=items.some(item=>instant(item.createdAt)===null);
   const checkpoints=items.reduce((sum,item)=>sum+(item.checkpoints?.length??0),0);
-  // Keep every session accessible, with sessions containing operation history
-  // before untouched openings. Revision is not a comparison with the file.
-  const previous=items.length>1&&latest.projectId?lastEditedSession(latest.projectId):null;
-  const rank=(item:RemoteProjectListing)=>(item.revision??0)>0?(item.sessionId===previous?2:1):0;
-  const entries=[...items].sort((a,b)=>rank(b)-rank(a));
   const instants=new Map<number|null,string[]>(),seconds=new Map<number,number>();
   for(const item of items){const key=instant(item.createdAt),ids=instants.get(key);if(ids)ids.push(item.sessionId);else instants.set(key,[item.sessionId]);}
   for(const peer of timePeers){const time=instant(peer.createdAt);if(time!==null){const second=Math.floor(time/1000);seconds.set(second,(seconds.get(second)??0)+1);}}
@@ -86,40 +80,39 @@ function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:G
   function description(item:RemoteProjectListing){
     const tag=tags.get(item.sessionId),time=instant(item.createdAt);
     const created=when(item.createdAt,time!==null&&(seconds.get(Math.floor(time/1000))??0)>1);
-    const origin=item.source?.kind==='file'&&item.revision===0?'文件打开时的内容':item.source?.kind==='checkpoint'?'从快照创建':sourceName(item,false);
-    const label=(item.revision??0)>0
-      ?`${item.sessionId===previous?'本机上次编辑':origin} · 修订 ${item.revision}`
-      :origin;
-    return `${label} · ${time===null?'创建时间未知':`创建于 ${created}`}${tag?` · 会话尾号 ${tag}`:''}${item.name&&item.name!==name?` · ${item.name}`:''}`;
+    const edited=(item.revision??0)>0;
+    const origin=item.source?.kind==='file'&&item.revision===0?'文件打开时的内容':
+      item.source?.kind==='checkpoint'?'从快照创建':sourceName(item,false);
+    const label=item.sessionId===previous?'本机上次编辑':
+      edited&&origin==='来自文件'?'本机编辑稿':origin;
+    const revision=item.revision===undefined?'':` · 修订 ${item.revision}`;
+    const identity=`${tag?` · 会话尾号 ${tag}`:''}${item.name&&item.name!==name?` · ${item.name}`:''}`;
+    return {label,meta:`${revision}${identity} · ${time===null?'创建时间未知':`创建于 ${created}`}`};
   }
-  const first=entries[0]!,firstDescription=description(first),firstDescriptionId=`session-description-${first.sessionId}`;
-  return <div className="project-row" title={`${name} · 最早会话 ${earliest}`}>
-    <div className="project-row__summary" role="button" tabIndex={0} aria-expanded={historyVisible}
-      onClick={()=>setHistoryVisible(value=>!value)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setHistoryVisible(value=>!value);}}}>
-      <span className="project-row__name">{name}{groupTag?` · 项目尾号 ${groupTag}`:''}</span>
-      <span className="project-row__meta">最近创建 {relativeWhen(latest.createdAt)} · {items.length} 个会话{checkpoints?` · ${checkpoints} 个快照`:''}
-        <span className="project-row__exact">{groupTime?`最早会话 ${earliest}`:'会话时间未知'}{hasUnknown?' · 含未知时间':''}</span>
-        <span id={firstDescriptionId}>{firstDescription}</span>{first.error&&<span role="status">{first.error}</span>}
+  function session(item:RemoteProjectListing){
+    const {label,meta}=description(item),id=`session-description-${item.sessionId}`;
+    return <>
+      <span id={id}><strong>{label}</strong><span className="project-session-meta">{meta}</span>
+        {item.error&&<span role="status">{item.error}</span>}
       </span>
-      <a className="project-row__open" href={`?project-session=${encodeURIComponent(first.sessionId)}`} aria-label={`打开项目${name}`} aria-describedby={firstDescriptionId} onClick={event=>event.stopPropagation()}>打开</a>
+      <a className="project-row__open" href={`?project-session=${encodeURIComponent(item.sessionId)}`}
+        aria-label={item===items[0]?`打开项目${name}`:`打开${name}的${label}${meta}`} aria-describedby={id}>打开</a>
+    </>;
+  }
+  return <div className="project-row">
+    <div className="project-row__heading">
+      <strong className="project-row__name" title={name}>{name}{groupTag?` · 项目尾号 ${groupTag}`:''}</strong>
+      <span className="project-session-meta">{groupTime?`${hasUnknown?'最早已知会话':'最早会话'} ${earliest}`:'会话时间未知'}</span>
     </div>
-    {entries.length>1&&<ul className="project-current-sessions" aria-label={`${name}的其他项目会话`} tabIndex={items.length>5?0:undefined}>
-      {entries.slice(1).map(item=>{
-        const text=description(item);
-        return <li key={item.sessionId} className="project-current-session">
-          <span>{text}{item.error&&<span role="status">{item.error}</span>}</span>
-          <a className="project-row__open" href={`?project-session=${encodeURIComponent(item.sessionId)}`} aria-label={`打开${name}的${text}`}>打开</a>
-        </li>;
-      })}
+    <div className="project-priority-session">{session(items[0]!)}</div>
+    {items.length>1&&<ul className="project-current-sessions" aria-label={`${name}的其他项目会话`} tabIndex={items.length>5?0:undefined}>
+      {items.slice(1).map(item=><li key={item.sessionId} className="project-current-session">{session(item)}</li>)}
     </ul>}
     {items.length>5&&<p className="project-session-scroll-hint">滚动查看全部会话</p>}
-    <div className="project-row__history" hidden={!historyVisible}>
-      {/* Install the branch in the activating click, before the next paint. */}
-      <details className="history-branches" onToggle={event=>setExpanded(event.currentTarget.open)}>
-        <summary onClick={()=>setExpanded(true)}>历史分支 · {items.length} 个会话{checkpoints?` · ${checkpoints} 个命名快照`:''}</summary>
-        {expanded&&<SessionTree items={items} name={name} timePeers={timePeers}/>}
-      </details>
-    </div>
+    <details className="history-branches" onToggle={event=>setExpanded(event.currentTarget.open)}>
+      <summary className="project-row__summary" onClick={()=>setExpanded(true)}>历史分支 · {items.length} 个会话{checkpoints?` · ${checkpoints} 个命名快照`:''}</summary>
+      {expanded&&<SessionTree items={items} name={name} timePeers={timePeers}/>}
+    </details>
   </div>;
 }
 
@@ -132,10 +125,18 @@ const ProjectRows=memo(function ProjectRows({sessions}:{sessions:RemoteProjectLi
     const items=groups.get(key);
     if(items)items.push(item);else groups.set(key,[item]);
   }
-  const projects=[...groups.entries()].map(([key,items])=>({key,items:items.sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??'')),
-    groupTime:items.map(item=>item.createdAt).filter((value):value is string=>instant(value)!==null).sort()[0]??null,
-    name:items.find(item=>item.source?.kind!=='checkpoint'&&item.name)?.name??items.find(item=>item.name)?.name??'未命名项目'}));
-  projects.sort((a,b)=>(b.items[0]?.createdAt??'').localeCompare(a.items[0]?.createdAt??''));
+  const projects=[...groups.entries()].map(([key,group])=>{
+    const latest=group.reduce((time,item)=>Math.max(time,instant(item.createdAt)??-Infinity),-Infinity);
+    const previous=group[0]?.projectId?lastEditedSession(group[0].projectId):null;
+    // Renaming is a confirmed change even before the first undoable edit.
+    // With no local preference, keep revised sessions ahead of fresh openings.
+    const rank=(item:RemoteProjectListing)=>item.error?-1:item.sessionId===previous?2:(item.revision??0)>0?1:0;
+    const items=group.sort((a,b)=>rank(b)-rank(a)||(b.createdAt??'').localeCompare(a.createdAt??''));
+    const groupTime=items.map(item=>item.createdAt).filter((value):value is string=>instant(value)!==null).sort()[0]??null;
+    const name=items.find(item=>item.name)?.name??'未命名项目';
+    return {key,items,groupTime,latest,previous,name};
+  });
+  projects.sort((a,b)=>b.latest-a.latest);
   const byName=new Map<string,typeof projects>(),timePeers=new Map<string,RemoteProjectListing[]>();
   for(const project of projects){
     const others=byName.get(project.name);
@@ -147,7 +148,7 @@ const ProjectRows=memo(function ProjectRows({sessions}:{sessions:RemoteProjectLi
   return projects.map(group=>{
     const peers=byName.get(group.name)!.filter(other=>other!==group);
     const sameTime=peers.filter(other=>instant(other.groupTime)===instant(group.groupTime));
-    return <SessionGroup key={group.key} items={group.items} timePeers={timePeers.get(group.name)!} name={group.name} groupTime={group.groupTime}
+    return <SessionGroup key={group.key} items={group.items} timePeers={timePeers.get(group.name)!} name={group.name} previous={group.previous} groupTime={group.groupTime}
       groupPrecision={peers.some(other=>sameSecond(other.groupTime,group.groupTime))||group.items.filter(item=>sameSecond(item.createdAt,group.groupTime)).length>1}
       groupTag={sameTime.length?identitySuffix(group.key,sameTime.map(other=>other.key)):undefined}/>;
   });

@@ -33,14 +33,14 @@ async function main(){
       ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(address);await page.getByRole('heading',{name:'项目会话'}).waitFor();
-    const groups=page.locator('.project-group');assert.equal(await groups.count(),4);
-    const groupA=groups.filter({has:page.locator(`a[href*="${first.sessionId}"]`)}),groupB=groups.filter({has:page.locator(`a[href*="${other.sessionId}"]`)}),groupC=groups.filter({has:page.locator(`a[href*="${equalProject.sessionId}"]`)});
-    const uniqueGroup=groups.filter({has:page.locator(`a[href*="${uniqueFirst.sessionId}"]`)});assert.match(await uniqueGroup.locator(':scope > summary').innerText(),/\.701/);
+    await page.goto(address);await page.getByRole('heading',{name:'最近项目'}).waitFor();
+    const groups=page.locator('.project-row');assert.equal(await groups.count(),4);
+    const groupA=groups.filter({has:page.locator(`a.project-row__open[href*="${first.sessionId}"]`)}),groupB=groups.filter({has:page.locator(`a.project-row__open[href*="${other.sessionId}"]`)}),groupC=groups.filter({has:page.locator(`a.project-row__open[href*="${equalProject.sessionId}"]`)});
+    const uniqueGroup=groups.filter({has:page.locator(`a.project-row__open[href*="${uniqueFirst.sessionId}"]`)});assert.match(await uniqueGroup.locator('.project-row__heading').innerText(),/\.701/);
     assert.notEqual(first.projectId,other.projectId);assert.equal(await groupA.count(),1);assert.equal(await groupB.count(),1);
-    await groupA.locator(':scope > summary').click();await groupB.locator(':scope > summary').click();await groupC.locator(':scope > summary').click();
+    await groupA.locator('.history-branches > summary.project-row__summary').click();await groupB.locator('.history-branches > summary.project-row__summary').click();await groupC.locator('.history-branches > summary.project-row__summary').click();
     const localSecond=await page.evaluate(()=>new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date('2020-01-01T00:00:04.000Z')));
-    const summaryA=await groupA.locator(':scope > summary').innerText(),summaryB=await groupB.locator(':scope > summary').innerText(),summaryC=await groupC.locator(':scope > summary').innerText();
+    const summaryA=await groupA.locator('.project-row__heading').innerText(),summaryB=await groupB.locator('.project-row__heading').innerText(),summaryC=await groupC.locator('.project-row__heading').innerText();
     assert.ok(summaryA.includes(`${localSecond}.111`));assert.ok(summaryB.includes(`${localSecond}.333`));assert.ok(summaryC.includes(`${localSecond}.333`));
     assert.match(summaryB,new RegExp(other.projectId.slice(-8)));assert.match(summaryC,new RegExp(equalProject.projectId.slice(-8)));
     const sessionText=async item=>page.locator(`.session-node-content a[href*="${item.sessionId}"]`).evaluate(a=>a.closest('.session-node-content').innerText);
@@ -48,10 +48,16 @@ async function main(){
     assert.match(await sessionText(other),new RegExp(other.sessionId.slice(-8)));assert.match(await sessionText(orphan),new RegExp(orphan.sessionId.slice(-8)));
     assert.match(await sessionText(legacy),new RegExp(legacy.sessionId.slice(-8)));assert.match(await sessionText(legacy2),new RegExp(legacy2.sessionId.slice(-8)));
     assert.match(await groupB.innerText(),/时间未知/);assert.match(await groupB.innerText(),/来源未知/);assert.match(await groupB.innerText(),/来源快照不可用/);
-    await page.getByText('滚动查看更多项目和会话',{exact:true}).waitFor();
-    const scroll=page.locator('.project-groups');await scroll.evaluate(element=>{element.scrollTop=element.scrollHeight});
-    assert.ok(await scroll.evaluate(element=>element.scrollTop)>0);await page.locator(`a[href*="${legacy.sessionId}"]`).scrollIntoViewIfNeeded();
-    await scroll.evaluate(element=>{element.scrollTop=0});
+    const scroll=page.locator('.project-groups');
+    if(await scroll.evaluate(element=>element.scrollHeight>element.clientHeight+1)){
+      await scroll.evaluate(element=>{element.scrollTop=element.scrollHeight});
+      assert.ok(await scroll.evaluate(element=>element.scrollTop)>0);
+      await scroll.evaluate(element=>{element.scrollTop=0});
+    }
+    for(const session of [first,second,other,legacy,legacy2,orphan,equalProject,fork,uniqueFirst,uniqueSecond]){
+      assert.equal(await page.locator(`a.project-row__open[href="?project-session=${encodeURIComponent(session.sessionId)}"]`).count(),1);
+    }
+    await uniqueGroup.locator('.history-branches > summary.project-row__summary').click();
     for(const session of [first,second,other,legacy,legacy2,orphan,equalProject,fork,uniqueFirst,uniqueSecond])assert.equal(await page.locator(`.session-node-content a[href*="${session.sessionId}"]`).count(),1);
     assert.equal(await page.getByRole('link',{name:/^预览快照 初稿快照/}).getAttribute('href'),`?project-session=${encodeURIComponent(first.sessionId)}&checkpoint=${encodeURIComponent(snapshot.id)}`);
     const ancestry=async session=>page.locator(`.session-node-content a[href*="${session.sessionId}"]`).evaluate(a=>({container:a.closest('.session-node').parentElement.className,checkpoint:a.closest('.checkpoint-node')?.querySelector('strong')?.textContent}));
@@ -61,25 +67,26 @@ async function main(){
     if(evidence){await fs.mkdir(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,'home-1440.png')});await page.setViewportSize({width:1024,height:768});await page.screenshot({path:path.join(evidence,'home-1024.png')});}
     const later=await authority.open(await createEmptyProject('同名项目'));await setCreated(later,'2020-01-01T00:00:04.555Z');
     const laterDistinct=await authority.open(await createEmptyProject('同名项目'));await setCreated(laterDistinct,'2020-01-01T00:00:05.555Z');
-    await page.reload();await page.getByRole('heading',{name:'项目会话'}).waitFor();
-    assert.equal(await groupA.locator(':scope > summary').innerText(),summaryA);assert.equal(await groupB.locator(':scope > summary').innerText(),summaryB);assert.equal(await groupC.locator(':scope > summary').innerText(),summaryC);
-    const laterGroup=groups.filter({has:page.locator(`a[href*="${later.sessionId}"]`)}),distinctGroup=groups.filter({has:page.locator(`a[href*="${laterDistinct.sessionId}"]`)});
-    assert.ok((await laterGroup.locator(':scope > summary').innerText()).includes(`${localSecond}.555`));
-    assert.doesNotMatch(await distinctGroup.locator(':scope > summary').innerText(),/\.555/);
-    await groupA.locator(':scope > summary').click();await groupB.locator(':scope > summary').click();
+    await page.reload();await page.getByRole('heading',{name:'最近项目'}).waitFor();
+    assert.equal(await groupA.locator('.project-row__heading').innerText(),summaryA);assert.equal(await groupB.locator('.project-row__heading').innerText(),summaryB);assert.equal(await groupC.locator('.project-row__heading').innerText(),summaryC);
+    const laterGroup=groups.filter({has:page.locator(`a.project-row__open[href*="${later.sessionId}"]`)}),distinctGroup=groups.filter({has:page.locator(`a.project-row__open[href*="${laterDistinct.sessionId}"]`)});
+    assert.ok((await laterGroup.locator('.project-row__heading').innerText()).includes(`${localSecond}.555`));
+    assert.doesNotMatch(await distinctGroup.locator('.project-row__heading').innerText(),/\.555/);
+    await groupA.locator('.history-branches > summary.project-row__summary').click();await groupB.locator('.history-branches > summary.project-row__summary').click();
     assert.match(await sessionText(first),/\.111/);assert.match(await sessionText(second),/\.222/);assert.match(await sessionText(legacy),new RegExp(legacy.sessionId.slice(-8)));
-    await laterGroup.locator(':scope > summary').click();await distinctGroup.locator(':scope > summary').click();
+    await laterGroup.locator('.history-branches > summary.project-row__summary').click();await distinctGroup.locator('.history-branches > summary.project-row__summary').click();
     assert.match(await sessionText(later),/\.555/);assert.doesNotMatch(await sessionText(laterDistinct),/\.555/);
     const sameProjectLater=await authority.open(aBytes);await setCreated(sameProjectLater,'2020-01-01T00:00:06.777Z');
-    await page.reload();await page.getByRole('heading',{name:'项目会话'}).waitFor();
-    assert.ok((await groupA.locator(':scope > summary').innerText()).includes(`${localSecond}.111`));
-    await groupA.locator(':scope > summary').click();
+    await page.reload();await page.getByRole('heading',{name:'最近项目'}).waitFor();
+    assert.ok((await groupA.locator('.project-row__heading').innerText()).includes(`${localSecond}.111`));
+    await groupA.locator('.history-branches > summary.project-row__summary').click();
     await page.getByRole('link',{name:/^预览快照 初稿快照/}).click();await page.locator('.workbench').waitFor();
     await page.getByRole('heading',{name:'快照预览（只读）'}).waitFor();assert.match(await page.locator('.checkpoint-restoration').innerText(),/初稿快照/);
     assert.equal(new URL(page.url()).searchParams.get('project-session'),first.sessionId);
     for(const session of [first,second,other,legacy,legacy2,orphan,equalProject,fork,later,laterDistinct,sameProjectLater,uniqueFirst,uniqueSecond]){
-      await page.goto(address);const group=page.locator('.project-group').filter({has:page.locator(`a[href*="${session.sessionId}"]`)});await group.locator(':scope > summary').click();
-      await page.locator(`.session-node-content a[href*="${session.sessionId}"]`).click();await page.locator('.workbench').waitFor();
+      await page.goto(address);const group=page.locator('.project-row').filter({has:page.locator(`a.project-row__open[href*="${session.sessionId}"]`)});
+      const direct=group.locator(`a.project-row__open[href="?project-session=${encodeURIComponent(session.sessionId)}"]`);
+      await direct.waitFor();assert.equal(await direct.count(),1);await direct.click();await page.locator('.workbench').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('project-session'),session.sessionId);
       const snapshot=await page.evaluate(async id=>{const token=document.querySelector('meta[name="mailuo-service-token"]').content,client=sessionStorage.getItem(`mailuo.service-client.v1:${id}`);
         const response=await fetch(`/api/sessions/${id}/snapshot`,{headers:{Authorization:`Bearer ${token}`,'X-Mailuo-Client':client}});return response.json();},session.sessionId);

@@ -30,7 +30,6 @@ export async function run({page,step,button}){
     const alert=page.getByRole('dialog',{name:'未保存的修改'});
     await alert.or(region).first().waitFor();
     if(await alert.isVisible())await button('返回首页',alert).click();
-    await rows.locator('.project-row__summary').click();
     await history.locator('summary').waitFor();
     assert.equal(await history.locator('.session-node').count(),0);
     await history.locator('summary').click();

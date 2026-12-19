@@ -3,6 +3,7 @@ import {openFailure} from './ProjectFileControls';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {ProjectClient,type RemoteProjectListing} from './project-client';
 import {ProjectSessions} from './ProjectSessions';
+import {subscribeRecentEdits} from './recent-session';
 
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
 export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{onOpenProject:(file:File,handle?:ProjectPickerHandle)=>Promise<void>;onNewProject:()=>Promise<void>;onImportWorkspace:(file:File)=>Promise<void>}){
@@ -13,13 +14,47 @@ export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{o
   const [error,setError]=useState<{message:string;detail:string}>();
   const fileInput=useRef<HTMLInputElement>(null);
   const projectInput=useRef<HTMLInputElement>(null),busyRef=useRef(false);
+  const resumeCatalog=useRef<()=>void>(()=>{});
   useEffect(()=>{
-    let active=true;
-    void ProjectClient.list().then(items=>{if(active)startTransition(()=>setSessions(items));}).catch(cause=>{
-      if(active)setError({message:'本机项目服务暂时不可用。',detail:String(cause)});
-    });
-    return ()=>{active=false;};
+    let active=true,sequence=0,deferred=false,initial=true,lastStarted=0;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    async function load(){
+      timer=undefined;
+      if(busyRef.current){deferred=true;return;}
+      deferred=false;lastStarted=Date.now();const request=++sequence;
+      try{
+        const items=await ProjectClient.list();
+        if(!active||request!==sequence)return;
+        if(busyRef.current){deferred=true;return;}
+        initial=false;
+        startTransition(()=>setSessions(previous=>{
+          if(!active||request!==sequence)return previous;
+          if(busyRef.current){deferred=true;return previous;}
+          return items;
+        }));
+      }catch(cause){
+        if(active&&request===sequence&&initial&&!busyRef.current)setError({message:'本机项目服务暂时不可用。',detail:String(cause)});
+      }
+    }
+    function schedule(immediate=false){
+      if(timer!==undefined){
+        if(!immediate)return;
+        clearTimeout(timer);
+      }
+      if(immediate)sequence++;
+      if(busyRef.current){deferred=true;timer=undefined;return;}
+      // Coalesce bursts and cap catalog requests during continuous typing.
+      timer=setTimeout(()=>void load(),immediate?0:Math.max(300,1500-(Date.now()-lastStarted)));
+    }
+    resumeCatalog.current=()=>{if(deferred)schedule();};
+    const refresh=()=>schedule(true);
+    const unsubscribe=subscribeRecentEdits(()=>schedule(),refresh);
+    const visible=()=>{if(document.visibilityState==='visible')refresh();};
+    window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',visible);
+    void load();
+    return ()=>{active=false;sequence++;if(timer!==undefined)clearTimeout(timer);unsubscribe();window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',visible);resumeCatalog.current=()=>{};};
   },[]);
+  useEffect(()=>{if(!busy)resumeCatalog.current();},[busy]);
 
   function selectImportFile(event:ChangeEvent<HTMLInputElement>){
     const input=event.currentTarget;

@@ -145,9 +145,11 @@ export class ProjectService {
     if(!remote||!this.isActive())throw Error('项目会话已切换');
     if(this.#editing||remote.pending||remote.pendingPlan)throw Error('请先处理尚未确认的修改');
     this.#mutation++;
-    const result=await remote.client.post<{name:string}>('rename-project',{name,expectedName:remote.name});
+    const previousName=remote.name;
+    const result=await remote.client.post<{name:string}>('rename-project',{name,expectedName:previousName});
     if(this.#remote!==remote)throw Error('项目会话已切换');
     remote.name=result.name;remote.snapshot={...remote.snapshot,name:result.name};
+    if(result.name!==previousName)rememberEdit(remote.snapshot.projectId,remote.client.sessionId);
   }
   hasUnconfirmedEdit():boolean {return this.#editing||!!this.#remote?.pending||!!this.#remote?.pendingPlan;}
   hasBackup():boolean{return !!this.#remote?.file?.backup;}
@@ -862,6 +864,7 @@ export class ProjectService {
         client.acknowledge(pending?'commit':plan!.path,pending??plan!.request);
         remote.client=fresh;remote.snapshot=captured.snapshot;remote.name=captured.snapshot.name;remote.pending=undefined;remote.pendingPlan=undefined;
         if(plan?.path==='commit-cut'){remote.cut=undefined;this.#cutUncertain=false;this.#cutUncertainOwner=undefined;}
+        if(result.status==='committed')rememberEdit(result.projectId,fresh.sessionId);
         return {state:this.historyState()!,workspace,outcome:result.status==='committed'?'committed':'not-committed',focusContinues,
           ...(later&&result.status==='committed'?{superseded:true}:{})};
       }finally{this.#editing=false;}

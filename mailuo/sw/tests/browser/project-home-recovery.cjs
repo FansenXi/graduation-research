@@ -28,8 +28,28 @@ const button=(p,n)=>p.getByRole('button',{name:n,exact:true});
    await home();await p.locator(`.project-row a[href*="${originalId}"]`).first().click();await p.locator('.workbench').waitFor();await p.getByLabel('搜索知识对象').fill('甲');await p.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/甲/}).first().waitFor();assert.equal(hash(fs.readFileSync(file)),sourceHash);await p.screenshot({path:path.join(out,'after-original.png')});
    await home();
    for(let i=0;i<5;i++){await open();await home();}
-   const row=p.locator('.project-row');await p.getByText('滚动查看全部会话').waitFor();assert.equal(await row.locator('.project-current-session').count(),6);assert.equal(await row.locator('.project-row__summary a').getAttribute('href'),`?project-session=${editedId}`);
-   await row.locator('.project-row__summary').click();await row.locator('.history-branches summary').first().click();await row.locator(`.session-node-content a[href*="${editedId}"]`).waitFor();await row.locator(`.session-node-content a[href*="${originalId}"]`).waitFor();await p.screenshot({path:path.join(out,'after-many-sessions.png')});
+   const row=p.locator('.project-row');await p.getByText('滚动查看全部会话').waitFor();assert.equal(await row.locator('.project-current-session').count(),6);assert.equal(await row.locator('.project-priority-session a').getAttribute('href'),`?project-session=${editedId}`);
+   await row.locator('.history-branches summary').first().click();await row.locator(`.session-node-content a[href*="${editedId}"]`).waitFor();await row.locator(`.session-node-content a[href*="${originalId}"]`).waitFor();await p.screenshot({path:path.join(out,'after-many-sessions.png')});
+   // A rename has no undo revision. It must still promote this particular
+   // session on the home page that was left open in the other tab.
+   const originalLink=row.locator(`a.project-row__open[href*="${originalId}"]`);
+   const next=context.waitForEvent('page');
+   await originalLink.click({modifiers:['ControlOrMeta']});
+   const peer=await next;
+   await peer.getByRole('button',{name:/^修改项目名称/}).click();
+   const name=peer.getByRole('textbox',{name:'项目名称'});
+   await name.fill('续稿另名');await name.press('Enter');
+   await peer.getByRole('button',{name:'修改项目名称：续稿另名'}).waitFor();
+   await p.bringToFront();
+   await row.locator('.project-row__name').filter({hasText:'续稿另名'}).waitFor();
+   const priority=row.locator('.project-priority-session');
+   assert.equal(await priority.getByRole('link').getAttribute('href'),`?project-session=${originalId}`);
+   assert.match(await priority.innerText(),/本机上次编辑.*修订 0/);
+   assert.ok(await row.locator('.history-branches[open] .session-node').first().isVisible());
+   await peer.close();
+   await open();await home();await row.getByRole('link',{name:'打开项目续稿另名'}).waitFor();
+   assert.equal(await priority.getByRole('link').getAttribute('href'),`?project-session=${originalId}`);
+   await p.screenshot({path:path.join(out,'after-rename.png')});
    assert.equal(hash(fs.readFileSync(file)),sourceHash);console.log('PASS direct continuation and original sessions; source unchanged',JSON.stringify({editedId,originalId,sourceHash}));
  }
  await context.close();

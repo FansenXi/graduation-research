@@ -89,7 +89,6 @@ export async function run({page,step,button,openProject,dir}){
     await recent.locator('.project-row__summary').waitFor();
   }
   async function revealHistory(){
-    await recent.locator('.project-row__summary').click();
     await history.getByText('历史分支 · 3 个会话 · 2 个命名快照',{exact:true}).click();
     assert.equal(await history.locator('.session-node').count(),3);
     assert.equal(await history.locator('.session-roots > li').count(),2);
@@ -186,7 +185,9 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('从最近项目直接打开最后导入的版本，确认是独立会话',async()=>{
     await home();
-    await recent.getByRole('link',{name:/^打开项目/}).click();
+    const primary=recent.getByRole('link',{name:/^打开项目/});
+    assert.ok((await primary.getAttribute('href')).includes(restored));
+    await recent.getByRole('link',{name:/文件打开时的内容/}).click();
     await signature('梁辰').waitFor();
     assert.equal(active(),imported);
     assert.ok(await button('撤销').isDisabled());

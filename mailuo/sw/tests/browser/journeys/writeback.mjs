@@ -127,7 +127,7 @@ export async function run({page,button,step,dir}){
     await button('叶宁安',contents).waitFor(wait);
     await sessionMenu.click();
     await button('关闭项目文件').click();
-    await page.getByRole('navigation',{name:'项目操作'}).getByText('已请求副本 · 原文件已变更').waitFor(wait);
+    await page.locator('.project-unsaved-state').filter({hasText:'已请求副本 · 原文件已变更'}).waitFor(wait);
   });
   await step('按 Ctrl+S 仅下载当前编辑，外部文件及冲突提示保留',async()=>{
     const [event]=await Promise.all([page.waitForEvent('download',wait),page.keyboard.press('Control+s')]);
@@ -172,7 +172,6 @@ export async function run({page,button,step,dir}){
   await step('从首页历史分支重新进入原会话，核对未写回的叶宁安',async()=>{
     await button('返回工作区首页').click();
     const recent=page.getByRole('region',{name:'项目',exact:true});
-    await recent.locator('.project-row__summary').click();
     await recent.locator('.history-branches summary').first().click();
     const old=recent.locator('.session-node-content').filter({hasText:'修订 2'});
     await old.getByRole('link').click();

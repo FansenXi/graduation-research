@@ -17,11 +17,12 @@ async function fixture(t,stripCapability=false){
   const directory=await mkdtemp(join(tmpdir(),'mailuo-direct-node-http-')),token=randomUUID(),server=await createProjectServer({root:directory,token});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${server.address().port}`,nativeFetch=globalThis.fetch;
-  const originals=Object.fromEntries(['document','sessionStorage','fetch'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
-  const storage=new Map(),calls=[];let lose,lostPath;
+  const originals=Object.fromEntries(['document','sessionStorage','localStorage','fetch'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  const storage=new Map(),local=new Map(),calls=[];let lose,lostPath;
   const drop=(when,path='commit-canvas-node')=>{lose=when;lostPath='/'+path;};
   Object.defineProperty(globalThis,'document',{configurable:true,value:{querySelector:()=>({content:token})}});
   Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)}});
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,String(v))}});
   Object.defineProperty(globalThis,'fetch',{configurable:true,value:async(path,init)=>{
     const url=new URL(path,base);calls.push({path:url.pathname,method:init?.method??'GET'});
     if(lose==='before'&&url.pathname.endsWith(lostPath)){lose=undefined;throw new TypeError('simulated loss before send');}
@@ -33,7 +34,7 @@ async function fixture(t,stripCapability=false){
   const opened=await ProjectClient.create('真实请求'),snapshot=stripCapability?{...opened.snapshot,capabilities:{directFieldIntent:true}}:opened.snapshot;
   const host={sessionId:opened.client.sessionId,cacheKey:'project',revision:0,draftRevision:0,pendingDraft:true,readOnly:false,outcome:()=>{}};
   const service=new ProjectService(()=>host);host.workspace=await service.bindRemote(opened.client,snapshot,snapshot.name);
-  return {service,host,opened,calls,loseNext:path=>drop('after',path),loseBeforeNext:path=>drop('before',path),storage,directory};
+  return {service,host,opened,calls,loseNext:path=>drop('after',path),loseBeforeNext:path=>drop('before',path),storage,local,directory};
 }
 const input={target:{kind:'initial'},position:{x:4,y:7},name:'HTTP 直提'};
 
@@ -52,20 +53,22 @@ test('a service advertising only field support uses preview and commit',async t=
 });
 
 test('after a lost HTTP response and refresh, the original request is replayed exactly once',async t=>{
-  const {service,opened,calls,loseNext,storage}=await fixture(t);const plan=await service.previewCanvasNode('default',input,0,()=>true);
+  const {service,opened,calls,loseNext,storage,local}=await fixture(t);const plan=await service.previewCanvasNode('default',input,0,()=>true);
   loseNext();await assert.rejects(()=>service.commitCanvasNode(plan),ProjectEditOutcomeError);
   const stored=[...storage.values()].map(value=>{try{return JSON.parse(value);}catch{return null;}}).find(value=>value?.path==='commit-canvas-node');
   assert.equal(stored.request.requestId,plan.requestId);assert.equal(stored.request.direct,true);
   const resumed=await ProjectClient.resume(opened.client.sessionId),host={sessionId:opened.client.sessionId,cacheKey:'project',revision:resumed.snapshot.revision,draftRevision:0,pendingDraft:true,readOnly:false,outcome:()=>{}};
   const restored=new ProjectService(()=>host);host.workspace=await restored.bindRemote(resumed.client,resumed.snapshot,resumed.snapshot.name);
+  assert.equal(local.get('mailuo.last-edited-session.v1:'+opened.snapshot.projectId),undefined);
   const recovered=await restored.recoverEditOutcome(()=>true);assert.equal(recovered.outcome,'committed');
+  assert.equal(local.get('mailuo.last-edited-session.v1:'+opened.snapshot.projectId),opened.client.sessionId);
   assert.equal(recovered.workspace.editor.snapshot.records.size,1);assert.equal(recovered.workspace.editor.snapshot.records.get(plan.recordId).fields.name,input.name);
   assert.equal(calls.filter(x=>x.path.endsWith('/commit-canvas-node')).length,2);
   assert.equal(resumed.client.pending(),undefined);
 });
 
 test('an unsubmitted request recovers as not committed after another client advances',async t=>{
-  const {service,opened,loseBeforeNext,directory}=await fixture(t),plan=await service.previewCanvasNode('default',input,0,()=>true);
+  const {service,opened,loseBeforeNext,directory,local}=await fixture(t),plan=await service.previewCanvasNode('default',input,0,()=>true);
   loseBeforeNext();await assert.rejects(()=>service.commitCanvasNode(plan),ProjectEditOutcomeError);
   const peer=new LocalProjectAuthority(directory),connected=await peer.connect(opened.client.sessionId),requestId=randomUUID();
   const intent={viewId:'default',input:{target:{kind:'initial'},position:{x:8,y:9},name:'另一客户端'}};
@@ -73,6 +76,7 @@ test('an unsubmitted request recovers as not committed after another client adva
   await peer.commitCanvasNode(connected.sessionId,connected.clientId,{expectedRevision:0,requestId,intent:preview.intent,previewId:preview.previewId});
   const recovered=await service.recoverEditOutcome(()=>true);
   assert.equal(recovered.outcome,'not-committed');assert.equal(recovered.previewExpired,false);
+  assert.equal(local.get('mailuo.last-edited-session.v1:'+opened.snapshot.projectId),undefined);
   assert.equal(recovered.workspace.editor.snapshot.records.size,1);assert.equal(recovered.workspace.editor.snapshot.records.has(plan.recordId),false);
   assert.equal(opened.client.pending(),undefined);
 });
@@ -177,3 +181,10 @@ for(const lost of [false,true]){
     assert.deepEqual((await service.edit({kind:'undo'})).workspace.exchangeState.raw,created.exchangeState.raw);
   });
 }
+
+test('a confirmed rename promotes that session, but unchanged or failed renames do not',async t=>{
+  const {service,opened,local}=await fixture(t),key='mailuo.last-edited-session.v1:'+opened.snapshot.projectId;
+  await service.renameProject('真实请求');assert.equal(local.get(key),undefined);
+  await assert.rejects(service.renameProject(''),/项目名称/);assert.equal(local.get(key),undefined);
+  await service.renameProject('修改后名称');assert.equal(local.get(key),opened.client.sessionId);
+});
