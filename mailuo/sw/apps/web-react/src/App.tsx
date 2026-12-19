@@ -5234,7 +5234,8 @@ function App(){
     onKeyDownCapture={event=>{
       const target=event.target as HTMLElement;
       if(event.defaultPrevented||event.nativeEvent.isComposing||event.keyCode===229||composingInput.current||event.repeat||event.altKey||event.shiftKey||
-        target.isContentEditable||target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')||!target.closest('.spatial-canvas-host')||
+        target.isContentEditable||target.closest('button,a[href],summary,input,textarea,select,[role="button"],[contenteditable]:not([contenteditable="false"]),[role="dialog"]')||
+        !target.closest('.spatial-canvas-host')||
         [...document.querySelectorAll('[role="dialog"]')].some(dialog=>dialog.getClientRects().length>0)||
         projectReadOnly||projectPreparing||!topicMode||layerWorkspaceMode==='preview'||cutPanelOpen||
         layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal)return;
