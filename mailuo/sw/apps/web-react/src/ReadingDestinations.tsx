@@ -42,7 +42,7 @@ export function ReadingDestinations({options,onTravel,active,onHighlight,onInspe
         const same=node.entityId===currentRecordId;
         const description=same?['同一主题的另一层',caption].filter(Boolean).join(' · '):caption;
         return <div key={id} className="record-destination"
-          onPointerEnter={()=>onHighlight?.(renderId)} onPointerLeave={()=>onHighlight?.()}
+          onPointerMove={event=>!event.buttons&&event.pointerType!=='touch'&&onHighlight?.(renderId)} onPointerLeave={()=>onHighlight?.()}
           onFocus={()=>onHighlight?.(renderId)} onBlur={()=>onHighlight?.()}>
           <button type="button" aria-label={`前往 ${items[0].layer.name} · ${name}`} data-highlighted={active===renderId}
             aria-description={description} onClick={()=>onTravel(node,direction)}>

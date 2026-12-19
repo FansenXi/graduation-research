@@ -9,7 +9,7 @@ import type {SchemaRegistry} from '../../../packages/schema-engine/src/index.js'
 import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import type {ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
-import {observationSources,recordedDate,compareNeighbors,neighbors,observedRecords,timeline,type Link,type Observation} from './reading-observations';
+import {comparisonLocations,observationSources,recordedDate,compareNeighbors,neighbors,observedRecords,timeline,type Link,type Observation} from './reading-observations';
 import {ComparisonPicker} from './ComparisonPicker';
 import {recordBodyFields} from './RecordReading';
 import {RecordCitations,recordCitationsBySource} from './CitationEvidence';
@@ -21,6 +21,8 @@ export interface ReadingObservationsProps {
   layerId?:string;
   onCompare:(id:string,displayId:string)=>void;
   onChangePartner:()=>void;
+  onWrite?:{disabled:boolean;open:()=>void};
+  onRelation?:(displayId:string,primaryDisplayId:string)=>void;
   record:RecordEntity;
   snapshot:GraphSnapshot;
   config:AuthoredDisplayConfig;
@@ -54,16 +56,19 @@ function Sources({ids,p,prefix}:{ids:Iterable<string>;p:Props;prefix?:string}){
 type Attribution={label:string;ids:string[]};
 
 /** Each expandable record owns one bibliography. Numbers refer to sources, never to assertions. */
-function Assertions({links,p,attributions}:{links:Link[];p:Props;attributions?:Attribution[]}){
+function Assertions({links,p,attributions,partner}:{links:Link[];p:Props;attributions?:Attribution[];partner?:string}){
   const prefix=useId();
   const seen=new Set<string>();
-  const entries=links.map(({assertion:a,relationId})=>{
+  const destinations=useMemo(()=>partner?comparisonLocations(p.config,links,p.record.id,partner):undefined,
+    [partner,p.config,links,p.record.id]);
+  const entries=links.map(link=>{
+    const {assertion:a,relationId}=link;
     const type=p.schema.getRelationType(a.relationTypeId);
     const fused=p.snapshot.relations.get(relationId)?.mailuoSemantics?.items.length;
     const ids=[...declaredSourceIds(a.fields,type?.fields??[]),...a.sourceIds??[],...p.references('relation',relationId,fused?a.id:undefined)];
     const shared=fused&&!seen.has(relationId)?p.references('relation',relationId):[];
     seen.add(relationId);
-    return {a,relationId,type,ids,shared};
+    return {a,relationId,type,ids,shared,locations:destinations?.get(link)??[]};
   });
   const bibliography=attributions?new Set([
     ...entries.flatMap(entry=>[...entry.ids,...entry.shared]),
@@ -77,13 +82,15 @@ function Assertions({links,p,attributions}:{links:Link[];p:Props;attributions?:A
         onClick={e=>e.currentTarget.ownerDocument.getElementById(target)?.focus()}>[{n}]</button>;
     });
   }
-  return <>{entries.map(({a,relationId,type,ids,shared})=>{
+  return <>{entries.map(({a,relationId,type,ids,shared,locations})=>{
     const label=a.fields[p.labelField??'name'];
     const name=typeof label==='string'&&label.trim()?label:type?.label||'关联';
     const status=evidenceStatusLabel(a.fields[p.presentation?.evidencePolicy.relationStatusField??'status'],p.presentation);
     const date=recordedDate(a.fields[p.dateField]).label;
     return <div className="ob-link" key={JSON.stringify([relationId,a.id])}>
       <b>{name}{a.completion&&' · 未补全'}</b>{attributions&&refs(ids)}
+      {p.onRelation&&locations.map(({id,layer,firstDisplayId},index)=><button type="button" key={id} className="ob-location"
+        onClick={()=>p.onRelation?.(id,firstDisplayId)}>在「{layer}」中查看{locations.length>1?' · '+(index+1):''}</button>)}
       {(date||status)&&<div className="ob-date">{[date,status].filter(Boolean).join(' · ')}</div>}
       {Object.entries(a.roles).map(([role,members])=><div key={role}>
         <span>{roleLabel(role,type?.roles[role]?.label)}</span> {members.map(p.recordName).join('、')||'待补全'}
@@ -115,7 +122,7 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
   }
   const status=evidenceStatusLabel(record.fields[p.presentation?.fieldRoles.evidenceStatus??'review'],p.presentation);
   const target=(id:string,title:string)=><button type="button" key={id} aria-label={'定位 '+title}
-    onPointerEnter={()=>p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
+    onPointerMove={event=>!event.buttons&&event.pointerType!=='touch'&&p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
     onFocus={()=>p.onHighlight(id)} onBlur={()=>p.onHighlight()} onClick={()=>{p.onHighlight();p.onLocate(id);}}>
     <span>{title}</span><span aria-hidden="true">◎</span>
   </button>;
@@ -139,7 +146,14 @@ function Group({title,count,expanded=true,children}:{title:string;count:number;e
   </details>;
 }
 
-function ComparisonBody({record,p}:{record:RecordEntity;p:Props}){
+type BodyContext=Pick<ReadingObservationsProps,'presentation'|'schema'|'labelField'|'dateField'|'citations'|'recordName'|'sourceName'>;
+export function ComparisonBodies({primary,other,p}:{primary:RecordEntity;other:RecordEntity;p:BodyContext}){
+  return <div className="ob-bodies">
+    <ComparisonBody record={primary} p={p}/>
+    <ComparisonBody record={other} p={p}/>
+  </div>;
+}
+function ComparisonBody({record,p}:{record:RecordEntity;p:BodyContext}){
   const statusField=p.presentation?.fieldRoles.evidenceStatus??'review';
   const fields=recordBodyFields(record,p.schema.getRecordType(record.typeId),p.labelField??'name',p.dateField,
     {field:statusField,label:evidenceStatusLabel(record.fields[statusField],p.presentation)});
@@ -194,7 +208,10 @@ function ObservationView(p:Props){
     }}>
     <div className="ob-controls">
       <button type="button" onClick={p.onClose} aria-label="返回记录">← 返回记录</button>
-      <b>{recordName(record.id)}</b>
+      <div className="ob-primary"><b>{recordName(record.id)}</b>
+        {mode==='compare'&&other&&p.onWrite&&<button type="button" className="ob-write" disabled={p.onWrite.disabled}
+          onClick={p.onWrite.open}>{typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
+      </div>
       {mode==='compare'?other&&<button type="button" className="ob-partner" onClick={p.onChangePartner}>
         <span>{recordName(other)}</span><small>更换</small>
       </button>:<div className="ob-filters">
@@ -211,12 +228,9 @@ function ObservationView(p:Props){
       links={left} dateField={p.dateField} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
       highlight={p.onHighlight} choose={p.onCompare}/>}
     {mode==='compare'&&other&&<div className="ob-content" key={other}>
-      <div className="ob-bodies">
-        <ComparisonBody record={record} p={p}/>
-        <ComparisonBody record={records.get(other)!.record} p={p}/>
-      </div>
+      <ComparisonBodies primary={record} other={records.get(other)!.record} p={p}/>
       <Group title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
-        <Assertions links={comparison.direct} p={p}/>
+        <Assertions links={comparison.direct} p={p} partner={other}/>
       </Group>
       <Group title="共同关联" count={comparison.common.length}>{comparison.common.map(paired)}</Group>
       <Group title={'仅 '+recordName(record.id)+' 关联'} count={comparison.onlyLeft.length} expanded={false}>{comparison.onlyLeft.map(paired)}</Group>

@@ -33,7 +33,7 @@ export function ComparisonPicker({records,anchor,layerId,links,recordName,dateFi
       {candidates.map(({id,name,display,direct,matchedDate},index)=><div key={id}>
         {candidates[index-1]?.direct!==direct&&<div className="ob-group-name">{direct?'直接关联':'其他记录'}</div>}
         <button type="button" onKeyDown={event=>move(event,index)}
-          onPointerEnter={()=>highlight(display.id)} onPointerLeave={()=>highlight()}
+          onPointerMove={event=>!event.buttons&&event.pointerType!=='touch'&&highlight(display.id)} onPointerLeave={()=>highlight()}
           onFocus={()=>highlight(display.id)} onBlur={()=>highlight()} onClick={()=>choose(id,display.id)}>
           <span>{name}{matchedDate&&<small className="ob-match-date">{matchedDate}</small>}</span><small>{layerName(display.layerId)}</small>
         </button>

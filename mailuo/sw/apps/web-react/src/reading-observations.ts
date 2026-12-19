@@ -4,6 +4,43 @@ export type Observation = {record:RecordEntity; displays:AuthoredViewNodeDisplay
 export type Link = {relationId:string; assertion:RelationSemantic};
 export type Neighbors = Map<string,Link[]>;
 
+/** Direct comparisons group by record. A jump must have a concrete drawing
+ * of this assertion that actually includes both displayed participants. */
+export function comparisonLocations(config:AuthoredDisplayConfig,links:readonly Link[],first:string,second:string){
+  const result=new Map<Link,{id:string;layer:string;firstDisplayId:string}[]>();
+  if(first===second||!links.length)return result;
+  const layers=new Map(config.layers.map(l=>[l.id,l.name]));
+  const nodes=new Map(config.nodeDisplays.map(n=>[n.id,n]));
+  const showing=new Map<string,Map<string,Link>>();
+  for(const link of links){
+    const choices=showing.get(link.relationId)??new Map<string,Link>();
+    choices.set(link.assertion.id,link);
+    showing.set(link.relationId,choices);
+  }
+  for(const line of config.relationDisplays){
+    const choices=showing.get(line.relationId),layer=layers.get(line.layerId);
+    if(!choices||!layer)continue;
+    // Never join two different meanings, occurrences or layer references
+    // to manufacture a line. One visible bundle gets a single destination.
+    const matching=new Map<Link,{first?:string;second?:string}>();
+    for(const branch of line.branches){
+      const link=choices.get(branch.semanticId??line.relationId);
+      const node=nodes.get(branch.nodeDisplayId);
+      if(!link||!node||node.layerId!==line.layerId||node.entityId!==branch.participantId)continue;
+      const pair=matching.get(link)??{};
+      if(node.entityId===first)pair.first=node.id;
+      if(node.entityId===second)pair.second=node.id;
+      matching.set(link,pair);
+      if(!pair.first||!pair.second)continue;
+      const list=result.get(link)??[];
+      list.push({id:line.id,layer,firstDisplayId:pair.first});
+      result.set(link,list);
+      break;
+    }
+  }
+  return result;
+}
+
 /** A row represents a record. Its display choices remain separate navigation targets. */
 export function observedRecords(snapshot:GraphSnapshot,config:AuthoredDisplayConfig,layerId?:string){
   const records=new Map<string,Observation>();

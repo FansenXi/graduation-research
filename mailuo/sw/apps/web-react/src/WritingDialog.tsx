@@ -18,6 +18,7 @@ const Comparison=memo(SourceComparison);
 type Props={
   item:WritingWindow;slot:number;count:number;session:WritingSession;visible:boolean;level:number;blocked:boolean;canCreate:boolean;
   onFrame:(frame:import('./useFloatingFrame').Frame)=>void;onInputChange:()=>void;onDirty:(dirty:boolean)=>void;onPlace:(placement:Placement)=>void;onRaise:()=>void;
+  readingReference?:ReactNode;
   properties?:(draft:Record<string,string>,change:(key:string,value:string)=>void,prefix:string)=>ReactNode;
   snapshot:CitationEvidenceSnapshot;config?:AuthoredDisplayConfig;
   sourceTitle:(id:string)=>string;recordName:(id:string)=>string;
@@ -75,7 +76,7 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
 }
 
 export function WritingDialog({item,slot,count,visible,level,onInputChange,onDirty,onPlace,onRaise,onFrame,properties,blocked,canCreate,
-  session,snapshot,config,sourceTitle,recordName,stale,onClose,onSave,onRecover}:Props){
+  session,snapshot,config,sourceTitle,recordName,readingReference,stale,onClose,onSave,onRecover}:Props){
   const prefix=useId(),pinned=item.placement!=='modal',floating=item.placement==='floating';
   const [showFields,setShowFields]=useState(false);
   const [fields,setFields]=useState<Record<string,string>>({});
@@ -103,7 +104,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const [browse,setBrowse]=useState(()=>!noteOnly&&(!record||[...snapshot.sourceVersions.values()].some(v=>
     session.linked?.has(v.sourceId)&&v.pages?.some(p=>p.text?.trim()))));
   const [visited,setVisited]=useState(browse);
-  const showMaterial=hasText||!!session.linked?.size||!!session.summary;
+  const showMaterial=!!readingReference||hasText||!!session.linked?.size||!!session.summary;
   const previous=useMemo(()=>!record||creating?[]:[...snapshot.citations.values()].filter(c=>
     c.target.kind==='record'&&c.target.id===record.id).map(c=>c.locator),[snapshot.citations,record,creating]);
   const allQuotes=useMemo(()=>[...previous,...basket],[previous,basket]);
@@ -208,7 +209,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     creating&&!canCreate?'请回到原视图并恢复上级主题后再创建。':error;
   const shelf={snapshot,sourceTitle,onReveal:locate,disabled:locked};
   return <dialog ref={dialog} role={pinned?'region':'dialog'} aria-label={pinned?'锁定编辑 · '+session.title:'主题写作'}
-    data-placement={item.placement} data-material={material} data-fields={detail} data-note-only={!!noteOnly} hidden={!visible}
+    data-comparison={!!readingReference} data-placement={item.placement} data-material={material} data-fields={detail} data-note-only={!!noteOnly} hidden={!visible}
     onPointerDownCapture={floating?onRaise:undefined} onFocusCapture={floating?onRaise:undefined}
     style={floating?{zIndex:level}:undefined} className="writing-dialog"  data-sources={showMaterial} data-reading={hasText&&browse}
     onCancel={event=>{event.preventDefault();close();}}
@@ -254,8 +255,8 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
           <Comparison scoped={!!record} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
             disabled={locked} onTake={take} reveal={reveal} sourceTitle={sourceTitle}/>
         </div>}
-        {!browse&&<TopicMaterial session={session} snapshot={snapshot} sourceTitle={sourceTitle}
-          open={!noteOnly&&hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>}
+        {!browse&&(readingReference??<TopicMaterial session={session} snapshot={snapshot} sourceTitle={sourceTitle}
+          open={!noteOnly&&hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>)}
       </div>}
       <section className="writing-sheet" aria-label="写作区">
         {detail&&<fieldset disabled={locked} className="pinned-fields">{properties!(fields,changeField,prefix)}</fieldset>}

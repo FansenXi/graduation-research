@@ -45,7 +45,7 @@ import {directPair,samePair,isBlankCanvasLink,participantNames} from './relation
 import {SemanticEditor,RelationChoiceDialog,type SemanticDraft} from './SemanticEditor';
 import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {ReadingConnection} from './ReadingConnection';
-import {ReadingObservations} from './ReadingObservations';
+import {ComparisonBodies,ReadingObservations} from './ReadingObservations';
 import {openingReadingLayer} from './reading-entry';
 import {useReadingInspection} from './useReadingInspection';
 import {RecordReading,RecordSources,recordLinks,recordHasReadableContent} from './RecordReading';
@@ -3867,10 +3867,10 @@ function App(){
     selectCanvasRecord(node.entityId,nodeDisplayRenderId(ws.view.id,node.id),false,{fromSearch:true});
     showReadingDock('details',true);
   }
-  function openDirectoryRelation(id:string){
+  function openDirectoryRelation(id:string,primaryDisplayId=readingSelectedDisplay?.id){
     const display=authoredConfig?.relationDisplays.find(item=>item.id===id);
     if(!ws||!display||!snapshot?.relations.has(display.relationId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
-    const branch=previewReading&&(display.branches.find(item=>item.nodeDisplayId===readingSelectedDisplay?.id)??display.branches[0]);
+    const branch=previewReading&&(display.branches.find(item=>item.nodeDisplayId===primaryDisplayId)??display.branches[0]);
     if(branch){
       const node=authoredConfig?.nodeDisplays.find(n=>n.id===branch.nodeDisplayId&&n.layerId===display.layerId);
       if(node)readOccurrence(node);
@@ -5119,7 +5119,7 @@ function App(){
       const display=readingSelectedDisplay;
       if(!display||display.entityId!==selectedRecord.id)return;
       editors.open({scope:viewScopeId,viewId:ws.view.id,revision,...writingRecord(selectedRecord,readingTitle||'未命名记录'),
-        parentId:display.id,layerId:display.layerId,noteOnly:true});
+        parentId:display.id,layerId:display.layerId,noteOnly:true,comparedRecordId:partner?.recordId});
     },
   }:undefined;
   const extract=ws&&viewScopeId&&writer&&(authoredConfig?.layers.length||empty&&!Object.hasOwn(ws.view,AUTHORED_DISPLAY_KEY))?{
@@ -5228,7 +5228,13 @@ function App(){
     const type=pinned&&writing.record&&panelData?.recordTypes.get(writing.record.typeId);
     const canCreate=!pinned||writing.scope===viewScopeId&&!!authoredConfig?.nodeDisplays.some(node=>
       node.id===writing.parentId&&node.entityId===writing.record?.id&&node.layerId===writing.layerId);
+    const compared=writing.noteOnly&&writing.comparedRecordId&&snapshot?.records.get(writing.comparedRecordId);
     return <WritingDialog key={item.id} item={item} slot={editors.floating.indexOf(item)} count={editors.floating.length} session={writing} stale={stale} blocked={!!(writing.noteOnly?noteWritingBlocked:writingBlocked)} canCreate={canCreate}
+      readingReference={compared&&writing.record&&panelData?<ComparisonBodies primary={writing.record} other={compared} p={{
+        presentation:ws.presentation,schema:panelData.schema,labelField:ws.presentation.fieldRoles.label,
+        dateField:ws.presentation.fieldRoles.date,citations:workspaceCitations.evidence,
+        recordName:id=>referenceRecordNames.get(id)??'未命名记录',sourceName:id=>referenceSourceNames.get(id)??'未命名来源'
+      }}/>:undefined}
       visible={item.placement==='modal'||item.placement==='floating'||item===visibleDock}
       level={item.id===editors.stack.at(-1)?38:Math.min(37,22+editors.stack.indexOf(item.id))}
       onRaise={()=>editors.raise(item.id)} onPlace={where=>editors.place(item.id,where)} onFrame={frame=>editors.patch(item.id,{frame})}
@@ -6223,7 +6229,7 @@ function App(){
             onBack={inspection.close} onTravel={()=>followLayerRoute(activeRoute.node,activeRoute.direction)}
             onFocus={locateParticipant}/>}
           {singleReader&&observation&&authoredConfig&&<ReadingObservations mode={observation} record={selectedRecord}
-            partner={partner?.recordId} layerId={selectedNodeDisplay?.layerId}
+            partner={partner?.recordId} layerId={selectedNodeDisplay?.layerId} onWrite={readerWrite} onRelation={openDirectoryRelation}
             onCompare={(id,display)=>compareWith(id,nodeDisplayRenderId(ws.view.id,display))}
             onChangePartner={()=>inspection.open({kind:'compare'})}
             snapshot={snapshot} config={authoredConfig} schema={panelData!.schema}

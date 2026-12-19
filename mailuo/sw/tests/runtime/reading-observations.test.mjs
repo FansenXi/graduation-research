@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observationSources,comparisonChoices,compareNeighbors,neighbors,observedRecords,recordedDate,timeline} from '../../apps/web-react/src/reading-observations.ts';
+import {comparisonLocations,observationSources,comparisonChoices,compareNeighbors,neighbors,observedRecords,recordedDate,timeline} from '../../apps/web-react/src/reading-observations.ts';
 
 function fixture(){
   const people=['author','editor','printer','unplaced'];
@@ -137,4 +137,26 @@ test('comparison matches a letter by its configured date without repeating dates
   assert.deepEqual(choices('1686/7'),[['proposal','']]);
   assert.deepEqual(choices('02-13'),[['proposal','1686/7-02-13']]);
   assert.ok(choices('').every(([,date])=>!date));
+});
+
+test('comparison links belong to the drawn pair in one assertion, never a record alias or a hidden third participant',()=>{
+  const claims=['one','two'].map(id=>({relationId:'both',assertion:{id}}));
+  const plain={relationId:'plain',assertion:{id:'plain'}};
+  const branch=(participantId,nodeDisplayId,semanticId)=>({participantId,nodeDisplayId,semanticId});
+  const a=branch('a','copy','one'),b=branch('b','book','one'),c=branch('b','book','two');
+  const config={layers:[{id:'manuscripts',name:'手稿'},{id:'editions',name:'出版'}],
+    nodeDisplays:[{id:'original',entityId:'a',layerId:'manuscripts'},
+      {id:'copy',entityId:'a',layerId:'editions'},{id:'book',entityId:'b',layerId:'editions'}],
+    relationDisplays:[
+      {id:'mixed',relationId:'both',branches:[a,c]},
+      {id:'elsewhere',relationId:'both',branches:[branch('a','original','one'),b]},
+      {id:'other',relationId:'both',branches:[a,branch('b','copy','one')]},
+      {id:'full',relationId:'both',branches:[b,a,c,branch('a','copy','two')]},
+      {id:'simple',relationId:'plain',branches:[branch('a','copy'),branch('b','book')]}
+    ].map(row=>({...row,layerId:'editions'}))};
+  const result=comparisonLocations(config,[...claims,plain],'a','b');
+  assert.deepEqual([...result.values()].flat(),['full','simple'].map(id=>({id,layer:'出版',firstDisplayId:'copy'})));
+  assert.equal(result.has(claims[1]),false);
+  assert.equal(comparisonLocations(config,claims,'b','a').get(claims[0])[0].firstDisplayId,'book');
+  assert.equal(comparisonLocations(config,claims,'a','c').size,0);
 });

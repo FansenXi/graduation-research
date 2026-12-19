@@ -66,3 +66,11 @@
 @media(max-width:800px){
   .writing-dialog[data-note-only=true] .writing-sheet {order:-1;border-top:0;border-bottom:1px solid var(--ml-line-strong)}
 }
+
+.writing-dialog[data-comparison=true] .writing-reference { container:comparison-notes / inline-size; overflow:auto; }
+@media(min-width:801px){
+  .writing-dialog[data-sources=true][data-comparison=true] { width:min(1300px,96vw); }
+  .writing-dialog[data-sources=true][data-comparison=true] .writing-layout {
+    grid-template-columns:minmax(0,2fr) minmax(284px,1fr);
+  }
+}
