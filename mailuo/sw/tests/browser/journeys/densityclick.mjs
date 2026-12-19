@@ -10,7 +10,8 @@ export async function run(ctx){
   const workspace=await openDiagram(ctx,'editorial',2);
   for(const name of ['交通校样','教育校样','港务校样']){
     await step('选中带编号的完整标题 · '+name,async()=>{
-      const before=(await titles(page)).find(item=>item.title===name);
+      const peers=await titles(page);
+      const before=peers.find(item=>item.title===name);
       assert.ok(before?.complete&&before.lines>=2);
       const cameraBefore=await page.evaluate(()=>window.__spatialDebug.snapshot().camera.target);
       await page.mouse.click(before.x+before.width/2,before.y+8);
@@ -24,6 +25,7 @@ export async function run(ctx){
       await page.waitForFunction(()=>[...document.querySelectorAll('[data-link-mark]')]
         .filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility==='visible').length===42);
       await inspectPairs(page,workspace);
+      assert.deepEqual(await titles(page),peers,'换选带编号的节点不应重排相邻完整标题');
     });
   }
 }

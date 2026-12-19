@@ -38,6 +38,8 @@ export interface ScreenPositionEntry {
   relationEndpoint:boolean;
   /** Only complete editing titles retain their previous placement across selection. */
   titleTruncated?:boolean;
+  /** The previous full title had to share space with a line. */
+  overLine?:boolean;
   keyStrip?:KeyStrip;
 }
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
@@ -560,6 +562,7 @@ export function LabelLayer(props:LabelLayerProps){
       const held=current.draggedTitle?.current;
       const lastHover=hoveredRenderId?table.get(hoveredRenderId):undefined;
       const focusingRoute=hoveredRenderId&&reading?.targetRenderIds.has(hoveredRenderId);
+      const previousCount=table.size;
       table.clear();
       const placedKeys=new Set<string>();
       // Give every ordinary editing title its compact-first space before
@@ -567,6 +570,12 @@ export function LabelLayer(props:LabelLayerProps){
       // space, so an early large box cannot hide a later title.
       const reservations=new Map<string,NonNullable<ReturnType<typeof reserveEditingTopicTitle>>>();
       const budgetMode=!!(authored&&!current.readingContext&&!stacked&&candidates.length&&candidates.every(c=>c.editingTopic&&!current.pairs?.nodes.get(c.key)));
+      // In a map with endpoint numbers, the title and its strip share one
+      // rectangle. A priority change alone must not dislodge an already full
+      // title that could not avoid a line. Re-evaluate when a marker moves.
+      const sameAnchors=!budgetMode&&!held&&authored&&!current.readingContext&&!stacked&&candidates.length===previousCount&&
+        candidates.every(c=>c.previousTopic&&c.previousTopic.entityId===c.node.entityId&&c.previousTopic.layerId===c.node.layerId&&
+          Math.abs(c.previousTopic.anchorX-c.anchorX)<.5&&Math.abs(c.previousTopic.anchorY-c.anchorY)<.5);
       if(budgetMode){
         const baseSpace={...space,lines:new LabelLineIndex(height),foreground:undefined};
         const baseMarkers=new LabelCollisionIndex(0);
@@ -612,7 +621,7 @@ export function LabelLayer(props:LabelLayerProps){
         const previousTopic=candidate.previousTopic;
         const stableTopic=previousTopic?.visible&&!previousTopic.titleTruncated&&previousTopic.entityId===candidate.node.entityId&&
           previousTopic.layerId===layer&&Math.abs(previousTopic.anchorX-candidate.anchorX)<.5&&
-          Math.abs(previousTopic.anchorY-candidate.anchorY)<.5&&(candidate.selected||
+          Math.abs(previousTopic.anchorY-candidate.anchorY)<.5&&(candidate.selected||sameAnchors&&previousTopic.overLine||
           !lines.crosses(previousTopic)&&!foreground?.crosses(previousTopic))?previousTopic:undefined;
         const pinned=held&&held.renderId===candidate.key&&held.entityId===candidate.node.entityId&&held.layerId===layer
           ?draggedTitleRect(held,candidate)
@@ -685,6 +694,7 @@ export function LabelLayer(props:LabelLayerProps){
         const allowed=!!available&&optical>0;
         table.set(candidate.key,{
           renderId:candidate.key,keyStrip:strip,titleTruncated:topicPlacement?.truncated,
+          overLine:!budgetMode&&candidate.editingTopic&&allowed&&lines.crosses(rect),
           entityId:candidate.node.entityId,
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,markerRadius:candidate.radius,
