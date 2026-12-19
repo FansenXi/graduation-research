@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{createHash}=require('node:crypto');
 const {chromium}=require('playwright-core');
 const out=process.env.MAILUO_BROWSER_EVIDENCE, baseline=process.env.BASELINE==='1';
+if(!out)throw Error('MAILUO_BROWSER_EVIDENCE required');
 const button=(p,n)=>p.getByRole('button',{name:n,exact:true});
 (async()=>{
  fs.mkdirSync(out,{recursive:true});const root=fs.mkdtempSync(path.join(out,baseline?'baseline-data-':'fixed-data-'));

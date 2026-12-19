@@ -31,6 +31,8 @@ for(const width of [1440,1024]){
 add('newton','six','workshop',{env:{AUTHOR_BASE:'newton'}});
 link('newton','newtonLinks','six','newton');
 for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
+for(const name of ['sourcepriority','resumetopic','comparewrite','recordquote','quoteplaces'])add('newton',name);
+add('data','homehistory');
 add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研究专题'});
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
