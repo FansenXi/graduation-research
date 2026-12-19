@@ -35,6 +35,8 @@ export interface ScreenPositionEntry {
   kind:LabelRecord['kind'];
   /** Kept legible even outside the focus layer so cross-layer links can be completed. */
   relationEndpoint:boolean;
+  /** Only complete editing titles retain their previous placement across selection. */
+  titleTruncated?:boolean;
   keyStrip?:KeyStrip;
 }
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
@@ -290,6 +292,8 @@ export function LabelLayer(props:LabelLayerProps){
         /** Direct reading subject/target on another layer; gets collision-priority label positions. */
         readingTarget:boolean;
         peer:boolean;
+        editingTopic:boolean;
+        previousTopic?:ScreenPositionEntry;
         fontSize:number;
         radius:number;
         wrapped:boolean;
@@ -305,18 +309,23 @@ export function LabelLayer(props:LabelLayerProps){
 
       // Project every live body once, including nodes without labels. A suppressed
       // name must not make its marker available for another node's title.
+      const authored=!!current.adapter?.authoredLayers;
+      const currentLayerId=pyramid?reading.layerId:current.adapter?.layers.find(layer=>layer.weightTarget===1)?.id;
       const bodies=new LabelCollisionIndex(1);
       const points=new Map<string,NonNullable<ReturnType<typeof projectToCanvas>>>();
       const lines=new LabelLineIndex(height);
       const foreground=pyramid?new LabelLineIndex(height):undefined;
       // A WebGL ring occupies screen space even when its node is very small.
       // Reserve its outer boundary for every title, including neighbouring labels.
+      // Reserve the selection ring in the editable tree before the pointer arrives.
+      // The ring then cannot push an otherwise clear title on entry or selection.
       const radiusFor=(node:SpatialNode)=>{
         const size=visualTokens.size;
         const body=node.renderId===current.selectedNodeRenderId?size.nodeSelectedPx:
           size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1);
         return Math.max(body,node.renderId===reading?.subjectRenderId?size.subjectRingPx:
-          trail.has(node.renderId)||node.renderId===reading?.previousRenderId||node.renderId===hoveredRenderId?size.previousRingPx:0);
+          trail.has(node.renderId)||node.renderId===reading?.previousRenderId||node.renderId===hoveredRenderId?size.previousRingPx:0,
+          authored&&!current.readingContext&&!stacked&&node.topic&&node.layerId===currentLayerId?size.subjectRingPx:0);
       };
       let viewportRecords=0;
       if(perspective)for(const node of projection?.nodes??[]){
@@ -364,8 +373,6 @@ export function LabelLayer(props:LabelLayerProps){
         else if(id===reading.previousRenderId)steps.set(id,path.reverse());
         else if(id===reading.nextRenderId)steps.set(link.fromRenderId,path);
       }
-      const authored=!!current.adapter?.authoredLayers;
-      const currentLayerId=pyramid?reading.layerId:current.adapter?.layers.find(layer=>layer.weightTarget===1)?.id;
       const subject=reading?.subjectRenderId?points.get(reading.subjectRenderId):undefined;
       const overview=authored&&!reading?.subjectRenderId&&
         (elements.size<=5||!!projection&&projection.nodes.filter(node=>node.kind==='record'&&node.layerId===currentLayerId).length<=5);
@@ -451,18 +458,19 @@ export function LabelLayer(props:LabelLayerProps){
         // Keep the same type metrics under the pointer. Colour and a keyline
         // carry hover, so hovering a title cannot move it out from under a click.
         const root=!!node.topic&&!node.topic.parentRenderId;
-        const fontSize=root?17:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
+        const editingTopic=authored&&!current.readingContext&&!stacked&&!!node.topic&&node.layerId===currentLayerId;
+        const fontSize=root?17:editingTopic?13:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
         const note=element.badge?18:0;
         const strip=current.pairs?.nodes.get(key);
         const reserved=note+(strip?.width??0);
-        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+reserved;
-        const parent=authored&&!current.readingContext&&!isSelected&&!isFocusContext&&!isRelationEndpoint&&
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,(isSelected&&!editingTopic)||root?600:400)+reserved;
+        const parent=authored&&!current.readingContext&&!isFocusContext&&!isRelationEndpoint&&
           node.layerId===currentLayerId&&node.topic?.parentRenderId&&!node.topic.childCount
           ?points.get(node.topic.parentRenderId):undefined;
         const side=parent&&fullWidth-reserved>fontSize*6&&Math.abs(anchorX-parent.x)>fontSize?(anchorX<parent.x?'left':'right'):undefined;
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
-          active:isSelected||readingTarget||isRelationEndpoint||isFocusContext,
+          active:!editingTopic&&(isSelected||readingTarget||isRelationEndpoint||isFocusContext),
           layerId:node.layerId,currentLayerId,fullWidth,singleWidth:truncation,maxWidth:readingWidth,fontSize});
         const titleWidth=topicWidth??Math.min(fullWidth,allowWrapping?readingWidth:truncation);
         const wrapped=topicWidth!==undefined||allowWrapping&&fullWidth>titleWidth;
@@ -494,7 +502,7 @@ export function LabelLayer(props:LabelLayerProps){
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,outward:side,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
-          readingTarget,peer,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
+          readingTarget,peer,editingTopic,previousTopic:editingTopic?table.get(key):undefined,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
           radius:radiusFor(node),topicSizes,fullWidth,...(showDetail&&{detail}),
         });
       }
@@ -550,10 +558,14 @@ export function LabelLayer(props:LabelLayerProps){
         const sparse=pyramid&&allowance<=0&&!active&&!candidate.relationEndpoint&&!candidate.readingTarget&&
           !candidate.emphasized&&!(candidate.peer&&overview);
         const important=active||candidate.relationEndpoint||candidate.readingTarget||candidate.peer||!stacked&&overview;
+        const previousTopic=candidate.previousTopic;
+        const stableTopic=previousTopic?.visible&&!previousTopic.titleTruncated&&previousTopic.entityId===candidate.node.entityId&&
+          previousTopic.layerId===layer&&Math.abs(previousTopic.anchorX-candidate.anchorX)<.5&&
+          Math.abs(previousTopic.anchorY-candidate.anchorY)<.5?previousTopic:undefined;
         const pinned=held&&held.renderId===candidate.key&&held.entityId===candidate.node.entityId&&held.layerId===layer
           ?draggedTitleRect(held,candidate)
           :candidate.hovered&&!candidate.selected&&lastHover?.visible&&
-          Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
+          Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:stableTopic;
         const placement={
           pinned,stacked,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
@@ -595,7 +607,7 @@ export function LabelLayer(props:LabelLayerProps){
           ? runtime.overheadFocus.get(layer)?.sharp??1 : 1;
         const allowed=!!available&&optical>0;
         table.set(candidate.key,{
-          renderId:candidate.key,keyStrip:strip,
+          renderId:candidate.key,keyStrip:strip,titleTruncated:topicPlacement?.truncated,
           entityId:candidate.node.entityId,
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,markerRadius:candidate.radius,
@@ -693,6 +705,8 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.emphasized!==isEmphasized)el.dataset.emphasized=isEmphasized;
         const relationEndpoint=String(candidate.relationEndpoint);
         if(el.dataset.relationEndpoint!==relationEndpoint)el.dataset.relationEndpoint=relationEndpoint;
+        const editTopic=String(candidate.editingTopic);
+        if(el.dataset.editTopic!==editTopic)el.dataset.editTopic=editTopic;
         const topic=candidate.node.topic;
         if(topic){
           const role=topic.parentRenderId?(topic.childCount?'branch':'leaf'):'root';

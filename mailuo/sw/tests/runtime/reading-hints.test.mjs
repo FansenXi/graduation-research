@@ -88,3 +88,16 @@ test('last frame note buttons never feed back into title placement, while real c
   assert.deepEqual(controlRects(layer,false),[{x:150,y:43,width:20,height:20}]);
   assert.deepEqual(controlRects(layer,true).map(box=>box.x),[82,112,150]);
 });
+
+test('a previously visible complete title keeps its position until space is occupied',()=>{
+  const s=space(),full=shapes.find(shape=>shape.rows===2&&!shape.truncated);
+  const pinned={x:140,y:90,width:full.width,height:full.height};
+  const options={...topic,anchorX:136,anchorY:108,pinned,active:true};
+  const retained=placeEditingTopicTitle(options,s,shapes[0],shapes);
+  assert.deepEqual(retained.rect,pinned);
+  assert.equal(retained.truncated,false);
+  s.bodies.add({x:pinned.x+8,y:pinned.y+8,width:6,height:6});
+  const moved=placeEditingTopicTitle(options,s,shapes[0],shapes);
+  assert.ok(!moved||!labelOverlaps(moved.rect,{x:pinned.x+8,y:pinned.y+8,width:6,height:6},1));
+  assert.ok(!moved||moved.rect.x!==pinned.x||moved.rect.y!==pinned.y);
+});

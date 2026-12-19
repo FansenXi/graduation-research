@@ -26,7 +26,7 @@ test('same-layer topic titles and branches remain legible while the selected bra
   const background=rgb(visualTokens.color.background);
   // CSS applies .95 to the computed weight and paints on the canvas background.
   const textContrast=contrast(blend(foreground,background,editTopicLabelWeight(1,1)*.95),background);
-  assert.ok(textContrast>=4.5&&textContrast<7,`topic text contrast: ${textContrast}`);
+  assert.ok(textContrast>=7&&textContrast<11,`topic text contrast: ${textContrast}`);
 
   const frames=new Map([
     ['parent',{position:[0,0,0],opacity:.91}],

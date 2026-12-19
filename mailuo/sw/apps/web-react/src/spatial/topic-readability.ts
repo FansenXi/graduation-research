@@ -18,5 +18,5 @@ export function editTopicOpacity(expanded:number,layerWeight:number):number{
 
 /** Text needs more contrast than a line; the label layer applies its usual .95 scale. */
 export function editTopicLabelWeight(expanded:number,layerWeight:number):number{
-  return .60*clamp01(expanded)*clamp01(layerWeight);
+  return .80*clamp01(expanded)*clamp01(layerWeight);
 }
