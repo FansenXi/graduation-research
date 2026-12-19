@@ -86,15 +86,15 @@ export async function run(ctx){
     await page.mouse.move(8,80);await settle(page);
     await readingMap(ctx).fullTitle(long,'visible');
   });
-  await step('从项目文件导出 PNG，验证末行末字确实出现在图片上',async()=>{
+  await step('从视图导出当前画面 PNG，验证末行末字确实出现在图片上',async()=>{
     const rect=await page.locator('main .spatial-label[data-visible="true"] .spatial-label-text').filter({hasText:long}).evaluate(el=>{
       const range=document.createRange(),host=el.closest('[data-spatial-host]').getBoundingClientRect();
       const text=el.firstChild;range.setStart(text,text.length-1);range.setEnd(text,text.length);
       const b=range.getBoundingClientRect();
       return {x:b.x-host.x,y:b.y-host.y,width:b.width,height:b.height};
     });
-    await button('项目文件').click();
-    const [file]=await Promise.all([page.waitForEvent('download'),button('导出画布 PNG').click()]);
+    await button('视图').click();
+    const [file]=await Promise.all([page.waitForEvent('download'),button('导出当前画面 PNG').click()]);
     const path=join(dir,'旅行计划.png');await file.saveAs(path);
     const data=(await readFile(path)).toString('base64');
     const ink=await page.evaluate(async({data,rect})=>{

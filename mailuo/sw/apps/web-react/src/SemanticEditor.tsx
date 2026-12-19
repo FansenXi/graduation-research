@@ -17,6 +17,7 @@ export type SemanticDraft={
   remove?:boolean;
   pair?:[string,string];
   replacePlaceholder?:boolean;
+  direct?:boolean;
   changeType?:boolean;
   rename?:boolean;
 };
@@ -28,8 +29,8 @@ export function RelationChoiceDialog({title,children}:{title:string;children:Rea
     onCancel={e=>e.preventDefault()}>{children}</dialog>;
 }
 
-export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,parseFields,onSave,onCancel}:{
-  draft:SemanticDraft;layers:string[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
+export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldInput,parseFields,onSave,onCancel}:{
+  previous?:ReactNode;draft:SemanticDraft;layers:string[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
   fieldInput:(field:FieldDefinition,value:string,change:(value:string)=>void)=>ReactNode;
   parseFields:(fields:FieldDefinition[],values:Record<string,string>,original?:RelationEntity['fields'])=>RelationEntity['fields'];
   onSave:(value:RelationSemantic,publish?:RelationTypeDefinition)=>Promise<void>;onCancel:()=>void;
@@ -78,15 +79,15 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   // type can enumerate its two roles in a different order than a new type.
   const [swapped,setSwapped]=useState(false);
   const from=pair[swapped?1:0],to=pair[swapped?0:1];
-  const directed=quick&&type&&Object.keys(type.roles).length===2&&
-    (publish||type.roles.source?.label==='起点'&&type.roles.target?.label==='终点');
+  const directed=type&&Object.keys(type.roles).length===2&&
+    (publish||quick&&type.roles.source?.label==='起点'&&type.roles.target?.label==='终点');
   const defaultDirection=directed?choice?.assignments.findIndex(assignment=>
     assignment.source?.[0]===from&&assignment.target?.[0]===to):-1;
   const index=directions[typeId]??(defaultDirection!==undefined&&defaultDirection>=0?defaultDirection:
-    publish&&!automatic&&!quick?0:initialRoleIndex(choice?.assignments??[],original?.roles));
+    initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
-  const canSwap=quick&&publish&&roles&&choice?.assignments.some(a=>a.source?.[0]===to&&a.target?.[0]===from);
-  const title=quick?'命名连线':remove?'移除语义':draft.rename?'改名':draft.changeType?'更改类型':item?'编辑语义':'添加语义';
+  const canSwap=publish&&roles&&choice?.assignments.some(a=>a.source?.[0]===to&&a.target?.[0]===from);
+  const title=quick?'命名连线':remove?'移除语义':draft.rename?'改名':draft.changeType?'更改类型':item?'编辑语义':'再加一种关系';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
@@ -155,10 +156,17 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
   }
+  const names=!item&&<select aria-label="语义类型" value={!quick&&publish?'':typeId}
+    onChange={e=>selectType(e.target.value)}>
+    {!quick&&<option value="" disabled>选择已有名称</option>}
+    {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
+    {quick&&<option value={newId}>＋ 新建关系类型</option>}
+  </select>;
   return <dialog className="semantic-dialog semantic-editor" ref={dialog} role="dialog" aria-label={title}
     onKeyDown={event=>event.stopPropagation()} onCancel={event=>{event.preventDefault();cancel();}}>
     <header><h2>{title}</h2><button type="button" aria-label="关闭" disabled={busy} onClick={cancel}>×</button></header>
     <div className="semantic-body">
+    {previous&&<div className="semantic-previous">{previous}</div>}
     <div className="semantic-pair">
       {canSwap?<div className="semantic-direction" role="group" aria-label="连线方向">
         <span aria-live="polite"><small>{start.trim()||'起点'}</small><b>{name(from)}</b></span>
@@ -175,7 +183,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       <fieldset disabled={busy||discard}>
         {item&&fromType&&<section className="semantic-type">
           <label className="field">语义名称<input data-semantic-rename value={semanticName} disabled={reclassify} onChange={e=>{setSemanticName(e.target.value);setError('');}} /></label>
-          <label><input type="checkbox" checked={reclassify} onChange={e=>{setReclassify(e.target.checked);setError('');}}/> 更改类型</label>
+          <label hidden={draft.rename}><input type="checkbox" checked={reclassify} onChange={e=>{setReclassify(e.target.checked);setError('');}}/> 更改类型</label>
           {reclassify&&<>
             <label className="field">更改为<select value={replacement} onChange={e=>{setReplacement(e.target.value);setError('');}}>
               <option value="">选择类型</option>
@@ -185,11 +193,10 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
             {replacement===newId&&<label className="field">新类型名称（仅用于此语义）<input value={replacementName} onChange={e=>{setReplacementName(e.target.value);setError('');}} /></label>}
           </>}
         </section>}
-        {!item&&<details open={!quick}><summary>{quick?'选择已有名称':'语义类型'}</summary><label className="field">{quick?'已有名称':'语义类型'}<select aria-label="语义类型" value={typeId} onChange={e=>selectType(e.target.value)}>
-          <option value="" disabled>选择语义类型</option>
-          {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
-          <option value={newId}>＋ 新建关系类型</option>
-        </select></label></details>}
+        {!item&&(quick?<details><summary>选择已有名称</summary>{names}</details>:
+          <div className="semantic-name-options">{names}
+            <button type="button" aria-pressed={publish} onClick={()=>selectType(newId)}>自定义名称</button>
+          </div>)}
         {publish&&<section className="semantic-type">
           <label className="field">{quick?'连线名称':'类型名称'}<input ref={titleField} data-semantic-title autoFocus aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           {automatic&&<p role="status">将复用已有名称「{automatic.label}」，按当前起点和终点保存。</p>}

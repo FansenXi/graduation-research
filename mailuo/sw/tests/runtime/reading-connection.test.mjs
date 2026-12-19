@@ -43,7 +43,7 @@ test('a route shows the actual roles, third participant and source once without 
   assert.match(html,/书信往来.*写信人.*甲.*收信人.*乙.*丙.*告知印刷决定/);
   assert.match(html,/href="https:\/\/example.org\/letter".*书信原件/);
   assert.equal(html.match(/告知印刷决定/g).length,1);
-  assert.doesNotMatch(html,/编辑|添加语义/);
+  assert.doesNotMatch(html,/编辑|添加语义|再加一种关系/);
 });
 
 test('navigation survives absent or stale evidence without inferring history from a shared endpoint',()=>{

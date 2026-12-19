@@ -55,7 +55,7 @@ add('newton','contextvisible','contextrestore',{after:'studycontext',file:'ç ”ç©
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','layerreuse','manualbranch','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
 for(const width of [1440,1024]){
   add('edit','sharedmarksmove'+width,'sharedmarksmove',{width});
-  for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','structuretools','quickdirection','linkintent','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
+  for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','structuretools','quickdirection','pairedmeanings','linkintent','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
   add('edit','shortcaption'+width,'shortcaption',{width});
   add('edit','semanticchoice'+width,'semanticchoice',{width});
 }

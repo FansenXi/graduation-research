@@ -77,3 +77,18 @@
 .semantic-direction small { display:block; color:var(--ml-text-muted); font-size:11px; }
 .semantic-direction b { display:block; color:var(--ml-text); font-weight:500; }
 .semantic-direction button { padding:3px 8px; min-height:27px; }
+.semantic-name-options { display:flex; gap:8px; }
+.semantic-name-options select { flex:1; min-width:0; }
+.semantic-name-options button { min-height:34px; }
+.semantic-name-options button[aria-pressed=true] { color:var(--ml-accent); border-color:currentColor; background:var(--ml-accent-bg); }
+.semantic-editor fieldset summary {
+  display:flex; align-items:center; gap:6px; width:fit-content; padding:5px 0; cursor:pointer; color:var(--ml-accent);
+}
+.semantic-editor fieldset summary::before { content:'›'; font-size:16px; line-height:1; }
+.semantic-editor fieldset details[open] > summary::before { transform:rotate(90deg); }
+.semantic-editor fieldset summary:hover { text-decoration:underline; }
+.semantic-type details > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.semantic-previous { margin-top:10px; max-height:22dvh; overflow:auto; overflow-wrap:anywhere; color:var(--ml-text-muted); }
+.semantic-previous .candidate-meaning { padding:4px 0; }
+.semantic-previous strong { color:var(--ml-text); }
+.semantic-previous p { margin:2px 0; }

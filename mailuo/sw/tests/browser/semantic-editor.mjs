@@ -120,12 +120,11 @@ async function connectPair(page) {
     const result=page.getByRole('region',{name:'搜索结果'});
     await result.getByRole('button',{name:new RegExp(name+' · 通信')}).click();
   }
-  const choice=page.getByRole('dialog',{name:'选择关系'});
-  await choice.getByRole('radio').check();
-  assert.equal(await button(choice,'引用已有关系').isDisabled(),true);
-  assert.equal(await button(choice,'新建独立关系').count(),0);
+  const draft=page.getByRole('dialog',{name:'再加一种关系'});
+  await draft.waitFor();
+  assert.equal(await button(draft,'引用已有关系').count(),0);
+  assert.equal(await button(draft,'新建独立关系').count(),0);
   await capture(page,'03-link');
-  await button(choice,'添加语义').click();
 }
 async function fillTeaching(add,alias) {
   await add.getByLabel('语义类型').selectOption('fixture.teaching');
@@ -160,8 +159,8 @@ try{
   const legacyRename=page.getByRole('dialog',{name:'编辑语义'});
   assert.equal(await legacyRename.getByLabel('语义名称').inputValue(),'通信');
   await button(legacyRename,'取消').click();await legacyRename.waitFor({state:'hidden'});
-  await button(panel,'添加语义').click();
-  const add=page.getByRole('dialog',{name:'添加语义'});
+  await button(panel,'再加一种关系').click();
+  const add=page.getByRole('dialog',{name:'再加一种关系'});
   await fillTeaching(add,'初次授课');
   await button(add,'取消').click();
   await button(add,'继续编辑').click();
@@ -208,8 +207,8 @@ try{
   await save(add);
   await badge.waitFor();
   await snapshot(page,'讲授天文学');
-  await button(panel,'添加语义').click();
-  await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
+  await button(panel,'再加一种关系').click();
+  await button(add,'自定义名称').click();
   await button(add,'保存语义').click();
   await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
   await add.getByLabel('类型名称').fill('共同研究');

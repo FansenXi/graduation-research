@@ -56,8 +56,8 @@ export async function run({page,step,button,openProject,dir}){
   await step('语义类型选择后的取消确认在窄窗口完整显示',async()=>{
     await page.getByRole('button',{name:/查看 3 条语义/}).click();
     const panel=page.getByRole('region',{name:'关系详情'});
-    await button('添加语义',panel).click();
-    const dialog=page.getByRole('dialog',{name:'添加语义'});
+    await button('再加一种关系',panel).click();
+    const dialog=page.getByRole('dialog',{name:'再加一种关系'});
     await dialog.getByLabel('语义类型').selectOption({label:'师生'});
     await page.setViewportSize({width:390,height:640});
     const dialogBox=await dialog.boundingBox();

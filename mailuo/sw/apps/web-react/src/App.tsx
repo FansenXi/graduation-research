@@ -2641,7 +2641,14 @@ function App(){
     const key=cacheKeyRef.current,draftRevision=draftClock.current,activeLayerId=authoringLayerRef.current,generation=relationChoiceGeneration.current,
       baseline=verified??await projectService.verifiedSnapshot();
     if(latestWorkspace.current!==current||key!==cacheKeyRef.current||draftClock.current!==draftRevision||!detail.canvas&&authoringLayerRef.current!==activeLayerId||relationChoiceGeneration.current!==generation||writingWorkspace.current)throw Error('工作区或输入已变化，请重新操作。');
-    setRelationChoice({workspace:current,baseline,key,layerId,activeLayerId,draftRevision,generation,candidates:structuredClone(candidates),selected:candidates.length===1?candidates[0]!.id:'',bindings:{},...detail});
+    const choice:RelationChoiceState={workspace:current,baseline,key,layerId,activeLayerId,draftRevision,generation,
+      candidates:structuredClone(candidates),selected:candidates.length===1?candidates[0]!.id:'',bindings:{},...detail};
+    setRelationChoice(choice);
+    const only=choice.candidates.length===1?choice.candidates[0]:undefined;
+    // A unique link already at the two picked displays cannot be referenced
+    // twice. Show its previous meanings alongside the single available action.
+    if(choice.canvas&&only&&directPair(only)&&matchingDisplays(choice,only).length===1)
+      editCandidate(choice,only,true);
   }
   const directChoices=relationChoice?.candidates.filter(candidate=>relationChoice.form?
     samePair(candidate,relationChoice.form.draft):!!directPair(candidate))??[];
@@ -2668,14 +2675,26 @@ function App(){
       });
     });
   }
-  function addFromChoice(){
-    if(!relationChoice||!choiceTarget)return;
-    const canvas=relationChoice.canvas;
+  function matchingDisplays(choice:RelationChoiceState,relation:RelationEntity){
+    const canvas=choice.canvas;
+    return authoredConfig?.relationDisplays.filter(display=>
+      display.relationId===relation.id&&display.layerId===choice.layerId&&(!canvas||
+      [canvas.sourceDisplayId,canvas.targetDisplayId].every(id=>display.branches.some(branch=>branch.nodeDisplayId===id))))??[];
+  }
+  function editCandidate(choice:RelationChoiceState,relation:RelationEntity,direct=false){
+    const canvas=choice.canvas;
     const source=canvas&&authoredConfig?.nodeDisplays.find(node=>node.id===canvas.sourceDisplayId)?.entityId;
     const target=canvas&&authoredConfig?.nodeDisplays.find(node=>node.id===canvas.targetDisplayId)?.entityId;
-    const seed=relationChoice.form?.draft;
-    setSemanticDraft({workspace:relationChoice.workspace,relation:choiceTarget,choice:relationChoice,
+    const seed=choice.form?.draft;
+    setSemanticDraft({workspace:choice.workspace,relation,choice,direct,
       seed,pair:source&&target?[source,target]:seed&&directPair(seed)});
+  }
+  function cancelSemantic(){
+    if(semanticDraft?.direct){
+      invalidateRelationChoice();
+      setCanvasLinkReveal(undefined);
+    }
+    setSemanticDraft(undefined);
   }
   async function saveSemantic(value:RelationSemantic,publish?:RelationTypeDefinition){
     if(!semanticDraft||projectReadOnly||layerWorkspaceMode!=='edit')throw Error('请切换到编辑模式。');
@@ -2695,9 +2714,7 @@ function App(){
       if(choice.form){setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();setMode('explore');}
       // The edit is shared. Keep the inspection local to the concrete
       // occurrence that the author used to start the operation.
-      const canvas=choice.canvas;
-      const occurrences=canvas?choiceDisplays.filter(display=>
-        [canvas.sourceDisplayId,canvas.targetDisplayId].every(id=>display.branches.some(branch=>branch.nodeDisplayId===id))):choiceDisplays;
+      const occurrences=matchingDisplays(choice,relation);
       openRelationLine(relation.id,occurrences.length===1?
         JSON.stringify(['relation-display',current.view.id,occurrences[0]!.id]):undefined);
     }
@@ -3896,6 +3913,19 @@ function App(){
   const semanticInspector=mode==='explore'&&!layerEditorOpen&&selectedRelation?.mailuoSemantics?.items.length&&directPair(selectedRelation);
   // The relation chooser and quote composer must agree on sources across
   // every assertion, including sources linked through research contexts.
+  function candidateMeanings(candidate:RelationEntity,includeName=true){
+    const {rows,evidence}=relationEvidenceSummary(candidate);
+    for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='relation'&&citation.target.id===candidate.id)evidence.sourceIds.add(citation.locator.sourceId);
+    return <>
+      {rows.map(({relation,type:rowType},index)=><div className="candidate-meaning" key={index}>
+        {(includeName||rows.length>1)&&<strong>{rowType?.label??'未命名关系类型'}</strong>}
+        <p>{Object.entries(relation.roles).filter(([,ids])=>ids.length).map(([role,ids])=>
+          `${roleLabel(role,rowType?.roles[role]?.label)} ${ids.map(id=>referenceRecordNames.get(id)??'找不到原记录').join('、')}`).join('　')}</p>
+        {typeof relation.fields.description==='string'&&relation.fields.description&&<p>{relation.fields.description}</p>}
+      </div>)}
+      {!!evidence.sourceIds.size&&<p>来源：{[...evidence.sourceIds].map(id=>referenceSourceNames.get(id)??'找不到原来源').join('、')}</p>}
+    </>;
+  }
   function relationEvidenceSummary(candidate:RelationEntity){
     const type=relationTypes.find(item=>item.id===candidate.typeId);
     const meanings=candidate.mailuoSemantics?.items;
@@ -5622,25 +5652,19 @@ function App(){
     {semanticDraft&&snapshot&&<SemanticEditor layers={relationLayers(semanticDraft.relation.id)} draft={semanticDraft} types={relationTypes} snapshot={snapshot}
       name={id=>referenceRecordNames.get(id)??'未命名节点'} parseFields={applyFieldDraft}
       fieldInput={(field,value,onChange)=><FieldInput idPrefix="semantic-" field={field} references={referencesFor(field)} value={value} onChange={onChange}/>}
-      onCancel={()=>setSemanticDraft(undefined)} onSave={saveSemantic}/>}
+      previous={semanticDraft.direct?candidateMeanings(semanticDraft.relation):undefined}
+      onCancel={cancelSemantic} onSave={saveSemantic}/>}
     {relationChoice&&!semanticDraft&&<RelationChoiceDialog title="选择关系">
       <h2>选择关系</h2>
       <div inert={relationChoiceBusy||!!relationChoice.outcome?true:undefined}>
       {relationChoice.candidates.map(candidate=>{
-        const {type,rows,evidence}=relationEvidenceSummary(candidate);
+        const type=relationTypes.find(t=>t.id===candidate.typeId),count=candidate.mailuoSemantics?.items.length??1;
         const name=relationName(candidate.id);
-        for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='relation'&&citation.target.id===candidate.id)evidence.sourceIds.add(citation.locator.sourceId);
         const layers=relationLayers(candidate.id);
         return <div className="semantic-candidate" key={candidate.id}>
           <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,bindings:{},error:undefined})}/>
-            {rows.length>1?`${rows.length} 条语义`:[...new Set([name,type?.label].filter(Boolean))].join(' · ')}</label>
-          {rows.map(({relation,type:rowType},index)=><div className="candidate-meaning" key={index}>
-            {rows.length>1&&<strong>{rowType?.label??'未命名关系类型'}</strong>}
-            <p>{Object.entries(relation.roles).filter(([,ids])=>ids.length).map(([role,ids])=>
-              `${roleLabel(role,rowType?.roles[role]?.label)} ${ids.map(id=>referenceRecordNames.get(id)??'找不到原记录').join('、')}`).join('　')}</p>
-            {typeof relation.fields.description==='string'&&relation.fields.description&&<p>{relation.fields.description}</p>}
-          </div>)}
-          {!!evidence.sourceIds.size&&<p>来源：{[...evidence.sourceIds].map(id=>referenceSourceNames.get(id)??'找不到原来源').join('、')}</p>}
+            {count>1?`${count} 条语义`:[...new Set([name,type?.label].filter(Boolean))].join(' · ')}</label>
+          {candidateMeanings(candidate,false)}
           {!!layers.length&&<p>已有图层：{layers.join('、')}</p>}
           {relationChoice.selected===candidate.id&&!relationChoice.canvas&&Object.entries(candidate.roles).flatMap(([role,ids])=>ids.map((id,index)=>{
             const matches=authoredConfig?.nodeDisplays.filter(node=>node.layerId===relationChoice.layerId&&node.entityId===id)??[];
@@ -5658,7 +5682,7 @@ function App(){
       {relationChoice.error&&<p role="alert">{relationChoice.error}</p>}
       <footer><EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown||!!referenceUnready.length} onAction={()=>acceptRelationChoice('reference')}>引用已有关系</EditButton>{' '}
       {directChoices.length?<button type="button" className="primary" disabled={relationChoiceBusy||!!relationChoice.outcome||!choiceTarget}
-        onClick={addFromChoice}>添加语义</button>:<EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onAction={()=>acceptRelationChoice('new')}>新建独立关系</EditButton>}{' '}
+        onClick={()=>choiceTarget&&editCandidate(relationChoice,choiceTarget)}>再加一种关系</button>:<EditButton type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onAction={()=>acceptRelationChoice('new')}>新建独立关系</EditButton>}{' '}
       <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button></footer>
     </RelationChoiceDialog>}
     {participantReview&&<RelationChoiceDialog title="关系参与者影响">

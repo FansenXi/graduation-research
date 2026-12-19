@@ -47,7 +47,7 @@ async function checkExport(original,copy){
 
 export async function run({page,button,openProject,step,dir}){
   const {panel,badge,meaning,dialog,expand,checkTeaching}=semanticInspector(page,button);
-  const add=dialog('添加语义'),custom=meaning(type);
+  const add=dialog('再加一种关系'),custom=meaning(type);
   const original=await readFile(demo),copy=join(dir,'叶宁与陈冬的书稿校订.mlproj');
   const schemaFields=page.getByRole('group',{name:'关系字段',exact:true});
   // Native menus live outside the page. Click the control and navigate the
@@ -114,8 +114,8 @@ export async function run({page,button,openProject,step,dir}){
     if(!await panel.isVisible())await badge(3).click();
     await checkList(3);
   });
-  await step('从原关系添加语义，核对两个图层',async()=>{
-    await button('添加语义',panel).click();
+  await step('从原关系再加一种关系，核对两个图层',async()=>{
+    await button('再加一种关系',panel).click();
     await add.getByText('同步到 2 个图层',{exact:true}).click();
     for(const layer of ['通信','人物'])await add.getByText('两层观察 / '+layer,{exact:true}).waitFor();
     await choose(add.getByLabel('语义类型'),type);

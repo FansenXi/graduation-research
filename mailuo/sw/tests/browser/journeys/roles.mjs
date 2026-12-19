@@ -5,7 +5,7 @@ export async function run({page,step,button,openProject}) {
   await openProject('demo');
   const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
   const panel=page.getByRole('region',{name:'关系详情'});
-  const add=page.getByRole('dialog',{name:'添加语义'});
+  const add=page.getByRole('dialog',{name:'再加一种关系'});
   const save=button('保存语义',add);
   const type=add.getByLabel('语义类型');
   const roles=add.getByLabel('角色分配');
@@ -15,12 +15,12 @@ export async function run({page,step,button,openProject}) {
     await clickParticipant(page,'叶宁');
     await page.getByText('起点：叶宁',{exact:true}).waitFor();
     await clickParticipant(page,'陈冬');
-    const dialog=page.getByRole('dialog',{name:'选择关系'});
+    const dialog=add;
     await dialog.waitFor();
     assert.match(await dialog.innerText(),/老师\s+陈冬/);
   });
-  await step('点添加语义，尚未做出任何选择时不能保存',async()=>{
-    await button('添加语义').click();
+  await step('直接进入补充关系，尚未做出任何选择时不能保存',async()=>{
+    assert.equal(await page.getByRole('dialog',{name:'选择关系'}).count(),0);
     await add.waitFor();
     assert.equal(await type.inputValue(),'','新增时已自动代选类型');
     assert.ok(await save.isDisabled());
@@ -66,7 +66,7 @@ export async function run({page,step,button,openProject}) {
     assert.match(await panel.innerText(),/老师\s*陈冬/);
   });
   await step('从详情添加也不能代选语义，取消后没有新增记录',async()=>{
-    await button('添加语义',panel).click();await add.waitFor();
+    await button('再加一种关系',panel).click();await add.waitFor();
     assert.equal(await type.inputValue(),'');
     assert.ok(await save.isDisabled());
     await button('取消',add).click();await add.waitFor({state:'hidden'});

@@ -108,7 +108,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
   const placeholder=!items&&citationsReliable&&citations.length===0&&
     !contexts.some(document=>document.claims.some(claim=>claim.evidence.relationIds.includes(relation.id)))&&
     isBlankCanvasLink(relation,type);
-  const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation,...(placeholder?{replacePlaceholder:true}:{})})}>{placeholder?'命名连线':'添加语义'}</button>;
+  const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation,...(placeholder?{replacePlaceholder:true}:{})})}>{placeholder?'命名连线':'再加一种关系'}</button>;
   if(!items?.length)return <>
     <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>
     {add&&<div className="semantic-add">

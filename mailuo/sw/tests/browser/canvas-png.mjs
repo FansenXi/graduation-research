@@ -20,8 +20,8 @@ try{
   const emptyPage=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
   await emptyPage.goto(`http://127.0.0.1:${server.address().port}`);
   await button(emptyPage,'新建项目').click();
-  await button(emptyPage,'项目文件').click();
-  assert.equal(await button(emptyPage,'导出画布 PNG').isDisabled(),true,'an empty project has no canvas to export');
+  await button(emptyPage,'视图').click();
+  assert.equal(await button(emptyPage,'导出当前画面 PNG').isDisabled(),true,'an empty project has no canvas to export');
   await emptyPage.close();
   const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:process.argv.includes('--hidpi')?2:1,locale:'zh-CN',reducedMotion:'reduce'});
   page.setDefaultTimeout(15000);
@@ -42,11 +42,12 @@ try{
       return button?button.disabled:null;
     }));
     page.on('request',onRequest);
-    await button(page,'项目文件').click();
+    const editor=await button(page,'视图').isVisible();
+    await button(page,editor?'视图':'项目文件').click();
     const before=await page.evaluate(()=>window.__spatialDebug.snapshot().camera);
     const historyBefore=await history();
     const download=page.waitForEvent('download');
-    await button(page,'导出画布 PNG').click();
+    await button(page,editor?'导出当前画面 PNG':'导出画布 PNG').click();
     const file=await download.catch(async error=>{
       console.error('Export feedback:',await page.locator('.toast,[role="alert"]').allTextContents(),errors);
       throw error;
@@ -135,7 +136,7 @@ try{
   await inspectImage(reading,'reading');
   assert.notDeepEqual(panned,reading);
   assert.deepEqual(errors,[]);
-  console.log('PASS canvas PNG from project menu in editing and reading');
+  console.log('PASS canvas PNG from the View menu in editing and the file menu in reading');
 }finally{
   await browser?.close();await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true});
 }

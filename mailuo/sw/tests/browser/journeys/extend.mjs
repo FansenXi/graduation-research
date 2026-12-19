@@ -5,7 +5,7 @@ export async function run({page,step,button,openProject}) {
   const issues=[];
   const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
   const choice=page.getByRole('dialog',{name:'选择关系',exact:true});
-  const add=page.getByRole('dialog',{name:'添加语义',exact:true});
+  const add=page.getByRole('dialog',{name:'再加一种关系',exact:true});
   const panel=page.getByRole('region',{name:'关系详情'});
   const type='书稿校订',description='校订天文观察笔记';
   const summary=panel.locator('summary').filter({hasText:type});
@@ -35,21 +35,16 @@ export async function run({page,step,button,openProject}) {
   });
   await step('点击陈冬作为终点，检查是否识别已有关系',async()=>{
     await clickParticipant(page,'陈冬');
-    await choice.waitFor();
-    const candidate=await choice.innerText();
+    await add.waitFor();
+    const candidate=await add.innerText();
     const missing=['通信','师生','共同研究','发信人','收信人','老师','学生','提议人','协作者'].filter(label=>!candidate.includes(label));
     if(missing.length)issues.push('候选未列全原有语义和角色，缺少'+missing.join('、'));
     if(/共同研究\s*·\s*通信/.test(candidate))issues.push('关系候选标题重复附加“通信”');
-    assert.equal(await choice.getByRole('radio').count(),1);
-    assert.equal(await button('新建独立关系',choice).count(),0);
-  });
-  await step('选择已有关系，确认本层不能重复引用',async()=>{
-    await choice.getByRole('radio').check();
-    assert.equal(await button('引用已有关系',choice).isDisabled(),true);
-  });
-  await step('在已有关系上添加另一种语义',async()=>{
-    await button('添加语义',choice).click();
-    await add.waitFor();
+    assert.equal(await choice.count(),0);
+    assert.equal(await button('新建独立关系',add).count(),0);
+    assert.equal(await button('引用已有关系',add).count(),0);
+    assert.equal(await add.getByLabel('语义类型').inputValue(),'');
+    assert.equal(await button('保存语义',add).isDisabled(),true);
   });
   const scope=add.getByText('同步到 2 个图层',{exact:true});
   if(await scope.isVisible()){
@@ -61,8 +56,12 @@ export async function run({page,step,button,openProject}) {
     await scope.click();
   }else issues.push('无法展开同步范围查看受影响的图层');
   await step('选择新建关系类型，保留空名称并尝试保存',async()=>{
-    await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
-    await add.getByLabel('角色分配').selectOption({label:'起点 · 叶宁　/　终点 · 陈冬'});
+    await button('自定义名称',add).click();
+    const preview=add.getByRole('group',{name:'连线方向'});
+    assert.match(await preview.innerText(),/起点\s*叶宁[\s\S]*终点\s*陈冬/);
+    await button('交换起点和终点',add).click();
+    assert.match(await preview.innerText(),/起点\s*陈冬[\s\S]*终点\s*叶宁/);
+    await button('交换起点和终点',add).click();
     await button('保存语义',add).click();
     await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
     const dialog=await add.boundingBox();
@@ -77,8 +76,10 @@ export async function run({page,step,button,openProject}) {
     await add.getByLabel('类型名称').fill(type);
     if(await add.getByRole('alert').filter({hasText:'类型名称'}).isVisible())
       issues.push('已补填名称，仍提示填写类型名称');
+    await add.getByText('自定义角色名称',{exact:true}).click();
     await add.getByLabel('起点角色').fill('撰稿人');
     await add.getByLabel('终点角色').fill('校订人');
+    assert.match(await add.getByRole('group',{name:'连线方向'}).innerText(),/撰稿人\s*叶宁[\s\S]*校订人\s*陈冬/);
     await add.getByLabel('说明').fill(description);
     await add.getByLabel('来源',{exact:true}).selectOption({label:'来往书信汇编'});
   });
