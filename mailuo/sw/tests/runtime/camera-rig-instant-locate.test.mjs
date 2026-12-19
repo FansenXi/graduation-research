@@ -18,6 +18,25 @@ const MOTION={hoverMs:200,focusMs:460,detailEnterMs:640,detailExitMs:720,layerFa
 // 550x800 matches the first reported reproduction (968x856 window, ~550px canvas).
 function makeRig(){return new CameraRig({dom:{},width:550,height:800,fov:40,near:.1,far:600,motion:MOTION,reducedMotion:false});}
 
+test('revealing a new topic keeps its parent when both fit, otherwise prioritizes the new topic',()=>{
+  for(const [oldX,newX] of [[-3,5.5],[-4.9,6]]){
+    const rig=makeRig();
+    rig.animateTo({target:[0,0,0],distance:20,pitch:0,yaw:0,duration:0});
+    const prior=rig.snapshot(),old=[oldX,0,0],added=[newX,0,0];
+    const initial=rig.projectToScreen(old);
+    assert.ok(initial.x>0&&initial.x<550);
+    rig.revealOutside(added,[],{x:30,y:20},[old]);
+    rig.update(1/60);
+    const result=rig.snapshot(),remaining=rig.projectToScreen(old);
+    assert.equal(result.distance,prior.distance);
+    assert.equal(result.pitch,prior.pitch);
+    assert.ok(result.target[0]>=0);
+    assert.ok(rig.projectToScreen(added).x<=520.1);
+    if(oldX===-3)assert.ok(remaining.x>=3.9&&remaining.x<550);
+    else assert.ok(remaining.x<0,'impossible span must prioritize the new topic');
+  }
+});
+
 test('instant locate (duration 0) settles exactly on the route target with no in-flight animation',()=>{
   const rig=makeRig();
   rig.animateTo({target:[-4900,0,0],distance:200,duration:0});

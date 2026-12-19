@@ -328,7 +328,7 @@ export class CameraRig implements CameraRigLike {
    * Leave an on-screen target and the camera untouched. Otherwise pan the
    * minimum distance needed to leave room for the destination's title. */
   revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[],
-    titleMargin?:{x:number;y:number}):void{
+    titleMargin?:{x:number;y:number},protectedPoints?:readonly Vec3[]):void{
     const goal=this.goal;
     const basis=this.basisFor(goal.yaw,goal.pitch);
     const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
@@ -348,10 +348,32 @@ export class CameraRig implements CameraRigLike {
     // Reading keeps any visible marker stationary. An explicit edit request
     // also keeps the selected title inside the aperture, including at its edge.
     const safeX=Math.max(0,width/2-(titleMargin?.x??0)),safeY=Math.max(0,height/2-(titleMargin?.y??0));
-    if(!occluded&&Math.abs(x)<=safeX&&Math.abs(y)<=safeY)return;
+    if(!protectedPoints?.length&&!occluded&&Math.abs(x)<=safeX&&Math.abs(y)<=safeY)return;
     const limitX=titleMargin&&!occluded?safeX:Math.max(0,width/2-112);
     const limitY=titleMargin&&!occluded?safeY:Math.max(0,height/2-90);
-    const dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
+    let dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
+    if(protectedPoints?.length){
+      let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;
+      for(const point of protectedPoints){
+        const d=this.scratchVec.set(point[0]-goal.tx,point[1]-goal.ty,point[2]-goal.tz);
+        const pointDepth=goal.distance-d.dot(eye);
+        if(pointDepth<=this.camera.near||pointDepth>=this.camera.far)continue;
+        const unit=this.worldPerPixelFor(pointDepth,this.viewport.height);
+        const px=viewport.x+width/2+d.dot(basis.right)/unit;
+        const py=viewport.y+height/2-d.dot(basis.up)/unit;
+        minX=Math.max(minX,(px-(viewport.x+width-4))*unit);
+        maxX=Math.min(maxX,(px-(viewport.x+4))*unit);
+        minY=Math.max(minY,(viewport.y+4-py)*unit);
+        maxY=Math.min(maxY,(viewport.y+height-4-py)*unit);
+      }
+      // Only constrain the pan when the new subject and the parent can
+      // both fit. Otherwise keep the new subject visible at this scale.
+      const left=Math.max(minX,(x-limitX)*scale),right=Math.min(maxX,(x+limitX)*scale);
+      const bottom=Math.max(minY,(y-limitY)*scale),top=Math.min(maxY,(y+limitY)*scale);
+      if(left<=right)dx=clamp(0,left,right);
+      if(bottom<=top)dy=clamp(0,bottom,top);
+    }
+    if(Math.abs(dx)<1e-9&&Math.abs(dy)<1e-9)return;
     this.interrupt();
     this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
     this.goal.ty+=basis.right.y*dx+basis.up.y*dy;

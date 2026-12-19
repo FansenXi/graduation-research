@@ -54,7 +54,7 @@ import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
 import {WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
-import {readWorkLocation,rememberWorkLocation} from './work-location';
+import {readWorkLocation,rememberWorkLocation,rememberWorkCamera} from './work-location';
 import {readPinnedWindows,writePinnedWindows} from './pinned-window-storage';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
@@ -490,6 +490,7 @@ function App(){
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
   const pendingLayerFocus=useRef<{viewScope:string;layerId:string;sourceLayerId?:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number}}|undefined>(undefined);
   const pendingLayerReturn=useRef<Pick<VisitFrame,'viewScope'|'camera'>|undefined>(undefined);
+  const pendingWorkCamera=useRef<{viewScope:string;reading?:ReadingScope;camera:SpatialCameraSnapshot}|undefined>(undefined);
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   // The file reader starts with the whole canvas. An author preview inherits
   // the docks, but changes to their visibility are local to this reading session.
@@ -1223,7 +1224,7 @@ function App(){
     const initial=await projectService.bindRemote(client,snapshot,name,expected),key=`remote:${client.sessionId}`;
     const saved=entry==='resume'&&!snapshot.readOnly&&!client.pending()&&!checkpointTarget.current
       ?readWorkLocation(client.sessionId,initial):undefined;
-    const place=saved&&workspaceRecord(initial,saved.node.entityId)?saved:undefined;
+    const place=saved&&(!saved.node||workspaceRecord(initial,saved.node.entityId))?saved:undefined;
     const data=place?selectWorkspaceView(initial,place.viewId):initial;
     const blockedCheckpoint=snapshot.readOnly&&checkpointTarget.current?.sessionId===client.sessionId;
     setReadonlyCheckpointNotice(blockedCheckpoint?client.sessionId:undefined);
@@ -1250,6 +1251,7 @@ function App(){
     setExpandedSummary(undefined);setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setReveal(undefined);setZoom(.62);layerCameraCache.current.clear();
     pendingAuthoringLayerFocus.current=undefined;pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;
     const scope=workspaceViewScope(key,client.sessionId,data);
+    pendingWorkCamera.current=place?.camera?{viewScope:scope,reading:place.reading,camera:place.camera}:undefined;
     const node=place?.node,renderId=node&&nodeDisplayRenderId(data.view.id,node.id);
     const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
     canvasSelectionScope.current=scope;canvasSelectionRef.current=selection;setCanvasSelection(selection);
@@ -1261,14 +1263,14 @@ function App(){
     const first=entry==='open-file'?openingReadingLayer(data.view,data.editor.snapshot):undefined;
     if(first||place?.reading){
       previewEditSnapshot.current=undefined;
-      const layerId=node?.layerId??first;
+      const layerId=place?.readingState?.layerId??node?.layerId??first;
       setAuthoringLayerId(layerId??'');
       setPreviewReading({viewScope:scope,layerId,scope:place?.reading??'pyramid',
-        fromFile:true,hierarchy:false,details:!!place});
+        fromFile:true,hierarchy:place?.readingState?.hierarchy??false,details:place?.readingState?.details??!!node});
       setLayerWorkspaceMode('preview');
     }else if(node){
       setAuthoringLayerId(node.layerId);
-      pendingAuthoringLayerFocus.current={viewScope:scope,layerId:node.layerId,
+      if(!place?.camera)pendingAuthoringLayerFocus.current={viewScope:scope,layerId:node.layerId,
         plan:{kind:'node',nodeDisplayId:node.id}};
     }
     setStartPage(false);
@@ -1447,9 +1449,11 @@ function App(){
       !ws||!rememberedDisplayId||canvasSelection.length!==1||canvasLinkMode||reveal||historyOutcome||
       (previewReading&&previewReading.viewScope!==viewScopeId))return;
     rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
-      recordId:selected,reading:previewReading?.scope});
+      recordId:selected,reading:previewReading?.scope,readingState:previewReading?{
+        layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true}:undefined});
   },[projectSessionId,projectReadOnly,startPage,workspaceCacheKey,ws?.id,ws?.view.id,rememberedDisplayId,
-    canvasSelection.length,canvasLinkMode,!!reveal,!!historyOutcome,selected,previewReading?.scope,previewReading?.viewScope,viewScopeId]);
+    canvasSelection.length,canvasLinkMode,!!reveal,!!historyOutcome,selected,previewReading?.scope,previewReading?.viewScope,
+    previewReading?.layerId,previewReading?.hierarchy,previewReading?.details,viewScopeId]);
   // While a route is still landing, the pending target is already the concrete display to read:
   // planning from it makes the target's direct correspondences
   // enter the projection before the camera frames them.
@@ -1598,6 +1602,28 @@ function App(){
     openEditingView.current=undefined;
     spatialControls.current.openEditingView();
   },[viewScopeId,layerWorkspaceMode,spatialReady,spatialProjectionPending]);
+  useEffect(()=>{
+    const pending=pendingWorkCamera.current;
+    if(!pending)return;
+    if(pending.viewScope!==viewScopeId){pendingWorkCamera.current=undefined;return;}
+    if(!spatialReady||spatialProjectionPending||!spatialControls.current||!authoredCanvas.scene||
+      pending.reading!==previewReading?.scope)return;
+    pendingWorkCamera.current=undefined;
+    spatialControls.current.restoreCamera(pending.camera);
+    setZoom(pending.camera.zoom);
+  },[viewScopeId,spatialReady,spatialProjectionPending,authoredCanvas.scene,previewReading?.scope]);
+  function saveWorkCamera(){
+    if(!projectSessionId||projectReadOnly||startPage||!ws||workspaceCacheKey!==`remote:${projectSessionId}`||
+      reveal||historyOutcome||spatialProjectionPending||pendingWorkCamera.current||!spatialReady)return;
+    const camera=spatialControls.current?.snapshot().camera;
+    if(!camera)return;
+    const readingState=previewReading?{layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true}:undefined;
+    if(rememberedDisplayId&&canvasSelection.length===1&&!canvasLinkMode)
+      rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
+        recordId:selected,reading:previewReading?.scope,camera,readingState});
+    else rememberWorkCamera(projectSessionId,ws.id,ws.view.id,previewReading?.scope,camera,readingState);
+  }
+  useEffect(()=>{window.addEventListener('pagehide',saveWorkCamera);return()=>window.removeEventListener('pagehide',saveWorkCamera);});
   const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers')
     ??contextPolicy?.levels.find(level=>level.contextVisible&&level.sections!=='none');
   const hasContextAnchor=(item:ResearchContextDocument,recordId:string)=>item.context.macroAnchorIds.includes(recordId)||
@@ -4356,6 +4382,7 @@ function App(){
     setProjectPreparing(true);
     try{
       if(ws&&!projectReadOnly)await saveScopedWorkspace(ws);
+      saveWorkCamera();
       allowNavigation.current=true;window.location.assign(window.location.pathname);
     }catch(error){setProjectPreparing(false);setNotice(`无法确认项目状态。${String(error)}`);}
   }
