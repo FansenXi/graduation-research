@@ -10,15 +10,15 @@ type PageDraft={id:string;label:string;text:string};
 
 type ExtractAction={disabled:boolean;open:(page:SourcePage,selection?:CitationLocator)=>void};
 
-function VersionPages({version,title,extract}:{version:SourceVersionEntity;title:string;extract?:ExtractAction}){
-  const [expanded,setExpanded]=useState(false);
+function VersionPages({version,title,extract,initiallyExpanded}:{version:SourceVersionEntity;title:string;extract?:ExtractAction;initiallyExpanded?:boolean}){
+  const [expanded,setExpanded]=useState(!!initiallyExpanded);
   const [selected,setSelected]=useState('');
   const body=useRef<HTMLParagraphElement>(null);
   const pages=version.pages??[];
   if(!pages.length)return <span>{title} · 未收录正文</span>;
   const index=expanded&&selected?Math.max(0,pages.findIndex(p=>p.pageId===selected)):0;
   const page=pages[index]!;
-  return <details className="source-version-pages" onToggle={event=>setExpanded(event.currentTarget.open)}>
+  return <details className="source-version-pages" open={initiallyExpanded||undefined} onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary>{title} · {pages.length===1?pageLabel(page.pageId,page.label,0):`共 ${pages.length} 页`}</summary>
     {expanded&&<>
       {pages.length>1&&
@@ -36,9 +36,9 @@ function VersionPages({version,title,extract}:{version:SourceVersionEntity;title
   </details>;
 }
 
-export function SourceVersionEditor({sourceId,versions,saving,onSave,extract}:{
+export function SourceVersionEditor({sourceId,versions,saving,onSave,extract,initiallyExpanded}:{
   sourceId:string;versions:readonly SourceVersionEntity[];saving:boolean;
-  extract?:ExtractAction;onSave:(version:SourceVersionEntity)=>Promise<void>;
+  extract?:ExtractAction;initiallyExpanded?:boolean;onSave:(version:SourceVersionEntity)=>Promise<void>;
 }){
   const [open,setOpen]=useState(false);
   const [name,setName]=useState('');
@@ -70,7 +70,7 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave,extract}:{
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}finally{inFlight.current=false;}
   }
   return <section className="source-version-editor" aria-label="来源正文版本">
-    {versions.map(version=><VersionPages extract={extract} key={version.versionId} version={version} title={versionName(versions,version.versionId)}/>)}
+    {versions.map(version=><VersionPages extract={extract} initiallyExpanded={initiallyExpanded} key={version.versionId} version={version} title={versionName(versions,version.versionId)}/>)}
     {!open?<button type="button" className="zoom-chip" disabled={saving} onClick={begin}>添加正文版本</button>:
       <fieldset disabled={saving} onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;}} onKeyDownCapture={event=>{const target=event.target;if((target instanceof HTMLInputElement&&target.type==='text'||target instanceof HTMLTextAreaElement)&&isSubmitEnter(event,composing.current,target instanceof HTMLTextAreaElement)){event.preventDefault();event.stopPropagation();void submit();}}}>
         <legend>新正文版本</legend>

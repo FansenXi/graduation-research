@@ -1,3 +1,4 @@
+import {insertSourceText,reconcileSourceText,sourceTextDisplayLength} from './source-text-draft';
 import {SourceSearch} from './SourceSearch';
 import {createEditActivity} from './edit-activity';
 import {useSessionRevision} from './useSessionRevision';
@@ -1143,7 +1144,9 @@ function App(){
   const [confirmSchemaDrop,setConfirmSchemaDrop]=useState(false);
   const [suppressSchemaReminder,setSuppressSchemaReminder]=useState(false);
   const schemaReview=useRef<{workspace:Workspace;key:string;typeId:string;draftRevision:number}|undefined>(undefined);
-  const [sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState('');
+  const [sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState(''),[sourceText,setSourceText]=useState('');
+  const [newSourceOpen,setNewSourceOpen]=useState('');
+  const sourceFileRead=useRef(0);
   const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
   const editingSourceRef=useRef(editingSource);editingSourceRef.current=editingSource;
   function beginSourceField(field:'title'|'url'|'uri'|'archive_id'){
@@ -4258,8 +4261,18 @@ function App(){
       setRecordDraftTarget({session:draftSession,record,values:loaded});setTypeId(record.typeId);setValues(loaded);clearEditorDraft();setMode('record');
     });
   };
-  function loadSource(id:string,afterLive=false){
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))loadSource(id,true);});return;}
+  function loadSource(id:string,afterLive=false,discardDraft=false){
+    if(!discardDraft&&!editingSourceRef.current&&editorDraftDirtyRef.current){
+      const session=draftSession,revision=draftClock.current;
+      requestDraftAction({kind:'other',session},true,'target',()=>{
+        if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&revision===draftClock.current)loadSource(id,afterLive,true);
+        else setNotice('项目或输入已变化，请重新操作。');
+      });return;
+    }
+    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))loadSource(id,true,discardDraft);});return;}
+    sourceFileRead.current++;
+    if(discardDraft)clearEditorDraft();
+    setSourceText('');
     const source=workspaceSource(latestWorkspace.current,id);
     const locator=typeof source?.url==='string'?'url':typeof source?.uri==='string'?'uri':
       typeof source?.archive_id==='string'?'archive_id':'uri';
@@ -4268,21 +4281,49 @@ function App(){
     setSourceTitle(invalidSourceValues.current.get(JSON.stringify([draftSession,id,'title']))??(typeof source?.title==='string'?source.title:''));
     setSourceUri(invalidSourceValues.current.get(JSON.stringify([draftSession,id,locator]))??(typeof source?.[locator]==='string'?source[locator]:''));
   }
+  async function selectSourceText(event:ChangeEvent<HTMLInputElement>){
+    const input=event.currentTarget,file=input.files?.[0];input.value='';
+    if(!file||projectReadOnly||editingSource)return;
+    const sequence=++sourceFileRead.current,session=draftSession,revision=draftClock.current;
+    if(sourceText){setNotice('请先清空正文，再选择文件。');return;}
+    const ownsRead=()=>sequence===sourceFileRead.current&&revision===draftClock.current&&modeRef.current==='source'&&!editingSourceRef.current&&
+      session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
+    try{
+      if(!/\.(txt|md)$/i.test(file.name))throw Error('请选择 .txt 或 .md 文件。');
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      if(!ownsRead())return;
+      if(text.includes('\0'))throw Error('文件包含无法作为正文读取的字符。');
+      if(!text.trim())throw Error('文件正文为空。');
+      setSourceText(text);
+      if(!sourceTitle.trim())setSourceTitle(file.name.replace(/\.(txt|md)$/i,'')||file.name);
+      markEditorDraft();
+    }catch(error){if(ownsRead())setNotice(error instanceof TypeError?'文件不是有效的 UTF-8 文本。':error instanceof Error?error.message:String(error));}
+  }
   const saveSource=async()=>{
     const current=latestWorkspace.current,session=draftSession;if(!current||projectReadOnly||editingSource)return;
     const revision=draftClock.current;
     const ownsDraft=()=>modeRef.current==='source'&&!editingSourceRef.current&&draftClock.current===revision&&
       session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
     try{
-      const plan=await projectService.prepareSourceCreation(sourceTitle,sourceUri);
+      if(sourceImport.current?.value.trim())throw Error('请先导入或清空来源 JSONL。');
+      if(!sourceTitle.trim())throw Error('请填写来源标题。');
+      if(sourceText&&!sourceText.trim())throw Error('正文为空，请填写正文或清空正文后创建来源。');
+      if(sourceText.includes('\0'))throw Error('正文包含无法保存的字符。');
       const stillCurrent=()=>ownsDraft()&&current===latestWorkspace.current;
-      if(!stillCurrent())throw Error('项目或输入已变化，请重新操作');
-      await commitUnifiedHistory(current,{kind:'edit',operations:[]},stillCurrent,undefined,undefined,undefined,undefined,
-        plan.commit,{kind:'source',id:plan.id,typeId:'',fieldIds:['title','uri'],wasNew:true});
-      // Only the submitted draft belongs to this response. Keep text
-      // typed while the request was in flight as a separate new source.
-      if(ownsDraft()){
-        loadSource('');clearEditorDraft();setNotice('已更新工作区');
+      if(sourceText){
+        const id=`source:${crypto.randomUUID()}`;
+        if(workspaceSource(current,id))throw Error('来源身份冲突，请重试。');
+        await commitUnifiedHistory(current,{kind:'edit',operations:[
+          {type:'source.upsert',value:{id,title:sourceTitle.trim(),uri:sourceUri.trim(),reviewStatus:'unverified'}},
+          {type:'source.version.upsert',value:{sourceId:id,versionId:`version:${crypto.randomUUID()}`,label:'初版',pages:[{pageId:`page:${crypto.randomUUID()}`,label:'正文',text:sourceText}]}},
+        ]},stillCurrent,undefined,undefined,undefined,undefined,undefined,{kind:'source',id,typeId:'',fieldIds:['title','uri'],wasNew:true});
+        if(ownsDraft()){loadSource('',false,true);setNewSourceOpen(id);setNotice('已创建来源和正文');}
+      }else{
+        const plan=await projectService.prepareSourceCreation(sourceTitle,sourceUri);
+        if(!stillCurrent())throw Error('项目或输入已变化，请重新操作');
+        await commitUnifiedHistory(current,{kind:'edit',operations:[]},stillCurrent,undefined,undefined,undefined,undefined,
+          plan.commit,{kind:'source',id:plan.id,typeId:'',fieldIds:['title','uri'],wasNew:true});
+        if(ownsDraft()){loadSource('',false,true);setNotice('已更新工作区');}
       }
     }catch(error){setNotice(editFailureMessage(error,`操作未执行：${String(error)}`));}
   };
@@ -4313,7 +4354,7 @@ function App(){
   }
   function importSources(){
     const input=sourceImport.current,current=latestWorkspace.current,session=draftSession;if(!input||!current||projectReadOnly)return;
-    const jsonl=input.value;if(writingWorkspace.current){setNotice('请等待当前工作区操作完成');return;}
+    const jsonl=input.value;if(!editingSource&&(sourceTitle||sourceUri||sourceText)){setNotice('请先创建或取消当前来源草稿。');return;}if(writingWorkspace.current){setNotice('请等待当前工作区操作完成');return;}
     void (async()=>{try{
       const plan=await projectService.previewSourceAuthoring({kind:'source-import',value:{jsonl}});
       if(input.value!==jsonl||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current!==latestWorkspace.current)throw Error('项目或输入已变化，请重新操作');
@@ -4408,7 +4449,7 @@ function App(){
   function discardEditorDraft(){
     focusDraftCache.current.clear();
     if(!historyOutcome){outcomeContext.current=undefined;resumedContext.current=undefined;}
-    setValues({});setRecordDraftTarget(undefined);setRelationValues({});setRelRoles({});setEditingRelation(undefined);loadSource('');
+    setValues({});setRecordDraftTarget(undefined);setRelationValues({});setRelRoles({});setEditingRelation(undefined);loadSource('',false,true);
     chooseSchemaTarget('');
     clearEditorDraft();clearLiteratureDrafts();
   }
@@ -4795,7 +4836,7 @@ function App(){
         loadRelationDraft(relation);setMode('relation');
       }else if(input.target.kind==='source'){
         if(!workspaceHas(ws,'sources',id)){setNotice('原来源已不存在，请保留输入并检查项目。');return;}
-        loadSource(id,true);setMode('source');
+        loadSource(id,true,discardDraft);setMode('source');
       }
     };
     show();
@@ -6280,24 +6321,35 @@ function App(){
         {workspaceCitations?.evidence&&<SourceSearch snapshot={workspaceCitations.evidence}
           sourceName={id=>referenceSourceNames.get(id)??'未命名来源'} recordName={id=>referenceRecordNames.get(id)??'找不到记录'}/>}
         <h2>来源目录</h2>
-        {[...snapshot?.sources.values()??[]].map(source=><details className="source-entry" key={source.id}>
+        {[...snapshot?.sources.values()??[]].map(source=><details className="source-entry" key={source.id} open={source.id===newSourceOpen?true:undefined}>
           <summary>{referenceSourceNames.get(source.id)}</summary>
-          <button onClick={()=>loadSource(source.id)}>编辑此来源</button>
+          <button disabled={projectReadOnly} onClick={()=>loadSource(source.id)}>编辑此来源</button>
           <dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&key!=='id'&&typeof value==='string'&&value).map(([key,value])=><div key={key}>
             <dt>{({url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt>
             <dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<a href={String(value)} target="_blank" rel="noreferrer">{String(value)}</a>:String(value)}</dd>
           </div>)}</dl>
-          {workspaceCitations?.evidence&&<SourceVersionEditor extract={extract} sourceId={source.id} saving={savingCitation}
+          {workspaceCitations?.evidence&&<SourceVersionEditor extract={extract} sourceId={source.id} saving={savingCitation||projectReadOnly} initiallyExpanded={source.id===newSourceOpen}
             versions={[...workspaceCitations.evidence.sourceVersions.values()].filter(version=>version.sourceId===source.id)}
             onSave={version=>commitCitation({type:'source.version.upsert',value:version})}/>}
           <details><summary>技术信息</summary><dl><div><dt>来源 ID</dt><dd>{source.id}</dd></div></dl></details>
         </details>)}
-        <details key={editingSource?.id??'new'} open><summary>{editingSource?'编辑来源':'新增来源'}</summary><label className="field">来源标题<input data-live-property={editingSource?'true':undefined} value={sourceTitle} onKeyDown={event=>createSourceOnEnter(event,'title')} onFocus={()=>beginSourceField('title')} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField('title',e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField('title',e.target.value):setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input data-live-property={editingSource?'true':undefined} value={sourceUri} onKeyDown={event=>createSourceOnEnter(event,editingSource?.locator??'uri')} onFocus={()=>{if(editingSource)beginSourceField(editingSource.locator);}} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField(editingSource.locator,e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField(editingSource.locator,e.target.value):setSourceUri(e.target.value)}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
+        <details key={editingSource?.id??'new'} open><summary>{editingSource?'编辑来源':'新增来源'}</summary><label className="field">来源标题<input data-live-property={editingSource?'true':undefined} value={sourceTitle} disabled={projectReadOnly} onKeyDown={event=>createSourceOnEnter(event,'title')} onFocus={()=>beginSourceField('title')} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField('title',e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField('title',e.target.value):(setSourceTitle(e.target.value),markEditorDraft())}/></label><label className="field">链接或档案定位<input data-live-property={editingSource?'true':undefined} value={sourceUri} disabled={projectReadOnly} onKeyDown={event=>createSourceOnEnter(event,editingSource?.locator??'uri')} onFocus={()=>{if(editingSource)beginSourceField(editingSource.locator);}} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField(editingSource.locator,e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField(editingSource.locator,e.target.value):(setSourceUri(e.target.value),markEditorDraft())}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
         .filter(claim=>claim.evidence.sourceIds.includes(editingSource.id))
         .map(claim=><li key={claim.id}>{document.context.label} · {claim.statement}</li>))}</ul></details>}
-        {!editingSource&&<EditButton className="primary" ref={createSourceButton} onAction={saveSource}>创建来源</EditButton>}
-        {editingSource&&<button onClick={()=>loadSource('')}>新建来源</button>}
-        <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button onClick={importSources}>导入来源</button></details>
+        {!editingSource&&<>
+          <label className="field">选择文本文件<input type="file" accept=".txt,.md" disabled={projectReadOnly} onChange={event=>void selectSourceText(event)}/></label>
+          <label className="field">正文<textarea aria-label="正文" rows={6} value={sourceText} disabled={projectReadOnly} onChange={event=>{setSourceText(reconcileSourceText(sourceText,event.target.value));markEditorDraft();}}
+            onPaste={event=>{const text=event.clipboardData.getData('text/plain');if(!text)return;event.preventDefault();
+              const input=event.currentTarget,start=input.selectionStart,end=input.selectionEnd;
+              setSourceText(insertSourceText(sourceText,start,end,text));markEditorDraft();
+              requestAnimationFrame(()=>{if(input.isConnected){const caret=start+sourceTextDisplayLength(text);input.setSelectionRange(caret,caret);}});
+            }}/></label>
+          <EditButton className="primary" ref={createSourceButton} disabled={projectReadOnly} onAction={saveSource}>创建来源</EditButton>{' '}
+          {editorDraftDirty&&<button type="button" onClick={()=>loadSource('',false,true)}>取消</button>}
+        </>}
+
+        {editingSource&&<button disabled={projectReadOnly} onClick={()=>loadSource('')}>新建来源</button>}
+        <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} disabled={projectReadOnly} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button disabled={projectReadOnly} onClick={importSources}>导入来源</button></details>
         </details>
       </div>}
     </section>}
