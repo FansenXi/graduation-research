@@ -177,7 +177,7 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
         READING_DISTANCE-z);
     };
     planes.push({id,count:items.length,corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]});
-    const widthNeeded=placeOnPlane(items,point,stops,focal,positions,.82+.09*progress,.8);
+    const widthNeeded=placeOnPlane(items,point,stops,focal,positions,.82+.09*progress,.8,{spreadColumn:true});
     if(widthNeeded>1)return expandedTerraces(bands,view,focal);
   }
   return {positions,planes};
@@ -209,7 +209,7 @@ function expandedTerraces(bands:[string,SpatialNode[]][],view:ReadingViewport,fo
       corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
     planes.push(plane);
     const stop=readingStop([plane],id);
-    const extent=placeOnPlane(items,point,[stop],focal,positions,.85,.8,18);
+    const extent=placeOnPlane(items,point,[stop],focal,positions,.85,.8,{gap:18,spreadColumn:true});
     if(extent>1)plane.corners=[point(-extent,-1),point(extent,-1),point(extent,1),point(-extent,1)];
   }
   return {positions,planes};
@@ -218,15 +218,23 @@ function expandedTerraces(bands:[string,SpatialNode[]][],view:ReadingViewport,fo
 /** Both readings preserve authored ordering and use the same collision sweep.
  * The world plane and the cameras used for clearance belong to each view. */
 export function placeOnPlane(items:readonly SpatialNode[],point:(u:number,v:number)=>Vec3,
-  stops:readonly ReturnType<typeof readingStop>[],focal:number,positions:Map<string,Vec3>,spread:number,vertical:number,gap=12){
+  stops:readonly ReturnType<typeof readingStop>[],focal:number,positions:Map<string,Vec3>,spread:number,vertical:number,
+  {gap=12,spreadColumn=false}:{gap?:number;spreadColumn?:boolean}={}){
   let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
   for(const {position:[x,y]} of items){
     left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y);high=Math.max(high,y);
   }
+  // A column from automatic placement has no horizontal extent. Seen from
+  // below, its depth can collapse to a sliver. Let the reading order run
+  // across the terrace if there is room at both stops. Dense columns still
+  // have the full depth available, and overhead retains the authored axes.
+  const across=spreadColumn&&right===left&&high>low&&stops.every(stop=>
+    2*rowAt(point(spread,0),stop,focal).scale>=(items.length-1)*gap*2);
   const placements=items.map(n=>{
     const [x,y]=n.position;
-    const u=right===left?0:2*(x-left)/(right-left)-1;
-    const v=low===high?0:(2*(high-y)/(high-low)-1)*vertical;
+    const order=low===high?0:2*(high-y)/(high-low)-1;
+    const u=across?order:right===left?0:2*(x-left)/(right-left)-1;
+    const v=order*vertical*(across?.25:1);
     const edge=point(1,v);
     return {id:n.renderId,u:u*spread,v,rows:stops.map(stop=>rowAt(edge,stop,focal))};
   });

@@ -100,3 +100,20 @@ test('a dense stack reserves an editable aperture per level and lets long rows e
     }
   }
 });
+
+test('vertical stacks use available terrace width without reversing the authored sequence',t=>{
+  const layers=[{id:'old'},{id:'new'}];
+  for(const size of [2,3,6]){
+    const nodes=layers.flatMap(({id})=>Array.from({length:size},(_,i)=>({
+      kind:'record',renderId:id+i,layerId:id,position:[17,-10*i,0],
+    })));
+    const {spans,minimum}=measure(t,nodes,layers);
+    assert.ok(minimum>=12);
+    assert.ok(spans[0]>viewport.width*.2&&spans[1]>spans[0]*1.4,'both terraces should spread, with more room below');
+    const {positions}=pyramidLayout(nodes,layers,viewport,40);
+    assert.deepEqual(pyramidLayout(nodes.slice().reverse(),layers,viewport,40).positions,positions);
+    for(const {id} of layers)for(let i=1;i<size;i++){
+      assert.ok(positions.get(id+(i-1))[0]<positions.get(id+i)[0]);
+    }
+  }
+});
