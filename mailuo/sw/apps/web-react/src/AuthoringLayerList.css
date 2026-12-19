@@ -412,3 +412,10 @@ button.authoring-layer-list__visibility:hover:not(:disabled),
   font-size:11px;
   color:var(--ml-text-dim);
 }
+
+.authoring-layer-list__empty-badge {
+  flex:none;
+  color:var(--ml-text-muted);
+  font-size:10px;
+  white-space:nowrap;
+}

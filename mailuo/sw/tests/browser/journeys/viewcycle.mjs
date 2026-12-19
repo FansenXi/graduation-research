@@ -84,13 +84,13 @@ export async function run({page,step,button,openProject,dir}){
   const add=button('添加关系显示',editor);
   const selectRelation=async(label,sender,recipient)=>{
     await editor.getByRole('combobox',{name:'引用已有关系'}).selectOption({label});
-    assert.ok(await add.isDisabled());
     for(const [role,name] of [sender,recipient]){
       const field=editor.getByRole('combobox',{name:new RegExp('^'+role+' · '+name)});
       await field.waitFor();
-      assert.deepEqual(await field.locator('option').allTextContents(),['暂不显示','人物 · '+name],
+      assert.deepEqual(await field.locator('option:enabled').allTextContents(),['暂不显示','人物 · '+name],
         role+'只能绑定人物图层内的'+name);
-      await field.selectOption({label:'人物 · '+name});
+      assert.equal(await field.locator('option:checked').innerText(),'人物 · '+name,
+        role+'应自动绑定本层唯一显示');
     }
     assert.ok(await add.isEnabled());
   };

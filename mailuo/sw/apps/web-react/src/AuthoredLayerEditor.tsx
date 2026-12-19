@@ -140,6 +140,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const relation=snapshot.relations.get(relationId);
   const layerNodes=draft.nodeDisplays.filter(item=>item.layerId===layerId);
   const layerRelations=draft.relationDisplays.filter(item=>item.layerId===layerId);
+  const otherVisibleLayers=draft.layers.filter(item=>item.id!==layerId&&item.visible).length;
+  const layerSummary=useRef<HTMLDivElement>(null);
   function nodePoint(display:AuthoredViewNodeDisplay|undefined){
     if(!display)return undefined;
     const owner=draft.layers.find(item=>item.id===display.layerId);
@@ -190,7 +192,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     const name=newName.trim();
     if(!name||actionBusy.current)return;
     const id=newId('layer');
-    try{await perform({type:'add-layer',id,name,autoLayout:newLayerAutoLayout});setNewName('');setNewLayerAutoLayout(true);selectLayer(id);}catch{/* Keep the input on failure. */}
+    try{await perform({type:'add-layer',id,name,autoLayout:newLayerAutoLayout});setNewName('');setNewLayerAutoLayout(true);selectLayer(id);requestAnimationFrame(()=>layerSummary.current?.focus());}catch{/* Keep the input on failure. */}
   }
   async function addObject(){
     if(!layer||!snapshot.records.has(recordId))return;
@@ -327,6 +329,47 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
+        </fieldset>
+        {layer&&<>
+          <div className="layer-editor-summary" ref={layerSummary} tabIndex={-1} role="status">
+            <strong>{layer.name}</strong> · {layerNodes.length} 个节点 · {layerRelations.length} 条关系{otherVisibleLayers>0&&` · 另有 ${otherVisibleLayers} 层可见`}
+          </div>
+          <fieldset className="layer-editor-group" disabled={busy}>
+            <legend className="sr-only">引用已有对象</legend>
+            {initialRecordId&&recordChoice===undefined&&<p className="help">将此记录显示在「{layer.name}」{layer.visible?'':'（已隐藏）'}。添加显示会沿用原记录。</p>}
+            <ReferenceSelect label="引用已有对象" autoFocus={!!initialRecordId} value={recordId} onChange={setRecordChoice} placeholder="选择对象"
+              options={recordOptions}/>
+            <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
+          </fieldset>
+          <fieldset className="layer-editor-group" disabled={busy}>
+            <legend className="sr-only">引用已有关系</legend>
+            <ReferenceSelect label="引用已有关系" value={relationId} onChange={value=>{setRelationId(value);setBindings({});}} placeholder="选择关系"
+              options={relationOptions}/>
+            {participants.map(({role,id,key})=>{
+              const matches=layerNodes.filter(item=>item.entityId===id);
+              let pending='__pending__';while(matches.some(item=>item.id===pending))pending+='_';
+              return <label className="field" key={key}>{roleName(relationId,role)} · {recordName(id)}
+                <select value={resolvedBindings[key]??pending} onChange={event=>{
+                  const value=event.target.value;
+                  setBindings(previous=>({...previous,[key]:value}));
+                }}>
+                  <option value={pending} disabled>请选择显示方式</option>
+                  <option value="">暂不显示</option>
+                  {matches.map(item=><option key={item.id} value={item.id}>
+                    {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
+                  </option>)}
+                </select>
+                {!matches.length&&<span>本层没有此对象的显示，可先添加节点显示或选择暂不显示。</span>}
+                {matches.length>1&&resolvedBindings[key]===undefined&&<span>本层有多处显示，请选择一处或选择暂不显示。</span>}
+              </label>;
+            })}
+            {!!relationId&&unresolvedParticipants.length>0&&<p role="status">请处理以下角色：{unresolvedParticipants.map(({role,id})=>`${roleName(relationId,role)} · ${recordName(id)}`).join('、')}。</p>}
+            {!!relationId&&!unresolvedParticipants.length&&!hasDisplayedParticipant&&<p role="status">请至少选择一个角色的节点显示。</p>}
+            <EditButton type="button" className="zoom-chip" disabled={!relationId||!!unresolvedParticipants.length||!hasDisplayedParticipant} onAction={addRelation}>添加关系显示</EditButton>
+          </fieldset>
+        </>}
+        <fieldset className="layer-editor-group" disabled={busy}>
+          <legend>图层属性</legend>
           {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={closeRename} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
             const name=event.target.value;
             setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
@@ -363,10 +406,6 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
-            {initialRecordId&&recordChoice===undefined&&<p className="help">将此记录显示在「{layer.name}」{layer.visible?'':'（已隐藏）'}。添加显示会沿用原记录。</p>}
-            <ReferenceSelect label="引用已有对象" autoFocus={!!initialRecordId} value={recordId} onChange={setRecordChoice} placeholder="选择对象"
-              options={recordOptions}/>
-            <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>
               <option value="">选择节点显示</option>
               {layerNodes.map(item=><option key={item.id} value={item.id}>
@@ -432,40 +471,17 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
               </fieldset>}
             </>}
           </fieldset>
-          <fieldset className="layer-editor-group" disabled={busy}>
+          {!!layerRelations.length&&<fieldset className="layer-editor-group" disabled={busy}>
             <legend>关系显示</legend>
-            <ReferenceSelect label="引用已有关系" value={relationId} onChange={value=>{setRelationId(value);setBindings({});}} placeholder="选择关系"
-              options={relationOptions}/>
-            {participants.map(({role,id,key})=>{
-              const matches=layerNodes.filter(item=>item.entityId===id);
-              let pending='__pending__';while(matches.some(item=>item.id===pending))pending+='_';
-              return <label className="field" key={key}>{roleName(relationId,role)} · {recordName(id)}
-                <select value={resolvedBindings[key]??pending} onChange={event=>{
-                  const value=event.target.value;
-                  setBindings(previous=>({...previous,[key]:value}));
-                }}>
-                  <option value={pending} disabled>请选择显示方式</option>
-                  <option value="">暂不显示</option>
-                  {matches.map(item=><option key={item.id} value={item.id}>
-                    {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
-                  </option>)}
-                </select>
-                {!matches.length&&<span>本层没有此对象的显示，可先添加节点显示或选择暂不显示。</span>}
-                {matches.length>1&&resolvedBindings[key]===undefined&&<span>本层有多处显示，请选择一处或选择暂不显示。</span>}
-              </label>;
-            })}
-            {!!relationId&&unresolvedParticipants.length>0&&<p role="status">请处理以下角色：{unresolvedParticipants.map(({role,id})=>`${roleName(relationId,role)} · ${recordName(id)}`).join('、')}。</p>}
-            {!!relationId&&!unresolvedParticipants.length&&!hasDisplayedParticipant&&<p role="status">请至少选择一个角色的节点显示。</p>}
-            <EditButton type="button" className="zoom-chip" disabled={!relationId||!!unresolvedParticipants.length||!hasDisplayedParticipant} onAction={addRelation}>添加关系显示</EditButton>
-            {!!layerRelations.length&&<ul className="layer-display-list">
+            <ul className="layer-display-list">
               {layerRelations.map(display=><li key={display.id}>
                 {relationName(display.relationId)} · {display.branches.length} 条分支{' '}
                 <button type="button" className="zoom-chip" onClick={()=>{
                   void perform({type:'remove-relation',id:display.id,relationId:display.relationId}).catch(()=>{});
                 }}>移除显示</button>
               </li>)}
-            </ul>}
-          </fieldset>
+            </ul>
+          </fieldset>}
         </>}
       </>}
     </div>

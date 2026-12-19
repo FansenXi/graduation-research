@@ -117,6 +117,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   {nameRow}
                   {isCurrent&&<span className="authoring-layer-list__current" aria-hidden="true">●</span>}
                   {selected>0&&<span className="authoring-layer-list__selected">已选 {selected}</span>}
+                  {contents&&nodes===0&&relations===0&&<span className="authoring-layer-list__empty-badge">空</span>}
                   {contents&&<span className="authoring-layer-list__size" title={counts}>
                     <svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
                       <path d="M6 1 10.5 3.5v5L6 11 1.5 8.5v-5Z"/>

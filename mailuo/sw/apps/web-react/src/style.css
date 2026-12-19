@@ -1835,3 +1835,16 @@ button[data-edit-pending][aria-busy="true"]::after {
     animation:edit-activity 800ms ease-in-out 220ms infinite alternate;
   }
 }
+
+.layer-editor-summary {
+  padding:6px 8px;
+  color:var(--ml-text-muted);
+  background:var(--ml-panel-raised);
+  border:1px solid var(--ml-line);
+  border-radius:var(--ml-radius);
+  font-size:12px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.layer-editor-summary strong { color:var(--ml-text); }
+.layer-editor-summary:focus-visible { outline:1px solid var(--ml-accent); outline-offset:2px; }
