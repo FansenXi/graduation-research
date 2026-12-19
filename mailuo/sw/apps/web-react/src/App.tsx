@@ -28,6 +28,7 @@ import {WorkspaceStart} from './WorkspaceStart';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
+import {edgePaintOf,prepareAuthoredStyles} from '../../../packages/presentation-engine/src/index.js';
 import {createDragQueue} from './spatial/drag-queue.js';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {downloadCanvasPng} from './spatial/canvas-png';
@@ -3548,6 +3549,20 @@ function App(){
     display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
   const lineStyleTarget=activeLine?{displayId:activeLine.displayId,branchId:activeLine.branchId}:
     selectedWholeDisplay?.branches.length?{displayId:selectedWholeDisplay.id}:undefined;
+  // A view may name the same relation differently on different displays.
+  // Resolve against the selected display, including the legacy canvas path.
+  const readingCaption=useMemo(()=>{
+    if(!previewReading||!lineStyleTarget||!selectedRelation||!ws||!snapshot)return;
+    const styles=canvasRegistry?.styles??prepareAuthoredStyles(ws.view,snapshot);
+    if(styles.status==='ready'){
+      const paint=styles.edgePaint?styles.edgePaint(lineStyleTarget):edgePaintOf(styles.resolveEdge(lineStyleTarget));
+      if(paint?.name?.trim())return paint.name.trim();
+    }
+    const item=selectedRelation.mailuoSemantics?.items;
+    if(item&&item.length!==1)return;
+    const name=(item?.[0]??selectedRelation).fields[ws.presentation.fieldRoles.label];
+    return typeof name==='string'?name.trim():undefined;
+  },[!!previewReading,lineStyleTarget?.displayId,lineStyleTarget?.branchId,selectedRelation,canvasRegistry?.styles,ws?.view,ws?.presentation,snapshot]);
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
   if(lineStyleTarget)latestLine.current=lineStyleTarget;
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
@@ -3875,7 +3890,7 @@ function App(){
     const citations=[...(workspaceCitations?.evidence?.citations.values()??[])].flatMap(c=>
       c.target.kind==='relation'&&c.target.id===relation.id?[{sourceId:c.locator.sourceId,
         semanticId:'semanticId' in c.target&&typeof c.target.semanticId==='string'?c.target.semanticId:undefined}]:[]);
-    return <SemanticDetails editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
+    return <SemanticDetails displayTitle={relation===selectedRelation?readingCaption:undefined} editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
       types={relationTypes} snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation} citations={citations} citationsReliable={!!workspaceCitations?.evidence&&!workspaceCitations?.error}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
       roleName={role=>canvasRoleName(relation.id,role)} onFocus={previewReading?readParticipant:focusContextRecord}

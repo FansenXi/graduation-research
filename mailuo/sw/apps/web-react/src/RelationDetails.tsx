@@ -35,8 +35,8 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
   return {sourceIds,locators};
 }
 
-export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit,extraSources,compact}:{
-  extraSources?:string[];compact?:boolean;relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
+export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit,extraSources,compact,displayTitle}:{
+  displayTitle?:string;extraSources?:string[];compact?:boolean;relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
   contexts:ResearchContextDocument[];presentation:PresentationConfig;
   recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string,role:string)=>void;onEdit?:()=>void;
 }){
@@ -54,6 +54,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
   const additionalFields=(type?.fields??[]).flatMap(field=>{
     const value=relation.fields[field.id];
     if(sourceReferenceKind(field)||compact&&field.id==='alias')return [];
+    if(!compact&&displayTitle&&field.id===presentation.fieldRoles.label&&value===displayTitle)return [];
     if(Array.isArray(value)||value&&typeof value==='object')return [{id:field.id,label:field.label??field.id,value:JSON.stringify(value)}];
     if(['description',presentation.evidencePolicy.relationStatusField].includes(field.id))return [];
     if(field.dataType==='record-reference'&&typeof value==='string'&&value)return [{id:field.id,label:field.label??field.id,value:recordName(value)}];
@@ -63,8 +64,9 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     return [];
   });
   return <section className="form relation-details" aria-label="选中关系">
-    {!compact&&<h2>{label}</h2>}
+    {!compact&&<h2>{displayTitle||label}</h2>}
     <dl className="relation-participants">
+      {!compact&&displayTitle&&displayTitle!==label&&<div><dt>类型</dt><dd>{label}</dd></div>}
       {roles.map(([role,ids])=><div key={role}><dt>{nameOfRole(role)}</dt>
         <dd>{ids.map(id=><button key={id} onClick={()=>onFocus(id,role)}>{recordName(id)}</button>)}</dd></div>)}
     </dl>
@@ -139,7 +141,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
         <option value="" disabled>编辑…</option>
         {labels.map(({item,title,roles},i)=><option key={item.id} value={item.id}>{i+1}. {title} · {roles}</option>)}
       </select>,editHost)}
-    <h2>{[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
+    <h2>{props.displayTitle||[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
     <header><strong>{items.length} 条语义</strong>{add}</header>
     {labels.map(({item,type,entity,title,roles,review})=>{
       const sources=new Set(item.sourceIds);
