@@ -1,5 +1,11 @@
 # 脉络项目文档入口
 
+## 2026-12-19 · 菜单、阅读与持续创作
+
+[编辑器操作](docs/编辑器功能与交互规范.md)列出菜单归属、键盘操作和选中对象后的入口。[牛顿分类阅读项目](案例项目/牛顿时代的科学协作/README.md)可用于试读手稿和初版。[交互复验](INTERACTION_ACCEPTANCE.md)按场景列出操作和检查方法，[验证记录](TEST_REPORT.md)区分完整编辑器测试、浏览器回归和模拟试用。
+
+开发分支的代码基线为 [42c43d2c](https://github.com/FansenXi/graduation-research/commit/42c43d2c505d2f1fd12f73ed27992d2fc7b919be)。[后续候选改动](https://github.com/FansenXi/graduation-research/compare/42c43d2c505d2f1fd12f73ed27992d2fc7b919be...d327a7ebd4d9f17248aebfcbc387ba525fbfc93a)独立保留，进度见[开发状态](PROJECT_STATUS.md)和[任务](TASKS.md)。
+
 ## 2026-12-19 · 继续创作与核对原文
 
 首页把同一项目的本机编辑稿和文件打开时的内容分行列出。回到原会话可继续上次选中的章节。在彗星预言中摘引时，先查看这条记录的出处。比较记录可直接核读两边正文，写作时也能从当前原文进入跨资料对照。
