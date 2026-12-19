@@ -81,9 +81,10 @@ test('an extremely long title uses a real ellipsis instead of clipping a fourth 
 });
 
 test('last frame note buttons never feed back into title placement, while real controls do',()=>{
-  const control=(className,x)=>({classList:{contains:name=>className===name},hasAttribute:()=>false,
+  const control=(className,x)=>({classList:{contains:name=>className===name},
+    closest:selector=>className==='mark'&&selector==='[data-authored-edge-labels]'?{}:null,
     getBoundingClientRect:()=>({left:x,top:55,width:20,height:20})});
-  const host={querySelectorAll:()=>[control('spatial-content-badge',90),control('semantic-badge',120),control('toolbar',158)]};
+  const host={querySelectorAll:()=>[control('spatial-content-badge',90),control('semantic-badge',120),control('toolbar',158),control('mark',186)]};
   const layer={closest:()=>host,getBoundingClientRect:()=>({left:8,top:12})};
   assert.deepEqual(controlRects(layer,false),[{x:150,y:43,width:20,height:20}]);
   assert.deepEqual(controlRects(layer,true).map(box=>box.x),[82,112,150]);
