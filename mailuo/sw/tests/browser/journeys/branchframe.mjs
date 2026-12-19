@@ -3,7 +3,8 @@ import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {titles} from './readingdensity.mjs';
 import {readingMap} from './linked.mjs';
-import {settle} from '../authoring/files.mjs';
+import {storyOutline,storyLinks} from '../fixtures/story-outline.mjs';
+import {settle,download} from '../authoring/files.mjs';
 
 export async function run(ctx){
   const {page,button,step,dir,width}=ctx,{heading,center,panel}=readingMap(ctx);
@@ -107,12 +108,12 @@ export async function run(ctx){
     return;
   }
   await page.setViewportSize({width:1280,height:800});
-  const outline="- 雨城旧书店的秘密\n  - 人物\n    - 林雨：修复旧书的学徒\n    - 周岚：寻找失踪母亲的记者\n    - 店主：守护秘密的老人\n  - 场景\n    - 雨城旧书店\n    - 废弃车站的储物柜\n  - 线索\n    - 夹在书里的无署名信\n    - 被撕掉一页的借阅卡\n  - 情节\n    - 两人在停电夜相遇\n    - 沿借阅卡追查\n    - 真相在车站揭晓\n  - 主题\n    - 记忆与遗忘\n    - 选择说出真相";
   await step('从大纲建故事',async()=>{
     await button('从大纲建图').click();
     const d=page.getByRole('dialog',{name:'添加大纲'});
-    await d.getByLabel('大纲内容',{exact:true}).fill(outline);
+    await d.getByLabel('大纲内容',{exact:true}).fill(storyOutline);
     await button('添加',d).click();await heading('雨城旧书店的秘密').waitFor();
+    await storyLinks(ctx);await button('退出连线').click();
     await capture('overview',18);
   });
   await step('从「场景」添加地下室',async()=>{
@@ -139,5 +140,8 @@ export async function run(ctx){
     const next='录音揭示母亲主动隐居，店主代为守信';
     await input.fill(next);await input.press('Enter');
     await heading(next).waitFor();sameScale(fit,await capture('ending',20,next));
+    const work=await download(ctx,'ending');
+    assert.equal(work.records.length,20);
+    assert.equal(work.relations.length,2);
   });
 }

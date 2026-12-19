@@ -30,17 +30,22 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
     if(!sources?.length)continue;
     const w=request.width,h=request.height;
     const anchors:{line:LabelLine;point:Point}[]=[];
+    const endpointCandidates:{line:LabelLine;point:Point;endpoint:LabelRect;box:LabelRect}[]=[];
     for(const line of sources){
       const dx=line.to.x-line.from.x,dy=line.to.y-line.from.y;
       const length=Math.hypot(dx,dy);
       if(length<2)continue;
+      const endpoint=endpointMarkers.get(request.displayId)?.find(box=>
+        line.to.x>=box.x&&line.to.x<=box.x+box.width&&line.to.y>=box.y&&line.to.y<=box.y+box.height);
       // pickGeometry contains clipped screen segments. Sampling in CSS
       // pixels also finds narrow gaps missed by fixed fractions on long lines.
       const steps=clamp(Math.ceil(length/12),2,32);
       for(let i=0;i<steps;i++){
         const t=i/steps,x=line.from.x+t*dx,y=line.from.y+t*dy;
-        if(x<4||x>width-4||y<4||y>height-4||occupied.collides({x:x-2,y:y-2,width:4,height:4}))continue;
-        anchors.push({line,point:{x,y}});
+        if(x<4||x>width-4||y<4||y>height-4)continue;
+        const box={x:x-2,y:y-2,width:4,height:4},anchor={line,point:{x,y}};
+        if(!occupied.collides(box))anchors.push(anchor);
+        else if(endpoint)endpointCandidates.push({...anchor,endpoint,box});
       }
     }
     let best:CaptionPlacement|undefined,score=Infinity;
@@ -65,55 +70,61 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
       score=cost;
       best={rect,anchor,anchorLineId:line.renderId,resolved:true,source:'fallback',...(!inline?{leaderEnd:end}:{})};
     };
-    for(const {line,point} of anchors){
-      offer(line,point,point.x-w/2,point.y-h/2,0,true);
-      if(score===0)break;
-    }
-    if(score>0)for(const distance of [8,17,20,36,56,80,112,152]){
-      if(score<=distance)break;
-      for(const {line,point} of anchors){
-        const {x,y}=point;
-        // Slide along each side of the anchor as well as moving away from
-        // the stroke. Short links often have free space diagonally, while
-        // their horizontal and vertical corridors end inside node titles.
-        for(const offset of [0,-16,16,-32,32,-64,64,-96,96])for(const sign of [-1,1]){
-          const dx=Math.max(0,Math.abs(offset)-w/2),dy=Math.max(0,Math.abs(offset)-h/2);
-          offer(line,point,x+sign*distance-(sign<0?w:0),y-h/2+offset,Math.hypot(distance,dy),false);
-          offer(line,point,x-w/2+offset,y+sign*distance-(sign<0?h:0),Math.hypot(distance,dx),false);
-        }
+    const search=(candidates:typeof anchors)=>{
+      for(const {line,point} of candidates){
+        offer(line,point,point.x-w/2,point.y-h/2,0,true);
+        if(score===0)break;
+      }
+      if(score>0)for(const distance of [8,17,20,36,56,80,112,152]){
         if(score<=distance)break;
+        for(const {line,point} of candidates){
+          const {x,y}=point;
+          // Slide along each side of the anchor as well as moving away from
+          // the stroke. Short links often have free space diagonally, while
+          // their horizontal and vertical corridors end inside node titles.
+          for(const offset of [0,-16,16,-32,32,-64,64,-96,96])for(const sign of [-1,1]){
+            const dx=Math.max(0,Math.abs(offset)-w/2),dy=Math.max(0,Math.abs(offset)-h/2);
+            offer(line,point,x+sign*distance-(sign<0?w:0),y-h/2+offset,Math.hypot(distance,dy),false);
+            offer(line,point,x-w/2+offset,y+sign*distance-(sign<0?h:0),Math.hypot(distance,dx),false);
+          }
+          if(score<=distance)break;
+        }
       }
-    }
-    // Fixed offsets can skip a narrow but valid row beside a short link.
-    // Only when those positions failed, try edges of nearby obstacles. The
-    // collision index bounds this search to local cells; tiny sampled leader
-    // boxes need not generate candidates but remain collision obstacles.
-    if(!best)for(const {line,point} of anchors){
-      const radius=152;
-      const left=Math.max(0,point.x-radius-w),top=Math.max(0,point.y-radius-h);
-      const right=Math.min(width,point.x+radius+w),bottom=Math.min(height,point.y+radius+h);
-      const nearby=occupied.nearby({x:left,y:top,width:right-left,height:bottom-top})
-        .filter(box=>box.width>3||box.height>3)
-        .sort((a,b)=>distanceToRect(point,a)-distanceToRect(point,b)).slice(0,32);
-      const xs=new Set<number>(),ys=new Set<number>();
-      for(const box of nearby){
-        xs.add(Math.floor(box.x-w-2));xs.add(Math.ceil(box.x+box.width+2));
-        ys.add(Math.floor(box.y-h-2));ys.add(Math.ceil(box.y+box.height+2));
+      // Fixed offsets can skip a narrow but valid row beside a short link.
+      // Only when those positions failed, try edges of nearby obstacles. The
+      // collision index bounds this search to local cells; tiny sampled leader
+      // boxes need not generate candidates but remain collision obstacles.
+      if(!best)for(const {line,point} of candidates){
+        const radius=152;
+        const left=Math.max(0,point.x-radius-w),top=Math.max(0,point.y-radius-h);
+        const right=Math.min(width,point.x+radius+w),bottom=Math.min(height,point.y+radius+h);
+        const nearby=occupied.nearby({x:left,y:top,width:right-left,height:bottom-top})
+          .filter(box=>box.width>3||box.height>3)
+          .sort((a,b)=>distanceToRect(point,a)-distanceToRect(point,b)).slice(0,32);
+        const xs=new Set<number>(),ys=new Set<number>();
+        for(const box of nearby){
+          xs.add(Math.floor(box.x-w-2));xs.add(Math.ceil(box.x+box.width+2));
+          ys.add(Math.floor(box.y-h-2));ys.add(Math.ceil(box.y+box.height+2));
+        }
+        // Align to the viewport as well as to the anchor, retaining a bounded
+        // set of offsets while accommodating a name close to a canvas edge.
+        const offsets=[0,-16,16,-32,32,-64,64,-96,96];
+        const rowXs=[4,width-4-w,...offsets.map(offset=>Math.round(point.x-w/2+offset))];
+        const columnYs=[4,height-4-h,...offsets.map(offset=>Math.round(point.y-h/2+offset))];
+        for(const y of ys)for(const x of rowXs){
+          const cost=distanceToRect(point,{x,y,width:w,height:h});
+          if(cost<=radius)offer(line,point,x,y,cost,false);
+        }
+        for(const x of xs)for(const y of columnYs){
+          const cost=distanceToRect(point,{x,y,width:w,height:h});
+          if(cost<=radius)offer(line,point,x,y,cost,false);
+        }
       }
-      // Align to the viewport as well as to the anchor, retaining a bounded
-      // set of offsets while accommodating a name close to a canvas edge.
-      const offsets=[0,-16,16,-32,32,-64,64,-96,96];
-      const rowXs=[4,width-4-w,...offsets.map(offset=>Math.round(point.x-w/2+offset))];
-      const columnYs=[4,height-4-h,...offsets.map(offset=>Math.round(point.y-h/2+offset))];
-      for(const y of ys)for(const x of rowXs){
-        const cost=distanceToRect(point,{x,y,width:w,height:h});
-        if(cost<=radius)offer(line,point,x,y,cost,false);
-      }
-      for(const x of xs)for(const y of columnYs){
-        const cost=distanceToRect(point,{x,y,width:w,height:h});
-        if(cost<=radius)offer(line,point,x,y,cost,false);
-      }
-    }
+    };
+    // Keep established unobstructed anchors first. Only enter the marker
+    // when no free branch point can place the complete caption nearby.
+    search(anchors);
+    if(!best)search(endpointCandidates.filter(({box,endpoint})=>!occupied.collides(box,endpoint)));
     if(best){
       result.set(request.renderId,best);occupied.add(best.rect);
       if(best.leaderEnd)visitSegment(best.anchor,best.leaderEnd,box=>{occupied.add(box);return false;});

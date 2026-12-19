@@ -54,6 +54,7 @@ for(const width of [1440,1024]){
 for(const name of ['canvaskeys','projectbranch','branchpartial','relationpanel','topiccontrast','firsttopic','topicmove','selectdrag','searchscope','pinnededit','pinreplay','windowlayout','pinmaterial','pinswitch','pinrestore','topicdrop','projectnaming','edgecaptions','edgecaptionsreuse','edgecaptionstea','edgecaptionsshare'])add('basics',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 add('edit','participantlock');
+add('edit','edgecaptionproximity');
 add('edit','participantlegacy','participantlock',{env:{MAILUO_LEGACY_PARTICIPANTS:'1'}});
 add('edit','layerlegacy','layercycle',{env:{MAILUO_LEGACY_LAYER_EDIT:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback','sessionupdates'])add('data',name);

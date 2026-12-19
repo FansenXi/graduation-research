@@ -130,6 +130,31 @@ test('a short link can lead through its own endpoint marker to nearby free space
   }
 });
 
+test('an endpoint-enclosed branch can anchor a short leader without using the margin',()=>{
+  // Every sampled point of this short branch lies in its own endpoint marker.
+  // The unobstructed space beside the marker can still hold the full caption.
+  for(const mirror of [false,true]){
+    const endpoint={x:85,y:85,width:30,height:30},occupied=new LabelCollisionIndex(2);
+    occupied.add(endpoint);
+    const branch={renderId:'branch',relationId:'r',displayId:'short',
+      from:{x:100,y:mirror?110:90},to:{x:100,y:100}};
+    const placement=placeCrowdedCaptions([req('branch','short',{width:72,height:22})],[branch],occupied,300,240,
+      new Map([['short',[endpoint]]])).get('branch');
+    assert.ok(placement?.leaderEnd&&!placement.margin,JSON.stringify(placement));
+    assert.ok(!labelOverlaps(placement.rect,endpoint,2));
+    assert.ok(Math.hypot(placement.leaderEnd.x-placement.anchor.x,placement.leaderEnd.y-placement.anchor.y)<60);
+  }
+});
+
+test('another overlapping obstacle still blocks an endpoint-enclosed anchor',()=>{
+  const endpoint={x:85,y:85,width:30,height:30},other={...endpoint},occupied=new LabelCollisionIndex(2);
+  occupied.add(endpoint);occupied.add(other);
+  const branch={renderId:'branch',relationId:'r',displayId:'short',from:{x:100,y:90},to:{x:100,y:100}};
+  const placement=placeCrowdedCaptions([req('branch','short',{width:72,height:22})],[branch],occupied,300,240,
+    new Map([['short',[endpoint]]])).get('branch');
+  assert.ok(!placement||placement.margin,JSON.stringify(placement));
+});
+
 test('ignoring one endpoint marker does not ignore another overlapping obstacle',()=>{
   const index=new LabelCollisionIndex(2),endpoint={x:10,y:10,width:30,height:30};
   const title={x:25,y:10,width:30,height:30};
