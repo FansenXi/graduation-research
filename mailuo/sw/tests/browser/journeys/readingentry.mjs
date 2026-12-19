@@ -33,7 +33,20 @@ export async function run({page,openProject,step,button,dir}){
     assert.notEqual(await button('详情').getAttribute('aria-expanded'),'true');
     assert.ok(seen.hit,id+' 正文入口不可点击');assert.deepEqual(seen.overlapping,[]);assert.equal(seen.action,'读正文');
   };
-  await step('单击底层密集区域的付印手稿，检查正文入口与相邻标题',async()=>pick('r:ms69'));
+  await step('单击底层密集区域的付印手稿，检查正文入口与相邻标题',async()=>{
+    await pick('r:ms69');
+    const caption=page.locator('button[data-relation-caption]:visible').filter({hasText:'由此底稿排印初版'});
+    await caption.waitFor();
+    const position=await caption.evaluate(el=>{
+      const host=document.querySelector('.spatial-canvas-host').getBoundingClientRect();
+      const nodes=window.__spatialDebug.diagnose().nodes.filter(n=>['r:ms69','r:principia'].includes(n.entityId)&&n.frame?.visible);
+      const box=el.getBoundingClientRect(),center=box.x-host.x+box.width/2;
+      const middle=(nodes[0].screen.x+nodes[1].screen.x)/2;
+      return {width:host.width,placement:el.dataset.placement,center,middle,offset:Math.abs(center-middle)};
+    });
+    await writeFile(join(dir,'relation.json'),JSON.stringify(position,null,2));
+    assert.ok(position.offset<position.width/4,'关系名远离两端 '+JSON.stringify(position));
+  });
   await step('打开手稿，直接从标题下方进入比较',async()=>{
     await button('读正文').click();await heading(manuscript).waitFor();await settle(page);
     const tool=await button('比较',reader).boundingBox(),title=await heading(manuscript).boundingBox();

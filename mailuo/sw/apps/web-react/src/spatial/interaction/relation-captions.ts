@@ -167,23 +167,41 @@ function placeInMargin(missing:readonly EdgeLabelRequest[],byDisplay:Map<string,
     occupied.add(rect);
     result.set(request.renderId,{rect,anchor:line.from,anchorLineId:line.renderId,resolved:true,source:'fallback',margin:true});
   };
-  const blocked=(rect:LabelRect)=>occupied.collides(rect)||lines.some(line=>lineIntersectsRect(line,rect));
-  // Try complete, ordered rows first. Only use fragmented gaps when a
-  // caption would collide with another part of the drawing.
+  // Keep complete, ordered rows near the projected links. Starting every
+  // row at the left edge made an isolated caption drift farther from its
+  // endpoints as the window grew. The original left alignment remains a
+  // candidate even when the nearest free interval is only a few pixels wide.
   const tiles:LabelRect[]=[];
-  let x=12,y=0,row=0;
+  let x=12,y=0,row=0,span=0,shift=0;
   for(const request of missing){
     if(x+request.width>width-12){x=12;y+=row+4;row=0;}
+    const sources=byDisplay.get(request.displayId!)!;
+    const center=sources.reduce((sum,line)=>sum+(line.from.x+line.to.x)/2,0)/sources.length;
+    shift+=center-x-request.width/2;
     tiles.push({x,y,width:request.width,height:request.height});
+    span=Math.max(span,x+request.width);
     x+=request.width+6;
     row=Math.max(row,request.height);
   }
   const top=height-60-y-row;
+  const lowestTop=height*.8-Math.max(...missing.map(r=>r.height));
+  const marginLines=lines.filter(line=>Math.max(line.from.y,line.to.y)>=lowestTop&&Math.min(line.from.y,line.to.y)<=height-60);
+  const blocked=(rect:LabelRect)=>occupied.collides(rect)||marginLines.some(line=>lineIntersectsRect(line,rect));
   for(const rect of tiles)rect.y+=top;
-  if(top>=4&&tiles[0]!.y+tiles[0]!.height>=height*.8&&
-    tiles.every(rect=>rect.x+rect.width<=width-12&&!blocked(rect))){
-    missing.forEach((request,i)=>store(request,tiles[i]!));
-    return;
+  const maxShift=Math.floor(width-12-span);
+  if(top>=4&&tiles[0]!.y+tiles[0]!.height>=height*.8&&maxShift>=0){
+    const preferred=clamp(Math.round(shift/missing.length),0,maxShift);
+    const tryRow=(dx:number)=>{
+      if(tiles.some(rect=>blocked({...rect,x:rect.x+dx})))return false;
+      tiles.forEach((rect,i)=>store(missing[i]!,{...rect,x:rect.x+dx}));
+      return true;
+    };
+    if(tryRow(preferred))return;
+    for(let delta=8;delta<Math.max(preferred,maxShift-preferred);delta+=8){
+      if(preferred>delta&&tryRow(preferred-delta))return;
+      if(preferred+delta<maxShift&&tryRow(preferred+delta))return;
+    }
+    if(preferred!==0&&tryRow(0)||preferred!==maxShift&&tryRow(maxShift))return;
   }
   const remaining=[...missing].sort((a,b)=>b.width-a.width);
   const rowHeight=4+Math.min(...missing.map(r=>r.height));

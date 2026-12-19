@@ -221,3 +221,20 @@ test('reading uses the declared judgment before a generic type without masking a
   assert.equal(read({...data,mailuoRelationCompletion:{}}),undefined);
   assert.equal(style(data).semanticTitle,'编辑');
 });
+
+test('an isolated margin name follows both ends horizontally, even with a blocked centre or mirrored branch',()=>{
+  for(const width of [600,1152,1440])for(const mirror of [true,false])for(const centerBlocked of [true,false]){
+    const anchor=Math.round(width*(mirror?.75:.25)),dx=mirror?-80:80;
+    const source=line('a','one',anchor-dx,100,anchor+dx);
+    const request=req('a','one',{width:110});
+    const index=new LabelCollisionIndex(2);
+    index.add({x:0,y:0,width,height:400});
+    const blocker={x:anchor-26,y:504,width:52,height:40};
+    if(centerBlocked)index.add(blocker);
+    const result=placeCrowdedCaptions([request],[source],index,width,600).get('a');
+    assert.ok(result?.margin);
+    if(centerBlocked)assert.ok(!labelOverlaps(result.rect,blocker,2));
+    const distance=Math.abs(result.rect.x+result.rect.width/2-anchor);
+    assert.ok(distance<=(centerBlocked?90:1),JSON.stringify({width,anchor,centerBlocked,distance}));
+  }
+});
