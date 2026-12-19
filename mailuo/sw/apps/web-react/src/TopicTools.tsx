@@ -1,3 +1,5 @@
+import {useWritingPrompt} from './useWritingPrompt';
+import {nodeDisplayRenderId} from './preview-reading';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {FormEvent,KeyboardEvent,ReactNode} from 'react';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
@@ -162,6 +164,7 @@ function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,reco
     return ()=>{const owned=el.contains(document.activeElement),wasPaused=queue.current.current.paused;el.close();queue.composing.current=false;
       if(owned&&returnFocus.current)props.focusCanvas();else{cleanupPaused.current=wasPaused;queue.pause();}};
   },[]);
+  useWritingPrompt(ref,props.viewId?nodeDisplayRenderId(props.viewId,dialog.target.id):undefined);
   const first=queue.state.items[0];
   useEffect(()=>{
     const current=queue.current.current,head=current.items[0];
@@ -182,7 +185,8 @@ function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,reco
     const head=queue.current.current.items[0];if(head&&!head.submitted)queue.submit(head.id);else queue.resume();
   }
   function escape(){if(busy||queue.current.current.protected||queue.current.current.items.length>1)queue.pause();else cancel();}
-  return <dialog ref={ref} className="topic-dialog" role="dialog" aria-labelledby="topic-heading"
+  const quick=queue.state.items.length===1&&!queue.state.paused&&!alert&&!dialog.completed;
+  return <dialog ref={ref} className="topic-dialog" data-quick={quick||undefined} role="dialog" aria-labelledby="topic-heading"
     onCancel={event=>{event.preventDefault();escape();}}>
     <form onSubmit={confirm}><h2 id="topic-heading">{dialog.action==='child'?'添加子主题':'添加同级主题'}</h2>
       {!stale&&<strong>{props.recordName(dialog.target.entityId)}</strong>}
@@ -192,7 +196,7 @@ function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,reco
       {alert&&<p role="alert">{alert}</p>}
       <footer><button type="button" disabled={busy} onClick={dialog.completed?finish:cancel}>{stale?'放弃未提交主题':dialog.completed?'完成':'取消'}</button>
         {!stale&&!dialog.completed&&<button className="primary" type="submit" disabled={busy||(props.recovery?props.recovery.busy:!first?.name.trim())}
-          aria-busy={busy||undefined}>{props.recovery?'重新读取项目':busy?'正在保存…':queue.state.paused?'继续保存':'添加'}</button>}</footer>
+          aria-busy={busy||undefined} data-edit-pending={busy||undefined}>{props.recovery?'重新读取项目':busy?'正在保存…':queue.state.paused?'继续保存':'添加'}</button>}</footer>
     </form>
   </dialog>;
 }

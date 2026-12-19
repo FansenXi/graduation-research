@@ -34,16 +34,31 @@ export function TopicDraftInputs({queue,firstBusy=false,firstLocked=false,editab
     if(queue.composing.current||event.nativeEvent.isComposing||event.keyCode===229){if(event.key==='Enter')event.preventDefault();event.stopPropagation();return;}
     if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(onEscape)onEscape();else queue.pause();return;}
+    // A rejected head must go through the same retry as the form button.
+    // Only retry from that draft, never from a later queued item.
+    if(editableFirst&&event.key==='Enter'){
+      event.preventDefault();event.stopPropagation();
+      if(index===0&&!event.repeat&&item.name.trim())event.currentTarget.form?.requestSubmit();
+      return;
+    }
     if(index!==items.length-1)return;
     if(event.key==='Enter'&&!event.repeat){event.preventDefault();event.stopPropagation();if(queue.current.current.paused){if(item.submitted)queue.resume();else queue.submit(item.id);}else if(item.submitted)queue.append('sibling');else queue.submit(item.id);}
-    else if(event.key==='Tab'&&!event.repeat&&item.submitted){event.preventDefault();event.stopPropagation();queue.append('child');}
+    else if(event.key==='Tab'&&!event.repeat&&item.submitted&&!queue.current.current.paused){event.preventDefault();event.stopPropagation();queue.append('child');}
   }
   return <div ref={host} data-topic-queue="true">{items.map((item,index)=>{
     const locked=index===0&&(firstBusy||firstLocked),old=index<items.length-1&&!(index===0&&editableFirst);
-    return <label key={item.id}>{index===0&&firstBusy?'正在保存':item.action==='child'?'子主题名称':'同级主题名称'}
+    return <label key={item.id}><span>{index===0&&firstBusy?'正在保存':item.action==='child'?'子主题名称':'同级主题名称'}</span>
       <input type="text" data-draft-id={item.id} aria-label={index===0&&firstLabel?firstLabel:item.action==='child'?'子主题名称':'同级主题名称'} value={item.name}
         readOnly={locked||old} onChange={event=>queue.edit(item.id,event.target.value)} onKeyDown={event=>keyDown(event,item,index)}
-        onBlur={event=>{const related=event.relatedTarget;if(!(queue.focusNext.current&&related instanceof HTMLInputElement&&related.closest('[data-topic-queue]')))queue.pause();}}
+        onBlur={event=>{
+          const target=event.relatedTarget;
+          if(queue.focusNext.current&&target instanceof HTMLInputElement&&target.closest('[data-topic-queue]'))return;
+          // Pointer-down moves focus to the form action before click. Do not
+          // reflow an unsubmitted prompt underneath that pending click.
+          if(items.length===1&&!item.submitted&&!locked&&target instanceof HTMLButtonElement&&
+            target.form&&target.form===event.currentTarget.form)return;
+          queue.pause();
+        }}
         onCompositionStart={()=>{queue.composing.current=true;if(!locked&&!old)queue.edit(item.id,item.name);}}
         onCompositionEnd={()=>{queue.composing.current=false;}}/>
     </label>;

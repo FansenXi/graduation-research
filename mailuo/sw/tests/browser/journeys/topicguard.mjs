@@ -26,7 +26,7 @@ export async function run(ctx){
   const release=Promise.withResolvers(),failure='写入前拒绝本次添加';
   await page.route(path,async route=>{await release.promise;await route.fulfill({status:400,json:{error:failure}});},{times:1});
   try{
-    await step('暂扣提交，重复按回车、Esc 和 Tab，标题及画布保持原状',async()=>{
+    await step('暂扣提交，长按回车、Esc 暂停后按 Tab，标题及画布保持原状',async()=>{
       let serial=await frame();
       // Allow the last pointer/overlay transition to settle before the hold.
       for(let i=0;i<10;i++){
@@ -36,14 +36,21 @@ export async function run(ctx){
         serial=latest;
       }
       const bounds=await button('添加',dialog).boundingBox();
-      await Promise.all([page.waitForRequest(path),input.press('Enter')]);
+      await Promise.all([page.waitForRequest(path),page.keyboard.down('Enter')]);
       const saving=button('正在保存…',dialog);
       await saving.waitFor();
       assert.deepEqual(await saving.boundingBox(),bounds,'saving moved the confirmation button');
       await expectBusyAction(saving);
       assert.equal(await saving.evaluate(el=>getComputedStyle(el).opacity),'1');
-      assert.ok(await input.isDisabled()&&await saving.isDisabled()&&await button('取消',dialog).isDisabled());
-      await page.keyboard.press('Enter');await page.keyboard.press('Escape');await page.keyboard.press('Tab');
+      // A pending input keeps keyboard focus for intentional follow-up drafts.
+      // A held key is auto-repeat, a fresh press would begin the next sibling.
+      assert.ok(await input.evaluate(el=>el.readOnly&&el===document.activeElement));
+      assert.ok(await saving.isDisabled()&&await button('取消',dialog).isDisabled());
+      await page.keyboard.insertText('禁止改写');
+      await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+      await page.keyboard.press('Escape');await page.keyboard.press('Tab');
+      assert.equal(await dialog.getByRole('textbox').count(),1);
+      await dialog.getByRole('status').filter({hasText:'草稿已保留'}).waitFor();
       await page.waitForTimeout(250);
       assert.ok(await dialog.isVisible());
       assert.equal(await input.inputValue(),child);assert.equal(calls.length,1);

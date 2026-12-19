@@ -1,11 +1,12 @@
+import {useWritingPrompt} from './useWritingPrompt';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {FormEvent,KeyboardEvent} from 'react';
 import {TopicDraftInputs,useTopicDraftQueue} from './topic-draft-queue';
 import type {TopicDraftSnapshot} from './topic-draft-queue';
 import './CanvasRenameDialog.css';
 
-export function CanvasRenameDialog({initial,occurrences,onCommit,onCancel,onCommitted,pendingOutcome,onRecover}:{
-  initial:string;occurrences:number;onCommit:(name:string)=>Promise<void>;onCancel:()=>void;
+export function CanvasRenameDialog({renderId,initial,occurrences,onCommit,onCancel,onCommitted,pendingOutcome,onRecover}:{
+  renderId?:string;initial:string;occurrences:number;onCommit:(name:string)=>Promise<void>;onCancel:()=>void;
   onCommitted:(next?:TopicDraftSnapshot)=>boolean;pendingOutcome:boolean;
   onRecover:()=>Promise<'committed'|'not-committed'|undefined>;
 }){
@@ -21,6 +22,7 @@ export function CanvasRenameDialog({initial,occurrences,onCommit,onCancel,onComm
       if(owned&&previous)queueMicrotask(()=>{if(previous.isConnected&&document.activeElement===document.body)previous.focus({preventScroll:true});});
     };
   },[]);
+  useWritingPrompt(form,renderId);
   useEffect(()=>{if(error&&!busy&&(document.activeElement===document.body||form.current?.contains(document.activeElement)))
     (pendingOutcome?recovery.current:form.current?.querySelector<HTMLInputElement>('[data-topic-queue] input:last-of-type')??input.current)?.focus();},[error,busy,pendingOutcome]);
   function finish(automatic:boolean){
@@ -65,8 +67,9 @@ export function CanvasRenameDialog({initial,occurrences,onCommit,onCancel,onComm
     catch(failure){queue.pause();setError(failure instanceof Error?failure.message:String(failure));}
     finally{running.current=false;setBusy(false);}
   }
+  const quick=occurrences===1&&!error&&!queue.state.items.length&&!pendingOutcome&&!confirmed&&!busy;
   return <div className="canvas-rename-backdrop">
-    <form ref={form} className="canvas-rename-dialog" role="dialog" aria-modal="true" aria-label="重命名节点" aria-busy={busy} onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
+    <form ref={form} className="canvas-rename-dialog" data-quick={quick||undefined} role="dialog" aria-modal="true" aria-label="重命名节点" aria-busy={busy} onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
       <label>节点名称<input ref={input} value={name} readOnly={pendingOutcome||busy||confirmed}
         onChange={event=>setName(event.target.value)} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}/></label>
       {!!queue.state.items.length&&<TopicDraftInputs queue={queue}/>}

@@ -1,0 +1,43 @@
+.topic-dialog[data-at-topic],.canvas-rename-dialog[data-at-topic] {
+  position:fixed;
+  inset:var(--writing-y) auto auto var(--writing-x);
+  margin:0;
+  box-sizing:border-box;
+  width:var(--writing-width);
+  max-width:var(--writing-width);
+  max-height:min(75vh,calc(100vh - var(--writing-y) - 16px));
+  overflow:auto;
+  border-color:var(--ml-accent);
+  box-shadow:0 6px 20px #0008;
+}
+.topic-dialog[data-at-topic]::backdrop,
+.canvas-rename-backdrop:has([data-at-topic]) { background:#03080d16; }
+.topic-dialog[data-at-topic][data-quick],
+.canvas-rename-dialog[data-at-topic][data-quick] { padding:8px; }
+.topic-dialog[data-at-topic][data-quick] form,
+.canvas-rename-dialog[data-at-topic][data-quick] {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.topic-dialog[data-at-topic][data-quick] h2,
+.canvas-rename-dialog[data-at-topic][data-quick] > label {
+  color:var(--ml-text-muted);
+  font-size:12px;
+  white-space:nowrap;
+  font-weight:500;
+}
+.topic-dialog[data-at-topic][data-quick] strong,
+.topic-dialog[data-at-topic][data-quick] [data-topic-queue] label > span { display:none; }
+.topic-dialog[data-at-topic][data-quick] [data-topic-queue],
+.canvas-rename-dialog[data-at-topic][data-quick] > label { min-width:0;flex:1; }
+.topic-dialog[data-at-topic][data-quick] [data-topic-queue] label { grid-template-columns:minmax(0,1fr); }
+.canvas-rename-dialog[data-at-topic][data-quick] > label { display:flex;align-items:center;gap:8px; }
+.topic-dialog[data-at-topic][data-quick] input,
+.canvas-rename-dialog[data-at-topic][data-quick] input { box-sizing:border-box;margin:0;min-width:0; }
+.topic-dialog[data-at-topic][data-quick] footer,
+.canvas-rename-dialog[data-at-topic][data-quick] > div { margin:0;gap:5px;flex-wrap:nowrap; }
+.topic-dialog[data-at-topic][data-quick] button,
+.canvas-rename-dialog[data-at-topic][data-quick] button { padding-inline:8px;min-inline-size:0;white-space:nowrap; }
+/* Keep both actions still when the same submission changes to 正在保存…. */
+.topic-dialog[data-at-topic][data-quick] button[type=submit] { min-inline-size:calc(5em + 18px); }
