@@ -109,6 +109,35 @@ test('different displays of the same record are independent and manual placement
   for(const node of nodes)assert.deepEqual(placed.layout.nodePositions.get(node.id),node.position);
 });
 
+test('a tall topic tree opens space at its own root without stretching every generation',()=>{
+  const nodes=[item('a'),item('right','a'),item('left','a'),item('b'),item('single','b')];
+  const small=layoutTopicForest(nodes);
+  const column=small.get('right').x;
+  assert.equal(column,150);
+  for(const side of ['left','right']){
+    for(let i=0;i<24;i++)nodes.push(item(side+i,side));
+  }
+  const before=layoutTopicForest(nodes);
+  assert.deepEqual(before.get('a'),{x:0,y:0});
+  assert.equal(before.get('single').x,column,'an independent small tree keeps its original width');
+  for(const side of ['left','right']){
+    const sign=side==='left'?-1:1;
+    const arm=before.get(side);
+    assert.equal(arm.y,0);
+    assert.ok(arm.x*sign>column);
+    assert.equal(before.get(side+0).x-arm.x,sign*column);
+    for(let i=1;i<24;i++)assert.equal(before.get(side+i).y-before.get(side+(i-1)).y,78);
+  }
+  assert.equal(before.get('left').x,-before.get('right').x);
+  assert.ok(before.get('b').y>before.get('right23').y);
+  nodes[1].mailuoCollapsed=true;
+  assert.deepEqual(layoutTopicForest(nodes),before);
+  const extended=layoutTopicForest([...nodes,item('deep','left0')]);
+  assert.equal(extended.get('deep').x-extended.get('left0').x,-column);
+  assert.ok(Math.abs(extended.get('right').x-before.get('right').x)<column/10);
+  assert.equal(extended.get('right').y,before.get('right').y);
+});
+
 test('deep hierarchy tolerates nested folds and preserves the order of ungrouped display identities',()=>{
   const nodes=Array.from({length:12000},(_,i)=>item(String(i),i?String(i-1):undefined));
   nodes[0].mailuoCollapsed=nodes[5500].mailuoCollapsed=true;

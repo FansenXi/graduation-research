@@ -18,11 +18,17 @@ export function layoutTopicForest(nodes:readonly AuthoredViewNodeDisplay[]):Map<
   // Compute spans bottom-up without growing the JS call stack on deep trees.
   const order=roots.map(n=>n.id);
   for(let i=0;i<order.length;i++)for(const id of children.get(order[i]!)??[])order.push(id);
-  const spans=new Map<string,number>();
+  const spans=new Map<string,number>(),paths=new Map<string,number>();
   for(let i=order.length-1;i>=0;i--){
     const id=order[i]!;
-    const count=children.get(id)?.reduce((sum,child)=>sum+spans.get(child)!,0);
+    let count=0,length=0;
+    for(const child of children.get(id)??[]){
+      const rows=spans.get(child)!;
+      count+=rows;
+      length+=paths.get(child)!+rows;
+    }
     spans.set(id,count||1);
+    paths.set(id,length);
   }
   const queue:{id:string;x:number;top:number;step:number}[]=[];
   let bottom:number|undefined;
@@ -37,11 +43,16 @@ export function layoutTopicForest(nodes:readonly AuthoredViewNodeDisplay[]):Map<
     const center:number=bottom===undefined?0:bottom+row*1.5+radius;
     result.set(root.id,{x:0,y:center});
     bottom=center+radius;
+    // Leave a central lane for titles on a tall fan. Each leaf row
+    // contributes its depth so extending one twig cannot move every other
+    // branch by a whole column. Only the gap at the root grows.
+    const depth=paths.get(root.id)!/spans.get(root.id)!;
+    const firstColumn=Math.max(column,radius*.6-(depth-1)*column);
     for(const [i,side] of sides.entries()){
-      const step=i===0?column:-column;
+      const sign=i===0?1:-1;
       let top=center-(heights[i]!-1)*row/2;
       for(const id of side){
-        queue.push({id,x:step,top,step});
+        queue.push({id,x:sign*firstColumn,top,step:sign*column});
         top+=spans.get(id)!*row;
       }
     }
