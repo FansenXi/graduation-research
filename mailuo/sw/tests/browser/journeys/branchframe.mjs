@@ -22,7 +22,14 @@ export async function run(ctx){
       const titles=[...document.querySelectorAll('.spatial-label')];
       const nodes=window.__spatialDebug.diagnose().nodes.filter(n=>n.kind==='record').map(n=>{
         const el=titles.find(el=>el.dataset.renderId===n.renderId);
-        return {id:n.renderId,x:n.screen.x,y:n.screen.y,world:n.frame?.position,
+        const style=el&&getComputedStyle(el);
+        const alpha=Number(style?.opacity);
+        const bg=[5,7,10];
+        const luminance=channels=>channels.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+          .reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
+        const rgb=style?.color.match(/[0-9]+/g)?.slice(0,3).map(Number);
+        const contrast=rgb?(luminance(rgb.map((c,i)=>bg[i]+(c-bg[i])*alpha))+.05)/(luminance(bg)+.05):null;
+        return {alpha,contrast,rgb,topic:el?.dataset.topic,id:n.renderId,x:n.screen.x,y:n.screen.y,world:n.frame?.position,
           selected:el?.dataset.selected==='true',visible:!!n.frame?.visible&&n.screen.inFront&&n.screen.x>=0&&n.screen.x<=r.width&&n.screen.y>=0&&n.screen.y<=r.height,
           displayed:el?.dataset.visible==='true',name:el?.querySelector('.spatial-label-text')?.textContent};
       });
@@ -102,7 +109,11 @@ export async function run(ctx){
         const input=page.getByLabel('主题名称',{exact:true});
         await input.fill(name);await input.press('Enter');await heading(name).waitFor();await settle(page);
       }
-      await capture('parallel',3,outline);
+      const parallel=await capture('parallel',3,outline);
+      for(const n of parallel.nodes){
+        assert.ok(n.contrast>=4.5,'建立层级之前也须读清标题 '+JSON.stringify(n));
+        if(n.name!==outline)assert.ok(n.contrast<parallel.nodes.find(node=>node.name===outline).contrast);
+      }
     });
     const attach=async name=>{
       await page.mouse.click(...await center(name));await heading(name).waitFor();
@@ -117,6 +128,7 @@ export async function run(ctx){
     let firstAttachment;
     await step('将已创建的供电记录放到排查主题下',async()=>{
       await attach(power);firstAttachment=await capture('attach-first',3,power);
+      for(const n of firstAttachment.nodes)assert.ok(n.contrast>=4.5,'另一根节点仍可辨认 '+JSON.stringify(n));
     });
     await step('将第二条线索归入同一主题，保持父级和两个子级可读',async()=>{
       await attach(cause);

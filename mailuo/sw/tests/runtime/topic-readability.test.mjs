@@ -4,12 +4,12 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const result=await build({stdin:{contents:`
-  export {isEditTopicContext,editTopicOpacity,editTopicLabelWeight} from './apps/web-react/src/spatial/topic-readability.ts';
+  export {contextTitleWeight,isEditTopicContext,editTopicOpacity,editTopicLabelWeight} from './apps/web-react/src/spatial/topic-readability.ts';
   export {PerspectiveCamera,Vector3} from 'three';
   export {TopicCurves,projectTopicCurve} from './apps/web-react/src/spatial/scene/topic-curves.ts';
   export {visualTokens} from './apps/web-react/src/spatial/visual-tokens.ts';`,resolveDir:process.cwd()},
   bundle:true,platform:'node',format:'esm',write:false});
-const {isEditTopicContext,editTopicOpacity,editTopicLabelWeight,TopicCurves,projectTopicCurve,PerspectiveCamera,Vector3,visualTokens}=
+const {contextTitleWeight,isEditTopicContext,editTopicOpacity,editTopicLabelWeight,TopicCurves,projectTopicCurve,PerspectiveCamera,Vector3,visualTokens}=
   await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 
 const edit={layerId:'current',subjectRenderId:'selected'};
@@ -73,4 +73,18 @@ test('topic title and caption obstacles follow the rendered 3D curve under persp
   });
   assert.equal(count,16);
   curve.geometry.dispose();
+});
+
+test('only raise independent text on the same editing or flat reading plane',()=>{
+  const weight=(scope,layer='current',expanded=1,depth=1,w=.43)=>
+    contextTitleWeight(w,expanded,depth,layer,scope?{...edit,scope}:undefined,edit);
+  assert.equal(weight(),.64);
+  assert.equal(weight('layer'),.64);
+  assert.equal(weight('all'),.64);
+  assert.equal(weight('all','other'),.43);
+  assert.equal(weight(undefined,'current',1,.25,.1),.16);
+  assert.equal(weight(undefined,'current',0,1,0),0);
+  assert.equal(weight(undefined,'current',1,1,.80),.80);
+  for(const scope of ['overhead','pyramid','space','focus'])assert.equal(weight(scope),.43);
+  assert.equal(contextTitleWeight(.43,1,1,'current',undefined,undefined),.43);
 });

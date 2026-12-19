@@ -7,7 +7,7 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingC
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
-import {editTopicLabelWeight,isEditTopicContext} from '../topic-readability.js';
+import {contextTitleWeight,editTopicLabelWeight,isEditTopicContext} from '../topic-readability.js';
 import {layeredReading,spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {readingStop} from '../pyramid.js';
@@ -474,6 +474,8 @@ export function LabelLayer(props:LabelLayerProps){
           priority+=110+150/(1+distance/32);
         }else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
         priority+=weight*20;
+        if(readingContextNode)weight=contextTitleWeight(weight,frame?.weight??1,layerWeight,node.layerId,
+          current.readingContext,current.adapter?.editAttention);
         // Keep the same type metrics under the pointer. Colour and a keyline
         // carry hover, so hovering a title cannot move it out from under a click.
         const root=!!node.topic&&!node.topic.parentRenderId;

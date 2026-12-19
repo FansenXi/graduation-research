@@ -20,3 +20,14 @@ export function editTopicOpacity(expanded:number,layerWeight:number):number{
 export function editTopicLabelWeight(expanded:number,layerWeight:number):number{
   return .80*clamp01(expanded)*clamp01(layerWeight);
 }
+
+/** Keep independent titles in an active flat layer readable before they
+ * acquire their first hierarchy link. This changes ink, never placement,
+ * layer depth, the opacity of a line, or eligibility for a label slot. */
+export function contextTitleWeight(weight:number,expanded:number,layerWeight:number,layerId:string,
+  reading:ReadingContext|undefined,edit:ReadingContext|undefined):number{
+  const context=reading??edit;
+  if(!context?.subjectRenderId||layerId!==context.layerId||
+    reading&&reading.scope!=='layer'&&reading.scope!=='all')return weight;
+  return Math.max(weight,.64*clamp01(expanded)*clamp01(layerWeight));
+}
