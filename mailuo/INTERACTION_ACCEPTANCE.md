@@ -1,5 +1,41 @@
 # 脉络交互复验
 
+## 2026-12-19 · 从首次寻找入口到重新打开
+
+每次从首页开始。观察者只给任务和材料，让模拟者自行找到入口，把寻找、改用另一条路、误选和放弃都记下来。专项复验再按同一组输入和窗口宽度重放。检查画面时也核对实际接收点击的控件，涉及内容修改时另行解码下载的项目副本。
+
+| 场景 | 关键动作 | 独立预期 |
+| --- | --- | --- |
+| menulayout、shelftargets、typeremoval | 依次找关系、参与者和两类类型。留一份未提交的记录类型，尝试切换到关系类型 | 只有一个菜单打开。切换前有草稿保护。重复进入原类型保留输入。角色约束保存到对应角色，取消后项目不变 |
+| readingentry、readedition、readfocusreturn | 从分类图找付印手稿，打开另一张图中的具体位置，聚焦后回到首页重开 | 正文入口在画面内。抵达指定图层后可主动聚焦。返回沿来路，重开恢复到同一处显示 |
+| pairednotes、pairreading | 核对手稿和初版的正文，找到两者的直接关联并写一条笔记 | 并排阅读保留两侧，笔记只写入主记录。定位落在这条关联实际出现的位置 |
+| branchframe、topicpath、editresume | 从已有根主题整理第一条分支，连续创建同级和子主题，调倍率后重开 | 新增、更换上级和撤销保留显示身份。手动缩放不被强行改回总览。重开后能在原主题继续输入 |
+| pairedmeanings、roles、extend | 从已有连线再次连向同一对参与者，交换分工，再撤销 | 没有自动代选类型。原判断的角色字段不变。只有一个逻辑关系，多个显示各自可定位 |
+| repeatquotes、writtenbranch、pinmaterial | 用两份访谈继续给同一主题摘引，从笔记选择个人观点提炼子主题，再锁定写作窗口查看另一条记录 | 每条引文能回到正确版本和位置。父题保存与子题创建可分开撤销，个人观点不自动继承引文。固定窗口与当前选择可辨认 |
+
+### 后续候选的差异检查
+
+[四次修改](https://github.com/FansenXi/graduation-research/compare/42c43d2c505d2f1fd12f73ed27992d2fc7b919be...4f28f7e1898f3c247eda946bc87a58c453ded925)中，menulayout 改为在两个真实浏览器标签页之间转移焦点，检查六个菜单。formpair 通过表单反向指定通信角色，要求只有一次确认。sourceentry 先录入渡口访谈，再录入地方简报，点回第一份时核对标题、首项和正文。notebranch 拖选父题长段中的一部分，再用 Shift 和方向键选两个字。两条路径都要求明确确认，编辑原段的尝试不生效。
+
+[比较回访实验](https://github.com/FansenXi/graduation-research/commit/d327a7ebd4d9f17248aebfcbc387ba525fbfc93a)中的 compareresume 先打开手稿和初版，再展开汉弗莱的誊写依据并滚动。离开前后记录两侧身份、展开项和内容区位置。在宽度相同且内容不变的条件下，滚动偏差须小于 2 CSS 像素。手动关闭后再重开只应看到主记录。下载副本前后一致。
+
+### 复验命令
+
+在对应提交的隔离副本中保留案例、测试材料和依赖，从 sw 运行。MAILUO_EDGE 指向本机 Chromium 或 Edge 可执行文件。输出目录使用新的绝对路径。单项测试和全套测试使用不同目录。
+
+```sh
+EVIDENCE="$(mktemp -d "$PWD/../evidence/menu-review-XXXXXXXX")"
+npm run build:project
+node tools/test-editor.mjs
+npm run test:data
+npm run audit:pack
+node tests/browser/journeys/run.mjs menulayout "$EVIDENCE/menus" 1024
+node tests/browser/journeys/run.mjs menulayout "$EVIDENCE/menus" 1440
+node tests/browser/authoring/suite.mjs "$EVIDENCE/all" all
+```
+
+各场景目录中的 steps.json 对应编号 PNG。全套运行核对 suite.json 中每项结果和上游依赖，单个用例的截图不能替代全套结论。原始运行状况见[验证记录](TEST_REPORT.md)。
+
 ## 2026-12-19 · 从首页开始的创作与阅读
 
 在 sw 构建后设置 MAILUO_EDGE 指向浏览器可执行文件。以 `node tests/browser/journeys/run.mjs sourcepriority <输出目录> 1440` 运行单个场景。替换场景名及宽度即可复验。独立脚本位于 tests/browser，输出证据的脚本使用 MAILUO_BROWSER_EVIDENCE 或位置参数。

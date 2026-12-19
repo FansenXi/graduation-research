@@ -1,5 +1,19 @@
 # 研究资料
 
+## 2026-12-19 · 命令组织和分类阅读材料
+
+### 编辑器参照
+
+- [Unity Editor 的 MenuItem](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityeditor/menuitem)说明 GameObject 创建命令如何出现在层级窗口的创建入口和上下文菜单中，以及 Assets 命令与项目窗口右键菜单共享的规则。这里借鉴的是同一个命令可沿不同入口调用。
+- [Word 的功能区键盘入口](https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word)和[功能区设计说明](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-ribbons)区分常用命令、任务组以及跟随选择出现的选项卡。设计说明是历史资料，具体版本以产品文档为准。
+- [Excel](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel)使用公式和数据，[PowerPoint](https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations)使用切换和动画。不同应用保留领域任务，菜单名称不能直接当作使用效果的证据。脉络的试用方法见[验证记录](TEST_REPORT.md)。
+
+### 牛顿与哈雷
+
+- [牛顿的光色论书信](https://www.newtonproject.ox.ac.uk/view/texts/diplomatic/NATP00006)记述光像形状和第二棱镜的反向折射检验。[《原理》第一卷第三节命题 XI 英译本](https://pages.jh.edu/rrynasi1/PhysicalPrinciples/literature/Newton1934MathematicalPrinciplesOfNaturalPhilosophy%28Cajorie-Motte%29.pdf#page=84)给出椭圆和焦点条件，案例摘要保留这些条件。
+- [哈雷《彗星概要》1705 年英译本](https://archive.org/details/synopsisofastron00hall/page/n27/mode/1up)的印刷页 21 至 22 对照三次出现并讨论约 1758 年回归。[NASA 年表](https://heasarc.gsfc.nasa.gov/docs/heasarc/headates/1700.html)记载 1758 年 12 月 25 日再次观测。年表中“约晚一年”未注明比较基准，案例保留说明。
+- [Ball 所收 1686 年 5 月 22 日哈雷致牛顿信](https://rcin.org.pl/Content/235304/6087.pdf#page=168)涉及第一卷的呈交和付印安排。[牛顿 10 月 18 日致哈雷信](https://www.newtonproject.ox.ac.uk/view/texts/normalized/NATP00328)涉及删改和第 63 图。[剑桥大学所藏初版](https://www.repository.cam.ac.uk/items/4e101d5e-b2d2-4e27-a189-3229f4f0938b)和[皇家学会 MS/69](https://catalogues.royalsociety.org/CalmView/Record.aspx?id=MS%2F69&src=CalmView.Catalog)分别对应印本和付印手稿。外部网站访问情况会随网络变化，不能据成功打开一个链接认定已经核读全部正文。
+
 ## 2026-12-19 · 引文与试用样本
 
 牛顿分类阅读项目中，「1705 年预言彗星回归」关联两项尚未收录正文的出处。汉弗莱回忆信的誊写段落用于核对不同来源之间的切换。对照写作中新增的「模拟材料 · 印前核对练习」只存在于验收副本，用于验证双来源提炼。界面比较测试另在副本中补入不同笔记与引文，以检验归属。
