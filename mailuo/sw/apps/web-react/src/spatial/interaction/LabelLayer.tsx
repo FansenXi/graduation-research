@@ -13,7 +13,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,placeReadAction,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
 import {markHeight,type KeyStrip,type RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
@@ -264,7 +264,6 @@ export function LabelLayer(props:LabelLayerProps){
       const width=container.clientWidth,height=container.clientHeight;
       if(width<=0||height<=0)return;
       const elements=elementsRef.current;
-      if(actionRef.current)actionRef.current.style.display='none';
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
       const pyramid=reading&&layeredReading(reading.scope);
@@ -560,6 +559,16 @@ export function LabelLayer(props:LabelLayerProps){
         }
       }
       const space={width,height,occupied,bodies,lines,foreground};
+      const action=actionRef.current;
+      let actionRect:ReturnType<typeof placeReadAction>;
+      const reserveAction=(entry:ScreenPositionEntry|undefined)=>{
+        if(!action||!current.showNodeContentAction||!entry?.visible||!entry.entityId||!current.onOpenNodeContent)return;
+        actionRect=placeReadAction(entry,space);
+        if(!actionRect)return;
+        occupied.add(actionRect);
+        const label=current.contentRecordIds?.has(entry.entityId)?'读正文':'查看详情';
+        if(action.textContent!==label)action.textContent=label;
+      };
       const markers=new LabelCollisionIndex(0);
       let visibleCount=0;
       const held=current.draggedTitle?.current;
@@ -711,6 +720,9 @@ export function LabelLayer(props:LabelLayerProps){
         visibleCount++;
         remaining?.set(layer,allowance-Math.max(rect.width,titleCellWidth)-2*OVERLAP_PADDING);
         occupied.add(rect);
+        // A reader's selected title and its action take priority over
+        // background titles. Editing retains the existing title budget.
+        if(current.readingContext&&candidate.key===current.selectedNodeRenderId)reserveAction(table.get(candidate.key));
         markers.add(anchor);
         placedKeys.add(candidate.key);
         if(el.style.display!=='block')el.style.display='block';
@@ -827,16 +839,11 @@ export function LabelLayer(props:LabelLayerProps){
         }
       }
       books.commit();
-      const selectedEntry=current.selectedNodeRenderId?table.get(current.selectedNodeRenderId):undefined;
-      const action=actionRef.current;
-      if(action&&current.showNodeContentAction&&selectedEntry?.visible&&selectedEntry.entityId&&current.onOpenNodeContent){
-        action.textContent=current.contentRecordIds?.has(selectedEntry.entityId)?'读正文':'查看详情';
-        const w=66,h=26,x=clamp(selectedEntry.x,4,Math.max(4,width-w-4));
-        const locations=[{x,y:selectedEntry.y+selectedEntry.height+4},{x,y:selectedEntry.y-h-4},
-          {x:selectedEntry.x+selectedEntry.width+4,y:selectedEntry.y},{x:selectedEntry.x-w-4,y:selectedEntry.y}];
-        const place=locations.find(point=>point.x>=4&&point.x+w<=width-4&&point.y>=4&&point.y+h<=height-4&&
-          !occupied.collides({...point,width:w,height:h})&&!bodies.collides({...point,width:w,height:h}));
-        if(place){action.style.display='block';action.style.transform=`translate3d(${place.x}px,${place.y}px,0)`;}
+      if(!current.readingContext&&current.selectedNodeRenderId)reserveAction(table.get(current.selectedNodeRenderId));
+      if(action){
+        const display=actionRect?'block':'none';
+        if(action.style.display!==display)action.style.display=display;
+        if(actionRect)action.style.transform=`translate3d(${actionRect.x}px,${actionRect.y}px,0)`;
       }
       for(const el of container.querySelectorAll<HTMLElement>('[data-reading-step]')){
         const path=steps.get(el.dataset.readingStep!);

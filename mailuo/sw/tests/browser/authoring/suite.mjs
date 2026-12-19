@@ -36,6 +36,7 @@ add('newton','sourceopen');
 add('newton','readmenu');
 for(const width of [1440,1024]){
   add('newton','markread'+width,'markread',{width});
+  add('newton','readingentry'+width,'readingentry',{width});
   add('newton','pairreading'+width,'pairreading',{width});
 }
 add('newton','readfocusreturn','readfocusreturn',{width:1024});

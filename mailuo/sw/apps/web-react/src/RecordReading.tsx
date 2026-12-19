@@ -117,6 +117,9 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
         {!tools&&writeAction}
         {!structure&&reviewBadge}
       </div>
+      {tools&&<div className="reading-tools" role="group" aria-label="观察记录">
+        {writeAction}{tools}
+      </div>}
       {structure}
       {structure&&(dateBadge||reviewBadge)&&<div className="record-meta">{dateBadge}{reviewBadge}</div>}
       {summary&&<div className="record-lead">
@@ -128,9 +131,6 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
     {typeof record.mailuoNote==='string'&&!!record.mailuoNote.trim()&&<div className="record-lead record-note" key={'note-'+record.id}>
       <h3>主题笔记</h3>
       <Excerpt as="p" lines={5} label="笔记" value={record.mailuoNote}/>
-    </div>}
-    {tools&&<div className="reading-tools" role="group" aria-label="观察记录">
-      {writeAction}{tools}
     </div>}
     {navigation}
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>

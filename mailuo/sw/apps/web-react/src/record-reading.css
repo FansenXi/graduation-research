@@ -66,8 +66,9 @@
 }
 .record-history details button { width:100%; justify-content:flex-start; text-align:left; white-space:normal; }
 .record-history details small { flex:none; color:var(--ml-text-muted); }
-.record-reading .reading-tools { display:flex; flex-wrap:wrap; gap:4px; margin:-6px 0; }
-.record-reading .reading-tools button { color:var(--ml-accent); }
+.record-reading .reading-tools { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0; }
+.record-reading .reading-tools button { color:var(--ml-accent); background:var(--ml-panel-hover); }
+.record-reading .reading-tools button:hover:not(:disabled) { background:var(--ml-accent-bg); }
 .record-reading .reading-tools .transfer-edit { margin-left:auto; color:var(--ml-text); }
 .record-destination__relation { display:block; font-size:11px; color:var(--ml-text-muted); }
 .record-destination__target { display:block; font-weight:600; color:var(--ml-accent); }

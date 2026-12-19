@@ -78,6 +78,35 @@ export interface LabelSpace {
   foreground?:LabelLineIndex;
 }
 
+/** Keep the selected record's action attached to the title. In a dense
+ * plane a marker can block one end of the row but leave the other clear. */
+export function placeReadAction(title:LabelRect,space:Pick<LabelSpace,'width'|'height'|'occupied'|'bodies'>):LabelRect|undefined{
+  const width=66,height=26,gap=4;
+  const fit=(x:number,y:number)=>{
+    if(x<gap||x+width>space.width-gap||y<gap||y+height>space.height-gap)return;
+    const rect={x,y,width,height};
+    if(!space.occupied.collides(rect)&&!space.bodies.collides(rect))return rect;
+  };
+  const left=title.x,right=left+title.width,top=title.y,bottom=top+title.height;
+  const above=top-gap-height,below=bottom+gap;
+  for(const x of [left,right-width,(left+right-width)/2]){
+    const rect=fit(x,below)??fit(x,above);
+    if(rect)return rect;
+  }
+  for(const y of [top,bottom-height,(top+bottom-height)/2]){
+    const rect=fit(right+gap,y)??fit(left-width-gap,y);
+    if(rect)return rect;
+  }
+  // A crowded row can still accept a partially offset button. Require a
+  // shared span so it cannot appear to belong to an unrelated record.
+  for(let d=8;d<=width-24;d+=8){
+    for(const x of [left-d,right-width+d]){
+      const rect=fit(x,below)??fit(x,above);
+      if(rect)return rect;
+    }
+  }
+}
+
 /** Point along the projected walk, not its end-to-end chord. A short or
  * crowded step can omit its chevron without hiding the underlying line. */
 export function stepDirection(path:readonly Point[],space:LabelSpace){
@@ -442,7 +471,8 @@ export function controlRects(container:HTMLElement,afterTitles:boolean):LabelRec
     // overlays see them, so the last frame never displaces the next one.
     // Hidden plane names still have a non-zero bounding rectangle.
     if(control.classList.contains('reading-plane-title')&&(!afterTitles||control.style.visibility!=='visible'))continue;
-    if(!afterTitles&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')))continue;
+    if(!afterTitles&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')||
+      control.classList.contains('spatial-read-action')))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.left-origin.left,y:rect.top-origin.top,width:rect.width,height:rect.height});
   }
