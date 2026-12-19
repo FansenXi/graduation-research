@@ -62,13 +62,13 @@ function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describe
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,back,onEdit,onWrite,expanded,onExpand}:{
+export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,structure,history,back,onEdit,onWrite,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;writer?:Writer;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
   expanded?:boolean;onExpand?:(open:boolean)=>void;
-  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
+  navigation?:ReactNode;tools?:ReactNode;structure?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
   onWrite?:{disabled:boolean;open:()=>void};
 }){
   const reader=useRef<HTMLElement>(null);
@@ -109,6 +109,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
         {!tools&&writeAction}
         {review?.label&&<strong>{review.label}</strong>}
       </div>
+      {structure}
       {summary&&<div className="record-lead">
         {showLabel&&<h3 id={summaryHeading}>{summaryLabel}</h3>}
         <Excerpt as="p" lines={4} fitLines={8} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}

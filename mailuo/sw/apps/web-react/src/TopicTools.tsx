@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import type {FormEvent,KeyboardEvent} from 'react';
+import type {FormEvent,KeyboardEvent,ReactNode} from 'react';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
@@ -443,21 +443,25 @@ export function useTopicTools(props:Props){
       <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>add('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
     </div>;
   }
-  const tools=group&&viewId&&<div className="topic-actions">
-    {target&&<>
-      {addActions()}
+  function structureActions(rename?:ReactNode){
+    const editable=group&&viewId&&target;
+    return <div className="topic-actions topic-structure">
+      {editable&&addActions()}
       <div className="topic-row">
-        <GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>
+        {rename}
+        {editable&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>}
       </div>
-      <div className="topic-row">
+      {editable&&<div className="topic-row">
         {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
           title="更改上级主题">{parent?'更改上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
         {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
           aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
           onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>
           {target.mailuoCollapsed?'展开分支':'折叠分支'} · {group.ids.size-1}</GuardedButton>}
-      </div>
-    </>}
+      </div>}
+    </div>;
+  }
+  const tools=group&&viewId&&<div className="topic-actions">
     <div className="topic-row">
       <GuardedButton blockedBy={activity} type="button" aria-label="复制副本" disabled={!enabled} onClick={()=>copy('duplicate')}
         title="复制独立副本，可在本标签页切换项目后粘贴（Ctrl / ⌘ + C）">复制副本{group.ids.size>1?' · '+group.ids.size:''}</GuardedButton>
@@ -484,7 +488,7 @@ export function useTopicTools(props:Props){
       open:()=>{setError('');setPrompt({action:'parent',target:source,cutParentId:target.id,revision,scope});}
     }:undefined;
   const excluded=dialog?.action==='parent'&&dialog.cutParentId?branch?.ids:group?.ids;
-  return {tools,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,handoff,
+  return {tools,structureActions,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,handoff,
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
     prompt:outline?<OutlineDialog control={outline} {...{activity,error,recover,existingNames}} blocked={!enabled} stale={outlineStale}

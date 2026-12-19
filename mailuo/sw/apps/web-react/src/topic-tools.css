@@ -52,3 +52,9 @@
 .topic-dialog [data-topic-queue]{display:grid;gap:8px}
 .topic-dialog [data-topic-queue] label{display:grid;gap:4px;font-size:13px;color:var(--ml-text-muted)}
 .topic-dialog:has([data-topic-queue]){overflow-y:auto}
+
+.record-reading .topic-structure { margin-top:10px; }
+.topic-structure .topic-rename:not(:disabled) {
+  color:var(--ml-text);
+  border-color:var(--ml-line-strong);
+}

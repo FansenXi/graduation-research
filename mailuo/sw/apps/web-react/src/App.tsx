@@ -5237,6 +5237,7 @@ function App(){
   }
   const unsavedCount=editors.windows.filter(item=>item.dirty).length;
   const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
+  const showTopicActions=!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode;
   return <>{canvasRename&&<CanvasRenameDialog occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)} onCommitted={focusTopicCanvas}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
     {historyOutcome?.session===draftSession&&!topicDialogOpen&&!historyOutcome.writerId&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
@@ -5962,6 +5963,10 @@ function App(){
             expanded={previewReading&&selectedNodeRenderId?expandedSummary===selectedNodeRenderId:undefined}
             onExpand={previewReading&&selectedNodeRenderId?open=>setExpandedSummary(open?selectedNodeRenderId:undefined):undefined}
             history={previewTools&&readingHistory}
+            structure={showTopicActions&&authoredConfig&&topicTools.structureActions(
+              <button type="button" className="topic-rename" aria-label="重命名" title="重命名（F2）" aria-keyshortcuts="F2"
+                disabled={!canEditCanvasSelection||canvasSelection.length!==1} onClick={openCanvasRename}>重命名 <kbd>F2</kbd></button>
+            )}
             tools={previewTools&&<>
               <button type="button" onClick={e=>inspection.open({kind:'compare'},e.currentTarget)}>比较</button>
               <button type="button" onClick={e=>inspection.open({kind:'time'},e.currentTarget)}>时间</button>
@@ -5976,7 +5981,7 @@ function App(){
                   labelField:ws.presentation.fieldRoles.label}:undefined}
               active={inspection.active} onHighlight={inspection.highlight} onInspect={inspectRoute}/>}
             </>}/>}
-          {!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode&&topicTools.tools}
+          {showTopicActions&&topicTools.tools}
           {projectReadOnly||layerWorkspaceMode==='preview'||activeRoute?null:
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
@@ -6025,7 +6030,6 @@ function App(){
             onChange={value=>queueSearchBatch(selectedBatchOptions,value,['boolean','enum','record-reference','source-reference'].includes(selectedBatchOptions[0]!.field.dataType)||!!selectedBatchOptions[0]!.field.validation?.choices)}/>}</>}
       </section>}
           </>:<>
-          {authoredConfig&&<button type="button" className="zoom-chip" title="重命名（F2）" aria-keyshortcuts="F2" disabled={!canEditCanvasSelection||canvasSelection.length!==1} onClick={openCanvasRename}>重命名</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</GuardedButton>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
