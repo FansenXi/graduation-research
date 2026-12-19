@@ -6407,6 +6407,7 @@ function App(){
         </>}
 
         {editingSource&&<button disabled={projectReadOnly} onClick={()=>loadSource('')}>新建来源</button>}
+        </details>
         {!!snapshot?.sources.size&&<h2>来源目录</h2>}
         {workspaceCitations?.evidence&&<SourceSearch snapshot={workspaceCitations.evidence}
           sourceName={id=>referenceSourceNames.get(id)??'未命名来源'} recordName={id=>referenceRecordNames.get(id)??'找不到记录'}/>}
@@ -6423,7 +6424,6 @@ function App(){
           <details><summary>技术信息</summary><dl><div><dt>来源 ID</dt><dd>{source.id}</dd></div></dl></details>
         </details>)}
         <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} disabled={projectReadOnly} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button disabled={projectReadOnly} onClick={importSources}>导入来源</button></details>
-        </details>
       </div>}
     </section>}
       {inspector.grip}

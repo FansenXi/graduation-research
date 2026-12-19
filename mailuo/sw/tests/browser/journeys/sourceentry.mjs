@@ -43,7 +43,10 @@ export async function run(ctx){
     });
   }
   await step('用第二份材料提炼首个主题，核对来源和正文',async()=>{
-    await button('从原文提炼主题',page.locator('.source-entry').first()).click();
+    await page.getByText('新增来源',{exact:true}).click();
+    assert.ok(!await choose.isVisible());
+    const extract=button('从原文提炼主题',page.locator('.source-entry').first());
+    await exposed(extract);await extract.click();
     const writing=page.getByRole('dialog',{name:'主题写作'});
     const excerpt=writing.getByRole('textbox',{name:'资料一正文'});
     assert.equal(await excerpt.inputValue(),files[1][1]);
