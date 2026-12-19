@@ -99,7 +99,16 @@ export async function run({page,step,button,openProject,dir}){
     const picker=page.getByLabel('选择要编辑的语义');
     const option=picker.locator('option').filter({hasText:'共同研究'});
     await picker.selectOption({label:await option.innerText()});
-    assert.ok(await edit.getByLabel('语义类型').isDisabled());
+    assert.equal(await edit.getByLabel('语义名称').inputValue(),'共同研究');
+    const changeType=edit.getByLabel('更改类型');
+    assert.equal(await changeType.isChecked(),false);
+    assert.equal(await edit.getByLabel('更改为').count(),0);
+    await changeType.check();
+    assert.ok(await edit.getByLabel('语义名称').isDisabled());
+    await edit.getByLabel('更改为').waitFor();
+    await changeType.uncheck();
+    assert.ok(await edit.getByLabel('语义名称').isEnabled());
+    assert.equal(await edit.getByLabel('更改为').count(),0);
     assert.equal(await edit.getByLabel('说明').inputValue(),'共同整理笔记');
     assert.equal(await reference.locator('option:checked').innerText(),source);
   });

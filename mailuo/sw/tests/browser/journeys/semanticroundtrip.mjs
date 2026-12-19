@@ -64,7 +64,7 @@ export async function run({page,button,openProject,step,dir}){
   async function checkList(count){
     await badge(count).waitFor();
     await panel.waitFor();
-    const summaries=panel.locator('summary');
+    const summaries=panel.locator('.semantic-item > details > summary');
     assert.equal(await summaries.count(),count);
     for(const label of ['通信','师生','共同研究'])assert.equal(await summaries.filter({hasText:label}).count(),1);
     assert.equal(await custom.count(),count-3);
