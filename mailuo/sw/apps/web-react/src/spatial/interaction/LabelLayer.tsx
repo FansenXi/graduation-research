@@ -577,16 +577,30 @@ export function LabelLayer(props:LabelLayerProps){
         let strip=current.pairs?.nodes.get(candidate.key);
         const sizes=candidate.topicSizes;
         const near={...placement,important:true,searchRows:!strip};
-        let topicPlacement=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
-        // A wide block of numbers can leave too little room for even a short
-        // name. Try the complete title above the same block before accepting
-        // an abbreviation. The entire box still participates in collision layout.
-        if(!blocked&&strip&&strip.height>markHeight&&sizes&&(!topicPlacement||topicPlacement.truncated)&&!candidate.detail){
+        const belowSizes=()=>{
+          if(!strip||!sizes||candidate.detail)return [];
           const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
-          const below=topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,readingWidth,0)
+          return topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,readingWidth,0)
             .filter(size=>!size.truncated)
             .map(size=>({...size,width:Math.max(size.width,strip!.width+2*TITLE_PADDING_X),
               height:size.height+strip!.height+2})).filter(size=>size.width<=readingWidth);
+        };
+        // A complete title with keys below has a different height from the
+        // normal candidates. Retain that exact box before searching anew.
+        let topicPlacement:ReturnType<typeof placeEditingTopicTitle>;
+        if(!blocked&&strip&&pinned===previousTopic&&previousTopic?.keyStrip?.placement==='below'&&
+          previousTopic.keyStrip.width===strip.width&&previousTopic.keyStrip.height===strip.height){
+          const size=belowSizes().find(s=>s.width===pinned.width&&s.height===pinned.height);
+          const retained=size&&placeEditingTopicTitle(near,space,size,[size]);
+          if(retained&&retained.rect.x===pinned.x&&retained.rect.y===pinned.y){
+            topicPlacement=retained;strip={...strip,placement:'below'};
+          }
+        }
+        topicPlacement??=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
+        // Even a single key can make a short title too wide. Put it below
+        // the complete title when that reserved block fits.
+        if(!blocked&&strip&&sizes&&(!topicPlacement||topicPlacement.truncated)&&!candidate.detail){
+          const below=belowSizes();
           if(below.length){
             const alternate=placeEditingTopicTitle({...near,active:false,searchRows:true},space,below[0],below);
             if(alternate){topicPlacement=alternate;strip={...strip,placement:'below'};}
