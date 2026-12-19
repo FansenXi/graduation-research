@@ -28,7 +28,8 @@ try{
   browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-blink-features=FileSystemAccessLocal'],
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   data.browser=browser.version();
-  const page=await browser.newPage({viewport:{width,height},locale:'zh-CN'});
+  const context=await browser.newContext({viewport:{width,height},locale:'zh-CN'});
+  const page=await context.newPage();
   if(timings)await page.addInitScript(installInteractionTiming);
   page.on('pageerror',e=>data.errors.push(e.message));
   page.setDefaultTimeout(Number(process.env.MAILUO_ACTION_TIMEOUT_MS||10000));

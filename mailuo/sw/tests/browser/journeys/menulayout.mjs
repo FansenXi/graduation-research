@@ -90,11 +90,36 @@ export async function run(ctx){
     await page.keyboard.press('ArrowLeft');await unique('记录');
     await page.keyboard.press('ArrowLeft');await focused(button('下载项目副本'));
     await page.keyboard.press('Escape');await closed();await focused(menu('项目文件'));
+    // Playwright keeps background tabs focused unless focus emulation is
+    // disabled on both tabs. Let Chromium itself generate the focus events.
+    const context=page.context(),second=await context.newPage();
+    const first=await context.newCDPSession(page),other=await context.newCDPSession(second);
+    const log=[];
+    try{
+      await Promise.all([first,other].map(c=>c.send('Emulation.setFocusEmulationEnabled',{enabled:false})));
+      await page.bringToFront();
+      for(const name of ['项目文件','记录','关系','资料','视图','窗口']){
+        await menu(name).click();
+        assert.equal(await menu(name).getAttribute('aria-expanded'),'true');
+        const probe=await page.evaluateHandle(()=>{
+          const result={focused:document.hasFocus(),trusted:false};
+          window.addEventListener('blur',event=>{result.trusted=event.isTrusted;},{once:true});
+          return result;
+        });
+        await second.bringToFront();
+        await closed();
+        const state=await probe.evaluate(result=>({...result,left:!document.hasFocus()}));
+        await probe.dispose();
+        assert.deepEqual(state,{focused:true,trusted:true,left:true},name);
+        log.push({name,...state});
+        await page.bringToFront();await closed();
+      }
+      await writeFile(join(dir,'focus.json'),JSON.stringify(log,null,2));
+    }finally{
+      await first.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+      await second.close();await first.detach();
+    }
     await menu('视图').click();await unique('视图');
-    // Supplement the pointer and keyboard journeys with a synthetic window
-    // blur because headless Chromium keeps background targets focused.
-    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
-    await closed();await menu('视图').click();await unique('视图');
   });
   await step('执行命令关闭菜单，再次显示层级，不改变项目',async()=>{
     await button('隐藏层级').click();await closed();
