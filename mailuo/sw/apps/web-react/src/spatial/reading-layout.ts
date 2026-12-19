@@ -1,5 +1,6 @@
 import type {SpatialAdapterResult,ReadingContext} from './contracts.js';
 import type {SpatialNode,Vec3} from '../../../../packages/spatial-engine/src/index.js';
+import {overviewReading} from '../preview-reading.js';
 import {overheadLayout} from './overhead.js';
 import {focusedRoleGroups} from './authored-edge-visibility.js';
 import {pyramidLayout,READING_DISTANCE,READING_PITCH,type ReadingViewport} from './pyramid.js';
@@ -193,7 +194,7 @@ export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:Reading
   const layout=reading.scope==='overhead'?overheadLayout:reading.scope==='pyramid'?pyramidLayout:undefined;
   const stack=layout?layout(projection.nodes,projection.layers,
     viewport??{width:aspect*720,height:632,canvasHeight:720},fov):undefined;
-  const slots=stack?new Map<string,Slot>():reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
+  const slots=stack?new Map<string,Slot>():overviewReading(reading.scope)?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
   if(reading.scope==='focus'&&reading.subjectRenderId&&adapter.authoredEdgeStyles){
     const groups=focusedRoleGroups(adapter.semanticGeometry?.edges??projection.edges,reading.subjectRenderId,adapter.authoredEdgeStyles);
     const peers=groups.size>1&&reading.targetRenderIds.size<=1&&!projection.nodes.some(node=>node.topic)

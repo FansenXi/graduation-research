@@ -45,7 +45,7 @@ import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {isHitFocusEligible} from '../focus-layer.js';
 import {focusReadingAdapter,READING_DISTANCE,READING_PITCH} from '../reading-layout.js';
 import {readingOrbitLimits,readingStop,type ReadingViewport} from '../pyramid.js';
-import {layeredReading,spatialReading,type LayeredScope} from '../../preview-reading.js';
+import {layeredReading,spatialReading,overviewReading,type LayeredScope} from '../../preview-reading.js';
 import {resolveScreenAnchor} from '../anchor.js';
 import {captureCanvasPng} from '../canvas-png.js';
 
@@ -1122,11 +1122,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // ------------------------------------------------------------------ reading preview camera
 
   const readingActive=!!props.readingContext;
-  const stableLayout=props.readingContext?.scope==='all'||spatialReading(props.readingContext?.scope);
+  const stableLayout=overviewReading(props.readingContext?.scope)||spatialReading(props.readingContext?.scope);
   const readingSubjectId=stableLayout?undefined:props.readingContext?.subjectRenderId;
 
   const readingScope=props.readingContext?.scope;
-  const readingLayer=stableLayout?undefined:props.readingContext?.layerId;
+  const readingLayer=stableLayout&&readingScope!=='layer'?undefined:props.readingContext?.layerId;
   const spaceSubject=spatialReading(readingScope)?props.readingContext?.subjectRenderId:undefined;
   const spaceLayer=spatialReading(readingScope)?props.readingContext?.layerId:undefined;
   const spaceVisit=useRef<{rig:CameraRig;view?:string;subject?:string;layer?:string;scope:'space'|LayeredScope}|undefined>(undefined);
@@ -1147,7 +1147,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   useEffect(()=>{
     const instance=rigRef.current,current=adapterRef.current;
     if(!instance||!current||!readingScope||spatialReading(readingScope)||props.displayPick)return;
-    if(readingScope==='all'||readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
+    if(overviewReading(readingScope)||readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
     else if(current.macroBounds)instance.fitBounds(authoredFitBounds(current.macroBounds),{duration:motionRef.current.focusMs,padding:1.3});
   },[readingScope,readingSubjectId,readingLayer,rig,frameFocus]);
 
@@ -1472,7 +1472,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       rigInstance.restore({...rigInstance.snapshot(),...readingStop(currentAdapter.readingPlanes??[],reading.layerId)},duration);
       return;
     }
-    if(reading?.scope==='all'||reading?.scope==='focus'&&reading.subjectRenderId){
+    if(overviewReading(reading?.scope)||reading?.scope==='focus'&&reading.subjectRenderId){
       frameFocus(rigInstance,duration);
       return;
     }

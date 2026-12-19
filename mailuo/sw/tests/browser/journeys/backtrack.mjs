@@ -102,13 +102,13 @@ export async function run({page,step,button,openProject}){
   await step('再向下读到哈雷',()=>navigate(down,halley,printing));
   const origin=await view.inputValue();
   const originView=await view.locator('option:checked').innerText();
-  await step('从哈雷详情进入「从观测到出版」，聚焦视图只提供返回上一视点',async()=>{
+  await step('从哈雷详情进入「从观测到出版」，命名图层只提供返回上一视点',async()=>{
     const locations=page.getByRole('group',{name:'其他视图中的同一记录'});
     await locations.waitFor();
     const target=locations.getByRole('button',{name:/在「从观测到出版」中查看/}).first();
     if(!await target.isVisible())await locations.locator('summary').click();
     await target.click();
-    await mode('聚焦').waitFor();
+    await page.getByRole('button',{name:'聚焦',pressed:false,exact:true}).waitFor();
     await heading(halley).waitFor();
     await settle(page);
     assert.equal(await view.inputValue(),'view:network');

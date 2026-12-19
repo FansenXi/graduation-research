@@ -43,6 +43,30 @@ export async function run({page,openProject,step,button}){
     await settle(page);
     assert.equal(await view.getAttribute('title'),book);
     await reader.getByRole('heading',{name:record,exact:true}).waitFor();
+    await checkLayer();
+  });
+  async function checkLayer(){
+    const observed=await page.evaluate(()=>({
+      marks:window.__spatialDebug.diagnose().nodes.filter(n=>n.kind==='record'&&n.frame?.visible).map(n=>n.entityId).sort(),
+      titles:Array.from(document.querySelectorAll('.spatial-label[data-visible="true"]')).map(el=>el.innerText),
+    }));
+    assert.deepEqual(observed.marks,['r:decision1686','r:ms69','r:principia','r:royalsociety']);
+    for(const name of ['1686 年呈交与印刷决定','伦敦皇家学会',record,'《原理》付印手稿'])
+      assert.ok(observed.titles.some(title=>title.includes(name)),name+' 在目标图层中没有可读标题');
+    assert.equal(await button('聚焦').getAttribute('aria-pressed'),'false');
+    assert.equal(await button('全图').getAttribute('aria-pressed'),'false');
+  }
+  await step('单击印刷决定，核读正文，返回时仍在命名的图层',async()=>{
+    const mark=page.locator('.spatial-label[data-visible="true"]').filter({hasText:'1686 年呈交与印刷决定'});
+    const rect=await mark.boundingBox();
+    await page.mouse.click(rect.x+rect.width*.6,rect.y+rect.height/2);await page.mouse.move(8,120);
+    await reader.getByRole('heading',{name:'1686 年呈交与印刷决定',exact:true}).waitFor();await settle(page);
+    assert.match(await reader.innerText(),/文森特/);
+    await button('返回上一视点').click();await reader.getByRole('heading',{name:record,exact:true}).waitFor();await settle(page);
+    await checkLayer();
+  });
+  await step('沿来路返回原读法',async()=>{
+    const view=page.getByRole('combobox',{name:'当前视图'});
     await button('返回上一视点').or(button('沿来路返回')).first().click();
     await page.locator('.canvas-status-layer strong').filter({hasText:'著作、书信与手稿'}).waitFor();
     await manuscript.waitFor();

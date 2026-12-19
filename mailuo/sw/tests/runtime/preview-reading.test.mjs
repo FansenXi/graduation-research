@@ -166,3 +166,26 @@ test('spatial reading reveals the full stack without changing saved visibility o
   assert.equal(result.targetRenderIds.size,0);
   assert.deepEqual(config,original);
 });
+
+test('a named location shows its complete layer without promoting neighbours to navigation destinations',()=>{
+  const branch=nodeDisplayId=>({nodeDisplayId});
+  const graph={...config,nodeDisplays:[...config.nodeDisplays,display('peer','layer:open'),display('isolated','layer:open')],
+    relationDisplays:[
+      {id:'neighbours',layerId:'layer:open',branches:['node:alternate','peer'].map(branch)},
+      {id:'invalid',layerId:'layer:open',branches:['node:start','node:letters'].map(branch)},
+      {id:'hidden',layerId:'layer:closed',branches:[branch('node:closed-only')]},
+    ]};
+  const source=structuredClone(graph);
+  const route={node:graph.nodeDisplays.find(n=>n.id==='node:letters'),layer:graph.layers[2],direction:'enter',mappingIds:['t1']};
+  const result=planPreviewReading({config:graph,viewId,scope:'layer',selectedDisplayId:'node:start',routes:[route]});
+  assert.equal(result.subjectDisplayId,'node:start');
+  assert.deepEqual([...result.revealLayerIds],['layer:open']);
+  assert.deepEqual([...result.localRenderIds],['node:start','node:alternate','peer','isolated'].map(renderId));
+  assert.deepEqual([...result.relationDisplayIds],['neighbours']);
+  assert.deepEqual(result.targetDisplayIds,[]);
+  const focused=planPreviewReading({config:graph,viewId,scope:'focus',selectedDisplayId:'node:start',routes:[route]});
+  assert.deepEqual([...focused.localRenderIds],[renderId('node:start')]);
+  assert.deepEqual(focused.targetDisplayIds,['node:letters']);
+  assert.deepEqual([...focused.relationDisplayIds],[]);
+  assert.deepEqual(graph,source);
+});

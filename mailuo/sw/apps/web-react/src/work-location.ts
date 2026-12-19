@@ -64,7 +64,7 @@ function writeLocation(sessionId:string,location:WorkLocation,previous:WorkLocat
 
 // Persist only identity and camera data, with a fixed bound even for long sessions.
 const shortId=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=512;
-const scopes:ReadingScope[]=['space','pyramid','overhead','focus','all'];
+const scopes:ReadingScope[]=['space','pyramid','overhead','layer','focus','all'];
 function cleanCamera(c:CameraStateSnapshot):CameraStateSnapshot{
   return {position:[...c.position] as CameraStateSnapshot['position'],target:[...c.target] as CameraStateSnapshot['target'],
     distance:c.distance,yaw:c.yaw,pitch:c.pitch,zoom:c.zoom,fitDistance:c.fitDistance,

@@ -97,11 +97,11 @@ export function useAuthoredCanvas(
 
 type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
 
-// In a focused neighbourhood the reader assigns every marker, junction
+// In a named layer or focused neighbourhood the reader assigns each marker, junction
 // and route its own slot. Only peer order comes from authored coordinates.
 // Leave unplaced peers in display order after them. A topic tree needs
 // its real branch geometry, as do all previews without a concrete subject.
-function focusOrder(plan:CanvasPlan['plan']){
+function previewOrder(plan:CanvasPlan['plan']){
   const {config,view}=plan.base;
   if(config.nodeDisplays.some(n=>n.mailuoParentDisplayId)||allDisplaysPositioned(config))return;
   const automatic=new Set(config.layers.filter(l=>explicitAuthoredLayerLayoutMode(l)==='auto').map(l=>l.id));
@@ -127,7 +127,7 @@ function focusOrder(plan:CanvasPlan['plan']){
  * the same graph, display identities and style inputs in this view. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
   data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,
-  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,focused=false){
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,usePreviewOrder=false){
   const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<VersionedLayout>();
   const channel=useRef<CanvasLayoutChannel|undefined>(undefined);
@@ -171,7 +171,7 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   const placed=cached??immediate?.layout;
   // Reading order never enters the committed layout cache or the editor's
   // position maps. Returning from a full view must reproduce the same order.
-  const order=useMemo(()=>focused&&plan&&!immediate?.error?focusOrder(plan):undefined,[focused,plan,immediate]);
+  const order=useMemo(()=>usePreviewOrder&&plan&&!immediate?.error?previewOrder(plan):undefined,[usePreviewOrder,plan,immediate]);
   const displayLayout=order?.layout??placed;
   const hit=!!displayLayout;
   // Never publish speculative inputs or a stale async result to a new render.

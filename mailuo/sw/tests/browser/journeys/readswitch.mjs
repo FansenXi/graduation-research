@@ -10,7 +10,7 @@ const id=(kind,display)=>JSON.stringify([kind,network,display]);
 
 // The DOM may commit a new adapter before WebGL has painted it. Observe
 // continuity of the actual canvas separately from each published scene.
-function observeSwitch(button,subject){
+function observeSwitch(button,{subject,count}){
   const surface=()=>document.querySelector('.spatial-canvas-host canvas');
   const canvas=surface();
   const frames=window.__switchFrames=[];
@@ -28,7 +28,7 @@ function observeSwitch(button,subject){
         title:selected?.dataset.renderId===subject&&selected.getClientRects().length>0&&Number(getComputedStyle(selected).opacity)>.8,
         distance:debug?.snapshot().camera.distance};
       frames.push(frame);
-      if(ms<8000&&(!frame.arrived||frame.count!==13||!frame.title||debug?.snapshot().animating))requestAnimationFrame(sample);
+      if(ms<8000&&(!frame.arrived||frame.count!==count||!frame.title||debug?.snapshot().animating))requestAnimationFrame(sample);
       else window.__switchDone=true;
     };
     window.__switchDone=false;
@@ -59,6 +59,9 @@ function samePosition(actual,expected){
 export async function run({page,openProject,button,step,dir}){
   const w=await load(new URL('../../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url));
   const config=w.views.find(view=>view.id===network).authoredDisplay;
+  const layerId=config.nodeDisplays.find(n=>n.id===subject).layerId;
+  const count=config.nodeDisplays.filter(n=>n.layerId===layerId).length;
+  assert.equal(count,18);
   const relations=config.relationDisplays.filter(r=>r.branches.some(b=>b.nodeDisplayId===subject));
   const link=button('在「'+target+'」中查看 · '+layer);
   const selected=name=>page.getByRole('region',{name:'选中节点操作'}).getByRole('heading',{name,exact:true});
@@ -88,7 +91,7 @@ export async function run({page,openProject,button,step,dir}){
   });
   for(let i=1;i<=2;i++){
     await step('第 '+i+' 次从详情切换到「从观测到出版」',async()=>{
-      await link.evaluate(observeSwitch,id('node-display',subject));
+      await link.evaluate(observeSwitch,{subject:id('node-display',subject),count});
       await link.click();
       await page.waitForFunction(()=>window.__switchDone);
       const frames=await page.evaluate(()=>window.__switchFrames);
@@ -100,11 +103,17 @@ export async function run({page,openProject,button,step,dir}){
       assert.ok(first?.subject&&first.title,'目标画面的首帧应有选中记录及其标题');
       assert.ok(!frames.at(-1).inert,'切换完成后画布应能继续操作');
       assert.ok(frames.filter(f=>f.arrived&&f.serial!==null).every(f=>f.subject),'选中记录在过渡中消失');
-      assert.ok(frames.at(-1).title&&frames.at(-1).count===13);
-      await selected(edition).waitFor();await page.getByRole('button',{name:'聚焦',pressed:true,exact:true}).waitFor();
+      assert.ok(frames.at(-1).title&&frames.at(-1).count===count);
+      await selected(edition).waitFor();
+      await page.getByRole('button',{name:'聚焦',pressed:false,exact:true}).waitFor();
+      await settle(page);
+    });
+    await step('主动聚焦初版，再核对直接关联和多方关系交叉',async()=>{
+      await button('聚焦').click();await page.getByText('13 个可见节点',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'聚焦',pressed:true,exact:true}).waitFor();
       await settle(page);focused=await scene();
-      result.crossings=crossings(focused.points,relations);await save();
-      assert.ok(result.crossings<19,'初版聚焦图的多方关系应减少分支交叉');
+      report.at(-1).crossings=crossings(focused.points,relations);await save();
+      assert.ok(report.at(-1).crossings<19,'初版聚焦图的多方关系应减少分支交叉');
     });
     if(i===1)await step('返回原图，恢复逐层展开、原记录和镜头',async()=>{
       await button('返回上一视点').click();

@@ -25,6 +25,7 @@ export function ReadingAngles({scope,onChange}:{
 export function ReadingRange({scope,total,onChange}:{
   scope:string;total:number;onChange:(mode:'focus'|'all')=>void;
 }){
+  const limited=scope==='layer'||scope==='focus';
   return <div className="reading-range">
     <button type="button" aria-pressed={scope==='focus'} title="只看当前对象与直接关联" onClick={()=>onChange('focus')}>
       <svg viewBox="0 0 18 18" aria-hidden="true">
@@ -33,12 +34,12 @@ export function ReadingRange({scope,total,onChange}:{
       </svg>聚焦
     </button>
     <button type="button" aria-pressed={scope==='all'} aria-label="全图"
-      aria-description={scope==='focus'?`整张图共有 ${total} 个节点`:undefined} title={scope==='focus'?'退出聚焦，显示全图':'分层总览'} onClick={()=>onChange('all')}>
+      aria-description={limited?`整张图共有 ${total} 个节点`:undefined} title={limited?'显示所有图层':'分层总览'} onClick={()=>onChange('all')}>
       <svg viewBox="0 0 18 18" aria-hidden="true">
         <path d="M2 6V2h4m6 0h4v4m0 6v4h-4M6 16H2v-4"/>
         <circle cx="6" cy="6" r="1"/><circle cx="12" cy="6" r="1"/>
         <circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/>
-      </svg>全图{scope==='focus'&&<span className="reading-total" aria-hidden="true">{total}</span>}
+      </svg>全图{limited&&<span className="reading-total" aria-hidden="true">{total}</span>}
     </button>
   </div>;
 }

@@ -23,7 +23,12 @@ export async function run({page,openProject,step,button,dir}){
   await step('沿正文切换两次读法',async()=>{
     await button('在「从观测到出版」中查看 · 《原理》：写作与付印').click();await settle(page);
     await button('在「《原理》从手稿到初版」中查看 · 皇家学会决定印刷').click();await settle(page);
-    await button('聚焦').waitFor();
+    assert.equal((await scene()).nodes.length,4);
+    assert.equal(await button('聚焦').getAttribute('aria-pressed'),'false');
+  });
+  await step('聚焦初版，收窄到手稿与初版',async()=>{
+    await button('聚焦').click();await settle(page);
+    assert.equal((await scene()).nodes.length,2);
   });
   let before;
   await step('单击手稿并保存笔记',async()=>{await pick('r:ms69');await heading(manuscript).waitFor();

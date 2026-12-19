@@ -4,7 +4,15 @@ import type {ReadingContext} from './spatial/contracts';
 
 export type {ReadingContext};
 export type LayeredScope='pyramid'|'overhead';
-export type ReadingScope='space'|LayeredScope|'focus'|'all';
+export type ReadingScope='space'|LayeredScope|'layer'|'focus'|'all';
+/** Opening a named location restricts the view to that layer. Only an
+ * explicit Focus narrows it to one hop from a specific record. */
+export function scopedReading(scope?:ReadingScope){
+  return scope==='layer'||scope==='focus';
+}
+export function overviewReading(scope?:ReadingScope){
+  return scope==='layer'||scope==='all';
+}
 export function layeredReading(scope?:ReadingScope):scope is LayeredScope{
   return scope==='pyramid'||scope==='overhead';
 }
@@ -53,6 +61,7 @@ export interface PreviewReadingPlan {
 /**
  * A reading neighbourhood is one hop from an actual display, never the transitive
  * closure of a layer. Local relations stay whole (including multi-role hubs).
+ * Opening a named layer preserves its other members, even disconnected ones.
  * Only authored routes can cross a layer. Full view projects every display, including
  * partial relations. All spatial views reveal the same complete set of displays.
  * Only the canvas adapter decides whether to expand the reading planes.
@@ -72,7 +81,7 @@ export function planPreviewReading(input:{
   const selected=input.selectedDisplayId?byId.get(input.selectedDisplayId):undefined;
   const layerId=selected?.layerId??input.enteredLayerId??(config.layers.find(layer=>layer.visible)??config.layers[0])?.id;
   const layers=new Map(config.layers.map(layer=>[layer.id,new Set<string>()]));
-  const targets=selected?(input.routes??[]).filter(route=>route.mappingIds.length&&route.node.layerId!==layerId&&
+  const targets=selected&&scope!=='layer'?(input.routes??[]).filter(route=>route.mappingIds.length&&route.node.layerId!==layerId&&
     layers.has(route.layer.id)&&byId.get(route.node.id)?.layerId===route.layer.id):[];
   const toRender=(target:AuthoredReadingRoute)=>nodeDisplayRenderId(viewId,target.node.id);
   const targetRenderIds=new Set(targets.map(toRender));
@@ -90,14 +99,15 @@ export function planPreviewReading(input:{
   const relationDisplayIds=new Set<string>();
   const local=layerId?layers.get(layerId):undefined;
   if(local){
-    if(selected){
+    const neighbourhood=selected&&scope!=='layer';
+    if(neighbourhood){
       local.add(selected.id);
       if(selected.mailuoParentDisplayId)local.add(selected.mailuoParentDisplayId);
       for(const node of config.nodeDisplays)if(node.mailuoParentDisplayId===selected.id)local.add(node.id);
     }else for(const node of config.nodeDisplays)if(node.layerId===layerId)local.add(node.id);
     for(const relation of config.relationDisplays){
       if(relation.layerId!==layerId||!relation.branches.length||
-        selected&&!relation.branches.some(branch=>branch.nodeDisplayId===selected.id))continue;
+        neighbourhood&&!relation.branches.some(branch=>branch.nodeDisplayId===selected.id))continue;
       if(!relation.branches.every(branch=>byId.get(branch.nodeDisplayId)?.layerId===layerId))continue;
       relationDisplayIds.add(relation.id);
       for(const branch of relation.branches)local.add(branch.nodeDisplayId);
@@ -105,7 +115,7 @@ export function planPreviewReading(input:{
     for(const target of targets)layers.get(target.layer.id)?.add(target.node.id);
   }
   const localRenderIds=new Set([...(local??[])].map(id=>nodeDisplayRenderId(viewId,id)));
-  if(scope!=='focus')return {...identity,localRenderIds,revealLayerIds:new Set(layers.keys())};
+  if(!scopedReading(scope))return {...identity,localRenderIds,revealLayerIds:new Set(layers.keys())};
   const revealLayerIds=new Set([...layers].filter(([id,ids])=>id===layerId||ids.size).map(([id])=>id));
   return {...identity,localRenderIds,revealLayerIds,displaysByLayer:layers,relationDisplayIds};
 }

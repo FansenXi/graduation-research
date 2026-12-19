@@ -108,7 +108,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,automaticLayerConfirmation,authoredReadingRoutes,readAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {nextReadingRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
+import {nextReadingRoute,scopedReading,overviewReading,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,DisplayPick,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -1604,7 +1604,7 @@ function App(){
   },[authoredConfig,canvasSelection,pendingReadingFocus?.nodeDisplayId]);
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics,
-    layerWorkspaceMode==='preview'&&displayedPlan?.scope==='focus'&&!!displayedPlan.subjectRenderId);
+    layerWorkspaceMode==='preview'&&scopedReading(displayedPlan?.scope)&&!!displayedPlan?.subjectRenderId);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   const projectRevision=projectService.historyState()?.revision;
@@ -1937,7 +1937,7 @@ function App(){
   const foldedDisplays=useMemo(()=>searchIndex&&authoredConfig&&revealedTopics
     ?collapsedTopicDisplays(authoredConfig.nodeDisplays,revealedTopics):undefined,[authoredConfig,revealedTopics,searchIndex]);
   function canLocateDisplay(layerVisible:boolean,renderId:string,displayId:string){
-    return !layerVisible||previewReadingPlan?.scope==='focus'||!!foldedDisplays?.has(displayId)||
+    return !layerVisible||scopedReading(previewReadingPlan?.scope)||!!foldedDisplays?.has(displayId)||
       !!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId);
   }
   function searchVisibility(record:RecordEntity):{visible:boolean;label:string;layerId?:string;locatable?:boolean}{
@@ -1951,6 +1951,7 @@ function App(){
       }
       const display=authoredConfig.nodeDisplays.find(node=>node.entityId===record.id);
       if(display&&foldedDisplays?.has(display.id))return {visible:false,label:'在折叠分支中',layerId:display.layerId};
+      if(display&&previewReadingPlan?.scope==='layer')return {visible:false,label:'其他图层',layerId:display.layerId};
       if(display&&previewReadingPlan?.scope==='focus')return {visible:false,label:'聚焦范围外',layerId:display.layerId};
       const layer=display&&authoredConfig.layers.find(item=>item.id===display.layerId&&!item.visible);
       return layer?{visible:false,label:`已隐藏在「${layer.name}」图层`,layerId:layer.id}
@@ -3157,7 +3158,7 @@ function App(){
     focusLayerForTarget(node.layerId);
     if(fromSearch){
       showReadingDock('details',true);
-      if(previewReading.scope==='all')spatial.fitMacro();
+      if(overviewReading(previewReading.scope))spatial.fitMacro();
     }
     return true;
   }
@@ -3311,7 +3312,7 @@ function App(){
     const target=authoredCanvas.scene?.graph.nodes.find(node=>'nodeDisplayId' in node&&node.nodeDisplayId===pending.nodeDisplayId);
     if(!target?.entityId)return;
     if(!spatialReady||!spatialControls.current)return;
-    if(readingContext?.scope==='all'){
+    if(overviewReading(readingContext?.scope)){
       // Keep the same stable overview between subjects. When the wheel took
       // us off the overview, reveal the new destination before continuing.
       const camera=spatialControls.current.snapshot().camera;
@@ -4647,7 +4648,7 @@ function App(){
     setSearch('');setDockTab('layers');setSearchPicked([]);setExpandedSummary(undefined);
     clearRelationSelection();setDeletePrompt(undefined);
     setPreviewReading({...previewReading,viewScope:scope,layerId,
-      scope:node?'focus':destination.stack?'pyramid':'space'});
+      scope:node?(displayId?'layer':'focus'):destination.stack?'pyramid':'space'});
     setWorkspace(next);
   }
   function changeWorkspaceView(id:string,discardDraft=false,afterLive=false){
