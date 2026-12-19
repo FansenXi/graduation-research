@@ -280,12 +280,12 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         if(!validStyle(style)){state.missingStyles.push(edge.renderId);continue;}
         const a=frames.get(edge.endpointRenderIds[0]!),b=frames.get(edge.endpointRenderIds[1]!);
         if(!a||!b)continue;
-        const emphasis=relationOpacity({authored:style.opacity,hubOpacity:a.opacity,endOpacity:b.opacity,
-          hubWeight:a.weight,endWeight:b.weight,visible:a.visible&&b.visible,
-          inFocusLayer:!!attention&&'layerId' in edge&&edge.layerId===attention.layerId&&
-            (!attention.crossLayerHubs||attention.activeHubs.has(edge.endpointRenderIds[0]!)||!attention.crossLayerHubs.has(edge.endpointRenderIds[0]!)),
-          layerWeight:attention?.layerWeight??0,incident:!!attention?.activeHubs.has(edge.endpointRenderIds[0]!)});
-        const opacity=emphasis.line;
+        const baseOpacity=style.opacity*Math.max(0,Math.min(1,a.opacity,b.opacity));
+        const incident=!!attention?.activeHubs.has(edge.endpointRenderIds[0]!);
+        const inFocusLayer=!!attention&&a.visible&&b.visible&&'layerId' in edge&&edge.layerId===attention.layerId&&
+          (!attention.crossLayerHubs||incident||!attention.crossLayerHubs.has(edge.endpointRenderIds[0]!));
+        const readableWeight=inFocusLayer?Math.min(a.weight,b.weight,attention!.layerWeight):0;
+        const opacity=relationOpacity(baseOpacity,style.opacity,readableWeight,incident,false);
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
         const layoutPlacement=edge.edgeLabelPlacement;
@@ -372,7 +372,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           const label=style.semanticTitle??(showRoles?(style.selectionRoleLabel??style.roleLabel):style.roleLabel);
           if(label){
             const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
-            state.labels.push({renderId:edge.renderId,text:label,opacity:style.semanticTitle?emphasis.caption:opacity,authoredOpacity:style.opacity,
+            state.labels.push({renderId:edge.renderId,text:label,opacity:style.semanticTitle?relationOpacity(baseOpacity,style.opacity,readableWeight,incident,true):opacity,authoredOpacity:style.opacity,
               position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,persistent:!!style.semanticTitle,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
               ...('layerId' in edge&&typeof edge.layerId==='string'?{layerId:edge.layerId}:{}),

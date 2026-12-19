@@ -92,6 +92,7 @@ test('background suppression measures attenuation relative to authored opacity',
   const {suppressBackgroundCaption}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
   const state={focused:true,selected:false,opacity:.25,authoredOpacity:.25};
   assert.equal(suppressBackgroundCaption(state),false,'a deliberately translucent current-layer caption remains');
+  assert.equal(suppressBackgroundCaption({...state,opacity:.25*.76}),false,'ordinary focus dimming retains the authored caption');
   assert.equal(suppressBackgroundCaption({...state,opacity:.05}),true,'strong depth attenuation is suppressed');
   assert.equal(suppressBackgroundCaption({...state,opacity:.05,selected:true}),false,'selected relationships remain');
   assert.equal(suppressBackgroundCaption({...state,opacity:.05,focused:false}),false,'ordinary view retains authored content');
