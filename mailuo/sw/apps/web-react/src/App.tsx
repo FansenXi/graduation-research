@@ -96,7 +96,7 @@ import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel} from './AuthoredNodeStylePanel';
 import {authoredNodeLabel,buildAuthoredCanvasNodeStyles,resolveAuthoredNodePaint} from './authored-node-styles';
-import {searchRecordFields,type SearchFieldHit} from './search-fields';
+import {searchRecords} from './search-fields';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
 import {sharedDirectHit,type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
@@ -4643,18 +4643,8 @@ function App(){
     const same=fields.filter(item=>(item.label?.trim()||'未命名字段')===label);
     return same.length>1?`${label}（同名字段第 ${same.findIndex(item=>item.id===field.id)+1} 项）`:label;
   }
-  const {searchMatches,searchFieldHits}=useMemo(()=>{
-    const searchFieldHits=new Map<string,SearchFieldHit[]>();
-    const needle=search.trim().toLocaleLowerCase();
-    const searchMatches=needle?[...snapshot?.records.values()??[]].filter(record=>{
-      const hits=searchRecordFields(record,types.find(type=>type.id===record.typeId),search,{
-        record:id=>referenceRecordNames.get(id)??'找不到原引用',source:id=>referenceSourceNames.get(id)??'找不到原引用'});
-      if(hits.length)searchFieldHits.set(record.id,hits);
-      return hits.length>0||(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(needle)||
-        typeof record.mailuoNote==='string'&&record.mailuoNote.toLocaleLowerCase().includes(needle);
-    }):[];
-    return {searchFieldHits,searchMatches};
-  },[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
+  const {searchMatches,searchFieldHits}=useMemo(()=>searchRecords(snapshot?.records.values()??[],types,search,
+    referenceRecordNames,referenceSourceNames),[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
   const {displayMatches,undisplayedMatches}=useMemo(()=>{
     const displayMatches:RecordEntity[]=[],undisplayedMatches:RecordEntity[]=[];
     for(const item of searchMatches){
