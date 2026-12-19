@@ -985,12 +985,20 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
   },[adapter]);
 
+  // A completed layout still needs a matching WebGL frame before it is visible.
+  const [presentedScope,setPresentedScope]=useState(props.viewScopeId);
+  const presentedScopeRef=useRef(presentedScope);
   // The host may commit a new view before its WebGL frame. Do not accept
   // gestures or title clicks against the previous view in that interval.
   useLayoutEffect(()=>{
+    // Remove the wait indicator and restore interaction in the same commit.
+    // Clearing inert from the frame callback first would expose a clickable
+    // target behind the pending overlay on a delayed React render.
+    presentedScopeRef.current=presentedScope;
     const host=containerRef.current;
-    if(host&&adapter.authoredLayers&&!props.dormant)host.inert=runtime.frameSerialFor(adapter.projection)===null;
-  },[props.viewScopeId,props.dormant]);
+    if(host&&!props.dormant)host.inert=props.viewScopeId!==presentedScope||
+      !!adapter.authoredLayers&&runtime.frameSerialFor(adapter.projection)===null;
+  },[props.viewScopeId,props.dormant,presentedScope]);
 
   useEffect(()=>{
     const rigInstance=rigRef.current;
@@ -1255,6 +1263,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return points;
   },[]);
 
+  const pendingPresentation=useRef<number|null>(null);
+  // A newer projection may replace the adapter even before the next paint
+  // of the same view. Cancel that callback so a stale frame cannot unlock it.
+  useLayoutEffect(()=>()=>{
+    if(pendingPresentation.current!==null)cancelAnimationFrame(pendingPresentation.current);
+    pendingPresentation.current=null;
+  },[adapter,props.viewScopeId,props.projectionPending,props.dormant]);
+
   const onFrame=useCallback((dtSeconds:number,scene:SpatialAdapterResult)=>{
     // Only a matching frame can publish readiness, update semantic zoom
     // or retire the marker for an in-flight creation.
@@ -1262,7 +1278,19 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const currentAdapter=adapterRef.current;
     const instance=runtimeRef.current;
     if(!rigInstance||!currentAdapter||propsRef.current.dormant||!instance.ownsFrame(scene,currentAdapter))return false;
-    if(containerRef.current?.inert)containerRef.current.inert=false;
+    const scope=propsRef.current.viewScopeId;
+    if(!propsRef.current.projectionPending&&scope!==presentedScopeRef.current&&pendingPresentation.current===null){
+      // R3F invokes frame callbacks before drawing. Reveal on the next frame.
+      pendingPresentation.current=requestAnimationFrame(()=>{
+        pendingPresentation.current=null;
+        const current=propsRef.current;
+        if(!current.dormant&&!current.projectionPending&&current.viewScopeId===scope&&
+          adapterRef.current===currentAdapter&&instance.ownsFrame(scene,currentAdapter)){
+          setPresentedScope(scope);
+        }
+      });
+    }
+    if(scope===presentedScopeRef.current&&containerRef.current?.inert)containerRef.current.inert=false;
     publishCanvasFrame(propsRef.current.handleRef);
     frameCountRef.current++;
     meterRef.current?.mark(dtSeconds*1000);
@@ -1811,8 +1839,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const roleSelection=readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined;
   const readingLayerLabel=readingLayerId?adapter.spatialConfig.layers.find(layer=>layer.id===readingLayerId)?.label:undefined;
 
-  return <div
-    className="spatial-canvas-host" inert={props.dormant||undefined}
+  return <><div
+    className="spatial-canvas-host" inert={props.dormant||props.viewScopeId!==presentedScope||undefined}
     ref={containerRef}
     data-spatial-host="1"
     data-quality={props.qualityTier}
@@ -1941,5 +1969,5 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     {fallback&&<div className="spatial-fallback" role="alert" data-spatial-fallback="1">
       <p>三维画布暂不可用</p>
     </div>}
-  </div>;
+  </div>{!props.dormant&&props.viewScopeId!==presentedScope&&<div className="spatial-presentation-wait" role="status"><progress aria-label="正在切换读法"/></div>}</>;
 }

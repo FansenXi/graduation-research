@@ -16,6 +16,10 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   // The first useful scene never waits for a scheduled task. When the
   // editor opens empty, let the project controls commit and paint first.
   const [mounted,setMounted]=useState(()=>!props.dormant);
+  // Keep the committed scene and its camera alive while another view is laid out.
+  // The parent blocks interaction and covers the old view during this handoff.
+  const committedProps=useRef<SpatialWorkspaceProps|undefined>(undefined);
+  useLayoutEffect(()=>{if(!props.projectionPending)committedProps.current=props;},[props]);
   useEffect(()=>{
     if(mounted)return;
     if(!props.dormant){setMounted(true);return;}
@@ -24,7 +28,9 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     return ()=>window.cancelIdleCallback(id);
   },[mounted,props.dormant]);
   if(!mounted&&props.dormant)return null;
-  return <WorkspaceScene {...props}/>;
+  const previous=committedProps.current;
+  const changingView=props.projectionPending&&previous&&previous.viewScopeId!==props.viewScopeId;
+  return <WorkspaceScene {...(changingView?{...previous,projectionPending:true}:props)}/>;
 }
 
 function WorkspaceScene(props:SpatialWorkspaceProps){

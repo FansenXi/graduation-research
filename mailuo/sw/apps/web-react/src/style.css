@@ -1505,6 +1505,20 @@ button.primary:only-child,
 }
 /* An edit keeps the current canvas visible and noninteractive through the
    handoff. Only a longer layout needs a visible progress indicator. */
+.canvas-frame:has(.spatial-workspace) > .spatial-loading:not(.spatial-refresh) { background:rgba(5,8,12,.82);animation:switch-wait .16s .12s both; }
+.spatial-loading:not(.spatial-refresh) > progress, .spatial-presentation-wait progress { width:144px;height:5px;appearance:none;border:0; }
+.spatial-loading:not(.spatial-refresh) > progress::-webkit-progress-bar, .spatial-presentation-wait progress::-webkit-progress-bar {
+  border-radius:4px;background:linear-gradient(90deg,transparent,#a9cbe3,transparent) 0 0 / 60% 100% no-repeat,#394955;
+  animation:switch-progress 1s ease-in-out infinite alternate;
+}
+.canvas-frame:has(.spatial-presentation-wait) .canvas-toolbar { pointer-events:none; }
+.spatial-presentation-wait { position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(5,8,12,.82);pointer-events:auto;animation:switch-wait .16s .12s both; }
+@keyframes switch-wait { from { opacity:0; } to { opacity:1; } }
+@keyframes switch-progress { to { background-position:100% 0; } }
+@media (prefers-reduced-motion:reduce) {
+  .canvas-frame:has(.spatial-workspace) > .spatial-loading:not(.spatial-refresh), .spatial-presentation-wait { animation:none; }
+  .spatial-loading:not(.spatial-refresh) > progress::-webkit-progress-bar, .spatial-presentation-wait progress::-webkit-progress-bar { animation:none; }
+}
 .spatial-loading.spatial-refresh { background:transparent;align-items:flex-start; }
 .spatial-refresh progress { width:100%;height:3px;opacity:0;animation:reveal-progress .12s .18s forwards; }
 @keyframes reveal-progress { to { opacity:1; } }
