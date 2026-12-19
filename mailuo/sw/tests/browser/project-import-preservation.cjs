@@ -56,7 +56,7 @@ async function run(){
           await page.goto(new URL('?renderer=2d',base).href);await page.getByRole('heading',{name:'空工作区'}).waitFor();
           const oldUrl=page.url();
           await button(page,'记录').click();await page.getByPlaceholder('未命名节点').fill('原缓存节点');
-          await button(page,'创建新记录').click();await page.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
+          await button(page,'创建节点').click();await page.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
           await button(page,'关闭编辑面板').click();await button(page,'保存到本地缓存').click();
           await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
           await button(page,'导入到新工作区').click();

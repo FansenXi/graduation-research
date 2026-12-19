@@ -20,7 +20,7 @@ export async function run({page,step,button,dir,width}) {
     await page.getByLabel('名称',{exact:true}).fill(start);
   });
   await step('创建首个节点和图层',async()=>{
-    await button('创建新记录').click();
+    await button('创建节点').click();
     await canvas.waitFor();
     await label(start).waitFor();
   });

@@ -21,6 +21,10 @@ export async function run(ctx){
   };
   await step('新建节点后直接键入，点新建节点可回到原输入',async()=>{
     await button('新建项目').click();await button('新建节点').click();
+    const inspector=page.getByRole('complementary',{name:'研究编辑器'});
+    assert.equal(await inspector.locator('.properties-head strong').innerText(),'新建节点');
+    assert.equal(await inspector.getByLabel('记录类型').count(),0);
+    assert.ok(await button('创建节点',inspector).isVisible());
     await page.keyboard.insertText('周末');assert.equal(await name.inputValue(),'周末');
     await button('新建节点').click();await page.keyboard.insertText('徒步');
     assert.equal(await name.inputValue(),root);
@@ -50,7 +54,7 @@ export async function run(ctx){
     await unsaved.or(button('新建项目')).first().waitFor();
     if(await unsaved.isVisible())await button('返回首页',unsaved).click();
     await button('新建项目').click();await button('新建节点').click();
-    await page.keyboard.insertText('出发前');await button('创建新记录').click();await selected('出发前');
+    await page.keyboard.insertText('出发前');await button('创建节点').click();await selected('出发前');
     await name.click();await page.keyboard.press('Tab');
     assert.equal(await page.getByRole('dialog').count(),0);
     await button('添加子主题').click();

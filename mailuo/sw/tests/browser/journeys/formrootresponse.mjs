@@ -23,7 +23,7 @@ export async function run(ctx){
   });
   let after;
   await step('创建根节点，核对完整画布与下载',async()=>{
-    const create=button('创建新记录');
+    const create=button('创建节点');
     await measure(create,{name:'首个节点 · 创建',event:'click',complete:{all:[
       {kind:'button',label:'下载副本',enabled:true},{kind:'scene',count:1,names:[name],readableNames:true,newFrame:true,newProjection:true}
     ]}},()=>create.click());

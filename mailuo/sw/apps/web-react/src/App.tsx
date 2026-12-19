@@ -3460,6 +3460,7 @@ function App(){
   if(lineStyleTarget)latestLine.current=lineStyleTarget;
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
   const empty=!!snapshot&&!snapshot.records.size;
+  const firstNodeForm=empty&&!types.length&&!recordDraftTarget;
   function layerName(id:string){
     return authoredConfig?.layers.find(layer=>layer.id===id)?.name??id;
   }
@@ -5794,7 +5795,7 @@ function App(){
         {<div className="empty-workspace-actions">
           {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
-          <button className="primary" disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>{types.length>0?'创建首条记录':'新建节点'}</button>
+          <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>{types.length>0?'创建首条记录':'新建节点'}</button>
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
@@ -5828,7 +5829,7 @@ function App(){
       </div>}
       {!previewReading&&!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
-          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?'编辑记录':mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
+          <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'记录与关系类型':mode==='record'?(recordDraftTarget?'编辑记录':firstNodeForm?'新建节点':'新建记录'):mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
           {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {panelData?.recordTypes.get(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
@@ -6241,7 +6242,7 @@ function App(){
           editing writer={writer} record={editedRecord} type={chosenType} snapshot={snapshot} citations={workspaceCitations.evidence}
           citationActions={citationActions} title={getName(editedRecord,ws?.presentation)||'未命名记录'}
           sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}/>}
-        {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
+        {!recordDraftTarget&&types.length>0&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
           const currentRecord=editedRecord;
           const literatureKey=JSON.stringify([draftSession,currentRecord?.id,f.id]);
@@ -6254,7 +6255,7 @@ function App(){
             {currentRecord&&(literature?<FieldLiterature key={literatureKey} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly} title={literatureDrafts[literatureKey]??''} confirmedTitle={confirmedLiterature[literatureKey]} outcomePending={historyOutcome?.session===draftSession} onTitleChange={value=>{if(confirmedLiterature[literatureKey]!==undefined&&value!==confirmedLiterature[literatureKey])setConfirmedLiterature(previous=>{const next={...previous};delete next[literatureKey];return next;});changeLiteratureDraft(literatureKey,value);}} onRequestClose={close=>{requestDraftAction({kind:'record',session:draftSession,recordId:currentRecord.id},!!literatureDrafts[literatureKey]?.trim(),'close',()=>{changeLiteratureDraft(literatureKey,'');close();});}} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
           </div>;
         }):<label className="field">名称<input ref={firstNodeName} autoFocus={empty&&!types.length} value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
-        {!recordDraftTarget&&<EditButton className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!(explicitRecordLayer?.visible||recordLayerId===revealedEditingLayer)} ref={createRecordButton} onAction={createRecord}>创建新记录</EditButton>}
+        {!recordDraftTarget&&<EditButton className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!(explicitRecordLayer?.visible||recordLayerId===revealedEditingLayer)} ref={createRecordButton} onAction={createRecord}>{firstNodeForm?'创建节点':'创建新记录'}</EditButton>}
         {recordDraftTarget&&selectedRecord&&!semanticConfig&&selectedNodeDisplay&&<p className="help">下方坐标仅影响「{layerName(selectedNodeDisplay.layerId)}」中的此处显示。</p>}
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={selectedNodeDisplay&&authoredConfig?authoredConfig.nodeDisplays.find(node=>node.id===selectedNodeDisplay.nodeDisplayId)?.position:ws.view.positions[selectedRecord.id]}

@@ -43,7 +43,7 @@ async function run(){
     await page.getByRole('heading',{name:'空工作区'}).waitFor();
     await page.getByRole('button',{name:'记录',exact:true}).click();
     await page.getByPlaceholder('未命名节点').fill('原工作区节点');
-    await page.getByRole('button',{name:'创建新记录',exact:true}).click();
+    await page.getByRole('button',{name:'创建节点',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await page.getByRole('button',{name:'关闭编辑面板'}).click();
     await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
@@ -263,7 +263,7 @@ async function run(){
     await seed.goto(conflictUrl);await seed.getByRole('heading',{name:'空工作区'}).waitFor();
     await seed.getByRole('button',{name:'记录',exact:true}).click();
     await seed.getByPlaceholder('未命名节点').fill('并发原节点');
-    await seed.getByRole('button',{name:'创建新记录',exact:true}).click();
+    await seed.getByRole('button',{name:'创建节点',exact:true}).click();
     await seed.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await seed.getByRole('button',{name:'关闭编辑面板'}).click();
     await seed.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
@@ -311,7 +311,7 @@ async function run(){
     await preparing.goto(prepareUrl);await preparing.getByRole('heading',{name:'空工作区'}).waitFor();
     await preparing.getByRole('button',{name:'记录',exact:true}).click();
     await preparing.getByPlaceholder('未命名节点').fill('准备期间的节点');
-    await preparing.getByRole('button',{name:'创建新记录',exact:true}).click();
+    await preparing.getByRole('button',{name:'创建节点',exact:true}).click();
     await preparing.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await preparing.getByRole('button',{name:'关闭编辑面板'}).click();
     await preparing.getByRole('button',{name:'保存到本地缓存',exact:true}).click();

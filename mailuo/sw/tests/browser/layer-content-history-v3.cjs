@@ -24,7 +24,7 @@ async function run(){
     await page.getByRole('heading',{name:'空工作区'}).waitFor();
     await button(page,'记录').click();
     await page.getByPlaceholder('未命名节点').fill('验收甲');
-    await button(page,'创建新记录').click();
+    await button(page,'创建节点').click();
     await page.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await page.locator('#field-name').fill('验收乙');
     await button(page,'创建新记录').click();

@@ -12,7 +12,7 @@ export async function run({page,step,button}){
   await step('新建项目并保存两个命名快照',async()=>{
     await create.click();await button('新建节点').click();
     await page.getByLabel('名称',{exact:true}).fill(topic);
-    await button('创建新记录').click();
+    await button('创建节点').click();
     await page.getByRole('main').getByText(topic,{exact:true}).first().waitFor();
     await button('关闭编辑面板').click();
     id=new URL(page.url()).searchParams.get('project-session');

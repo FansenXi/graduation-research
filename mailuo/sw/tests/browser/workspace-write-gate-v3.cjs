@@ -78,7 +78,7 @@ async function newWorkspaceCase(p){
   await p.goto(base);await btn(p,'新建工作区').click();await p.getByRole('heading',{name:'空工作区'}).waitFor();
   await p.waitForFunction(async()=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace'),h=await import('/src/workspace-history-cache.ts');return !!(await h.readWorkspaceHistoryCache(key)).history;});
   const before=await capture(p,'new-workspace-before');assert.deepEqual(historyLengths(before),{past:0,future:0});
-  await btn(p,'新建节点').click();await p.getByPlaceholder('未命名节点').fill('新工作区首项');await btn(p,'创建新记录').click();
+  await btn(p,'新建节点').click();await p.getByPlaceholder('未命名节点').fill('新工作区首项');await btn(p,'创建节点').click();
   await p.getByRole('status').filter({hasText:'已创建节点'}).waitFor();await btn(p,'关闭编辑面板').click();await ready(p);
   const after=await capture(p,'new-workspace-after');assert.equal(after.workspace.records[0].fields.name,'新工作区首项');assert.deepEqual(historyLengths(after),{past:1,future:0});
   await btn(p,'撤销').click();await waitState(p,before.workspace);await btn(p,'重做').click();await waitState(p,after.workspace);

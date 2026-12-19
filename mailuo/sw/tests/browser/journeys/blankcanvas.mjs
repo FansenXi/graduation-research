@@ -58,7 +58,7 @@ export async function run(ctx){
     }
   });
   await step('创建首个节点，核对绘制程序、标题、图层和项目文件',async()=>{
-    await page.getByLabel('名称',{exact:true}).fill(name);await button('创建新记录').click();
+    await page.getByLabel('名称',{exact:true}).fill(name);await button('创建节点').click();
     await drawn();await button('关闭编辑面板').click();
     after=await saved('首节点');assert.equal(after.records.length,1);assert.equal(after.records[0].fields.name,name);
     if(prepared)assert.equal((await count()).programs,prepared.programs);

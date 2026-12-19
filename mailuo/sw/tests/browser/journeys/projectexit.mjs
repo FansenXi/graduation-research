@@ -20,7 +20,7 @@ export async function run({page,step,button,dir}){
   await step('新建项目，输入第一个主题',async()=>{
     await button('新建项目').click();await button('新建节点').click();
     await page.getByLabel('名称',{exact:true}).fill(title);
-    await button('创建新记录').click();await current.waitFor();await button('关闭编辑面板').click();
+    await button('创建节点').click();await current.waitFor();await button('关闭编辑面板').click();
   });
   await step('返回首页前核对会话状态',leave);
   await step('按 Esc 继续编辑，再下载当前项目',async()=>{
