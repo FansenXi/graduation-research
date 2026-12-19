@@ -12,7 +12,9 @@ function fixture(){
   const localStorage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
   runInNewContext(compiled.outputFiles[0].text,{module,localStorage,structuredClone});
   const workspace={id:location.workspaceId,viewEditors:structuredClone(input.views).reverse().map(view=>({view}))};
-  return {workspace,values,localStorage,...module.exports};
+  return {workspace,values,localStorage,...module.exports,
+    readWorkLocation:(session,data,hasRecord=id=>input.records.some(r=>r.id===id))=>
+      module.exports.readWorkLocation(session,data,hasRecord)};
 }
 
 test('last place is session-local, even for two copies with the same workspace and record IDs',()=>{
@@ -135,4 +137,28 @@ test('serialized reading preference has a fixed size bound',()=>{
     details:true,expanded:true,camera,kind:'route',direction:'enter',landingDisplayId:id,focus:{displayId:id,recordId:id}};
   rememberWorkLocation('large',{...location,readingResume:{visits:Array(200).fill(frame)}});
   const raw=values.get('mailuo.work-location.v1:large');assert.ok(raw.length<=65536);assert.ok(JSON.parse(raw).readingResume.visits.length<=24);
+});
+
+test('resuming across a deleted record keeps only the valid suffix and does not copy records',()=>{
+  const {workspace,readWorkLocation,rememberWorkLocation,rememberWorkCamera,localStorage}=fixture();
+  const camera={position:[0,0,10],target:[0,0,0],distance:10,yaw:0,pitch:0,zoom:1,fitDistance:10};
+  const frame={viewId:location.viewId,recordId:'person:a',displayId:'node:a:people',layerId:'layer:people',
+    scope:'focus',hierarchy:false,details:true,expanded:false,camera,kind:'inspect'};
+  const deleted={recordId:'person:b',displayId:'node:b:people'};
+  const trail=[frame,{...frame,...deleted},...Array(20).fill({...frame,focus:deleted})];
+  rememberWorkLocation('reader',{...location,readingResume:{visits:trail,focus:deleted}});
+  const read=localStorage.getItem;
+  let reads=0;
+  localStorage.getItem=k=>{reads++;return read(k);};
+  rememberWorkCamera('reader',workspace.id,location.viewId,'focus',camera);
+  assert.equal(reads,1);
+  let views=0;
+  const view=workspace.viewEditors.find(v=>v.view.id===location.viewId).view;
+  const selected={...workspace,viewEditors:[{get view(){views++;return view;}}]};
+  const saved=readWorkLocation('reader',selected,id=>id!=='person:b');
+  assert.equal(saved.readingResume.focus,undefined);
+  assert.equal(saved.readingResume.visits.length,20);
+  assert.ok(saved.readingResume.visits.every(v=>!v.focus&&v.location));
+  assert.ok(views<=2,'same view was read '+views+' times');
+  assert.equal(readWorkLocation('reader',selected,()=>false),undefined);
 });

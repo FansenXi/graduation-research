@@ -13,7 +13,7 @@ type ReadingView={
 
 // Number occurrences in authored order, before ranking destinations. The same
 // location must have the same name in a shortcut and in the return menu.
-function recordLayerLabels(config:AuthoredDisplayConfig,recordId?:string){
+export function recordLayerLabels(config:AuthoredDisplayConfig,recordId?:string){
   const names=describeLayerNames(config.layers);
   const layers=new Map(config.layers.map((layer,i)=>[layer.id,{name:names[i],order:new Map<string,number>()}]));
   if(recordId)for(const node of config.nodeDisplays){

@@ -1,3 +1,5 @@
+import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
+import {recordLayerLabels} from './reading-views';
 import type {ReadingScope} from './preview-reading.js';
 import type {Workspace} from './workspace.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/authored-display.js';
@@ -21,6 +23,8 @@ interface WorkLocation {
   readingResume?:ReadingResume;
 }
 interface ReadingState {layerId?:string;hierarchy:boolean;details:boolean}
+export const maxReadingVisits=24;
+const locationLimit=65536;
 const key=(sessionId:string)=>'mailuo.work-location.v1:'+sessionId;
 
 // A local navigation preference. No record contents, editor state or history
@@ -33,11 +37,18 @@ export function validCamera(value:unknown):value is CameraStateSnapshot{
     (c.extraZoom===undefined||Number.isFinite(c.extraZoom)&&c.extraZoom>=1&&c.extraZoom<=1.8)&&
     (c.readingDepth===undefined||Number.isFinite(c.readingDepth));
 }
+function previousLocation(sessionId:string):WorkLocation|null{
+  try{
+    const raw=localStorage.getItem(key(sessionId));
+    return raw&&raw.length<=locationLimit?JSON.parse(raw):null;
+  }catch{return null;}
+}
 export function rememberWorkLocation(sessionId:string,location:WorkLocation){
+  writeLocation(sessionId,location,previousLocation(sessionId));
+}
+function writeLocation(sessionId:string,location:WorkLocation,previous:WorkLocation|null){
   const {workspaceId,viewId,displayId,recordId,reading,camera,readingState,readingResume}=location;
   try{
-    let previous:WorkLocation|null=null;
-    try{previous=JSON.parse(localStorage.getItem(key(sessionId))??'null') as WorkLocation|null;}catch{/* Replace invalid preferences. */}
     const same=previous?.workspaceId===workspaceId&&previous.viewId===viewId&&previous.reading===reading;
     const saved=camera??(same?previous?.camera:undefined),state=readingState??(same?previous?.readingState:undefined);
     const resume=reading&&readingResume?boundedResume(readingResume):undefined;
@@ -45,8 +56,8 @@ export function rememberWorkLocation(sessionId:string,location:WorkLocation){
       ...(validCamera(saved)?{camera:cleanCamera(saved)}:{}),...(reading&&validReadingState(state)?{readingState:state}:{}),
       ...(resume?{readingResume:resume}:{})};
     let raw=JSON.stringify(value);
-    while(raw.length>65536&&resume?.visits.length){resume.visits.shift();raw=JSON.stringify(value);}
-    if(raw.length<=65536)localStorage.setItem(key(sessionId),raw);
+    while(raw.length>locationLimit&&resume?.visits.length){resume.visits.shift();raw=JSON.stringify(value);}
+    if(raw.length<=locationLimit)localStorage.setItem(key(sessionId),raw);
   }
   catch{/* A disabled or full preference store must not affect editing. */}
 }
@@ -63,7 +74,7 @@ function boundedResume(value:ReadingResume):ReadingResume{
   const focus=value.focus&&shortId(value.focus.displayId)&&shortId(value.focus.recordId)?
     {displayId:value.focus.displayId,recordId:value.focus.recordId}:undefined;
   const visits:ReadingVisit[]=[];
-  for(const v of Array.isArray(value.visits)?value.visits.slice(-24):[]){
+  for(const v of Array.isArray(value.visits)?value.visits.slice(-maxReadingVisits):[]){
     if(!v||!shortId(v.viewId)||!shortId(v.displayId)||!shortId(v.recordId)||!shortId(v.layerId)||
       !scopes.includes(v.scope)||typeof v.hierarchy!=='boolean'||typeof v.details!=='boolean'||
       typeof v.expanded!=='boolean'||!validCamera(v.camera)||
@@ -87,46 +98,58 @@ function validReadingState(value:unknown):value is ReadingState{
   return (state.layerId===undefined||typeof state.layerId==='string')&&typeof state.hierarchy==='boolean'&&typeof state.details==='boolean';
 }
 export function rememberWorkCamera(sessionId:string,workspaceId:string,viewId:string,reading:ReadingScope|undefined,camera:CameraStateSnapshot,readingState?:ReadingState){
-  try{
-    let value:WorkLocation|null=null;
-    try{value=JSON.parse(localStorage.getItem(key(sessionId))??'null') as WorkLocation|null;}catch{/* Replace invalid preferences. */}
-    if(!validCamera(camera))return;
-    if(value?.workspaceId===workspaceId&&value.viewId===viewId&&value.reading===reading)
-      rememberWorkLocation(sessionId,{...value,camera,readingState});
-    else rememberWorkLocation(sessionId,{workspaceId,viewId,reading,camera,readingState});
-  }catch{/* Preferences are optional. */}
+  if(!validCamera(camera))return;
+  const previous=previousLocation(sessionId);
+  const same=previous?.workspaceId===workspaceId&&previous.viewId===viewId&&previous.reading===reading;
+  writeLocation(sessionId,{...(same?previous:{}),workspaceId,viewId,reading,camera,readingState},previous);
 }
 
-export function readWorkLocation(sessionId:string,workspace:Workspace){
+export function readWorkLocation(sessionId:string,workspace:Workspace,hasRecord:(id:string)=>boolean){
   try{
-    const raw=localStorage.getItem(key(sessionId));
-    if(!raw||raw.length>65536)return;
-    const value:unknown=JSON.parse(raw);
+    const value=previousLocation(sessionId);
     if(!value||typeof value!=='object')return;
-    const {workspaceId,viewId,displayId,recordId,reading,camera,readingState,readingResume}=value as WorkLocation;
-    if(workspaceId!==workspace.id||!viewId||!!displayId!==!!recordId||
-      (reading!==undefined&&!['space','pyramid','overhead','focus','all'].includes(reading)))return;
-    const view=workspace.viewEditors.find(editor=>editor.view.id===viewId)?.view;
-    const result=view&&inspectAuthoredDisplay(view);
-    if(result?.status!=='authored')return;
-    const state=reading&&validReadingState(readingState)&&(!readingState.layerId||result.config.layers.some(layer=>layer.id===readingState.layerId))?readingState:undefined;
-    const rawResume=readingResume&&typeof readingResume==='object'?boundedResume(readingResume):undefined;
-    const find=(id:string)=>{const v=workspace.viewEditors.find(editor=>editor.view.id===id)?.view;const r=v&&inspectAuthoredDisplay(v);return r?.status==='authored'?r.config:undefined;};
-    const focus=rawResume?.focus&&result.config.nodeDisplays.find(n=>n.id===rawResume.focus!.displayId&&n.entityId===rawResume.focus!.recordId&&result.config.layers.some(l=>l.id===n.layerId));
-    // A broken frame invalidates the earlier prefix: the remaining suffix is still a truthful return path.
-    const visits:ReadingVisit[]=[];
-    for(const visit of rawResume?.visits??[]){
-      const config=find(visit.viewId),node=config?.nodeDisplays.find(n=>n.id===visit.displayId&&n.entityId===visit.recordId);
-      if(!node||node.layerId!==visit.layerId||!config?.layers.some(l=>l.id===visit.layerId)||
-        visit.kind==='route'&&!config.nodeDisplays.some(n=>n.id===visit.landingDisplayId)){visits.length=0;continue;}
-      const focus=visit.focus&&config.nodeDisplays.find(n=>n.id===visit.focus!.displayId&&n.entityId===visit.focus!.recordId&&config.layers.some(l=>l.id===n.layerId));
-      visits.push({...visit,focus:focus?{displayId:focus.id,recordId:focus.entityId}:undefined});
+    const {workspaceId,viewId,displayId,recordId,reading,camera,readingState,readingResume}=value;
+    if(workspaceId!==workspace.id||!viewId||!!displayId!==!!recordId||(recordId&&!hasRecord(recordId))||
+      (reading!==undefined&&!scopes.includes(reading)))return;
+
+    // Parsing a view validates its entire authored display. A trail through
+    // the same map should pay for that once, regardless of how many visits.
+    const checked=new Map<string,AuthoredDisplayConfig|undefined>();
+    function find(id:string){
+      if(!checked.has(id)){
+        const view=workspace.viewEditors.find(editor=>editor.view.id===id)?.view;
+        const result=view&&inspectAuthoredDisplay(view);
+        checked.set(id,result?.status==='authored'?result.config:undefined);
+      }
+      return checked.get(id);
     }
-    const resume=rawResume?{...(focus?{focus:{displayId:focus.id,recordId:focus.entityId}}:{}),visits}:undefined;
-    if(!displayId&&!recordId)return {viewId,node:undefined,reading,readingState:state,readingResume:resume,...(validCamera(camera)?{camera}: {})};
-    const node=result.config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===recordId);
-    // A move preserves the appearance. Follow its current layer, never an
-    // old layer index or a different appearance of the same record.
-    if(node&&result.config.layers.some(layer=>layer.id===node.layerId))return {viewId,node,reading,readingState:state,readingResume:resume,...(validCamera(camera)?{camera}: {})};
+    function appearance(config:AuthoredDisplayConfig,id:string,entityId:string){
+      const node=config.nodeDisplays.find(n=>n.id===id&&n.entityId===entityId);
+      return node&&config.layers.some(layer=>layer.id===node.layerId)?node:undefined;
+    }
+    function focusIn(config:AuthoredDisplayConfig,focus:ReadingVisit['focus']){
+      if(focus&&hasRecord(focus.recordId)&&appearance(config,focus.displayId,focus.recordId))return focus;
+    }
+    const current=find(viewId);
+    if(!current)return;
+    const node=displayId&&recordId?appearance(current,displayId,recordId):undefined;
+    if(displayId&&!node)return;
+    const state=reading&&validReadingState(readingState)&&
+      (!readingState.layerId||current.layers.some(layer=>layer.id===readingState.layerId))?readingState:undefined;
+    const rawResume=reading&&readingResume&&typeof readingResume==='object'?boundedResume(readingResume):undefined;
+    const focus=focusIn(current,rawResume?.focus);
+    // Ignore the earlier prefix after a broken visit. Never cross a gap in the return path.
+    const visits:(ReadingVisit&{location:string})[]=[];
+    for(const visit of rawResume?.visits??[]){
+      const config=find(visit.viewId);
+      if(!config||!hasRecord(visit.recordId)||appearance(config,visit.displayId,visit.recordId)?.layerId!==visit.layerId||
+        visit.kind==='route'&&!config.nodeDisplays.some(n=>n.id===visit.landingDisplayId&&hasRecord(n.entityId))){
+        visits.length=0;continue;
+      }
+      const location=recordLayerLabels(config,visit.recordId)(visit.layerId,visit.displayId);
+      visits.push({...visit,location,focus:focusIn(config,visit.focus)});
+    }
+    const resume=rawResume?{...(focus?{focus}:{}),visits}:undefined;
+    return {viewId,node,reading,readingState:state,readingResume:resume,...(validCamera(camera)?{camera:cleanCamera(camera)}:{})};
   }catch{/* Invalid local preferences fall back to the ordinary opening view. */}
 }
