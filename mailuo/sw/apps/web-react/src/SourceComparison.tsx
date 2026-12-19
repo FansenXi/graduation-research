@@ -14,6 +14,10 @@ type RevealRequest={pane:'first'|'second';locator:CitationLocator};
 const textPages=(version:SourceVersionEntity|undefined)=>version?.pages?.filter(page=>typeof page.text==='string')??[];
 const readablePages=(version:SourceVersionEntity|undefined)=>textPages(version).filter(page=>!!page.text?.trim());
 const hasText=(version:SourceVersionEntity)=>readablePages(version).length>0;
+function readableSourceIds(versions:readonly SourceVersionEntity[],sources:CitationEvidenceSnapshot['sources']){
+  const available=new Set(versions.filter(hasText).map(version=>version.sourceId));
+  return [...sources.keys()].filter(id=>available.has(id));
+}
 function resolveLocation(versions:readonly SourceVersionEntity[],sources:readonly string[],choice?:Partial<Location>){
   const sourceId=choice?.sourceId&&sources.includes(choice.sourceId)?choice.sourceId:
     sources.find(id=>versions.some(version=>version.sourceId===id&&hasText(version)))??sources[0]??'';
@@ -158,12 +162,31 @@ function SourcePane({name,choice,versions,sources,sourceTitle,quotes,onTake,disa
   </section>;
 }
 
+/** Make the actual source visible before opening the first writing session.
+ * Use the same version and page selection rules as the comparison pane. */
+export function StartFromSource({snapshot,sourceTitle,recent,disabled,open}:Pick<Props,'snapshot'|'sourceTitle'|'disabled'>&{
+  recent?:string;open:(page:Location)=>void;
+}){
+  const [choice,setChoice]=useState(recent);
+  const versions=useMemo(()=>[...snapshot.sourceVersions.values()],[snapshot.sourceVersions]);
+  const ids=useMemo(()=>readableSourceIds(versions,snapshot.sources),[versions,snapshot.sources]);
+  const sourceId=choice&&ids.includes(choice)?choice:ids[0];
+  if(!sourceId)return null;
+  return <div className="empty-workspace-actions empty-source-start">
+    <select aria-label="提炼主题的来源" value={sourceId} disabled={disabled} title={sourceTitle(sourceId)}
+      onChange={e=>setChoice(e.target.value)}>
+      {ids.map(id=><option key={id} value={id}>{sourceTitle(id)}</option>)}
+    </select>
+    <button type="button" className="primary" disabled={disabled}
+      onClick={()=>open(resolveLocation(versions,ids,{sourceId}).location)}>提炼主题</button>
+  </div>;
+}
+
 export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onTake,disabled,reveal,scoped}:Props){
   const [scope,setScope]=useState<'topic'|'project'>(()=>scoped&&!initial?'topic':'project');
   const versions=useMemo(()=>[...snapshot.sourceVersions.values()],[snapshot.sourceVersions]);
   const sources=useMemo(()=>{
-    const available=new Set(versions.filter(hasText).map(version=>version.sourceId));
-    const ids=[...snapshot.sources.keys()].filter(id=>available.has(id));
+    const ids=readableSourceIds(versions,snapshot.sources);
     return linked?[...ids.filter(id=>linked.has(id)),...ids.filter(id=>!linked.has(id))]:ids;
   },[snapshot.sources,versions,linked]);
   const shown=useMemo(()=>scope==='topic'?sources.filter(id=>linked?.has(id)):sources,[scope,sources,linked]);

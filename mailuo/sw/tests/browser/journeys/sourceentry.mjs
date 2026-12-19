@@ -18,14 +18,15 @@ export async function run(ctx){
   ];
   const choose=button('选择文本文件'),save=button('创建来源');
   const body=page.getByLabel('正文',{exact:true}),title=page.getByLabel('来源标题',{exact:true});
-  const enter=button('从资料提炼',page.getByRole('region',{name:'空工作区'}));
+  const start=page.getByRole('region',{name:'空工作区'});
+  const enter=button('添加资料',start),pick=start.getByLabel('提炼主题的来源'),write=button('提炼主题',start);
   await step('新建项目，先核对入口能辨认支持的文本格式',async()=>{
     if(width===1440)await page.setViewportSize({width:1280,height:800});
     await button('新建项目').click();
-    await exposed(enter);
+    await exposed(enter);assert.ok(!await write.isVisible());
     await exposed(enter.getByText('TXT / MD',{exact:true}));
   });
-  await step('在空白项目直接选择从资料提炼',async()=>{
+  await step('在空白项目直接选择添加资料',async()=>{
     await enter.click();await exposed(choose);
     assert.equal(await page.locator('.source-text-picker input[type=file]').getAttribute('accept'),'.txt,.md');
   });
@@ -47,6 +48,17 @@ export async function run(ctx){
       await exposed(button('从原文提炼主题',entry));
     });
   }
+  await step('从空白图选择另一份原文，进入写作，关闭后可继续选',async()=>{
+    await exposed(pick);await exposed(write);
+    assert.equal(await pick.locator('option:checked').innerText(),files[1][0]);
+    await pick.press('Home');
+    assert.equal(await pick.locator('option:checked').innerText(),files[0][0]);
+    await write.click();
+    const writing=page.getByRole('dialog',{name:'主题写作'});
+    assert.equal(await writing.getByRole('textbox',{name:'资料一正文'}).inputValue(),files[0][1]);
+    await button('关闭',writing).click();
+    await writing.waitFor({state:'hidden'});
+  });
   await step('用第二份材料提炼首个主题，核对来源和正文',async()=>{
     await page.getByText('新增来源',{exact:true}).click();
     assert.ok(!await choose.isVisible());

@@ -62,6 +62,7 @@ import {readPinnedWindows,writePinnedWindows} from './pinned-window-storage';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
 import type {CitationLocator} from '../../../packages/citation-engine/src/index.js';
+import {StartFromSource} from './SourceComparison';
 import {SourceTextInput,type SourceFileState} from './SourceTextInput';
 import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
@@ -5944,9 +5945,13 @@ function App(){
               if(form){form.open=true;form.scrollIntoView({block:'nearest'});}
             })}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6l4 4v9H3zM9 2v4h4M6 9h4M6 12h3"/></svg>
-            从资料提炼 <span className="source-formats" aria-hidden="true">TXT / MD</span></button>}
+            添加资料 <span className="source-formats" aria-hidden="true">TXT / MD</span></button>}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
         </div>
+        {extract&&workspaceCitations?.evidence&&!projectReadOnly&&(mode==='explore'||mode==='source'&&!editingSource)&&
+          <StartFromSource key={newSourceOpen??draftSession} snapshot={workspaceCitations.evidence}
+            recent={newSourceOpen} sourceTitle={id=>referenceSourceNames.get(id)??'未命名来源'}
+            disabled={extract.disabled} open={extract.open}/>}
         <div className="empty-workspace-actions empty-workspace-files">
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>

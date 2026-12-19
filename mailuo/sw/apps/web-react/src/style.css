@@ -1893,6 +1893,18 @@ button[data-edit-pending][aria-busy="true"]::after {
   stroke-linejoin:round;
 }
 .empty-workspace-create .source-formats { color:var(--ml-text-muted); font-size:11px; }
+.empty-source-start { margin:12px auto 0; }
+.empty-source-start select {
+  width:min(212px,55%);
+  height:34px;
+  padding:0 8px;
+  color:var(--ml-text);
+  background:var(--ml-bg);
+  border:1px solid var(--ml-line);
+  border-radius:4px;
+  text-overflow:ellipsis;
+}
+.empty-source-start button { min-height:34px; }
 .empty-workspace-files { margin-top:12px; }
 .empty-workspace-files .zoom-chip { border-color:transparent; background:none; }
 .source-composer { min-width:0; }
