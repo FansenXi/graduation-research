@@ -32,11 +32,11 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   function App(){
    const {selectedHiddenLayers,editNodeDisplayIdsByLayer}=planEditDisplayFocus(
      current.workspace.view.authoredDisplay,current.selected?[{recordId:current.selected,nodeDisplayId:current.display}]:[]);
-   const {scene,error,prepareAutomatic}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
-     undefined,selectedHiddenLayers,current.filter??editNodeDisplayIdsByLayer,undefined,new Set());
+   const {scene,error,prepareAutomatic,readingOrderOnly}=useVersionedAuthoredCanvas(current.scope,current.workspace,current.revision,current.data,current.selected,
+     undefined,selectedHiddenLayers,current.filter??editNodeDisplayIdsByLayer,undefined,new Set(),current.focus);
    React.useLayoutEffect(()=>{
     window.prepareAutomatic=prepareAutomatic;
-    window.samples.push({ready:!!scene,error,count:scene?.graph.nodes.filter(x=>x.kind==='record').length,
+    window.samples.push({ready:!!scene,error,readingOrderOnly,count:scene?.graph.nodes.filter(x=>x.kind==='record').length,
      selected:scene?.projection.nodes.filter(x=>x.state==='selected').map(x=>x.nodeDisplayId),
      graphShared:!!scene&&!!prior&&scene.graph===prior.graph,positionsShared:!!scene&&!!prior&&scene.positions===prior.positions,
      compositions:window.compositions,placements:window.placements,x:scene?.nodePositions.get('node:a:letters')?.x});
@@ -46,9 +46,10 @@ const bundle=await build({bundle:true,platform:'browser',write:false,format:'iif
   }
   const root=createRoot(document.getElementById('app'));
   const render=()=>flushSync(()=>root.render(<App/>));
-  window.init=(fixture)=>{
+  window.setFocus=focus=>{current={...current,focus};render();};
+  window.init=(fixture,focus=false)=>{
    const data=structuredClone(fixture),editor={},byId=items=>new Map(items.map(x=>[x.id,x]));
-   current={scope:'one',revision:1,selected:'',
+   current={scope:'one',revision:1,focus,selected:focus?'person:a':'',display:'node:a:letters',
      workspace:{editor,view:data.views[0],exchangeState:{raw:{formatVersion:'0.5.3'}}},
      data:{editor,snapshot:{records:byId(data.records),relations:byId(data.relations),sources:byId(data.sources)},definitions:data.schema}};
    render();
@@ -154,5 +155,41 @@ test('React selection reuses only the current projection and visibility or scope
   sample=await last();assert.equal(sample.count,2);assert.equal(sample.graphShared,false);assert.equal(sample.compositions,++count);
   assert.equal(sample.placements,3,'a different scope inherited the previous layout');
   assert.ok((await page.evaluate(()=>window.samples)).every(s=>!s.error));
+ }finally{await browser.close();}
+});
+
+test('a focused order cannot become an automatic edit layout or replace a topic tree',async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<div id="app"></div>');await page.addScriptTag({content:bundle.outputFiles[0].text});
+  const data=structuredClone(fixture),config=data.views[0].authoredDisplay;
+  config.relationDisplays=[];
+  config.layers[0].mailuoLayoutMode='auto';
+  const focus=async input=>page.evaluate(input=>{
+   window.Worker=undefined;window.init(input,true);
+   return window.samples.at(-1);
+  },input);
+  const last=async()=>{
+   await page.waitForFunction(()=>window.samples.at(-1).ready||window.samples.at(-1).error);
+   return page.evaluate(()=>window.samples.at(-1));
+  };
+  // In automatic mode even stale stored coordinates are not edit positions.
+  const initial=await focus(data);
+  assert.ok(initial.ready&&initial.readingOrderOnly);assert.equal(initial.x,undefined);
+  await page.evaluate(()=>window.setFocus(false));
+  const full=await last();
+  assert.ok(!full.error&&!full.readingOrderOnly&&Number.isFinite(full.x));
+  assert.notEqual(full.x,config.nodeDisplays[0].position.x);
+  await page.evaluate(()=>window.setFocus(true));
+  const again=await last();
+  assert.ok(again.readingOrderOnly);assert.equal(again.x,undefined);
+  await page.evaluate(()=>window.setFocus(false));
+  assert.equal((await last()).x,full.x);
+  config.nodeDisplays[1].mailuoParentDisplayId=config.nodeDisplays[0].id;
+  const tree=await focus(data);
+  assert.equal(tree.readingOrderOnly,false);
+  const placed=await last();
+  assert.ok(!placed.error&&!placed.readingOrderOnly&&Number.isFinite(placed.x));
  }finally{await browser.close();}
 });

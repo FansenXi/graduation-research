@@ -35,7 +35,7 @@ const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const NO_AUTHORED_STYLES:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>=new Map();
 
 /** Scene root: camera stepping, semantic transitions, frame state and stats. */
-export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime; authoredEdgeRef?:{current:AuthoredEdgeFieldHandle|null} }) {
+export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runtime?: SpatialRuntime; authoredEdgeRef?:{current:AuthoredEdgeFieldHandle|null} }) {
   const { projection, adapter, camera, quality, motion, reducedMotion, selectedId, hoveredId } = props;
   const fallbackRuntime = useMemo(() => sharedSpatialRuntime(), []);
   const runtime = props.runtime ?? fallbackRuntime;
@@ -45,7 +45,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const localAuthoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
   const readyRef = useRef(false);
-  const transitions=useMemo(()=>new ProjectionTransitions(),[]);
+  const transitions=useMemo(()=>new ProjectionTransitions(),[props.viewScopeId]);
+  const cachedScope=useRef(props.viewScopeId);
   const directEdit=!!props.dormant||!!adapter.authoredLayers&&!props.readingContext;
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
@@ -118,12 +119,20 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     // There is no earlier reading surface to transition from on first open.
     // Publish the authored layout and its hit targets at their actual weights.
     // Subsequent moves still interpolate from those weights.
-    const initialLayout=!!adapter.authoredLayers&&!nodeCache.current.size;
+    // An unrelated view cannot supply fading nodes or layer weights. A
+    // concrete reading subject anchors the incoming view during its fade.
+    const switched=cachedScope.current!==props.viewScopeId;
+    const initialLayout=!!adapter.authoredLayers&&(!nodeCache.current.size||switched&&!propsRef.current.readingContext?.subjectRenderId);
+    if(switched){
+      cachedScope.current=props.viewScopeId;
+      nodeCache.current.clear();
+      edgeCache.current.clear();
+    }
     transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit||initialLayout,reducedMotion,performance.now());
     for (const node of projection.nodes) nodeCache.current.set(node.renderId, node);
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
     invalidate();
-  }, [runtime, projection, adapter, camera, reducedMotion, motion, transitions, directEdit, invalidate, currentIds]);
+  }, [runtime, projection, adapter, camera, reducedMotion, motion, transitions, directEdit, invalidate, currentIds, props.viewScopeId]);
 
   useEffect(()=>{
     runtime.pickRelation=(point,accept)=>adapter.authoredLayers
@@ -202,8 +211,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     }
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = settle(transitions.nodeWeight(node.renderId),currentIds.has(node.renderId)?1:0);
-      if (weight <= .02) return null;
-      const expanded = smooth(clamp01(weight));
+      // A lookup can replace every display ID, including the one for the
+      // same record. Keep the reading subject while its neighbours fade in.
+      const subject=reading?.subjectRenderId===node.renderId&&currentIds.has(node.renderId);
+      if (weight <= .02&&!subject) return null;
+      const expanded = subject?1:smooth(clamp01(weight));
       const layerWeight = layerWeights.get(node.layerId) ?? 0;
       const selectedRenders=propsRef.current.selectedNodeRenderIds;
       const selected = selectedRenders?.size?selectedRenders.has(node.renderId):!adapter.authoredLayers&&selectedId !== null && node.entityId === selectedId;

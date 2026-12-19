@@ -1527,7 +1527,8 @@ function App(){
     return ids;
   },[authoredConfig,canvasSelection,pendingReadingFocus?.nodeDisplayId]);
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
-  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics,
+    layerWorkspaceMode==='preview'&&displayedPlan?.scope==='focus'&&!!displayedPlan.subjectRenderId);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   const projectRevision=projectService.historyState()?.revision;
@@ -3636,7 +3637,7 @@ function App(){
     const display=record&&selectedNodeDisplay?authoredConfig?.nodeDisplays.find(node=>node.id===selectedNodeDisplay.nodeDisplayId):undefined;
     const renderId=activeLine?.renderId??(record?selectedNodeRenderId??`record:${record.id}`:undefined);
     const layerId=activeLine?.layerId??display?.layerId;
-    const position=renderId?authoredCanvas.scene?.positions.get(renderId)??(record?renderView?.positions[record.id]:undefined):undefined;
+    const position=renderId?authoredCanvas.scene?.positions.get(renderId)??(record&&!versionedCanvas.readingOrderOnly?renderView?.positions[record.id]:undefined):undefined;
     const related=selectedRelation?[selectedRelation]:relationsList.filter(relation=>
       Object.values(relation.roles).some(ids=>ids.includes(record!.id)));
     function relatedUnits(document:NonNullable<Workspace['contexts']>[number]){
@@ -3657,7 +3658,7 @@ function App(){
       graphRevision:snapshot.revision,viewRevision:projectService.historyState()?.revision??0,
       projection:{level:projection.level??'当前尺度',contractVersion:authoredConfig?.version,visibleNodes:projection.nodes.length,
         visibleRelations:new Set(projection.edges.map(edge=>edge.relationId)).size,renderId},
-      layout:{source:display?.position?'作者位置覆盖':authoredCanvas.scene?'ELK':record&&ws.view.positions[record.id]?'视图坐标':
+      layout:{source:versionedCanvas.readingOrderOnly&&!position?'聚焦阅读':display?.position?'作者位置覆盖':authoredCanvas.scene?'ELK':record&&ws.view.positions[record.id]?'视图坐标':
         '空间投影布局',layer:layerId?layerName(layerId):undefined,position,fixed:display?.fixed,
         warnings:authoredCanvas.scene?.issues},
       context:context?{id:context.context.id,name:context.context.label,version:context.context.version,

@@ -74,11 +74,49 @@ export function readingSlots(nodes:readonly SpatialNode[],context:ReadingContext
   return slots;
 }
 
+// In a set of letters with the same correspondents, alternating every
+// participant left/right sends the branches through the subject. Give
+// shared correspondents the middle row, each letter and its unique
+// participants the outside of its own junction, and direct peers the
+// opposite row. Keep authored paths and topic branches out of these rows.
+function separateSharedPeers(slots:Map<string,Slot>,subject:string,peers:readonly string[],
+  groups:ReadonlyMap<string,ReadonlySet<string>>,degree:ReadonlyMap<string,number>,hubs:readonly {hub:string}[]){
+  const center=slots.get(subject)!;
+  const shared=peers.filter(id=>(degree.get(id)??0)>1);
+  const direct=peers.filter(id=>!degree.has(id));
+  // Two junctions per side, with room for two captions per outer group.
+  // Larger and irregular memberships retain the general fan.
+  if(hubs.length>4||!shared.length||shared.length>2||direct.length>3||
+    shared.some(id=>degree.get(id)!==hubs.length))return;
+  const columns=hubs.map(({hub})=>({hub,leaves:peers.filter(id=>degree.get(id)===1&&groups.get(hub)!.has(id))}));
+  if(columns.filter(column=>!column.leaves.length).length>1||columns.some(column=>column.leaves.length>2))return;
+  const sign=center.side==='below'?1:-1;
+  const top=sign===1?'above':'below';
+  shared.forEach((id,i)=>slots.set(id,{x:i ? .09 : -.09,y:center.y+sign*.17,side:top}));
+  direct.forEach((id,i)=>slots.set(id,{x:(i-(direct.length-1)/2)*.265,y:center.y-sign*.218,side:center.side}));
+  const split=Math.floor(columns.length/2);
+  for(const side of [-1,1]){
+    const column=side<0?columns.slice(0,split):columns.slice(split);
+    for(const [i,{hub,leaves}] of column.entries()){
+      // A junction with no exclusive members fits inside the triangle
+      // of shared participants. The lower row clears the subject caption.
+      if(!leaves.length){
+        slots.set(hub,{x:side*.025,y:center.y+sign*.055,side:top});
+        continue;
+      }
+      const y=center.y+sign*(column.length===1 ? .135 : i ? .05 : .22);
+      slots.set(hub,{x:side*.17,y,side:i?center.side:top});
+      leaves.forEach((id,j)=>slots.set(id,{x:side*.335,y:y+(j-(leaves.length-1)/2)*.085,side:j?'above':'below'}));
+    }
+  }
+  return true;
+}
+
 /** A centroid makes every letter with the same writer and recipient converge
  * on the same junction. Give competing groups two ordered columns between the
  * subject and its peers. Shared participants have less influence on ordering
  * than a participant unique to a group, such as the particular letter. */
-function placeRoleGroups(slots:Map<string,Slot>,subject:string,groups:ReadonlyMap<string,ReadonlySet<string>>){
+function placeRoleGroups(slots:Map<string,Slot>,subject:string,groups:ReadonlyMap<string,ReadonlySet<string>>,peers?:readonly string[]){
   const center=slots.get(subject);
   if(!center||groups.size<2)return;
   const degree=new Map<string,number>();
@@ -95,6 +133,7 @@ function placeRoleGroups(slots:Map<string,Slot>,subject:string,groups:ReadonlyMa
     if(weight)hubs.push({hub,x:x/weight,y:y/weight});
   }
   hubs.sort((a,b)=>a.x-b.x||a.y-b.y||a.hub.localeCompare(b.hub));
+  if(peers&&separateSharedPeers(slots,subject,peers,groups,degree,hubs))return;
   const split=Math.floor(hubs.length/2);
   for(const side of [-1,1]){
     const column=side<0?hubs.slice(0,split):hubs.slice(split);
@@ -157,7 +196,9 @@ export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:Reading
   const slots=stack?new Map<string,Slot>():reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
   if(reading.scope==='focus'&&reading.subjectRenderId&&adapter.authoredEdgeStyles){
     const groups=focusedRoleGroups(adapter.semanticGeometry?.edges??projection.edges,reading.subjectRenderId,adapter.authoredEdgeStyles);
-    placeRoleGroups(slots,reading.subjectRenderId,groups);
+    const peers=groups.size>1&&reading.targetRenderIds.size<=1&&!projection.nodes.some(node=>node.topic)
+      ?[...slots.keys()].filter(id=>id!==reading.subjectRenderId&&!reading.targetRenderIds.has(id)):undefined;
+    placeRoleGroups(slots,reading.subjectRenderId,groups,peers);
   }
   const scale=2*READING_DISTANCE*Math.tan(fov*Math.PI/360);
   const positions=stack?.positions??new Map<string,Vec3>();

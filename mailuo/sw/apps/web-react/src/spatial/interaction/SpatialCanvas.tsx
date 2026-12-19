@@ -142,7 +142,7 @@ class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;child
   render():ReactNode{return this.state.failed?null:this.props.children;}
 }
 
-interface SceneBridgeProps extends Pick<SpatialCanvasProps,'dormant'|'preparingFirstRecord'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
+interface SceneBridgeProps extends Pick<SpatialCanvasProps,'viewScopeId'|'dormant'|'preparingFirstRecord'|'selectedRelationId'|'selectedRelationRenderId'|'level'|'semanticZoom'> {
   captureIllustration?:(()=>void)|undefined;
   illustrationAdapter?:SpatialAdapterResult|undefined;
   // DOM overlays read these inputs when the next frame is published.
@@ -197,7 +197,7 @@ function SceneBridge(props:SceneBridgeProps){
     props.runtime.overlays.render(performance.now(),continuous);
     props.captureIllustration?.();
   },-800);
-  return <GraphScene dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
+  return <GraphScene viewScopeId={props.viewScopeId} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
     runtime={props.runtime}
     projection={props.adapter.projection}
     adapter={props.illustrationAdapter??props.adapter}
@@ -985,6 +985,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
   },[adapter]);
 
+  // The host may commit a new view before its WebGL frame. Do not accept
+  // gestures or title clicks against the previous view in that interval.
+  useLayoutEffect(()=>{
+    const host=containerRef.current;
+    if(host&&adapter.authoredLayers&&!props.dormant)host.inert=runtime.frameSerialFor(adapter.projection)===null;
+  },[props.viewScopeId,props.dormant]);
+
   useEffect(()=>{
     const rigInstance=rigRef.current;
     // A hidden renderer can prepare the GPU, but its empty projection
@@ -1255,6 +1262,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const currentAdapter=adapterRef.current;
     const instance=runtimeRef.current;
     if(!rigInstance||!currentAdapter||propsRef.current.dormant||!instance.ownsFrame(scene,currentAdapter))return false;
+    if(containerRef.current?.inert)containerRef.current.inert=false;
     publishCanvasFrame(propsRef.current.handleRef);
     frameCountRef.current++;
     meterRef.current?.mark(dtSeconds*1000);
@@ -1819,7 +1827,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
-        {rig&&<CommittedScene illustrationAdapter={illustrationAdapter} captureIllustration={capture?.paint} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
+        {rig&&<CommittedScene viewScopeId={props.viewScopeId} illustrationAdapter={illustrationAdapter} captureIllustration={capture?.paint} dormant={props.dormant} preparingFirstRecord={props.preparingFirstRecord}
           selectedRelationId={capture?undefined:props.selectedRelationId}
           selectedRelationRenderId={capture?undefined:props.selectedRelationRenderId}
           roleSelectionEnabled={!!roleSelection}

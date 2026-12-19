@@ -2,6 +2,9 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {composeAuthoredCanvasFrame,composePreparedAuthoredSpatial,prepareAuthoredSpatial,selectAuthoredSpatial,
   type AuthoredSpatialResult,type PreparedAuthoredSpatial,type ReusableAuthoredLayout} from '../../../packages/spatial-engine/src/index.js';
+import {layoutWithoutSolver,type Position} from '../../../packages/layout-engine/src/index.js';
+import {allDisplaysPositioned} from '../../../packages/spatial-engine/src/authored-layout-task.js';
+import {explicitAuthoredLayerLayoutMode} from '../../../packages/view-engine/src/authored-layer-layout.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
@@ -94,11 +97,37 @@ export function useAuthoredCanvas(
 
 type VersionedLayout={scope:string;value:ReusableAuthoredLayout};
 
+// In a focused neighbourhood the reader assigns every marker, junction
+// and route its own slot. Only peer order comes from authored coordinates.
+// Leave unplaced peers in display order after them. A topic tree needs
+// its real branch geometry, as do all previews without a concrete subject.
+function focusOrder(plan:CanvasPlan['plan']){
+  const {config,view}=plan.base;
+  if(config.nodeDisplays.some(n=>n.mailuoParentDisplayId)||allDisplaysPositioned(config))return;
+  const automatic=new Set(config.layers.filter(l=>explicitAuthoredLayerLayoutMode(l)==='auto').map(l=>l.id));
+  const nodePositions=new Map<string,Position>();
+  for(const n of config.nodeDisplays)if(n.position&&!automatic.has(n.layerId))nodePositions.set(n.id,n.position);
+  const positions=new Map<string,Position>();
+  for(const n of plan.registry.projection.nodes)if(n.kind==='record'){
+    const point=nodePositions.get(n.nodeDisplayId);
+    if(point)positions.set(n.renderId,point);
+  }
+  const ordered=[...config.nodeDisplays].sort((left,right)=>{
+    const a=nodePositions.get(left.id),b=nodePositions.get(right.id);
+    return a&&b?a.x-b.x||b.y-a.y:a?-1:b?1:0;
+  });
+  const layout=layoutWithoutSolver(view.id,{
+    layers:config.layers.map(layer=>({...layer,mailuoLayoutMode:'manual' as const})),
+    nodeDisplays:ordered.map((node,x)=>({...node,position:{x,y:0}})),
+  },plan.registry.projection);
+  return layout&&{layout,positions,nodePositions};
+}
+
 /** Reuse geometry by layout key. A shared style resolver also requires
  * the same graph, display identities and style inputs in this view. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
   data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,
-  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>){
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,focused=false){
   const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<VersionedLayout>();
   const channel=useRef<CanvasLayoutChannel|undefined>(undefined);
@@ -140,7 +169,11 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     }catch(error){return {error:String(error)};}
   },[plan,cached]);
   const placed=cached??immediate?.layout;
-  const hit=!!placed;
+  // Reading order never enters the committed layout cache or the editor's
+  // position maps. Returning from a full view must reproduce the same order.
+  const order=useMemo(()=>focused&&plan&&!immediate?.error?focusOrder(plan):undefined,[focused,plan,immediate]);
+  const displayLayout=order?.layout??placed;
+  const hit=!!displayLayout;
   // Never publish speculative inputs or a stale async result to a new render.
   useLayoutEffect(()=>{
     if(preview.current?.token!==request?.token)preview.current=undefined;
@@ -180,19 +213,20 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     return ()=>{active=false;owner?.cancelWaiting();};
   },[scope,request,hit,previous,immediate]);
   const unselectedScene=useMemo(()=>{
-    if(!plan||!placed)return;
-    const prepared={...plan.base,layout:placed};
+    if(!plan||!displayLayout)return;
+    const prepared={...plan.base,layout:displayLayout};
     const config=prepared.config;
     const isV3=readExchange(workspace?.exchangeState)?.formatVersion==='0.5.3';
-    return composeAuthoredCanvasFrame(prepared,{revealedNodeDisplayIds,
+    const frame=composeAuthoredCanvasFrame(prepared,{revealedNodeDisplayIds,
       ...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
-  },[workspace,plan,placed,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
+    return order?{...frame,positions:order.positions,nodePositions:order.nodePositions}:frame;
+  },[workspace,plan,displayLayout,order,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds]);
   const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
     [unselectedScene,selectedId]);
   const error=request?.error??immediate?.error??(failure&&failure.token===request?.token?failure.message:undefined);
-  return {scene,error,registry:plan?.registry,refreshing:!scene&&!error&&!!previous,prepareAutomatic};
+  return {scene,error,registry:plan?.registry,readingOrderOnly:!!order,refreshing:!scene&&!error&&!!previous,prepareAutomatic};
 }
