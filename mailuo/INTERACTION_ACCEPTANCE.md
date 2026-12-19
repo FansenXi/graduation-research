@@ -1,5 +1,21 @@
 # 脉络交互复验
 
+## 2026-12-19 · 从首页开始的创作与阅读
+
+在 sw 构建后设置 MAILUO_EDGE 指向浏览器可执行文件。以 `node tests/browser/journeys/run.mjs sourcepriority <输出目录> 1440` 运行单个场景。替换场景名及宽度即可复验。独立脚本位于 tests/browser，输出证据的脚本使用 MAILUO_BROWSER_EVIDENCE 或位置参数。
+
+| 场景 | 操作与独立预期 |
+| --- | --- |
+| sourcepriority、recordquote、quoteplaces | 从小事件打开彗星预言并摘引。关联来源无正文时不显示抄稿信。主动另选后拖选、登记、下载，解码核对目标、来源和原文。复查同一位置的记录和关系引文互不替代 |
+| project-home-recovery、resumetopic | 保存后重选原文件，直接打开两份并核对原文件校验值。分别在同一文件的两份会话写不同章节，回到第一份补写，再只读查看第二份，最后仍优先第一份 |
+| homehistory、snapshots、writeback、sessionupdates、projectnaming、pinrestore | 展开历史，查阅快照，核对独立恢复稿与导入副本。外部写回冲突后保留磁盘文件和原会话。另一窗口改名或编辑后核对续稿及已展开的历史 |
+| sharedmarks、sharedmarksmove、readingdensity | 两种窗口各检查五处共用节点及四次拖动。每次拖动检查 14 组关系编号、两端对应和 33 个标题。另查密集画布及 PNG 导出 |
+| semanticchoice、roles | 从三条关系进入，初始类型为空且不可保存。手动选择类型和方向，核对角色、来源、撤销和取消 |
+| layer-relation-reuse-v3 | 本层唯一显示直接绑定。多处、缺失及明确暂不显示分别核对。下载或读取服务端结果核对多语义角色和原有记录、关系 |
+| body-empty-journey、body-compare-journey、body-compare-materials、second-reader | 空记录打开详情。比较两条有正文的记录，展开各自引文，返回原记录。宽窄窗口核对内容 |
+| comparewrite | 选择回忆信，提炼子主题，主动与项目练习资料对照。保留原页，分别用鼠标和键盘收取选文，核对提炼、撤销、重做及重开 |
+| home-catalog-refresh、project-sessions-home | 两窗口模拟通知密集到达、响应乱序和创建失败。另用真实服务检查同名、时间碰撞、快照关系及全部 13 个会话入口 |
+
 ## 2026-12-19 · 两版合并后复验
 
 同一台 Windows 机器用 Edge 打开同一批文件，保留左右侧栏与默认取景。云端列为 `0aef0010`，本地列为 `294d21c1`，合并列为 `4bdc7f9f`。本表使用[重建样本](RESEARCH_SOURCES.md)，与 12 月 17 日原稿的统计分开。
