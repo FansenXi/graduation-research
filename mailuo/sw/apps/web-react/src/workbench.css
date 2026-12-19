@@ -911,6 +911,7 @@
   .workbench .bar-tools { max-width:100%; margin-left:auto; }
   .workbench .bar-tools button { height:26px; padding:0 5px; font-size:10px; }
   .workbench .bar-tools .view-picker { display:none; }
+  .workbench[data-file-reader] .bar-tools .view-picker { display:inline-flex; }
   .workbench .dock-title { height:32px; }
   .workbench .floating-search { padding:4px; gap:4px; }
   .workbench .properties-head { padding:4px 6px; }
@@ -996,4 +997,17 @@
   .workbench .bar-tools {max-width:44%}
   .workbench .bar-tools button,.workbench .global-actions button {padding-inline:4px}
   .workbench .bar-tools .view-picker select {max-width:100px}
+}
+
+/* Reading views are alternative paths through the project, so keep their names
+   visible and retain access to the toolbar when space is limited. */
+.workbench[data-file-reader] .bar-tools { max-width:calc(100% - 60px); }
+.workbench[data-file-reader] .bar-tools .view-picker { color:var(--ml-text); }
+.workbench[data-file-reader] .bar-tools .view-picker select { max-width:clamp(135px,18vw,230px); }
+@media (max-width:820px) {
+  .workbench[data-file-reader] .bar-tools { scrollbar-width:thin; }
+  .workbench[data-file-reader] .bar-tools::-webkit-scrollbar { display:block; height:3px; }
+}
+@media (max-width:560px) {
+  .workbench[data-file-reader] .bar-tools .view-picker select { max-width:120px; }
 }

@@ -1310,6 +1310,8 @@ function App(){
     authoredConfig?.nodeDisplays.filter(node=>node.layerId===authoringLayer.id))==='auto';
   const [manageViews,setManageViews]=useState(false);
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
+  const selectedViewId=queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='view'?queuedRestoreChoice.id:ws?.view.id;
+  const selectedViewIndex=availableViews.findIndex(view=>view.id===selectedViewId);
   const readerViews=useMemo(()=>previewReading&&wsSnapshot?readingViews(availableViews,wsSnapshot,selected):[],
     [!!previewReading,availableViews,wsSnapshot,selected]);
   const viewScopeId=ws?workspaceViewScope(workspaceCacheKey,projectSessionId,ws):undefined;
@@ -5224,8 +5226,9 @@ function App(){
         onClick={()=>exportCanvas('content')}>导出图片</button>}
       {cutMark&&layerWorkspaceMode==='edit'&&<><GuardedButton blockedBy={branchActivity} type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</GuardedButton>
         <GuardedButton blockedBy={branchActivity} type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</GuardedButton></>}
-      {availableViews.length>1&&<label className="view-picker">视图
-        <select aria-label="当前视图" value={queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='view'?queuedRestoreChoice.id:ws?.view.id} disabled={projectReadOnly&&!previewReading||projectPreparing||!!canvasCreateDraft||layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>{setProjectPanelOpen(false);changeWorkspaceView(event.target.value);}}>
+      {availableViews.length>1&&<label className="view-picker">{previewReading?'切换读法':'视图'}
+        <select aria-label="当前视图" title={selectedViewIndex<0?undefined:viewTitle(availableViews[selectedViewIndex]!,selectedViewIndex)}
+          value={selectedViewId} disabled={projectReadOnly&&!previewReading||projectPreparing||!!canvasCreateDraft||layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>{setProjectPanelOpen(false);changeWorkspaceView(event.target.value);}}>
           {availableViews.map((view,index)=>{
             const editOnly=previewReading&&!readerViews.some(item=>item.id===view.id);
             const label=viewTitle(view,index);
@@ -5841,7 +5844,7 @@ function App(){
             navigation={<>
               {previewTools&&<ReadingLocations key={selectedNodeRenderId} locations={otherLocations(readerViews,ws.view.id)}
                 onTravel={item=>readInView(item.viewId,item.node.id)}/>}
-              {canTravelLayer()&&routeOptions.length>0&&<ReadingDestinations options={routeOptions} onTravel={followLayerRoute}
+              {canTravelLayer()&&routeOptions.length>0&&<ReadingDestinations options={routeOptions} onTravel={followLayerRoute} currentRecordId={selectedRecord.id}
                 source={previewReading&&selectedNodeDisplay?{view:ws.view,snapshot,displayId:selectedNodeDisplay.nodeDisplayId,
                   labelField:ws.presentation.fieldRoles.label}:undefined}
               active={inspection.active} onHighlight={inspection.highlight} onInspect={inspectRoute}/>}

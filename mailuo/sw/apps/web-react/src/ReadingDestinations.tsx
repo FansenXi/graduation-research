@@ -4,8 +4,9 @@ import type {AuthoredReadingRoute} from '../../../packages/view-engine/src/autho
 
 type Destination=AuthoredReadingRoute & {id:string;renderId:string;label:string;prefix:string};
 
-export function ReadingDestinations({options,onTravel,active,onHighlight,onInspect,source}:{
+export function ReadingDestinations({options,onTravel,active,onHighlight,onInspect,source,currentRecordId}:{
   source?:ReadingRouteSource;
+  currentRecordId?:string;
   active?:string;
   onHighlight?:(renderId?:string)=>void;
   onInspect?:(renderId:string,trigger:HTMLElement)=>void;
@@ -26,22 +27,29 @@ export function ReadingDestinations({options,onTravel,active,onHighlight,onInspe
     }
   }
   return <div className="record-destinations" role="group" aria-label="层间导航">
-    {[...layers].map(([layerId,items])=><div key={layerId} className="record-destinations__layer"
+    {[...layers].map(([layerId,items])=>{
+      const singleSame=items.length===1&&items[0].node.entityId===currentRecordId;
+      return <div key={layerId} className="record-destinations__layer"
       role="group" aria-label={items[0].layer.name}>
-      <div className="record-destinations__label" aria-hidden="true">
+      {!singleSame&&<div className="record-destinations__label" aria-hidden="true">
         {items[0].layer.name}
-      </div>
+      </div>}
       {items.map(item=>{
         const {id,node,label,prefix,renderId,direction}=item;
         const caption=source&&captions?.(source.displayId,item);
         // Disambiguation appends a suffix to label. Keep it and the full accessible name.
         const name=label.slice(prefix.length);
+        const same=node.entityId===currentRecordId;
+        const description=same?['同一主题的另一层',caption].filter(Boolean).join(' · '):caption;
         return <div key={id} className="record-destination"
           onPointerEnter={()=>onHighlight?.(renderId)} onPointerLeave={()=>onHighlight?.()}
           onFocus={()=>onHighlight?.(renderId)} onBlur={()=>onHighlight?.()}>
           <button type="button" aria-label={`前往 ${items[0].layer.name} · ${name}`} data-highlighted={active===renderId}
-            aria-description={caption} onClick={()=>onTravel(node,direction)}>
-            {caption?<span>{name}<small className="record-destination__relation">{caption}</small></span>:name}
+            aria-description={description} onClick={()=>onTravel(node,direction)}>
+            {description?<span>
+              {singleSame?<strong className="record-destination__target">{item.layer.name}</strong>:name}
+              <small className="record-destination__relation">{description}</small>
+            </span>:name}
           </button>
           {onInspect&&<button type="button" className="inspect-route" aria-label="查看关联"
             aria-description={name} title={`查看与「${name}」的关联`} onClick={e=>onInspect(renderId,e.currentTarget)}>
@@ -51,6 +59,6 @@ export function ReadingDestinations({options,onTravel,active,onHighlight,onInspe
           </button>}
         </div>;
       })}
-    </div>)}
+    </div>})}
   </div>;
 }
