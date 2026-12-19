@@ -12,7 +12,7 @@ const btn=(page,name)=>page.getByRole('button',{name,exact:true});
   const other=await context.newPage();other.setDefaultTimeout(25000);await other.goto(p.url());await btn(other,'来源').click();await other.getByLabel('来源标题',{exact:true}).fill('并发来源');await other.getByLabel('正文',{exact:true}).fill('并发原文。');await btn(other,'创建来源').click();await other.locator('.source-entry').filter({hasText:'并发来源'}).waitFor();
   await p.waitForTimeout(1200);await btn(p,'创建来源').click();await p.waitForTimeout(1200);
   const title=await p.getByLabel('来源标题',{exact:true}).inputValue(),text=await p.getByLabel('正文',{exact:true}).inputValue();
-  fs.writeFileSync(path.join(dir,'conflict.txt'),await p.locator('body').innerText());await p.screenshot({path:path.join(dir,'conflict.png')});
+  const conflict=await p.locator('body').innerText();assert.match(conflict,/项目版本已变化/);fs.writeFileSync(path.join(dir,'conflict.txt'),conflict);await p.screenshot({path:path.join(dir,'conflict.png')});
   assert.equal(title,'待冲突草稿');assert.equal(text,'保留的原文。');assert.equal(await p.locator('.source-entry').filter({hasText:'待冲突草稿'}).count(),0);await other.close();
   // A project carrying an unverified named snapshot opens read-only.
   const raw=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));

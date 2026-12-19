@@ -588,7 +588,7 @@ export function LabelLayer(props:LabelLayerProps){
         // A complete title with keys below has a different height from the
         // normal candidates. Retain that exact box before searching anew.
         let topicPlacement:ReturnType<typeof placeEditingTopicTitle>;
-        if(!blocked&&strip&&pinned===previousTopic&&previousTopic?.keyStrip?.placement==='below'&&
+        if(!blocked&&strip&&pinned&&pinned===previousTopic&&previousTopic?.keyStrip?.placement==='below'&&
           previousTopic.keyStrip.width===strip.width&&previousTopic.keyStrip.height===strip.height){
           const size=belowSizes().find(s=>s.width===pinned.width&&s.height===pinned.height);
           const retained=size&&placeEditingTopicTitle(near,space,size,[size]);
@@ -597,9 +597,12 @@ export function LabelLayer(props:LabelLayerProps){
           }
         }
         topicPlacement??=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
+        // Keep a truncated title under the pointer until hover ends.
+        const keepHoveredAbbreviation=candidate.hovered&&!candidate.selected&&pinned===lastHover&&
+          !!lastHover?.titleTruncated&&!!topicPlacement?.truncated;
         // Even a single key can make a short title too wide. Put it below
         // the complete title when that reserved block fits.
-        if(!blocked&&strip&&sizes&&(!topicPlacement||topicPlacement.truncated)&&!candidate.detail){
+        if(!blocked&&strip&&sizes&&(!topicPlacement||topicPlacement.truncated)&&!candidate.detail&&!keepHoveredAbbreviation){
           const below=belowSizes();
           if(below.length){
             const alternate=placeEditingTopicTitle({...near,active:false,searchRows:true},space,below[0],below);
