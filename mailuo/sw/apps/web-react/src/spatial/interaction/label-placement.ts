@@ -61,6 +61,8 @@ interface LabelPlacement {
   pinned?:LabelRect;
   /** Allow a topic to slide along its marker before abbreviating it. */
   flexible?:boolean;
+  /** The same clearance applies to proposed, reserved and pinned boxes. */
+  inset?:number;
   /** Keep a displaced editing title connected without crossing another marker. */
   avoidLeaderBodies?:boolean;
   /** Bound relocation work after an existing title budget has been reserved. */
@@ -295,7 +297,7 @@ export function placeParticipantRole(label:Pick<LabelPlacement,'anchorX'|'anchor
 
 function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):LabelRect|undefined{
   const {anchorX:x,anchorY:y,width:w,height:h,preferred='above',gap}=label;
-  const edge=label.avoidLeaderBodies?4:margin;
+  const edge=label.inset??margin;
   const limitX=space.width-edge-w,limitY=space.height-edge-h;
   if(limitX<edge||limitY<edge)return;
   let overLine:LabelRect|undefined,overBody:LabelRect|undefined,overRoute:LabelRect|undefined;

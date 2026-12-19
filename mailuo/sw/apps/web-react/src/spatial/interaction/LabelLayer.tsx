@@ -84,6 +84,7 @@ const TITLE_PADDING_Y=2;
 const OVERLAP_PADDING=3;
 const MIN_INTERVAL_MS=16;
 const MAX_INTERVAL_MS=33;
+const EDIT_TITLE_INSET=4;
 
 const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
 const finite=(value:number,fallback:number)=>Number.isFinite(value)?value:fallback;
@@ -343,10 +344,7 @@ export function LabelLayer(props:LabelLayerProps){
         // Reserve the future highlight on every available destination. Adding
         // it on hover would displace neighbouring titles under the next click.
         const destination=reading?.targetRenderIds.has(node.renderId)||reading?.localRenderIds?.has(node.renderId);
-        const editingPeer=authored&&!current.readingContext&&!stacked&&node.topic&&node.layerId===currentLayerId&&
-          node.renderId!==current.selectedNodeRenderId&&node.renderId!==hoveredRenderId;
-        const radius=Math.max(editingPeer?Math.max(visualTokens.size.previousRingPx,
-          visualTokens.size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1)):radiusFor(node),destination?visualTokens.size.previousRingPx:0);
+        const radius=Math.max(radiusFor(node),destination?visualTokens.size.previousRingPx:0);
         bodies.add({x:point.x-radius,y:point.y-radius,width:2*radius,height:2*radius});
       }
       runtime.viewportRecordCount=current.adapter?.authoredLayers&&perspective?viewportRecords:undefined;
@@ -585,7 +583,7 @@ export function LabelLayer(props:LabelLayerProps){
             budget&&!budget.rect.truncated&&budget.label===candidate.record.label&&budget.entityId===candidate.node.entityId&&
             budget.layerId===candidate.node.layerId&&Math.abs(budget.anchorX-candidate.anchorX)<.5&&
             Math.abs(budget.anchorY-candidate.anchorY)<.5?budget.rect.rect:undefined;
-          const near={pinned,stacked,searchRows:true,anchorX:candidate.anchorX,anchorY:candidate.anchorY,
+          const near={pinned,stacked,inset:EDIT_TITLE_INSET,searchRows:true,anchorX:candidate.anchorX,anchorY:candidate.anchorY,
             width:candidate.width,height:candidate.height,preferred:candidate.outward??candidate.node.labelPlacement,
             important:true,active:active||!!overview,gap:markerLabelGap(candidate.radius)};
           let placed=reserveEditingTopicTitle(near,baseSpace,sizes);
@@ -630,7 +628,7 @@ export function LabelLayer(props:LabelLayerProps){
         const blocked=sparse||markers.collides(anchor)||budgetMode&&!reservation;
         let strip=current.pairs?.nodes.get(candidate.key);
         const sizes=candidate.topicSizes;
-        const near={...placement,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
+        const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
         const belowSizes=()=>{
           if(!strip||!sizes||candidate.detail)return [];
           const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
