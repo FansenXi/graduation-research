@@ -8,3 +8,5 @@
 .canvas-rename-dialog button{padding:5px 10px;color:var(--ml-text);background:var(--ml-panel-raised);border:1px solid var(--ml-line-strong);border-radius:var(--ml-radius);font:inherit;cursor:pointer}
 .canvas-rename-dialog button[type="submit"]{color:var(--ml-bg);background:var(--ml-accent);border-color:var(--ml-accent)}
 .canvas-rename-dialog :focus-visible{outline:1px solid var(--ml-accent);outline-offset:2px}
+.canvas-rename-dialog [data-topic-queue]{display:block;margin:0}
+.canvas-rename-dialog [data-topic-queue] label{margin-top:8px}

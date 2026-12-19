@@ -116,6 +116,7 @@ import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
 import {canvasEditShortcut} from './canvas-edit-shortcuts';
 import {DisplayRemovalSummary} from './DisplayRemovalSummary';
 import {CanvasRenameDialog} from './CanvasRenameDialog';
+import type {TopicDraftSnapshot} from './topic-draft-queue';
 import {ProjectShelf} from './ProjectShelf';
 import {useDismissiblePopup} from './use-dismissible-popup';
 
@@ -5099,8 +5100,10 @@ function App(){
           if(op.type==='branch.transfer')setNotice('已粘贴跨项目副本','confirmation');
           else if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
+          return node;
         }
       }
+      return undefined;
     },
   });
   const canEditCanvasSelection=!!ws&&!!authoredConfig&&mode==='explore'&&layerWorkspaceMode==='edit'&&!projectReadOnly&&!projectPreparing&&
@@ -5141,7 +5144,7 @@ function App(){
     await commitUnifiedHistory(current,{kind:'edit',groupId:intent.groupId,operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.publishFieldInput(intent,valid));
     setNotice('已重命名节点，可撤销。');
   }
-  function focusTopicCanvas(next?:{name:string;submit:boolean}){
+  function focusTopicCanvas(next?:TopicDraftSnapshot){
     if(next){
       const draft=canvasRename,current=latestWorkspace.current;
       if(!draft||!current||!viewScopeId||current.view.id!==draft.viewId||
@@ -5149,7 +5152,7 @@ function App(){
         !sameValue(canvasSelectionRef.current,draft.selection))return false;
       const config=current.view[AUTHORED_DISPLAY_KEY] as AuthoredDisplayConfig|undefined;
       const target=config?.nodeDisplays.find(item=>item.id===draft.selection[0]?.nodeDisplayId&&item.entityId===draft.recordId);
-      return !!target&&topicTools.handoff(target,revisionClock.current,viewScopeId,next.name,next.submit);
+      return !!target&&topicTools.handoff(target,revisionClock.current,viewScopeId,next);
     }
     const canvas=topicCanvas.current?.querySelector('canvas');
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
