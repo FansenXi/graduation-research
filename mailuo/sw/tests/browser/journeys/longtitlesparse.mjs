@@ -56,4 +56,15 @@ export async function run({page,step,button,width}){
     assert.deepEqual(await camera(),cameraBefore);
     assert.deepEqual(await titles(page),baseline);
   });
+  await step('让浏览器确认速度较慢的双击，仍然居中到目标主题',async()=>{
+    const id=baseline.find(item=>item.title===leaves[0]).id;
+    const marker=()=>page.evaluate(key=>window.__spatialDebug.diagnose().nodes.find(node=>node.renderId===key).screen,id);
+    const point=await marker(),box=await canvas.boundingBox();
+    await page.mouse.dblclick(box.x+point.x,box.y+point.y,{delay:185});
+    await heading(leaves[0]).waitFor();
+    await page.waitForFunction(before=>window.__spatialDebug.snapshot().camera.target.some((v,i)=>Math.abs(v-before[i])>.01),cameraBefore);
+    await settle(page);
+    const after=await marker();
+    assert.ok(Math.hypot(after.x-box.width/2,after.y-box.height/2)<3,JSON.stringify({after,box}));
+  });
 }

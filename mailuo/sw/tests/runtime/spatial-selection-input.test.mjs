@@ -122,3 +122,22 @@ test('a drag uses the release coordinates if the browser coalesced the last move
   host.fire('pointerdown',event(45));win.fire('pointerup',event(62));
   assert.deepEqual(calls,[40,45,true,62,true]);handle.dispose();
 });
+
+test('the platform may confirm a slower mouse double click, without converting ordinary clicks or Ctrl selections',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];
+  globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>{},pan:()=>{},orbit:()=>{},interrupt:()=>{},
+    tap:()=>calls.push('select'),doubleTap:()=>calls.push('center')}});
+  function click(timeStamp,detail,options={}){
+    const mouse={target:host,pointerType:'mouse',pointerId:1,button:0,clientX:40,clientY:20,ctrlKey:false,metaKey:false,shiftKey:false,timeStamp,...options};
+    host.fire('pointerdown',{...mouse,detail:0});host.fire('mousedown',{...mouse,detail});
+    win.fire('pointerup',{...mouse,timeStamp:timeStamp+35,detail:0});
+  }
+  click(100,1);click(525,2);
+  click(1000,1);click(1450,1);
+  click(1900,2,{ctrlKey:true});click(2300,2);
+  click(2725,2,{clientX:100}); // too far to represent the same gesture
+  win.fire('blur',{});click(3150,2,{clientX:100});
+  assert.deepEqual(calls,['select','center','select','select','select','select','select','select']);
+  handle.dispose();
+});

@@ -87,7 +87,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   let primaryPointer:number|null=null;
   let startX=0,startY=0,lastX=0,lastY=0,startedAt=0;
   let movedDistance=0;
-  let lastTapAt=0,lastTapX=0,lastTapY=0;
+  let lastTapAt=0,lastTapX=0,lastTapY=0,nativeSecondPress=false;
   let suppressClicksUntil=0;
   let pinchDistance=0,pinchMidX=0,pinchMidY=0;
   let dragCandidate=false,dragActive=false,dragAttempted=false;
@@ -150,12 +150,21 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
 
   // ------------------------------------------------------------------ pointer
 
+  // The OS may accept a slower double click than the touch fallback.
+  // PointerEvent.detail is zero. The corresponding mousedown carries the
+  // click count before pointerup decides whether this was a tap or a drag.
+  function onMouseDown(event:MouseEvent):void{
+    if(guard(event)||primaryPointer===null||event.button!==0)return;
+    nativeSecondPress=event.detail===2;
+  }
+
   function onPointerDown(event:PointerEvent):void{
     if(guard(event))return;
     if(event.pointerType==='mouse'&&event.button!==0&&event.button!==1&&event.button!==2)return;
     const record:PointerRecord={x:event.clientX,y:event.clientY,pointerType:event.pointerType};
     pointers.set(event.pointerId,record);
     if(pointers.size===1){
+      nativeSecondPress=false;
       primaryPointer=event.pointerId;
       startX=lastX=event.clientX;
       startY=lastY=event.clientY;
@@ -277,7 +286,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       return;
     }
     const additive=event.ctrlKey||event.metaKey;
-    const isDouble=!additive&&lastTapAt>0&&tapTime-lastTapAt<=DOUBLE_TAP_MS
+    const isDouble=!additive&&lastTapAt>0&&(tapTime-lastTapAt<=DOUBLE_TAP_MS||event.pointerType==='mouse'&&nativeSecondPress)
       &&Math.hypot(event.clientX-lastTapX,event.clientY-lastTapY)<=DOUBLE_TAP_DISTANCE;
     if(isDouble){
       lastTapAt=0;
@@ -329,6 +338,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   dom.style.userSelect='none';
   dom.addEventListener('wheel',onWheel,{passive:false});
   dom.addEventListener('pointerdown',onPointerDown);
+  dom.addEventListener('mousedown',onMouseDown);
   dom.addEventListener('click',onNativeClick,true);
   dom.addEventListener('dblclick',onNativeDoubleClick,true);
   dom.addEventListener('contextmenu',onContextMenu);
@@ -346,6 +356,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       resetInteraction();
       dom.removeEventListener('wheel',onWheel);
       dom.removeEventListener('pointerdown',onPointerDown);
+      dom.removeEventListener('mousedown',onMouseDown);
       dom.removeEventListener('click',onNativeClick,true);
       dom.removeEventListener('dblclick',onNativeDoubleClick,true);
       dom.removeEventListener('contextmenu',onContextMenu);
