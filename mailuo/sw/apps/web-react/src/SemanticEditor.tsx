@@ -18,6 +18,7 @@ export type SemanticDraft={
   pair?:[string,string];
   replacePlaceholder?:boolean;
   changeType?:boolean;
+  rename?:boolean;
 };
 
 export function RelationChoiceDialog({title,children}:{title:string;children:ReactNode}){
@@ -34,7 +35,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   onSave:(value:RelationSemantic,publish?:RelationTypeDefinition)=>Promise<void>;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const node=dialog.current!;node.showModal();node.querySelector<HTMLInputElement>('[data-semantic-title]')?.focus();return ()=>node.close();},[]);
+  useEffect(()=>{const node=dialog.current!;node.showModal();const input=node.querySelector<HTMLInputElement>(draft.rename?'[data-semantic-rename]':'[data-semantic-title]');input?.focus();if(draft.rename)input?.select();return ()=>node.close();},[]);
   const {relation,item,seed,remove}=draft;
   const pair=draft.pair??directPair(relation)!;
   const [newId]=useState(()=>'relation.'+crypto.randomUUID());
@@ -61,6 +62,8 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const [replacement,setReplacement]=useState('');
   const [replacementName,setReplacementName]=useState('');
   const fromType=item?types.find(candidate=>candidate.id===item.relationTypeId):undefined;
+  const [semanticName,setSemanticName]=useState(fromType?.label||fromType?.id||'');
+  const nameChanged=!!fromType&&semanticName.trim()!==(fromType.label||fromType.id).trim();
   const compatibleTypes=fromType?types.filter(candidate=>candidate.id!==fromType.id&&compatibleRelationTypes(fromType,candidate)):[];
   const replacementOptions=disambiguateOptions(compatibleTypes.map(candidate=>({id:candidate.id,label:candidate.label||candidate.id,
     context:Object.entries(candidate.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')})));
@@ -81,7 +84,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName)){setDiscard(true);return;}
+    if(!discard&&(typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
@@ -110,6 +113,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       (titleError?titleField:startField).current?.focus();
       return;
     }
+    if(reclassify&&nameChanged){setError('请取消更改类型以保存名称，或先恢复名称后重新选择类型。');return;}
     const release=activity.acquire();if(!release)return;
     try{
       if(remove&&item){await onSave(item);return;}
@@ -130,6 +134,15 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
           ...(!sourceEdited&&item.sourceIds?{sourceIds:item.sourceIds}:{})};
         value=reclassifySemantic(edited,fromType,target);
         await onSave(value,replacement===newId?target:undefined);
+      }else if(item&&fromType&&nameChanged){
+        const matches=types.filter(candidate=>(candidate.label?.trim()||candidate.id)===semanticName.trim());
+        const target=matches.length===1&&compatibleRelationTypes(fromType,matches[0]!)?matches[0]!:
+          deriveRelationType(types,fromType.id,newId,semanticName);
+        const sourceEdited=type.fields.some(field=>sourceReferenceKind(field)&&Object.hasOwn(inputs[typeId]??{},field.id));
+        const edited={...value,roles:Object.hasOwn(directions,typeId)?roles:item.roles,
+          ...(!sourceEdited&&item.sourceIds?{sourceIds:item.sourceIds}:{})};
+        value=reclassifySemantic(edited,fromType,target);
+        await onSave(value,target.id===newId?target:undefined);
       }else await onSave(value,publish&&!automatic?type:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
@@ -149,7 +162,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
         {item&&fromType&&<section className="semantic-type">
-          <div>{fromType.label||fromType.id}</div>
+          <label className="field">语义名称<input data-semantic-rename value={semanticName} disabled={reclassify} onChange={e=>{setSemanticName(e.target.value);setError('');}} /></label>
           <label><input type="checkbox" checked={reclassify} onChange={e=>{setReclassify(e.target.checked);setError('');}}/> 更改类型</label>
           {reclassify&&<>
             <label className="field">更改为<select value={replacement} onChange={e=>{setReplacement(e.target.value);setError('');}}>

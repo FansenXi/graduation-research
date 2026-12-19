@@ -73,3 +73,39 @@ test('ordinary editing keeps the original type',async t=>{
   const {value,publish}=await page.evaluate(()=>window.saved);assert.equal(value.relationTypeId,'old');assert.equal(value.fields.description,'只编辑说明');
   assert.deepEqual(value.sourceIds,['source:independent']);assert.equal(publish,undefined);
 });
+
+test('renaming a semantic publishes a compatible type and preserves identity and sources',async t=>{
+  const page=await mount(t);
+  await page.getByLabel('语义名称').fill('新的名称');
+  await page.getByRole('button',{name:'取消'}).click();
+  assert.equal(await page.getByText('放弃未保存的更改？').count(),1);
+  await page.getByRole('button',{name:'继续编辑'}).click();
+  await page.getByRole('button',{name:'保存语义'}).click();await page.waitForFunction(()=>window.saved);
+  const {value,publish}=await page.evaluate(()=>window.saved);
+  assert.equal(publish.label,'新的名称');assert.equal(value.relationTypeId,publish.id);assert.equal(value.id,'semantic:1');
+  assert.deepEqual(value.roles,{source:['b'],target:['a']});assert.deepEqual(value.sourceIds,['source:field','source:list','source:independent']);
+});
+
+test('renaming reuses a compatible same-name type and reports incompatible conflicts',async t=>{
+  const page=await mount(t);
+  await page.getByLabel('语义名称').fill('不兼容');
+  await page.getByRole('button',{name:'保存语义'}).click();
+  await page.getByRole('alert').filter({hasText:'已有同名关系类型'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.saved),undefined);
+  await page.getByLabel('语义名称').fill('兼容类型');
+  await page.getByRole('button',{name:'保存语义'}).click();await page.waitForFunction(()=>window.saved);
+  const {value,publish}=await page.evaluate(()=>window.saved);
+  assert.equal(value.relationTypeId,'new');assert.equal(value.schemaVersion,2);assert.equal(publish,undefined);
+});
+
+
+test('switching to type selection does not silently discard a changed name',async t=>{
+  const page=await mount(t);
+  await page.getByLabel('语义名称').fill('新名称');
+  await page.getByLabel('更改类型').check();await page.getByLabel('更改为').selectOption('new');
+  await page.getByRole('button',{name:'保存语义'}).click();
+  await page.getByRole('alert').filter({hasText:'请取消更改类型以保存名称'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.saved),undefined);
+  await page.getByLabel('更改类型').uncheck();
+  assert.equal(await page.getByLabel('语义名称').inputValue(),'新名称');
+});

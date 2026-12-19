@@ -4,15 +4,13 @@
 }
 .semantic-add { margin-block:10px; color:var(--ml-text-muted); }
 .semantic-list > header { margin-block:8px 4px; }
-.semantic-list > details { border-block-start:1px solid var(--ml-line-strong); }
-.semantic-list > details:last-of-type { border-block-end:1px solid var(--ml-line-strong); }
-.semantic-list > details > summary { padding:10px 4px; cursor:pointer; font-weight:600; color:var(--ml-text); }
-.semantic-list > details > summary:hover { background:var(--ml-panel-hover); }
+.semantic-item > details > summary { padding:10px 4px; cursor:pointer; font-weight:600; color:var(--ml-text); }
+.semantic-item > details > summary:hover { background:var(--ml-panel-hover); }
 .semantic-list summary::marker { color:var(--ml-accent); }
 .semantic-list summary small { display:block; margin:4px 0 0 15px; font-weight:400; color:var(--ml-text-muted); font-size:var(--ml-font); }
-.semantic-list > details[open] { background:var(--ml-panel-raised); }
-.semantic-list > details[open] > summary { color:var(--ml-accent); }
-.semantic-list > details .form.relation-details { padding:0 10px 10px; }
+.semantic-item > details[open] { background:var(--ml-panel-raised); }
+.semantic-item > details[open] > summary { color:var(--ml-accent); }
+.semantic-item > details .form.relation-details { padding:0 10px 10px; }
 .semantic-actions { padding:4px 10px 12px; justify-content:flex-start; }
 .semantic-dialog { box-sizing:border-box; width:min(440px,calc(100vw - 24px)); max-height:min(88dvh,calc(100dvh - 16px)); padding:16px; background:var(--ml-panel); color:var(--ml-text);
   border:1px solid var(--ml-line-strong); border-radius:8px; font-size:13px; }
@@ -38,11 +36,11 @@
 .semantic-dialog [role=alert] { color:var(--ml-danger); }
 .semantic-dialog footer { margin-top:14px; border-top:1px solid var(--ml-line); padding-top:12px; justify-content:flex-end; }
 .semantic-dialog footer button { min-height:32px; padding-inline:14px; }
-.semantic-list > details > summary { display:grid; grid-template-columns:12px minmax(0,1fr); align-items:center; gap:3px 6px; }
+.semantic-item > details > summary { display:grid; grid-template-columns:12px minmax(0,1fr); align-items:center; gap:3px 6px; }
 .semantic-list summary::before { content:'›'; justify-self:center; color:var(--ml-accent); font-size:16px; line-height:1; }
 .semantic-list details[open] > summary::before { transform:rotate(90deg); }
-.semantic-list > details > summary small { grid-column:2; margin:0; }
-.semantic-list > details[open] > summary small { display:none; }
+.semantic-item > details > summary small { grid-column:2; margin:0; }
+.semantic-item > details[open] > summary small { display:none; }
 .semantic-dialog .semantic-pair { margin:12px 0 8px; }
 .semantic-list .help { margin-bottom:8px; }
 .semantic-type, .semantic-candidate {
@@ -60,3 +58,9 @@
 
 .properties-head .semantic-header-action { min-height:27px; padding:2px 9px; font-size:12px; }
 .properties-head select.semantic-header-action { cursor:pointer; width:80px; color:var(--ml-text); }
+
+.semantic-item { position:relative; border-block-start:1px solid var(--ml-line-strong); }
+.semantic-item:last-of-type { border-block-end:1px solid var(--ml-line-strong); }
+.semantic-item > details { border:0; }
+.semantic-item > details > summary { padding-right:64px; }
+.semantic-rename { position:absolute; right:4px; top:7px; }

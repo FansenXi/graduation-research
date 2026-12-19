@@ -50,7 +50,7 @@
 .reading-connection__relation .citation-evidence { margin-top:10px; }
 .reading-connection__relation .semantic-list > h2 { display:none; }
 .reading-connection__relation .semantic-list > header { margin-top:0; }
-.reading-connection__relation .semantic-list > details .form.relation-details { padding:0 10px 10px; }
+.reading-connection__relation .semantic-list .semantic-item > details .form.relation-details { padding:0 10px 10px; }
 .reading-connection__relation .form > h2 { margin:0; font-size:14px; }
 .reading-connection__relation .form > h3 { margin:6px 0 0; font-size:12px; color:var(--ml-text-muted); }
 .reading-connection__relation .form > p { margin:0; white-space:pre-wrap; }

@@ -109,7 +109,8 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
   if(!items?.length)return <>
     <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>
     {add&&<div className="semantic-add">
-      {!placeholder&&type&&<button type="button" onClick={()=>edit!({relation,item:existingSemantics(relation)[0],changeType:true})}>更改类型</button>}
+      {!placeholder&&type&&<><button type="button" onClick={()=>edit!({relation,item:existingSemantics(relation)[0],rename:true})}>改名</button>
+        <button type="button" onClick={()=>edit!({relation,item:existingSemantics(relation)[0],changeType:true})}>更改类型</button></>}
       {add}
     </div>}
   </>;
@@ -142,7 +143,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
     {labels.map(({item,type,entity,title,roles,review})=>{
       const sources=new Set(item.sourceIds);
       for(const citation of citations)if(citation.semanticId===item.id)sources.add(citation.sourceId);
-      return <details key={item.id} open={items.length===1?true:undefined} onToggle={event=>{
+      return <div className="semantic-item" key={item.id}><details open={items.length===1?true:undefined} onToggle={event=>{
         const open=event.currentTarget.open;
         setExpanded(previous=>{
           if(previous.has(item.id)===open)return previous;
@@ -158,7 +159,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
           <button onClick={()=>edit!({relation,item})}>编辑语义</button>
           {items.length>1&&<button className="destructive-action" onClick={()=>edit!({relation,item,remove:true})}>移除语义</button>}
         </div>}
-      </details>;
+      </details>{writable&&<button type="button" className="semantic-rename" aria-label={`改名：${title}`} onClick={()=>edit!({relation,item,rename:true})}>改名</button>}</div>;
     })}
     {(shared.sourceIds.size>0||shared.locators.size>0)&&<section><h3>关系共用证据</h3>
       {[...shared.sourceIds].map(id=><p key={id}>{sourceName(id)}</p>)}
