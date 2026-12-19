@@ -1,6 +1,5 @@
-import {useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
-import {useDismissiblePopup} from './use-dismissible-popup';
+import {useRef} from 'react';
+import {WorkbenchMenu} from './WorkbenchMenu';
 import {useFloatingFrame} from './useFloatingFrame';
 import type {WritingWindow} from './useWritingWindows';
 import './workspace-panels.css';
@@ -31,28 +30,24 @@ export function WindowMenu({panels,windows,title,reveal,reset,pin}:{
   panels:Panel[];windows:WritingWindow[];title:(item:WritingWindow)=>string;
   reveal:(item:WritingWindow)=>void;reset:()=>void;
 }){
-  const [open,setOpen]=useState(false);
-  const anchor=useRef<HTMLButtonElement>(null);
-  const menu=useDismissiblePopup<HTMLDivElement>(open,()=>setOpen(false),anchor);
-  return <>
-    <button type="button" ref={anchor} className="window-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}>窗口</button>
-    {open&&createPortal(<div ref={menu} className="window-menu" role="group" aria-label="窗口布局">
-      {pin&&<button type="button" className="window-item" onClick={()=>{setOpen(false);pin.open();}}>
+  return <WorkbenchMenu name="窗口" label="窗口布局">{()=>
+    <div className="window-menu">
+      {pin&&<button type="button" className="window-item" onClick={pin.open}>
         <span>固定窗口 · {pin.label}</span></button>}
       {panels.map(panel=><div key={panel.side} role="group" aria-label={panel.name+'面板布局'}>
         <strong>{panel.name}</strong>
         {(['docked','floating','hidden'] as const).map(place=>
           <button type="button" key={place} aria-pressed={panel.place===place} disabled={place==='hidden'&&!panel.canHide}
-            onClick={()=>{panel.move(place);setOpen(false);}}>
+            onClick={()=>{panel.move(place);}}>
             {place==='docked'?panel.side==='left'?'停靠左侧':'停靠右侧':place==='floating'?'浮动':'关闭'}
           </button>)}
       </div>)}
       {windows.map(item=><button type="button" className="window-item" key={item.id}
-        onClick={()=>{reveal(item);setOpen(false);}}>
+        onClick={()=>{reveal(item);}}>
         <span>{item.dirty?'● ':''}{title(item)}</span>
         <small>{item.placement==='folded'?'已收起':item.placement==='docked'?'右侧':'浮窗'}</small>
       </button>)}
-      <button type="button" onClick={()=>{reset();setOpen(false);}}>恢复默认布局</button>
-    </div>,document.body)}
-  </>;
+      <button type="button" onClick={reset}>恢复默认布局</button>
+    </div>}
+  </WorkbenchMenu>;
 }

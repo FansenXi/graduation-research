@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {decodeProject} from '../../../packages/project-files/src/index.js';
 import type {ProjectService,ProjectCheckpointInfo,ProjectCheckpointPreview} from './project-service';
@@ -23,7 +24,8 @@ function downloadSnapshot(data:Uint8Array,name:string){
   window.setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
 
-export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitialCheckpointConsumed}:{
+export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitialCheckpointConsumed,triggerHost}:{
+  triggerHost:HTMLElement|null;
   disabled:boolean;service:ProjectService;initialCheckpoint?:string;onInitialCheckpointConsumed?:()=>void;
 }){
   const [open,setOpen]=useState(false);
@@ -98,10 +100,10 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
     });
   }
   return <div className="checkpoint-menu">
-    <button ref={anchor} type="button" disabled={disabled} aria-expanded={open&&!disabled} onClick={()=>{
+    {triggerHost&&createPortal(<button ref={anchor} type="button" disabled={disabled} aria-expanded={open&&!disabled} onClick={()=>{
       if(open){cancelPreview();setOpen(false);}
       else{setOpen(true);void run(refresh);}
-    }}>版本快照</button>
+    }}>版本快照</button>,triggerHost)}
     {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照" ref={popup}>
       <header className="popup-head"><strong>版本快照</strong><button type="button" className="popup-close" aria-label="关闭版本快照" onClick={()=>{cancelPreview();setOpen(false);}}>×</button></header>
       <label className="field">快照名称<input disabled={disabled||busy} value={name} onCompositionStart={()=>{nameComposing.current=true;}} onCompositionEnd={()=>{nameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,nameComposing.current)&&!disabled&&!busy&&name.trim()){event.preventDefault();event.stopPropagation();saveName();}}} onChange={event=>setName(event.target.value)}/></label>

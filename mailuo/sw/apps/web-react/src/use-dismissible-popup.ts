@@ -1,15 +1,12 @@
 import {useEffect,useRef,type RefObject} from 'react';
 
-/**
- * One lightweight popup at a time: opening a popup closes the previously open one, and a popup
- * closes on an outside pointer press or on Escape. Non-modal popups (project files, version
- * snapshots, shelf categories, relation finders) share this so they can never hang over the
- * workbench or stack on top of each other.
- */
+// The file panel, snapshot viewer and transient menus share one popup owner.
+// A command menu also relinquishes keyboard focus when its owner loses focus.
+// Panels with an active form or a native file-picker handoff keep their data.
 const closers=new Map<symbol,()=>void>();
 
 export function useDismissiblePopup<T extends HTMLElement>(open:boolean,onClose:()=>void,
-  anchor?:RefObject<HTMLElement|null>):RefObject<T|null>{
+  anchor?:RefObject<HTMLElement|null>,kind:'panel'|'menu'='panel'):RefObject<T|null>{
   const ref=useRef<T>(null);
   const id=useRef(Symbol('popup'));
   const closeRef=useRef(onClose);
@@ -18,30 +15,49 @@ export function useDismissiblePopup<T extends HTMLElement>(open:boolean,onClose:
     if(!open)return;
     const self=id.current;
     for(const [other,close] of [...closers]){
-      if(other===self)continue;
-      closers.delete(other);
-      close();
+      if(other!==self)close();
     }
-    closers.set(self,()=>closeRef.current());
-    const onPointer=(event:PointerEvent)=>{
-      const target=event.target;
-      if(!(target instanceof Node))return;
-      if(ref.current?.contains(target))return;
-      if(anchor?.current?.contains(target))return;
-      closeRef.current();
+    const close=()=>{
+      if(closers.delete(self))closeRef.current();
+    };
+    closers.set(self,close);
+    const inside=(target:EventTarget|null)=>target instanceof Node&&
+      (ref.current?.contains(target)||anchor?.current?.contains(target));
+    const leave=(event:Event)=>{if(!inside(event.target))close();};
+    const blur=(event:FocusEvent)=>{
+      if(!inside(event.target)||inside(event.relatedTarget))return;
+      // Buttons may be replaced during a command, or a filter may remove
+      // a result. Wait for the actual next focus before dismissing a menu.
+      if(event.relatedTarget){close();return;}
+      const from=event.target;
+      queueMicrotask(()=>{
+        if(from instanceof HTMLElement&&from.isConnected&&!from.matches(':disabled')&&!inside(document.activeElement))close();
+      });
     };
     const onKey=(event:KeyboardEvent)=>{
-      if(event.key!=='Escape'||event.defaultPrevented)return;
+      if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
       event.stopPropagation();
-      closeRef.current();
+      if(kind==='menu'){
+        event.preventDefault();
+        anchor?.current?.focus({preventScroll:true});
+      }
+      close();
     };
-    document.addEventListener('pointerdown',onPointer,true);
+    document.addEventListener('pointerdown',leave,true);
     document.addEventListener('keydown',onKey,true);
+    if(kind==='menu'){
+      document.addEventListener('focusin',leave,true);
+      document.addEventListener('focusout',blur,true);
+      window.addEventListener('blur',close);
+    }
     return ()=>{
       closers.delete(self);
-      document.removeEventListener('pointerdown',onPointer,true);
+      document.removeEventListener('pointerdown',leave,true);
       document.removeEventListener('keydown',onKey,true);
+      document.removeEventListener('focusin',leave,true);
+      document.removeEventListener('focusout',blur,true);
+      window.removeEventListener('blur',close);
     };
-  },[open,anchor]);
+  },[open,anchor,kind]);
   return ref;
 }

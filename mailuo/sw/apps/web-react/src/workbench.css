@@ -1,5 +1,5 @@
 /* 脉络 · 平面几何深色主题
- * 工作台布局：顶栏 / 画布 / 层级与属性停靠区 / 项目架 / 浮层 / 响应式。
+ * 工作台布局：顶栏 / 画布 / 层级与属性停靠区 / 浮层 / 响应式。
  * 所有颜色、圆角、字体尺寸来自 style.css 的 :root token。
  */
 
@@ -8,11 +8,10 @@
   height:100vh;
   display:grid;
   grid-template-columns:var(--rail) minmax(0,1fr) var(--properties);
-  grid-template-rows:44px minmax(0,1fr) auto;
+  grid-template-rows:44px minmax(0,1fr);
   grid-template-areas:
     "bar bar bar"
-    "structure scene properties"
-    "structure scene shelf";
+    "structure scene properties";
   background:var(--ml-bg);
   color:var(--ml-text);
   overflow:hidden;
@@ -21,7 +20,7 @@
 }
 
 /* 侧栏是否占位由读者的开关决定。作者在属性、复制、剪切、样式和融合之间
-   切换时只更换这一栏的内容，保留视口、绘图缓冲区和资源架的位置。 */
+   切换时只更换这一栏的内容，保留视口、绘图缓冲区。 */
 .workbench[data-hierarchy="false"] {
   grid-template-columns:0 minmax(0,1fr) var(--properties);
 }
@@ -29,15 +28,13 @@
   grid-template-columns:var(--rail) minmax(0,1fr);
   grid-template-areas:
     "bar bar"
-    "structure scene"
-    "shelf shelf";
+    "structure scene";
 }
 .workbench[data-hierarchy="false"][data-details="false"] {
   grid-template-columns:minmax(0,1fr);
   grid-template-areas:
     "bar"
-    "scene"
-    "shelf";
+    "scene";
 }
 
 /* ── 顶栏 ──────────────────────────────── */
@@ -585,8 +582,8 @@
 /* ── 项目文件浮层 ──────────────────────── */
 .workbench .project-file-panel {
   position:absolute;
-  top:44px;
-  right:8px;
+  top:42px;
+  left:min(74px,calc(100vw - min(360px,100vw - 16px) - 8px));
   z-index:60;
   display:flex;
   flex-direction:column;
@@ -775,97 +772,14 @@
 .workbench .checkpoint-popup :is(.checkpoint-entry,.checkpoint-restoration) { display:block; margin-top:6px; }
 .workbench .checkpoint-popup .checkpoint-restoration { display:flex; flex-direction:column; gap:6px; }
 
-/* ── 项目架 ────────────────────────────── */
-.workbench .project-shelf {
-  /* Project resources share the inspector column. Expanding a category or
-     switching to preview must not resize the WebGL drawing buffer. */
-  grid-area:shelf;
-  display:flex;
-  flex-direction:column-reverse;
-  gap:6px;
-  min-width:0;
-  padding:4px 8px;
-  background:var(--ml-panel);
-  border-top:1px solid var(--ml-line);
-  border-left:1px solid var(--ml-line);
-}
-.workbench .project-shelf > nav {
-  display:flex;
-  flex-wrap:wrap;
-  flex:none;
-  align-items:center;
-  gap:4px;
-  min-width:0;
-  font-size:11px;
-}
-.workbench .project-shelf > nav strong {
-  flex:none;
-  margin-right:6px;
-  font-size:12px;
-  font-weight:600;
-  color:var(--ml-text);
-}
-.workbench .project-shelf > nav span { flex:none; font-size:10px; color:var(--ml-text-dim); }
-.workbench .project-shelf > nav button {
-  min-height:24px;
-  padding:1px 6px;
-  font-size:11px;
-  color:var(--ml-text-muted);
-  background:transparent;
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-}
-.workbench .project-shelf > nav button:hover:not(:disabled) {
-  color:var(--ml-text);
-  background:var(--ml-panel-hover);
-}
-.workbench .project-shelf > nav button[aria-expanded="true"] {
-  color:var(--ml-accent);
-  background:var(--ml-accent-bg);
-  border-color:var(--ml-accent);
-}
-.workbench .shelf-entries {
-  display:flex;
-  flex-direction:column;
-  max-height: min(36vh,340px);
-  overflow-y:auto;
-  overscroll-behavior:contain;
-  gap:3px;
-  min-width:0;
-}
-.workbench .shelf-entries button {
-  flex:none;
-  justify-content:flex-start;
-  text-align:left;
-  overflow-wrap:anywhere;
-  min-height:24px;
-  padding:1px 8px;
-  font-size:11px;
-  color:var(--ml-text-muted);
-  background:transparent;
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-}
-.workbench .shelf-entries button:hover:not(:disabled) {
-  color:var(--ml-text);
-  background:var(--ml-panel-hover);
-  border-color:var(--ml-line-strong);
-}
-.workbench .shelf-entries p { margin:0; font-size:11px; color:var(--ml-text-muted); }
-
-/* ── 对话框 / 确认框在停靠区中的位置 ────── */
-.workbench .properties-dock .graph-deletion-confirm { position:static; }
-.workbench .properties-dock .canvas-relation-inspector { position:relative; }
-
 /* ── 响应式 ────────────────────────────── */
 @media (max-width:820px) {
   .workbench[data-hierarchy][data-details] {
     grid-template-columns:minmax(0,1fr);
-    grid-template-rows:44px minmax(0,1fr) auto;
+    grid-template-rows:44px minmax(0,1fr);
     grid-template-areas:
       "bar"
-      "scene"
-      "shelf";
+      "scene";
   }
   .workbench .structure-dock {
     position:absolute;
@@ -917,8 +831,6 @@
   .workbench .properties-head { padding:4px 6px; }
   .workbench .properties-head__identity strong { font-size:11px; }
   .workbench .properties-head__identity span { font-size:10px; }
-  .workbench .project-shelf { padding:3px 6px; gap:4px; }
-  .workbench .project-shelf > nav strong { margin-right:2px; }
   .canvas-toolbar { top:6px; gap:4px; max-width:calc(100% - 12px); }
   .canvas-tool-capsule { flex-wrap:wrap; justify-content:center; }
   .canvas-tool-capsule button { height:26px; min-height:26px; padding:0 7px; font-size:10px; }
