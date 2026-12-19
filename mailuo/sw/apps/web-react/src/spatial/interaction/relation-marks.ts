@@ -14,7 +14,8 @@ function besideTitle(title:ScreenPositionEntry,keys:number[],width:number,height
   // beside its text or marker, before laying out any relation captions.
   const strip=title.keyStrip;
   if(strip&&strip.width<title.width&&strip.height<=title.height){
-    const x=title.x+title.width-strip.width-1,y=Math.round(title.y+(title.height-strip.height)/2);
+    const x=strip.placement==='below'?Math.round(title.x+(title.width-strip.width)/2):title.x+title.width-strip.width-1;
+    const y=strip.placement==='below'?Math.round(title.y+title.height-strip.height-2):Math.round(title.y+(title.height-strip.height)/2);
     const marks:Mark[]=[];
     for(const key of keys){
       const offset=strip.offsets.get(key);

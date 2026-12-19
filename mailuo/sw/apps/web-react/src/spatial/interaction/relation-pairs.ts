@@ -7,6 +7,7 @@ export interface Pair {
   width:number;
 }
 export interface KeyStrip {
+  placement?:'below';
   width:number;
   height:number;
   offsets:Map<number,{x:number;y:number}>;

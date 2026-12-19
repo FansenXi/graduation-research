@@ -564,6 +564,20 @@ export function LabelLayer(props:LabelLayerProps){
         const sizes=candidate.topicSizes;
         const near={...placement,important:true,searchRows:!strip};
         let topicPlacement=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
+        // A wide block of numbers can leave too little room for even a short
+        // name. Try the complete title above the same block before accepting
+        // an abbreviation. The entire box still participates in collision layout.
+        if(!blocked&&strip&&strip.height>markHeight&&sizes&&(!topicPlacement||topicPlacement.truncated)&&!candidate.detail){
+          const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
+          const below=topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,readingWidth,0)
+            .filter(size=>!size.truncated)
+            .map(size=>({...size,width:Math.max(size.width,strip!.width+2*TITLE_PADDING_X),
+              height:size.height+strip!.height+2})).filter(size=>size.width<=readingWidth);
+          if(below.length){
+            const alternate=placeEditingTopicTitle({...near,active:false,searchRows:true},space,below[0],below);
+            if(alternate){topicPlacement=alternate;strip={...strip,placement:'below'};}
+          }
+        }
         // Keep the title even when the complete block will not fit. The
         // edge pass can still put numbers alongside the title or its marker.
         if(!blocked&&sizes&&!topicPlacement&&strip){
@@ -602,7 +616,7 @@ export function LabelLayer(props:LabelLayerProps){
         const badge=candidate.element.badge;
         const leftPadding=(TITLE_PADDING_X+(badge?18:0))+'px';
         if(el.style.paddingLeft!==leftPadding)el.style.paddingLeft=leftPadding;
-        const rightPadding=(TITLE_PADDING_X+(strip?.width??0))+'px';
+        const rightPadding=(TITLE_PADDING_X+(strip?.placement==='below'?0:strip?.width??0))+'px';
         if(el.style.paddingRight!==rightPadding)el.style.paddingRight=rightPadding;
         el.classList.toggle('has-relation-keys',!!strip);
         if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent){
@@ -639,7 +653,7 @@ export function LabelLayer(props:LabelLayerProps){
         const rows=topicPlacement?.rows;
         // A many-row number block should not make the title appear to
         // belong to the row above. Centre its text against the marker.
-        const spare=strip&&rows?Math.max(0,strip.height-Math.ceil(candidate.fontSize*1.3*rows)):0;
+        const spare=strip&&strip.placement!=='below'&&rows?Math.max(0,strip.height-Math.ceil(candidate.fontSize*1.3*rows)):0;
         const topPadding=(TITLE_PADDING_Y+Math.floor(spare/2))+'px';
         if(el.style.paddingTop!==topPadding)el.style.paddingTop=topPadding;
         const clampLines=rows&&rows>1?String(rows):'';

@@ -34,6 +34,10 @@ for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('n
 add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研究专题'});
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
+for(const width of [1440,1024]){
+  add('edit','sharedmarksmove'+width,'sharedmarksmove',{width});
+  add('edit','semanticchoice'+width,'semanticchoice',{width});
+}
 for(const name of ['canvaskeys','projectbranch','branchpartial','relationpanel','topiccontrast','firsttopic','topicmove','selectdrag','searchscope','pinnededit','pinreplay','windowlayout','pinmaterial','pinswitch','pinrestore','topicdrop','projectnaming','edgecaptions','edgecaptionsreuse','edgecaptionstea','edgecaptionsshare'])add('basics',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 add('edit','participantlock');

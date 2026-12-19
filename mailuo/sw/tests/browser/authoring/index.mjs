@@ -32,6 +32,8 @@ const titles={
   proofs:'复核档案 · 12 个节点',checks:'档案中的 11 条关系',routes:'新增、修改、去重和删除层间对应',
   read1440:'逐层展开与俯视 · 宽窗',read1024:'逐层展开与俯视 · 窄窗',picks:'逐个点选 36 个节点和 44 条连线',prune:'单点与中间层删除后的完整恢复',
   picks1024:'窄窗 · 逐个点选 36 个节点和 44 条连线',prune1024:'窄窗 · 单点与中间层删除后的完整恢复',
+  sharedmarksmove1440:'移动共用节点与关系编号 · 宽窗',sharedmarksmove1024:'移动共用节点与关系编号 · 窄窗',
+  semanticchoice1440:'已有关系追加语义时选择类型 · 宽窗',semanticchoice1024:'已有关系追加语义时选择类型 · 窄窗',
   positions:'手动坐标、画布放置和自动排布',crossviewcut:'跨视图迁移书稿、撤销和重做',directselect:'选择模式下拖动节点',
   six:'牛顿副本 · 新增手动图层',newtonLinks:'牛顿副本 · 新类型与 5 条关系',
   existingrecord:'原有记录、证据与新命题',study:'原文版本与引文定位',studycontext:'专题与研究单元',pyramidedit:'预览、拖动、重开',

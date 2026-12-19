@@ -104,3 +104,17 @@ test('a row of fourteen keys can sit beside a short title when the wrapped block
     assert.ok(row.slice(0,i).every(n=>!labelOverlaps(n,m,1)));
   }
 });
+
+test('a wrapped key block below a title stays inside its reserved box',()=>{
+  const shared={renderId:'shared',visible:true,x:70,y:20,width:100,height:60,anchorX:50,anchorY:30,markerRadius:8,
+    keyStrip:{placement:'below',width:32,height:34,offsets:new Map([[1,{x:0,y:0}],[2,{x:0,y:18}]])}};
+  const other=id=>({renderId:id,visible:true,x:260,y:id==='a'?100:150,width:50,height:20,anchorX:240,anchorY:id==='a'?110:160,markerRadius:8});
+  const table=new Map([['shared',shared],['a',other('a')],['b',other('b')]]);
+  const occupied=new LabelCollisionIndex(2);for(const title of table.values())occupied.add(title);
+  const result=placeLinkEnds([{key:1,ends:['shared','a']},{key:2,ends:['shared','b']}],table,400,220,occupied);
+  assert.equal(result.size,2);
+  const marks=[1,2].map(key=>result.get(key).find(mark=>mark.end==='shared'));
+  assert.equal(marks[0].x,104);assert.equal(marks[0].y,44);
+  assert.equal(marks[1].y,62);
+  for(const mark of marks)assert.ok(mark.y>=shared.y+20&&mark.y+mark.height<=shared.y+shared.height);
+});
