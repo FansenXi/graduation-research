@@ -5397,7 +5397,7 @@ function App(){
     finally{setProjectNameBusy(false);}
   }
   const unsavedCount=editors.windows.filter(item=>item.dirty).length;
-  const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
+  const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,projectFile?.detached?'detached':!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
   const showTopicActions=!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode;
   const previewIncludesHidden=layerWorkspaceMode==='edit'&&authoredConfig?.layers.some(layer=>!layer.visible);
   return <>{canvasRename&&<CanvasRenameDialog renderId={canvasRename.selection[0]?.renderId} occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)} onCommitted={focusTopicCanvas}

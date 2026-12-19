@@ -18,6 +18,10 @@ export async function run({page,step,button}){
     await button('关闭编辑面板').click();
     id=new URL(page.url()).searchParams.get('project-session');
     assert.ok(id);
+    await button('项目文件').click();
+    await page.getByRole('status',{name:'文件状态'}).getByText('本机 · 最近项目',{exact:true}).waitFor();
+    assert.equal(await button('写回原文件').count(),0);
+    assert.equal(await button('下载项目副本').isEnabled(),true);
     await chooseCommand(button,'项目文件','版本快照');
     for(const label of ['初稿','清样']){
       await page.getByLabel('快照名称').fill(label);

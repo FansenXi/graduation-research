@@ -4,6 +4,7 @@ import type {HistoryAction} from '../../../packages/workspace-commands/src/histo
 export interface RemoteProjectSnapshot {
   capabilities?:{directFieldIntent?:boolean;directCanvasNode?:boolean;directRecordCreation?:boolean;directSourceCreation?:boolean;directLayerEdit?:boolean;directCanvasLink?:boolean;directPositionOffset?:boolean;directPositionOffsetFreeze?:boolean};
   defaultViewId?:string;
+  openedFromFile?:boolean;
   projectId:string;
   name:string;
   revision:number;

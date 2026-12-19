@@ -46,3 +46,15 @@ test('a prior download or a session refresh must not clear source conflicts or a
   assert.doesNotMatch(uncertain,/已写回|未写回/);
   assert.equal(projectTransferLabel(undefined,false),'已存本机 · 可从首页继续');
 });
+
+test('a resumed file session distinguishes local edits from a confirmed writeback',()=>{
+  const workspace={a:1};
+  const copy=trackProjectCopy('archive',workspace);
+  assert.equal(projectTransferLabel(undefined,'detached'),'已存本机 · 原文件未连接');
+  for(const candidate of [copy(workspace,false),copy({a:2},false)]){
+    const text=projectTransferLabel(candidate,'detached');
+    assert.match(text,/原文件未连接/);
+    assert.doesNotMatch(text,/已同步|已写回|未写回/);
+  }
+  assert.equal(projectTransferLabel(copy(workspace,true),'detached'),'修改待确认');
+});

@@ -798,6 +798,8 @@ export class LocalProjectAuthority {
     const opening=session.manifest.defaultViewId&&projectOpeningView(session,current.workspace);
     return {projectId:current.workspaceId,name:session.manifest.name, revision:current.revision, workspace:clone(current.workspace),
       ...(opening?{defaultViewId:opening}:{}),
+      // Provenance survives reconnects. Browser file handles never do.
+      ...(session.metadata.source?.kind==='file'?{openedFromFile:true}:{}),
       canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.readOnly,capabilities:serviceCapabilities()};
   }
 

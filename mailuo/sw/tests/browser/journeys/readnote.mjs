@@ -69,4 +69,13 @@ export async function run(ctx){
     await button('继续写作',reader).click();assert.equal(await body.inputValue(),note);
     await button('关闭',writing).click();
   });
+  await step('续读后区分本机副本与原文件，不推断原文件写回结果',async()=>{
+    await page.locator('.project-unsaved-state').filter({hasText:'已存本机 · 原文件未连接'}).waitFor();
+    await button('项目文件').click();
+    const status=page.getByRole('status',{name:'文件状态'});
+    await status.getByText('本机 · 最近项目',{exact:true}).waitFor();
+    await status.getByText('未连接',{exact:true}).waitFor();
+    assert.equal(await button('写回原文件').count(),0);
+    assert.equal(await button('下载项目副本').isEnabled(),true);
+  });
 }
