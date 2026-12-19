@@ -98,11 +98,16 @@ export async function run(ctx){
   });
   await step('在两个同级主题之间另建一条普通关系',async()=>{
     await button('连线').click();
-    await page.getByText('请选择起点。',{exact:true}).waitFor();
+    const ready=page.getByText('请选择起点。',{exact:true});
+    await ready.or(page.locator('.canvas-link-status__origin')).waitFor();
+    if(await button('取消起点（继续连线）').isVisible())await button('取消起点（继续连线）').click();
+    await ready.waitFor();
     await page.mouse.click(...await center(tire));
     await page.getByText('起点：'+tire,{exact:true}).waitFor();
     await page.mouse.click(...await center(meet));
-    await page.getByText('请选择起点。',{exact:true}).waitFor();
+    const naming=page.getByRole('dialog',{name:'命名连线'});
+    await naming.waitFor();await button('暂不命名',naming).click();
+    await naming.waitFor({state:'hidden'});await ready.waitFor();
     await button('退出连线').click();
     await settle(page);
     base=await save('分支与内部关系');

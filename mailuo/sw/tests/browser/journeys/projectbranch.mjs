@@ -45,6 +45,9 @@ export async function run(ctx){
     await page.mouse.click(...await center(a));
     await page.getByText('起点：'+a,{exact:true}).waitFor();
     await page.mouse.click(...await center(b));
+    const naming=page.getByRole('dialog',{name:'命名连线'});
+    await naming.waitFor();await button('暂不命名',naming).click();
+    await naming.waitFor({state:'hidden'});
     await page.getByText('请选择起点。',{exact:true}).waitFor();await settle(page);
   }
   let source,blank,previous,imported;
@@ -69,7 +72,11 @@ export async function run(ctx){
     await button('适配视图').click();await settle(page);
   });
   await step('在两叶节点之间建立内部关系，再连一条选区外关系',async()=>{
-    await button('连线').click();await page.getByText('请选择起点。',{exact:true}).waitFor();
+    await button('连线').click();
+    const ready=page.getByText('请选择起点。',{exact:true});
+    await ready.or(page.locator('.canvas-link-status__origin')).waitFor();
+    if(await button('取消起点（继续连线）').isVisible())await button('取消起点（继续连线）').click();
+    await ready.waitFor();
     await connect(left,right);await connect(outside,branch);
     await button('退出连线').click();await settle(page);
     source=await save('原项目');assert.equal(source.relations.length,2);
