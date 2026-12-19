@@ -60,10 +60,12 @@ test('a nearby compact name wins over moving a full label past its neighbour',()
 });
 
 test('the previous note badge cannot block its own title during the next layout',()=>{
-  const button=name=>({hasAttribute:()=>false,classList:{contains:value=>value===name},
-    getBoundingClientRect:()=>({left:100,top:60,width:20,height:24})});
-  const host={querySelectorAll:()=>[button('spatial-content-badge'),button('canvas-toolbar')]};
+  const button=(name,left,edge=false)=>({classList:{contains:value=>value===name},
+    closest:selector=>edge&&selector==='[data-authored-edge-labels]'?{}:null,
+    getBoundingClientRect:()=>({left,top:60,width:20,height:24})});
+  const host={querySelectorAll:()=>[button('spatial-content-badge',100),button('canvas-toolbar',130),
+    button('link-mark',160,true),button('relation-caption',190,true)]};
   const root={closest:()=>host,getBoundingClientRect:()=>({left:40,top:30})};
-  assert.equal(controlRects(root,false).length,1);
-  assert.equal(controlRects(root,true).length,2);
+  assert.deepEqual(controlRects(root,false).map(r=>r.x),[90]);
+  assert.deepEqual(controlRects(root,true).map(r=>r.x),[60,90]);
 });
