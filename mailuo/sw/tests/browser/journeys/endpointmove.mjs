@@ -1,3 +1,4 @@
+import {clickParticipant} from './semantic-inspector.mjs';
 // Check a blocked single endpoint via the canvas shortcut and the layer editor.
 import assert from 'node:assert/strict';
 export async function run({page,button,openProject,step}){
@@ -6,9 +7,7 @@ export async function run({page,button,openProject,step}){
   const editor=page.getByRole('complementary',{name:'图层编辑器'});
   const reason=/其他端点和连线仍在「通信」层/;
   await step('点通信层叶宁，按 Ctrl+X，再按 Ctrl+V',async()=>{
-    const box=await page.locator('.spatial-label:visible').filter({hasText:'叶宁'}).first().boundingBox();
-    const count=await page.getByRole('button',{name:/查看 3 条语义/}).boundingBox();
-    await page.mouse.click(box.x+box.width/2,count.y+count.height/2);
+    await clickParticipant(page,'叶宁');
     await button('剪切此显示').waitFor();
     await page.keyboard.press('Control+x');
     await button('粘贴已剪切节点').waitFor();

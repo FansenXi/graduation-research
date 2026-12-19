@@ -3,7 +3,6 @@ import {publishCanvasFrame} from '../canvas-frames';
 import './drag-target.css';
 import {dragProjector} from '../drag-preview.js';
 import {semanticHits} from '../../authored-edge-semantics.js';
-import {SemanticBadges} from './SemanticBadges.js';
 import {Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
@@ -316,7 +315,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const frameCountRef=useRef(0);
 
   const requestedRatio=useRef(1);
-  const [hoveredHub,setHoveredHub]=useState<string>();
   const [pointerRenderId,setPointerRenderId]=useState<string|null>(null);
   const [debugOpen,setDebugOpen]=useState<boolean>(()=>{
     if(typeof window==='undefined')return false;
@@ -361,7 +359,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
   const clearHover=useCallback(()=>{
     runtimeRef.current.setHoveredBranch(null);
-    setHoveredHub(undefined);
     if(containerRef.current){containerRef.current.style.cursor='';delete containerRef.current.dataset.nodeDraggable;}
     publishHover(null);
   },[publishHover]);
@@ -938,7 +935,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const node=hit.renderId&&adapter.projection.nodes.find(node=>node.renderId===hit.renderId);
       const record=node&&node.kind!=='aggregate'?node.renderId:null;
       const line=edges.focused[0];
-      const hub=!target&&!record&&line?adapter.semanticGeometry?.bySegment.get(line.renderId)?.hub:undefined;
       const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
         focusPeer(record)||current.readingContext?.targetRenderIds.has(record));
       const dragHit=current.nodeDrag&&resolveTap(point);
@@ -952,7 +948,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const canTrace=current.readingContext?.scope==='focus'||(current.onSelectRelation&&!hit.blocked&&
         !current.projectionPending&&edges.foreground[0]===line);
       runtimeRef.current.setHoveredBranch(canTrace&&!record&&!target&&line?line.renderId:null);
-      setHoveredHub(hub);
       publishHover(target??record);
     };
     container.addEventListener('pointermove',hover);
@@ -1933,14 +1928,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       focusedSelection={!capture&&readingScope==='focus'&&!!props.selectedRelationId}
       onSelectRole={roleSelection}
       onSelectTitle={capture||props.projectionPending||props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}
-      activeLayerId={captionLayer} pairs={pairs}
+      activeLayerId={captionLayer} pairs={pairs} semantics={adapter.semanticGeometry?.bySegment}
       selectedNodeRenderIds={capture?undefined:props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}
       readingSubject={props.readingContext?.subjectRenderId}/>}
-
-    {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}
-      runtime={runtime} camera={cameraInstance} screenPositions={screenPositionsRef}
-      focusLayerId={stableLayout&&readingScope!=='overhead'?null:readingLayerId??props.focusLayerId} selectedRelationId={capture?undefined:props.selectedRelationId}
-      hoveredHub={hoveredHub} onSelect={props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}/>}
 
     {showCanvas&&<SpatialHud
       runtime={runtime}

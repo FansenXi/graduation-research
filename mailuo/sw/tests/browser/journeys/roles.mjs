@@ -1,3 +1,4 @@
+import {clickParticipant} from './semantic-inspector.mjs';
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}) {
@@ -8,16 +9,12 @@ export async function run({page,step,button,openProject}) {
   const save=button('保存语义',add);
   const type=add.getByLabel('语义类型');
   const roles=add.getByLabel('角色分配');
-  async function clickNode(name) {
-    const label=await page.locator('.spatial-label:visible').filter({hasText:name}).first().boundingBox();
-    const line=await badge(3).boundingBox();
-    await page.mouse.click(label.x+label.width/2,line.y+line.height/2);
-  }
+
   await step('沿已有连线从叶宁连向陈冬，核对原来的师生方向',async()=>{
     await button('连线').click();
-    await clickNode('叶宁');
+    await clickParticipant(page,'叶宁');
     await page.getByText('起点：叶宁',{exact:true}).waitFor();
-    await clickNode('陈冬');
+    await clickParticipant(page,'陈冬');
     const dialog=page.getByRole('dialog',{name:'选择关系'});
     await dialog.waitFor();
     assert.match(await dialog.innerText(),/老师\s+陈冬/);
@@ -46,6 +43,9 @@ export async function run({page,step,button,openProject}) {
   });
   await step('保存明确选择的方向，两条师生语义分别保留',async()=>{
     await save.click();await badge(4).waitFor();
+    assert.match(await badge(4).getAttribute('aria-description'),/叶宁 · 通信/);
+    assert.equal(await badge(4).getAttribute('aria-pressed'),'true');
+    assert.match(await badge(4).textContent(),/师生 × 2/);
     const rows=panel.locator('summary').filter({hasText:'师生'});
     assert.equal(await rows.count(),2);
     assert.match(await rows.filter({hasText:'讲授天文学'}).innerText(),/老师\s*陈冬/);

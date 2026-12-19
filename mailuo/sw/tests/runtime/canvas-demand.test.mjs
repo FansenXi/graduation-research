@@ -69,7 +69,7 @@ test('overlay priorities are stable across subscriptions and cleanup',()=>{
   const passes=new OverlayPasses(),calls=[];
   const capture=name=>(at,continuous)=>calls.push([name,at,continuous]);
   passes.register('hud',capture('hud'));
-  const remove=passes.register('badges',capture('badges'));
+  const remove=passes.register('hint',capture('hint'));
   const stale=passes.register('roles',capture('previous'));
   passes.register('roles',capture('roles'));
   passes.register('titles',capture('titles'));
@@ -77,5 +77,5 @@ test('overlay priorities are stable across subscriptions and cleanup',()=>{
   passes.render(8,false);
   remove();
   passes.render(16,true);
-  assert.deepEqual(calls,[['titles',8,false],['badges',8,false],['roles',8,false],['hud',8,false],['titles',16,true],['roles',16,true],['hud',16,true]]);
+  assert.deepEqual(calls,[['titles',8,false],['roles',8,false],['hud',8,false],['hint',8,false],['titles',16,true],['roles',16,true],['hud',16,true]]);
 });

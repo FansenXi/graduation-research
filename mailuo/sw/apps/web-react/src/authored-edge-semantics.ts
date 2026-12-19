@@ -8,8 +8,38 @@ export interface SemanticDisplay {
   relationId:string;
   layerId:string;
   titles:string[];
+  caption:string;
+  /** Every assertion describes the same two records and both are drawn. */
+  completePair:boolean;
   /** Representative render ID → all original per-role branches. The full projection stays intact. */
   segments:Map<string,AuthoredSpatialEdge[]>;
+}
+
+// Show complete short names. Bound the line length on large bundles,
+// keeping the full, ordered assertions available in the inspector.
+export function semanticCaption(titles:readonly string[]){
+  const counts=new Map<string,number>();
+  for(const title of titles)counts.set(title,(counts.get(title)??0)+1);
+  const parts:string[]=[];
+  let shown=0;
+  for(const [name,count] of counts){
+    const part=count>1?name+' × '+count:name;
+    const length=Array.from([...parts,part].join(' · ')).length;
+    if(parts.length&&(length>22||parts.length>=3))break;
+    const letters=Array.from(part);
+    parts.push(letters.length>22?letters.slice(0,20).join('')+'…':part);
+    shown+=count;
+  }
+  return parts.join(' · ')+(shown<titles.length?' +'+(titles.length-shown):'');
+}
+function completePair(items:NonNullable<RelationEntity['mailuoSemantics']>['items']){
+  const records=new Set<string>();
+  for(const item of items){
+    const roles=Object.values(item.roles).filter(ids=>ids.length);
+    if(item.completion||roles.length!==2||roles.some(ids=>ids.length!==1)||roles[0]![0]===roles[1]![0])return false;
+    for(const ids of roles)records.add(ids[0]!);
+  }
+  return records.size===2;
 }
 
 export interface SemanticGeometry {
@@ -87,8 +117,13 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
       if(!first)continue;
       let display=result.displays.get(hub);
       if(!display){
-        const titles=multiple.get(first.relationId)!.map(item=>typeName?.(item.relationTypeId)||item.relationTypeId);
-        display={hub,relationId:first.relationId,layerId:first.layerId,titles,segments:new Map()};
+        const items=multiple.get(first.relationId)!;
+        const titles=items.map(item=>{
+          const specific=readingLabelField&&item.fields[readingLabelField];
+          return (typeof specific==='string'&&specific.trim())||typeName?.(item.relationTypeId)?.trim()||item.relationTypeId;
+        });
+        display={hub,relationId:first.relationId,layerId:first.layerId,titles,caption:semanticCaption(titles),
+          completePair:endpoints.size===2&&completePair(items),segments:new Map()};
         result.displays.set(hub,display);
       }
       const lineStyles=shown.map(edge=>styles.get(edge.renderId)!);
@@ -100,7 +135,7 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
         pattern:lineStyles.every(s=>s.pattern===style.pattern)?style.pattern:'solid',
         widthPx:Math.max(...lineStyles.map(s=>s.widthPx)),
         opacity:Math.max(...lineStyles.map(s=>s.opacity)),
-        semanticTitle:`${display.titles[0]} · ${display.titles.length} 条语义`,captionScope:'relation',
+        semanticTitle:display.caption,captionScope:'relation',
       });
       display.segments.set(first.renderId,branches);
       result.bySegment.set(first.renderId,display);

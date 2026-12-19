@@ -2646,8 +2646,9 @@ function App(){
   const directChoices=relationChoice?.candidates.filter(candidate=>relationChoice.form?
     samePair(candidate,relationChoice.form.draft):!!directPair(candidate))??[];
   const choiceTarget=directChoices.find(candidate=>candidate.id===relationChoice?.selected);
-  const alreadyShown=!!choiceTarget&&authoredConfig?.relationDisplays.some(display=>
-    display.relationId===choiceTarget.id&&display.layerId===relationChoice?.layerId);
+  const choiceDisplays=choiceTarget?authoredConfig?.relationDisplays.filter(display=>
+    display.relationId===choiceTarget.id&&display.layerId===relationChoice?.layerId)??[]:[];
+  const alreadyShown=choiceDisplays.length>0;
   const referenceCandidate=relationChoice?.candidates.find(candidate=>candidate.id===relationChoice.selected);
   const referenceUnready=relationChoice&&!relationChoice.canvas&&referenceCandidate?Object.entries(referenceCandidate.roles).flatMap(([role,ids])=>ids.flatMap((id,index)=>{
     const matches=authoredConfig?.nodeDisplays.filter(node=>node.layerId===relationChoice.layerId&&node.entityId===id)??[];
@@ -2692,7 +2693,13 @@ function App(){
       invalidateRelationChoice();
       if(choice.canvas)resetCanvasLink(true);
       if(choice.form){setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();setMode('explore');}
-      openRelationLine(relation.id);
+      // The edit is shared. Keep the inspection local to the concrete
+      // occurrence that the author used to start the operation.
+      const canvas=choice.canvas;
+      const occurrences=canvas?choiceDisplays.filter(display=>
+        [canvas.sourceDisplayId,canvas.targetDisplayId].every(id=>display.branches.some(branch=>branch.nodeDisplayId===id))):choiceDisplays;
+      openRelationLine(relation.id,occurrences.length===1?
+        JSON.stringify(['relation-display',current.view.id,occurrences[0]!.id]):undefined);
     }
     setNotice((remove?'已移除这条语义':item?'已更新这条语义':'已在原关系上添加语义')+'，可撤销。','confirmation');
   }

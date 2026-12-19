@@ -1,3 +1,6 @@
+import {inspectLayer} from '../authoring/geometry.mjs';
+import {readFile} from 'node:fs/promises';
+import {decodeProject} from '../../../dist/project-files/src/project-codec.js';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {semanticInspector} from './semantic-inspector.mjs';
@@ -8,21 +11,27 @@ export async function run({page,step,button,openProject,dir,width}) {
   const revised='共同研读天文书信';
   const copy=join(dir,'语义编辑副本-'+width+'.mlproj');
   await openProject('demo');
-  await step('悬停画布上的语义数量，核对三种关系',async()=>{
-    await badge(3).hover();
+  await step('悬停合并的关系名称，核对三种关系',async()=>{
+    const caption=badge(3);
+    assert.equal(await caption.count(),1);
+    assert.equal(await caption.textContent(),'通信 · 师生 · 共同研究');
+    assert.equal(await page.locator('[data-relation-caption]:visible').count(),1);
+    await caption.hover();
     await page.getByRole('tooltip').filter({hasText:/通信.*师生.*共同研究/}).waitFor();
   });
-  await step('点击数量并展开师生，查看角色及来源',async()=>{
+  await step('点击关系名称并展开师生，查看角色及来源',async()=>{
     await badge(3).click();
     await checkTeaching('讲授天文学','陈冬','叶宁');
   });
-  await step('关闭详情，用鼠标点选数量左边的线段',async()=>{
+  await step('关闭详情，用鼠标直接点选通信层的线段',async()=>{
     await button('关闭关系详情',panel).click();
     await panel.waitFor({state:'hidden'});
-    // The demo places both endpoints on the same horizontal line.
-    const box=await badge(3).boundingBox();
-    assert.ok(box,'当前层的语义数量未显示');
-    await page.mouse.click(box.x-17,box.y+box.height/2);
+    const {workspace}=await decodeProject(await readFile(new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url)));
+    await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
+    const [line]=(await inspectLayer(page,workspace,'通信')).relations;
+    assert.equal(line.hits,2);
+    assert.ok(line.click,'通信层没有可点选线段');
+    await page.mouse.click(line.click.x,line.click.y);
     await panel.waitFor();
     await teaching.locator('summary').waitFor();
     assert.equal(await panel.locator('summary').filter({hasText:'师生'}).count(),1);
@@ -69,9 +78,8 @@ export async function run({page,step,button,openProject,dir,width}) {
     await checkTeaching(revised,'叶宁','陈冬');
   });
   await step('通过项目文件菜单下载修改后的项目副本',async()=>{
-    await button('项目文件').click();
     const downloading=page.waitForEvent('download');
-    await button('下载项目副本').click();
+    await button('下载副本').click();
     await (await downloading).saveAs(copy);
   });
   await step('选择打开项目，核对未保存的修改提示',async()=>{

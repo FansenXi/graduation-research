@@ -7,6 +7,7 @@ import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
 import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from './label-placement.js';
 import {placeCrowdedCaptions,suppressBackgroundCaption,type CaptionPlacement} from './relation-captions.js';
 import './relation-captions.css';
+import type {SemanticGeometry} from '../../authored-edge-semantics.js';
 import type {RelationPairs} from './relation-pairs.js';
 import {linkMarkLayer,markCaption} from './relation-mark-layer.js';
 import {placeLinkEnds} from './relation-marks.js';
@@ -35,20 +36,21 @@ export interface AuthoredEdgeLabelsProps {
   onSelectTitle?:SelectRelationLine;
   activeLayerId?:string|null;
   pairs:RelationPairs;
+  semantics?:SemanticGeometry['bySegment'];
   records:ReadonlyMap<string,LabelRecord>;
   screenPositions:{current:ScreenPositionTable};
   runtime:Pick<SpatialRuntime,'frames'|'projection'>&Partial<Pick<SpatialRuntime,'overlays'|'requestFrame'|'hoveredBranchRenderId'>>;
 }
 
 /** A title selects its own display even if an unrelated line lies behind it. */
-export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,readingSubject,focusedSelection,onSelectRole,onSelectTitle,activeLayerId,records,screenPositions,runtime,pairs}:AuthoredEdgeLabelsProps){
+export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,readingSubject,focusedSelection,onSelectRole,onSelectTitle,activeLayerId,records,screenPositions,runtime,pairs,semantics}:AuthoredEdgeLabelsProps){
   const container=useRef<HTMLDivElement|null>(null);
   const restrictToRelation=useRef(focusedSelection);
   restrictToRelation.current=focusedSelection;
   const selectRole=useRef(onSelectRole);
   selectRole.current=onSelectRole;
-  const titles=useRef({onSelectTitle,activeLayerId,records,pairs});
-  titles.current={onSelectTitle,activeLayerId,records,pairs};
+  const titles=useRef({onSelectTitle,activeLayerId,records,pairs,semantics});
+  titles.current={onSelectTitle,activeLayerId,records,pairs,semantics};
   const selectedRef=useRef(selectedNodeRenderIds);
   selectedRef.current=selectedNodeRenderIds;
   const spaceSubjectRef=useRef(spaceSubject);
@@ -117,7 +119,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         // Selecting a node dims unrelated hubs in this same layer. Dimming
         // is not a visibility change. Use the display's layer, even when a
         // participant is drawn on a different layer.
-        if(label.persistent&&!label.relationSelected&&active&&label.layerId&&label.layerId!==active)continue;
+        if(label.persistent&&active&&label.layerId&&label.layerId!==active)continue;
         if(!measured){
           width=root.clientWidth;height=root.clientHeight;measured=true;
         }
@@ -144,8 +146,19 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         }
         if(element.textContent!==label.text)element.textContent=label.text;
         if(interactive&&label.persistent){
-          if(element.getAttribute('aria-label')!==label.text){
-            element.setAttribute('aria-label',label.text);element.title='查看关系 · '+label.text;
+          const display=titles.current.semantics?.get(label.renderId);
+          const names=display?.titles;
+          const accessible=names?`查看 ${names.length} 条语义，${names.join(' · ')}`:label.text;
+          if(element.getAttribute('aria-label')!==accessible){
+            element.setAttribute('aria-label',accessible);
+            if(names){
+              element.dataset.semanticCount=String(names.length);
+              element.dataset.semanticNames=names.slice(0,4).join(' · ')+(names.length>4?' 等':'');
+              element.removeAttribute('title');
+            }else{
+              delete element.dataset.semanticCount;delete element.dataset.semanticNames;
+              element.title='查看关系 · '+label.text;
+            }
           }
           element.setAttribute('aria-pressed',String(label.relationSelected));
           const description=endpoints.get(label.displayId??'')?.map(id=>records.get(id)!.label).join('\n')??'';

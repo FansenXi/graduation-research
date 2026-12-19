@@ -157,8 +157,8 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
     context.translate(0,-pivotY);context.fillRect(0,0,item.offsetWidth,item.offsetHeight||1);
     context.beginPath();context.arc(.5,.5,2.5,0,Math.PI*2);context.fill();context.restore();
   }
-  // Captions and semantic counts sit beneath the title overlay in the UI.
-  for(const item of overlay('[data-authored-edge-label],.semantic-badge > button'))if(isVisible(item)){
+  // Captions sit beneath the title overlay in the UI.
+  for(const item of overlay('[data-authored-edge-label]'))if(isVisible(item)){
     if(item.hasAttribute('data-relation-caption')){
       // Resolve the same CSS in its ordinary state, regardless of a hovered,
       // keyboard-focused or selected button at the moment of capture. The

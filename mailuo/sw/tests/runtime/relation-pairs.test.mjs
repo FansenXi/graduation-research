@@ -64,3 +64,13 @@ test('two visible segments cannot turn a multi-claim bundle or repeated role int
   assert.equal(plan.displays.size,0);
   assert.equal(plan.nodes.size,0);
 });
+
+test('a multi-semantic display has one number only for a complete two-person bundle',()=>{
+  const fixture=geometry(edges);
+  const multi={completePair:true};
+  const partial={completePair:false};
+  for(const e of edges)fixture.bySegment.set(e.renderId,e.displayId==='first'?multi:partial);
+  const result=relationPairs(fixture,'board');
+  assert.deepEqual([...result.displays.keys()],['first']);
+  assert.deepEqual([...result.nodes.keys()].sort(),['a','b']);
+});

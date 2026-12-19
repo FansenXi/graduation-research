@@ -1,3 +1,4 @@
+import {clickParticipant} from './semantic-inspector.mjs';
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}) {
@@ -10,13 +11,7 @@ export async function run({page,step,button,openProject}) {
   const summary=panel.locator('summary').filter({hasText:type});
   const detail=panel.locator('details').filter({has:page.locator('summary').filter({hasText:type})});
 
-  async function clickNode(name) {
-    // The example's two endpoints sit under their labels, level with the count badge.
-    const label=await page.locator('.spatial-label:visible').filter({hasText:name}).first().boundingBox();
-    const line=await badge(3).boundingBox();
-    assert.ok(label&&line,'需要看见节点名称和中间的语义数量');
-    await page.mouse.click(label.x+label.width/2,line.y+line.height/2);
-  }
+
   async function inspectFourth() {
     await summary.waitFor();
     if(!await button('编辑语义',detail).isVisible())await summary.click();
@@ -35,11 +30,11 @@ export async function run({page,step,button,openProject}) {
     await button('连线').click();
   });
   await step('点击通信图层中的叶宁作为起点',async()=>{
-    await clickNode('叶宁');
+    await clickParticipant(page,'叶宁');
     await page.getByText('起点：叶宁',{exact:true}).waitFor();
   });
   await step('点击陈冬作为终点，检查是否识别已有关系',async()=>{
-    await clickNode('陈冬');
+    await clickParticipant(page,'陈冬');
     await choice.waitFor();
     const candidate=await choice.innerText();
     const missing=['通信','师生','共同研究','发信人','收信人','老师','学生','提议人','协作者'].filter(label=>!candidate.includes(label));

@@ -11,7 +11,7 @@ function instrument(){
   for(const key of ['clientWidth','clientHeight']){
     const descriptor=Object.getOwnPropertyDescriptor(Element.prototype,key);
     Object.defineProperty(Element.prototype,key,{...descriptor,get(){
-      if(this.matches('[data-authored-edge-labels],.semantic-badges')&&!this.firstElementChild)stats.emptyOverlayReads++;
+      if(this.matches('[data-authored-edge-labels]')&&!this.firstElementChild)stats.emptyOverlayReads++;
       return descriptor.get.call(this);
     }});
   }

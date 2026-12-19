@@ -93,8 +93,8 @@ export class SpatialRuntime {
     this.hoveredBranchRenderId=id;
     this.requestFrame();
   }
-  /** Titles reserve space before badges, then relation labels. Publish the
-   * three passes against the same camera, markers and picking geometry. */
+  /** Titles reserve space before relation labels. Publish both
+   * passes against the same camera, markers and picking geometry. */
   readonly overlays=new OverlayPasses();
   /**
    * Reading links uploaded to the GPU this frame. Rewritten in place by ReadingLinkField and
@@ -136,7 +136,7 @@ export function resetSharedSpatialRuntime(reducedMotion:boolean):SpatialRuntime{
   return singleton;
 }
 
-type Overlay='titles'|'badges'|'roles'|'hud'|'hint';
+type Overlay='titles'|'roles'|'hud'|'hint';
 type RenderOverlay=(now:number,continuous:boolean)=>void;
 
 export class OverlayPasses {
@@ -147,7 +147,6 @@ export class OverlayPasses {
   }
   render(now:number,continuous:boolean):void{
     this.jobs.get('titles')?.(now,continuous);
-    this.jobs.get('badges')?.(now,continuous);
     this.jobs.get('roles')?.(now,continuous);
     this.jobs.get('hud')?.(now,continuous);
     this.jobs.get('hint')?.(now,continuous);

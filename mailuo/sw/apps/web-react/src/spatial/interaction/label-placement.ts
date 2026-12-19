@@ -471,7 +471,7 @@ export function controlRects(container:HTMLElement,afterTitles:boolean):LabelRec
     // overlays see them, so the last frame never displaces the next one.
     // Hidden plane names still have a non-zero bounding rectangle.
     if(control.classList.contains('reading-plane-title')&&(!afterTitles||control.style.visibility!=='visible'))continue;
-    if(!afterTitles&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')||
+    if(!afterTitles&&(control.classList.contains('spatial-content-badge')||
       control.classList.contains('spatial-read-action')))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.left-origin.left,y:rect.top-origin.top,width:rect.width,height:rect.height});

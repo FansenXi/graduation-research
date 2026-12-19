@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/index.js';
-import {semanticGeometry,semanticHits} from '../../apps/web-react/src/authored-edge-semantics.ts';
+import {semanticCaption,semanticGeometry,semanticHits} from '../../apps/web-react/src/authored-edge-semantics.ts';
 
 const base=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const view=base.views[0],relation=base.relations[0];
@@ -88,4 +88,27 @@ test('combine at each displayed endpoint, keeping separate layers and lossless, 
   assert.deepEqual([...reverse.bySegment.keys()].sort(),[...geometry.bySegment.keys()].sort());
   assert.equal(semanticGeometry(projection.edges,styles,[{...relation,mailuoSemantics:undefined}]),undefined);
   assert.equal(semanticGeometry(projection.edges,styles,[{...relation,mailuoSemantics:{items:[relation.mailuoSemantics.items[0]]}}]),undefined);
+});
+
+test('one caption names each assertion and keeps multiplicity without a second count button',()=>{
+  assert.equal(semanticCaption(['师生','秘密合伙人']),'师生 · 秘密合伙人');
+  assert.equal(semanticCaption(['通信','师生','共同研究','师生','校订']),'通信 · 师生 × 2 · 共同研究 +1');
+  assert.equal(semanticCaption(['师生','师生']),'师生 × 2');
+  assert.equal(semanticCaption(['长'.repeat(100),'相遇']),'长'.repeat(20)+'… +1');
+  assert.equal(semanticCaption(['🐈'.repeat(40),'同行']),'🐈'.repeat(20)+'… +1');
+});
+test('short titles are resolved per assertion. A missing third person may never turn a group into a binary pair',()=>{
+  const styles=new Map(projection.edges.map(edge=>[edge.renderId,{widthPx:2,color:'#ccc',opacity:.8}]));
+  const data=structuredClone(relation);
+  const [letter,teaching]=data.mailuoSemantics.items;
+  letter.fields.title='来信讨论排印';
+  const geometry=()=>semanticGeometry(projection.edges,styles,[data],type=>type==='teaching'?'师生':'通信','title');
+  const result=geometry();
+  assert.equal(result.displays.size,2);
+  for(const [key,display] of result.bySegment){
+    assert.equal(result.styles.get(key).semanticTitle,'来信讨论排印 · 师生');
+    assert.equal(display.completePair,true);
+  }
+  teaching.roles.student.push('person:c');
+  for(const display of geometry().displays.values())assert.equal(display.completePair,false);
 });

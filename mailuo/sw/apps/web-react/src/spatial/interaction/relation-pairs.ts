@@ -34,7 +34,8 @@ export function relationPairs(geometry:Pick<SemanticGeometry,'edges'|'styles'|'b
     if(!('displayId' in edge)||typeof edge.displayId!=='string')continue;
     const id=edge.displayId,style=geometry.styles.get(edge.renderId);
     if(active&&'layerId' in edge&&edge.layerId!==active)continue;
-    if(!style?.semanticTitle||style.opacity<=0||geometry.bySegment.has(edge.renderId)||'partial' in edge&&edge.partial){
+    const bundle=geometry.bySegment.get(edge.renderId);
+    if(!style?.semanticTitle||style.opacity<=0||bundle&&!bundle.completePair||'partial' in edge&&edge.partial){
       excluded.add(id);continue;
     }
     const targets=groups.get(id)??[];
