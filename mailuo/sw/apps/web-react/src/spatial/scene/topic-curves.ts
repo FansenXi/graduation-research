@@ -1,4 +1,4 @@
-import {Color,type BufferAttribute} from 'three';
+import {Color,type BufferAttribute,type Vector3,type Camera} from 'three';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
 import {clearUploadedRanges,updateRange} from './attribute-updates.js';
@@ -7,6 +7,26 @@ import {LineBuffers} from './line-buffers.js';
 export interface TopicLink {parent:string;child:string}
 
 const steps=16,verticesPerCurve=steps*2;
+// Both label passes must sample the same cubic as the rendered line. Keep
+// the factors in double precision and round only the final world vertices.
+const samples=Array.from({length:steps+1},(_,i)=>{
+  const t=i/steps,s=t*t*(3-2*t);
+  return {x:.75*t+.25*s,y:s,z:t};
+});
+type Point={x:number;y:number};
+export function projectTopicCurve(a:RuntimeNodeFrame['position'],b:RuntimeNodeFrame['position'],
+  camera:Camera,width:number,height:number,scratch:Vector3,visit:(from:Point,to:Point,step:number)=>void){
+  let previous:Point|undefined;
+  for(let step=0;step<=steps;step++){
+    const k=samples[step]!;
+    scratch.set(Math.fround(a[0]+(b[0]-a[0])*k.x),Math.fround(a[1]+(b[1]-a[1])*k.y),
+      Math.fround(a[2]+(b[2]-a[2])*k.z)).project(camera);
+    const current=Math.abs(scratch.z)<=1&&Number.isFinite(scratch.x)&&Number.isFinite(scratch.y)?
+      {x:(scratch.x*.5+.5)*width,y:(.5-scratch.y*.5)*height}:undefined;
+    if(current&&previous)visit(previous,current,step);
+    previous=current;
+  }
+}
 const ink=new Color(visualTokens.color.terrace.line);
 const focus=new Color(visualTokens.color.reading.near);
 // Rounding the endpoints to Float32 first can change intermediate vertices.
@@ -18,9 +38,8 @@ function curve(positions:Float32Array,vertex:number,ax:number,ay:number,az:numbe
   for(let step=1;step<=steps;step++){
     positions[p++]=x;positions[p++]=y;positions[p++]=z;
     // Cubic Bézier with horizontal tangents at both markers.
-    const t=step/steps,s=t*t*(3-2*t);
-    x=ax+(bx-ax)*(.75*t+.25*s);
-    y=ay+(by-ay)*s;z=az+(bz-az)*t;
+    const k=samples[step]!;
+    x=ax+(bx-ax)*k.x;y=ay+(by-ay)*k.y;z=az+(bz-az)*k.z;
     positions[p++]=x;positions[p++]=y;positions[p++]=z;
   }
 }

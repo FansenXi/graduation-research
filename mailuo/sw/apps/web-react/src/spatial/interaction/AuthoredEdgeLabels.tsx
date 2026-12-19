@@ -1,3 +1,4 @@
+import {projectTopicCurve} from '../scene/topic-curves.js';
 import {useEffect,useRef} from 'react';
 import {canvasButtonGroup} from './canvas-button-group.js';
 import {Vector3,type Camera} from 'three';
@@ -227,15 +228,10 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(!parent)continue;
         const a=runtime.frames.get(parent),b=runtime.frames.get(node.renderId);
         if(!a?.visible||!b?.visible||a.opacity<=0||b.opacity<=0)continue;
-        let previous:{x:number;y:number}|undefined;
-        // Match TopicCurves' cubic, sampled at its rendered segment boundaries.
-        for(let step=0;step<=16;step++){
-          const t=step/16,s=t*t*(3-2*t),ax=a.position,bx=b.position;
-          projected.set(ax[0]+(bx[0]-ax[0])*(.75*t+.25*s),ax[1]+(bx[1]-ax[1])*s,ax[2]+(bx[2]-ax[2])*t).project(camera);
-          const current=Math.abs(projected.z)<=1?{x:(projected.x*.5+.5)*width,y:(-.5*projected.y+.5)*height}:undefined;
-          if(previous&&current)lines.push({renderId:`topic:${node.renderId}:${step}`,relationId:'',from:previous,to:current,widthPx:1,pattern:'solid',patternOffsetPx:0,opacity:Math.min(a.opacity,b.opacity),arrows:[]});
-          previous=current;
-        }
+        projectTopicCurve(a.position,b.position,camera,width,height,projected,(from,to,step)=>{
+          lines.push({renderId:`topic:${node.renderId}:${step}`,relationId:'',from,to,widthPx:1,pattern:'solid',
+            patternOffsetPx:0,opacity:Math.min(a.opacity,b.opacity),arrows:[]});
+        });
       }
       const lineIds=new Map(lines.map(line=>[line.renderId,line.relationId]));
       const segments=new LabelLineIndex(height);

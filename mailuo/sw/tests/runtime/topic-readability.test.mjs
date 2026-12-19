@@ -5,10 +5,11 @@ import {build} from 'esbuild';
 
 const result=await build({stdin:{contents:`
   export {isEditTopicContext,editTopicOpacity,editTopicLabelWeight} from './apps/web-react/src/spatial/topic-readability.ts';
-  export {TopicCurves} from './apps/web-react/src/spatial/scene/topic-curves.ts';
+  export {PerspectiveCamera,Vector3} from 'three';
+  export {TopicCurves,projectTopicCurve} from './apps/web-react/src/spatial/scene/topic-curves.ts';
   export {visualTokens} from './apps/web-react/src/spatial/visual-tokens.ts';`,resolveDir:process.cwd()},
   bundle:true,platform:'node',format:'esm',write:false});
-const {isEditTopicContext,editTopicOpacity,editTopicLabelWeight,TopicCurves,visualTokens}=
+const {isEditTopicContext,editTopicOpacity,editTopicLabelWeight,TopicCurves,projectTopicCurve,PerspectiveCamera,Vector3,visualTokens}=
   await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 
 const edit={layerId:'current',subjectRenderId:'selected'};
@@ -53,4 +54,23 @@ test('the adjustment respects reading mode, other layers, ordinary nodes and fad
   assert.ok(editTopicOpacity(1,.3)<editTopicOpacity(1,1));
   assert.equal(editTopicLabelWeight(0,1),0);
   assert.ok(editTopicLabelWeight(1,.3)<editTopicLabelWeight(1,1));
+});
+
+test('topic title and caption obstacles follow the rendered 3D curve under perspective',()=>{
+  const curve=new TopicCurves(),camera=new PerspectiveCamera(48,1.5,.1,200);
+  camera.position.set(12,42,50);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+  const a=[-14.56789,1.2,3],b=[18.34567,7,8];
+  const frames=new Map([['a',{position:a,opacity:1}],['b',{position:b,opacity:1}]]);
+  curve.update([{parent:'a',child:'b'}],frames);
+  const vertex=curve.geometry.getAttribute('position');
+  let count=0;
+  projectTopicCurve(a,b,camera,960,640,new Vector3(),(from,to,step)=>{
+    assert.equal(step,++count);
+    for(const [j,point] of [from,to].entries()){
+      const sample=new Vector3().fromBufferAttribute(vertex,2*(step-1)+j).project(camera);
+      assert.ok(Math.abs(point.x-480*(1+sample.x))<1e-8&&Math.abs(point.y-320*(1-sample.y))<1e-8);
+    }
+  });
+  assert.equal(count,16);
+  curve.geometry.dispose();
 });

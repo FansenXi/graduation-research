@@ -1,3 +1,4 @@
+import {projectTopicCurve} from '../scene/topic-curves.js';
 import {useEffect, useLayoutEffect, useRef} from 'react';
 import {canvasButtonGroup} from './canvas-button-group.js';
 import {Vector3} from 'three';
@@ -357,20 +358,14 @@ export function LabelLayer(props:LabelLayerProps){
         addSegment(edge.endpointRenderIds[0],edge.endpointRenderIds[1]);
       }
       // TopicLinkField draws its own curves, outside the semantic edge list.
-      // Sample the same sixteen segments in world space before projection so
-      // perspective and animation use the geometry the user actually sees.
-      if(perspective)for(const node of projection?.nodes??[]){
-        const parent=node.topic?.parentRenderId;
-        if(!parent)continue;
-        const a=frames.get(parent),b=frames.get(node.renderId);
-        if(!a?.visible||!b?.visible||Math.min(a.opacity,b.opacity)*.78<.02)continue;
-        let previous=projectToCanvas(perspective,a.position,width,height);
-        for(let step=1;step<=16;step++){
-          const t=step/16,s=t*t*(3-2*t),ax=a.position,bx=b.position;
-          const point:Vec3=[ax[0]+(bx[0]-ax[0])*(.75*t+.25*s),ax[1]+(bx[1]-ax[1])*s,ax[2]+(bx[2]-ax[2])*t];
-          const next=projectToCanvas(perspective,point,width,height);
-          if(previous&&next&&Math.abs(previous.ndcZ)<=1&&Math.abs(next.ndcZ)<=1)lines.add(previous,next);
-          previous=next;
+      if(perspective){
+        const segment=(from:{x:number;y:number},to:{x:number;y:number})=>lines.add(from,to);
+        for(const node of projection?.nodes??[]){
+          const parent=node.topic?.parentRenderId;
+          if(!parent)continue;
+          const a=frames.get(parent),b=frames.get(node.renderId);
+          if(!a?.visible||!b?.visible||Math.min(a.opacity,b.opacity)<.02)continue;
+          projectTopicCurve(a.position,b.position,perspective,width,height,projectionScratch,segment);
         }
       }
       const steps=new Map<string,{x:number;y:number}[]>();
