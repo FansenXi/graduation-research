@@ -45,3 +45,20 @@ test('reading, other layers, non-topics and active titles retain their existing 
     {layerId:'far'},{currentLayerId:undefined},{fullWidth:120},{fullWidth:900}])
     assert.equal(editingTopicTitleWidth({...options,...change}),undefined);
 });
+
+test('a reserved row can clear a branch with a short slide while preserving the next title',()=>{
+  const space=room(),tile={width:100,height:20,rows:1,truncated:false};
+  space.occupied.add({x:0,y:0,width:530,height:135});
+  space.occupied.add({x:0,y:165,width:530,height:205});
+  space.occupied.add({x:0,y:135,width:225,height:30});
+  space.occupied.add({x:375,y:135,width:155,height:30});
+  space.lines.add({x:266,y:0},{x:266,y:370});
+  const request={...label,...tile,preferred:'right',active:false,boundedSearch:true};
+  const placed=placeEditingTopicTitle(request,space,tile,[tile]);
+  assert.ok(placed&&!placed.truncated);
+  assert.ok(!space.lines.crosses(placed.rect)&&!space.occupied.collides(placed.rect));
+  assert.equal(placed.rect.y,140);
+  assert.ok(placed.rect.x>266&&placed.rect.x<=272);
+  const pinned={x:254,y:140,width:100,height:20};
+  assert.deepEqual(placeEditingTopicTitle({...request,pinned},space,tile,[tile]).rect,pinned);
+});

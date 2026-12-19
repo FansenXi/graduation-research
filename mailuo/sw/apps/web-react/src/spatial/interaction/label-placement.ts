@@ -391,6 +391,14 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):La
         }
       }
     }
+    if(label.boundedSearch&&avoidLines&&overLine){
+      // A steep fan can slice through the middle of a title even though
+      // the same row is clear a little farther along. Keep the leader short.
+      for(let d=gap+4;d<=gap+Math.min(48,w/2);d+=4){
+        const box=cardinal('left',d)??cardinal('right',d);
+        if(box)return box;
+      }
+    }
     // Keep a near caption on a quiet, opaque background ahead of a remote caption.
     if(!overLine||avoidLines)for(const side of sides){
       const box=cardinal(side,gap+h+4);
