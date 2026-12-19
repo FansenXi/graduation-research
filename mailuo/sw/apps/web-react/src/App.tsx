@@ -6546,7 +6546,9 @@ function App(){
               setSourceText(value);markEditorDraft();
             }}/>
           <div className="source-commit">
-            <EditButton className="primary" ref={createSourceButton} disabled={projectReadOnly||sourceFile?.loading} onAction={saveSource}>创建来源</EditButton>{' '}
+            <EditButton className="primary" ref={createSourceButton} disabled={projectReadOnly||sourceFile?.loading} onAction={saveSource}>
+              {sourceFile&&!sourceFile.loading?'确认添加资料':'创建来源'}
+            </EditButton>{' '}
             {editorDraftDirty&&<button type="button" onClick={()=>loadSource('',false,true)}>取消</button>}
           </div>
         </>}

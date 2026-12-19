@@ -16,7 +16,7 @@ export async function run(ctx){
     ['渡口访谈','居民口述（虚构材料）\n渡船停航后，原来的小屋改成了阅览室。\n孩子们放学后常来读书。'],
     ['地方简报','河岸简报（虚构材料）\n东岸渡口于春季停用。\n次年秋天，临河阅览室向公众开放。'],
   ];
-  const choose=button('选择文本文件'),save=button('创建来源');
+  const choose=button('选择文本文件'),save=button('确认添加资料');
   const body=page.getByLabel('正文',{exact:true}),title=page.getByLabel('来源标题',{exact:true});
   const start=page.getByRole('region',{name:'空工作区'});
   const enter=button('添加资料',start),pick=start.getByLabel('提炼主题的来源'),write=button('提炼主题',start);
@@ -37,6 +37,9 @@ export async function run(ctx){
       await (await opening).setFiles({name:name+'.txt',mimeType:'text/plain',buffer:Buffer.from(text)});
       await page.getByText(name+'.txt',{exact:true}).waitFor();
       assert.equal(await title.inputValue(),name);assert.equal(await body.inputValue(),text);
+      await exposed(page.getByText('待添加',{exact:true}));
+      assert.ok(!await choose.isVisible());
+      assert.equal(await page.locator('.source-entry').getByText(name,{exact:true}).count(),0);
       await exposed(save);
     });
     await step('保存「'+name+'」，从新录入的原文继续',async()=>{
@@ -45,6 +48,8 @@ export async function run(ctx){
       await entry.getByText(name,{exact:true}).waitFor();
       assert.equal(await entry.locator('.citation-page').innerText(),text);
       assert.equal(await title.inputValue(),'');
+      assert.equal(await page.getByText('待添加',{exact:true}).count(),0);
+      await exposed(choose);
       await exposed(button('从原文提炼主题',entry));
     });
   }

@@ -16,8 +16,10 @@ export function SourceTextInput({file,text,disabled,onPick,onEdit}:{
           input.value=''; // Choosing the same file again should start a fresh read.
           if(chosen)onPick(chosen);
         }}/>
-      <button type="button" disabled={disabled} onClick={()=>picker.current?.click()}>选择文本文件</button>
-      <span aria-live="polite" title={file?.name}>{file?.loading?'正在读取 '+file.name:file?.name||'TXT / Markdown'}</span>
+      {file&&!file.loading?<strong>待添加</strong>:
+        <button type="button" disabled={disabled||!!text} onClick={()=>picker.current?.click()}>选择文本文件</button>}
+      <span aria-live="polite" title={file?.name}>{file?.loading?'正在读取 '+file.name:
+        file?.name||(text?'清空正文后可选文件':'TXT / Markdown')}</span>
     </div>
     <label className="field">正文<textarea aria-label="正文" rows={6} value={text} disabled={disabled}
       onChange={event=>onEdit(reconcileSourceText(text,event.target.value))}

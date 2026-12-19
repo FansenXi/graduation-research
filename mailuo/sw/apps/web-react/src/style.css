@@ -899,6 +899,20 @@ button.primary:only-child,
   margin-block:8px;
 }
 .source-text-picker button { flex:none; }
+.source-text-picker strong {
+  flex:none;
+  font-size:12px;
+  font-weight:500;
+  color:var(--ml-accent);
+  background:var(--ml-accent-bg);
+  border-radius:var(--ml-radius);
+  padding:4px 8px;
+}
+.source-commit .primary:not(:disabled) {
+  background:var(--ml-accent);
+  color:var(--ml-panel);
+}
+.source-commit .primary:not(:disabled):hover { filter:brightness(1.12); }
 .source-text-picker span {
   min-width:0;
   overflow:hidden;
