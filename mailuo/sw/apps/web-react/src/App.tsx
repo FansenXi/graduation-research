@@ -56,6 +56,7 @@ import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
 import {WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
 import {readWorkLocation,rememberWorkLocation,rememberWorkCamera,type ReadingResume} from './work-location';
+import {watchEditResumeFocus} from './edit-resume-focus';
 import {readPinnedWindows,writePinnedWindows} from './pinned-window-storage';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
@@ -304,6 +305,13 @@ function App(){
   const [projectNameDraft,setProjectNameDraft]=useState<string>();
   const [projectNameBusy,setProjectNameBusy]=useState(false),projectNameComposing=useRef(false);
   const [startPage,setStartPage]=useState(()=>showWorkspaceStart());
+  const resumeFocusGuard=useRef<ReturnType<typeof watchEditResumeFocus>|undefined>(undefined);
+  const pendingResumeFocus=useRef<{scope:string;session:string;viewId:string;recordId:string;displayId:string;layerId:string;renderId:string}|undefined>(undefined);
+  useLayoutEffect(()=>{
+    if(startPage||!new URL(window.location.href).searchParams.has('project-session'))return;
+    const guard=watchEditResumeFocus();resumeFocusGuard.current=guard;
+    return ()=>{guard.dispose();if(resumeFocusGuard.current===guard)resumeFocusGuard.current=undefined;};
+  },[]);
   const shortcuts=useWorkbenchShortcuts(!startPage);
   const composingInput=useRef(false);
   const [inspectOpen,setInspectOpen]=useState(false);
@@ -1307,6 +1315,9 @@ function App(){
       setLayerVisits(visits);
       restoreReadingPick(scope,data,place.reading,place.readingResume.focus,selection);
     }
+    pendingResumeFocus.current=entry==='resume'&&node&&renderId&&!place?.reading&&!snapshot.readOnly&&!client.pending()&&!blockedCheckpoint?
+      {scope,session:client.sessionId,viewId:data.view.id,recordId:node.entityId,displayId:node.id,layerId:node.layerId,renderId}:undefined;
+    if(!pendingResumeFocus.current)resumeFocusGuard.current?.dispose();
     canvasSelectionScope.current=scope;canvasSelectionRef.current=selection;setCanvasSelection(selection);
     setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);setRecordDraftTarget(undefined);setPositionHistoryDraft(false);
     if(client.pending())setHistoryOutcome({session:JSON.stringify([key,client.sessionId]),message:new ProjectEditOutcomeError('unknown').message});else setHistoryOutcome(undefined);
@@ -5229,6 +5240,29 @@ function App(){
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
     return true;
   }
+  useLayoutEffect(()=>{
+    const request=pendingResumeFocus.current,guard=resumeFocusGuard.current;
+    if(!request||!guard)return;
+    if(guard.cancelled()){pendingResumeFocus.current=undefined;return;}
+    if(!ws||!viewScopeId)return;
+    const chosen=canvasSelectionRef.current;
+    if(startPage||projectSessionId!==request.session||viewScopeId!==request.scope||ws.view.id!==request.viewId||
+      chosen.length!==1||chosen[0]?.recordId!==request.recordId||chosen[0]?.nodeDisplayId!==request.displayId||
+      selectedNodeRenderId!==request.renderId||authoringLayerId!==request.layerId||projectReadOnly||layerWorkspaceMode!=='edit'||mode!=='explore'||previewReading||historyOutcome){
+      guard.cancel();pendingResumeFocus.current=undefined;return;
+    }
+    if(!authoredConfig)return;
+    if(!authoredConfig.nodeDisplays.some(node=>node.id===request.displayId&&node.entityId===request.recordId&&node.layerId===request.layerId)){
+      guard.cancel();pendingResumeFocus.current=undefined;return;
+    }
+    if(document.activeElement!==document.body||[...document.querySelectorAll('[role="dialog"],dialog[open]')].some(dialog=>dialog.getClientRects().length>0)){
+      guard.cancel();pendingResumeFocus.current=undefined;return;
+    }
+    if(!canEditCanvasSelection||!spatialReady||spatialProjectionPending||!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===request.renderId))return;
+    const canvas=topicCanvas.current?.querySelector('canvas');
+    if(canvas&&canvas.getClientRects().length&&guard.focus(canvas))pendingResumeFocus.current=undefined;
+  },[startPage,projectSessionId,viewScopeId,ws?.view.id,canvasSelection,selectedNodeRenderId,authoringLayerId,projectReadOnly,
+    layerWorkspaceMode,mode,previewReading,historyOutcome,canEditCanvasSelection,spatialReady,spatialProjectionPending,authoredConfig,authoredCanvas.scene]);
   const topicDialogOpen=!!topicTools.prompt;
   useLayoutEffect(()=>{
     const request=displayReveal.current;
