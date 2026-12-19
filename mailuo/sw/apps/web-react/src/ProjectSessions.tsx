@@ -1,4 +1,4 @@
-import {lastEditedSession} from './recent-session';
+import {confirmedEditTime,lastEditedSession} from './recent-session';
 import {memo,useEffect,useRef,useState,type ReactNode} from 'react';
 import type {RemoteProjectListing} from './project-client';
 import {checkpointLabel} from './checkpoint-label';
@@ -61,8 +61,8 @@ function SessionTree({items,name,timePeers}:Group){
   return <ul className="session-roots">{roots.map(renderSession)}</ul>;
 }
 
-function SessionGroup({items,timePeers,name,previous,groupTime,groupPrecision,groupTag}:Group&{
-  previous:string|null;groupTime:string|null;groupPrecision:boolean;groupTag?:string;
+function SessionGroup({items,timePeers,name,previous,confirmed,groupTime,groupPrecision,groupTag}:Group&{
+  previous:string|null;confirmed:string|null;groupTime:string|null;groupPrecision:boolean;groupTag?:string;
 }){
   const [expanded,setExpanded]=useState(false);
   const earliest=when(groupTime,groupPrecision);
@@ -87,6 +87,7 @@ function SessionGroup({items,timePeers,name,previous,groupTime,groupPrecision,gr
       edited&&origin==='来自文件'?'本机编辑稿':origin;
     const revision=item.revision===undefined?'':` · 修订 ${item.revision}`;
     const identity=`${tag?` · 会话尾号 ${tag}`:''}${item.name&&item.name!==name?` · ${item.name}`:''}`;
+    if(item.sessionId===previous&&confirmed)return {label,meta:` ${when(confirmed)}${revision}${identity}`};
     return {label,meta:`${revision}${identity} · ${time===null?'创建时间未知':`创建于 ${created}`}`};
   }
   function session(item:RemoteProjectListing){
@@ -102,7 +103,7 @@ function SessionGroup({items,timePeers,name,previous,groupTime,groupPrecision,gr
   return <div className="project-row">
     <div className="project-row__heading">
       <strong className="project-row__name" title={name}>{name}{groupTag?` · 项目尾号 ${groupTag}`:''}</strong>
-      <span className="project-session-meta">{groupTime?`${hasUnknown?'最早已知会话':'最早会话'} ${earliest}`:'会话时间未知'}</span>
+      {groupTime&&items.length>1&&<span className="project-session-meta">{hasUnknown?'最早已知会话':'最早会话'} {earliest}</span>}
     </div>
     <div className="project-priority-session">{session(items[0]!)}</div>
     {items.length>1&&<ul className="project-current-sessions" aria-label={`${name}的其他项目会话`} tabIndex={items.length>5?0:undefined}>
@@ -134,7 +135,10 @@ const ProjectRows=memo(function ProjectRows({sessions}:{sessions:RemoteProjectLi
     const items=group.sort((a,b)=>rank(b)-rank(a)||(b.createdAt??'').localeCompare(a.createdAt??''));
     const groupTime=items.map(item=>item.createdAt).filter((value):value is string=>instant(value)!==null).sort()[0]??null;
     const name=items.find(item=>item.name)?.name??'未命名项目';
-    return {key,items,groupTime,latest,previous,name};
+    const chosen=items[0];
+    const confirmed=chosen?.projectId&&chosen.sessionId===previous&&!chosen.error?
+      confirmedEditTime(chosen.projectId,chosen.sessionId,chosen.revision):null;
+    return {key,items,groupTime,latest:Math.max(latest,instant(confirmed)??-Infinity),previous,confirmed,name};
   });
   projects.sort((a,b)=>b.latest-a.latest);
   const byName=new Map<string,typeof projects>(),timePeers=new Map<string,RemoteProjectListing[]>();
@@ -148,7 +152,7 @@ const ProjectRows=memo(function ProjectRows({sessions}:{sessions:RemoteProjectLi
   return projects.map(group=>{
     const peers=byName.get(group.name)!.filter(other=>other!==group);
     const sameTime=peers.filter(other=>instant(other.groupTime)===instant(group.groupTime));
-    return <SessionGroup key={group.key} items={group.items} timePeers={timePeers.get(group.name)!} name={group.name} previous={group.previous} groupTime={group.groupTime}
+    return <SessionGroup key={group.key} items={group.items} timePeers={timePeers.get(group.name)!} name={group.name} previous={group.previous} confirmed={group.confirmed} groupTime={group.groupTime}
       groupPrecision={peers.some(other=>sameSecond(other.groupTime,group.groupTime))||group.items.filter(item=>sameSecond(item.createdAt,group.groupTime)).length>1}
       groupTag={sameTime.length?identitySuffix(group.key,sameTime.map(other=>other.key)):undefined}/>;
   });

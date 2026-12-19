@@ -50,6 +50,8 @@ export async function run({page,step,button,openProject}){
     assert.ok((await primary.getAttribute('href')).includes(second));
   });
   const session=id=>page.locator('.project-row__open[href*="'+id+'"]');
+  const stamp=page.locator('.project-priority-session .project-session-meta').first();
+  let confirmed;
   const addition=note+'补上观测记录的来源。';
   await step('回到先创建的会话继续编辑，原稿与续稿都可直达',async()=>{
     await session(first).click();await check(first,title,note);
@@ -57,11 +59,15 @@ export async function run({page,step,button,openProject}){
     assert.ok((await primary.getAttribute('href')).includes(first));
     await page.getByText(/本机上次编辑/).first().waitFor();
     await session(second).waitFor();
+    confirmed=await stamp.innerText();
+    assert.match(confirmed,/\d{4}\D+\d{1,2}\D+\d{1,2}.*\d{2}:\d{2}:\d{2}.*修订/);
+    assert.doesNotMatch(confirmed,/创建于/);
   });
   await step('再打开另一会话核对，不改写上次编辑的稿件',async()=>{
     await session(second).click();await check(second,otherTitle,otherNote);
     await button('关闭',writing).click();await home();
     assert.ok((await primary.getAttribute('href')).includes(first));
+    assert.equal(await stamp.innerText(),confirmed,'只读重开不刷新上次编辑时间');
     await primary.click();await check(first,title,addition);
   });
 }

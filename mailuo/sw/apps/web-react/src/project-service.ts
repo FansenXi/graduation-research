@@ -150,7 +150,7 @@ export class ProjectService {
     const result=await remote.client.post<{name:string}>('rename-project',{name,expectedName:previousName});
     if(this.#remote!==remote)throw Error('项目会话已切换');
     remote.name=result.name;remote.snapshot={...remote.snapshot,name:result.name};
-    if(result.name!==previousName)rememberEdit(remote.snapshot.projectId,remote.client.sessionId);
+    if(result.name!==previousName)rememberEdit(remote.snapshot.projectId,remote.client.sessionId,remote.snapshot.revision);
   }
   hasUnconfirmedEdit():boolean {return this.#editing||!!this.#remote?.pending||!!this.#remote?.pendingPlan;}
   hasBackup():boolean{return !!this.#remote?.file?.backup;}
@@ -230,7 +230,7 @@ export class ProjectService {
       verify?.(workspace);
       client.acknowledge(path,submittedPlan(encoded,client,path,input),encoded);
       remote.snapshot=result;remote.name=result.name;
-      if(published)rememberEdit(result.projectId,client.sessionId);
+      if(published)rememberEdit(result.projectId,client.sessionId,result.revision);
       return {state:this.historyState()!,workspace};
     }catch(error){
       const request=error instanceof ProjectPlanResultUnknown?error.request:submittedPlan(encoded,client,path,input);
@@ -763,7 +763,7 @@ export class ProjectService {
         const workspace=selectWorkspaceView(await remote.reader.consume(result,encoded,graphCandidate(current,remote.snapshot,result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
         remote.client.acknowledge('commit',request,encoded);remote.snapshot=result;remote.name=result.name;
-        if(published)rememberEdit(result.projectId,remote.client.sessionId);
+        if(published)rememberEdit(result.projectId,remote.client.sessionId,result.revision);
         return {state:this.historyState()!,workspace};
       }catch(error){
         const pending=error instanceof ProjectResultUnknown?error.request:received;
@@ -865,7 +865,7 @@ export class ProjectService {
         client.acknowledge(pending?'commit':plan!.path,pending??plan!.request);
         remote.client=fresh;remote.snapshot=captured.snapshot;remote.name=captured.snapshot.name;remote.pending=undefined;remote.pendingPlan=undefined;
         if(plan?.path==='commit-cut'){remote.cut=undefined;this.#cutUncertain=false;this.#cutUncertainOwner=undefined;}
-        if(result.status==='committed')rememberEdit(result.projectId,fresh.sessionId);
+        if(result.status==='committed')rememberEdit(result.projectId,fresh.sessionId,later?undefined:result.revision);
         return {state:this.historyState()!,workspace,outcome:result.status==='committed'?'committed':'not-committed',focusContinues,
           ...(later&&result.status==='committed'?{superseded:true}:{})};
       }finally{this.#editing=false;}
