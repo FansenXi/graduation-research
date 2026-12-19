@@ -430,17 +430,19 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):La
 }
 
 /** The external toolbar is a sibling of the spatial workspace, outside its WebGL host. */
-export function controlRects(container:HTMLElement,includeBadges:boolean):LabelRect[]{
+export function controlRects(container:HTMLElement,afterTitles:boolean):LabelRect[]{
   const host=container.closest('.canvas-frame')??container.parentElement;
   if(!host)return [];
   const origin=container.getBoundingClientRect(),result:LabelRect[]=[];
-  for(const control of host.querySelectorAll<HTMLElement>('[data-spatial-ui],.canvas-toolbar > *,.canvas-reveal-banner,.status-bar-3d')){
+  for(const control of host.querySelectorAll<HTMLElement>('[data-spatial-ui],.canvas-toolbar > *,.canvas-reveal-banner,.status-bar-3d,[data-reading-plane]')){
     // All children of the edge overlay (captions, roles and both numbered
     // ends) are placed after titles. Their previous frame is never an obstacle.
     if(control.closest('[data-authored-edge-labels]'))continue;
-    // Ignore a note button during its own title pass. The edge overlay
-    // runs later and needs the current button's actual hit rectangle.
-    if(!includeBadges&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')))continue;
+    // The title pass positions plane names and note buttons. Only later
+    // overlays see them, so the last frame never displaces the next one.
+    // Hidden plane names still have a non-zero bounding rectangle.
+    if(control.classList.contains('reading-plane-title')&&(!afterTitles||control.style.visibility!=='visible'))continue;
+    if(!afterTitles&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.left-origin.left,y:rect.top-origin.top,width:rect.width,height:rect.height});
   }

@@ -151,3 +151,15 @@ test('a clear topic near the left edge can expand below its marker',()=>{
   assert.ok(relaxed.rect.y>=label.anchorY+label.gap-1);
   assert.ok(relaxed.rect.x>=8&&!s.bodies.collides(relaxed.rect));
 });
+
+test('only visible plane names become obstacles after the title pass',()=>{
+  const plane=(visibility,left)=>({style:{visibility},classList:{contains:name=>name==='reading-plane-title'},
+    closest:()=>null,getBoundingClientRect:()=>({left,top:134,width:48,height:20})});
+  const first=plane('visible',12),second=plane('hidden',45);
+  const host={querySelectorAll:selector=>selector.includes('[data-reading-plane]')?[first,second]:[]};
+  const root={closest:()=>host,getBoundingClientRect:()=>({left:0,top:44})};
+  assert.deepEqual(controlRects(root,false),[]);
+  assert.deepEqual(controlRects(root,true),[{x:12,y:90,width:48,height:20}]);
+  first.style.visibility='hidden';second.style.visibility='visible';
+  assert.deepEqual(controlRects(root,true),[{x:45,y:90,width:48,height:20}]);
+});

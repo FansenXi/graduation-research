@@ -78,9 +78,13 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
     }
   }
   const relation=page.getByRole('region',{name:'关系详情'});
-  async function checkParticipants(heading='关于《原理》的通信',pairs=participants){
+  async function checkParticipants(heading='传递《原理》校改与勘误',pairs=participants){
     assert.ok(await relation.getByRole('heading',{name:heading,exact:true}).isVisible());
     assert.ok(!await page.getByRole('tab',{name:'编辑',exact:true}).isVisible(),'阅读关系时仍显示编辑选项卡');
+    if(pairs===participants){
+      const type=relation.locator('.relation-participants > div').filter({has:page.getByText('类型',{exact:true})});
+      assert.equal(await type.locator('dd').innerText(),'关于《原理》的通信');
+    }
     for(const [role,title] of pairs){
       const row=relation.locator('.relation-participants > div').filter({has:page.getByText(role,{exact:true})});
       assert.ok(await row.getByRole('button',{name:title,exact:true}).isVisible(),role+' 对应 '+title);
