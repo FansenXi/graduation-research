@@ -143,7 +143,15 @@
   background:#edca87;
   color:#292318;
 }
-.spatial-labels .spatial-content-badge[data-reading-entry]::before { width:16px; height:16px; }
+.spatial-labels .spatial-content-badge[data-reading-entry]::before {
+  content:"读";
+  font-size:12px;
+  font-weight:600;
+  line-height:16px;
+  height:16px;
+  mask:none;
+  background:none;
+}
 .spatial-labels .spatial-content-badge:is(:hover,:focus-visible) {
   background:#ffe5b1;
   color:#19160e;

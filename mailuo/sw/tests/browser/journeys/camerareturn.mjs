@@ -1,5 +1,5 @@
-// FRAMECAMERA_PROJECT=/absolute/path/to/travel.mlproj MAILUO_EDGE=/usr/bin/chromium \
-// node tests/browser/journeys/run.mjs camerareturn /absolute/evidence 1024
+// MAILUO_EDGE=/usr/bin/chromium node tests/browser/journeys/run.mjs camerareturn /absolute/evidence 1024
+// Optionally set FRAMECAMERA_PROJECT to a travel project for additional checks.
 // Starts at home, uses only visible controls and records live renderer geometry.
 import assert from 'node:assert/strict';
 import {writeFile,readFile} from 'node:fs/promises';

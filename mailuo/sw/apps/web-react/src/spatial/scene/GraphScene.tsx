@@ -115,7 +115,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     runtime.reducedMotion = reducedMotion;
     runtime.camera = camera;
     runtime.setProjection(projection, adapter);
-    transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit,reducedMotion,performance.now());
+    // There is no earlier reading surface to transition from on first open.
+    // Publish the authored layout and its hit targets at their actual weights.
+    // Subsequent moves still interpolate from those weights.
+    const initialLayout=!!adapter.authoredLayers&&!nodeCache.current.size;
+    transitions.setProjection(projection,currentIds,nodeCache.current.keys(),motion,directEdit||initialLayout,reducedMotion,performance.now());
     for (const node of projection.nodes) nodeCache.current.set(node.renderId, node);
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
     invalidate();

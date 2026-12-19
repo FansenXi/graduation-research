@@ -66,7 +66,7 @@
 }
 .record-history details button { width:100%; justify-content:flex-start; text-align:left; white-space:normal; }
 .record-history details small { flex:none; color:var(--ml-text-muted); }
-.record-reading .reading-tools { display:flex; gap:4px; margin:-6px 0; }
+.record-reading .reading-tools { display:flex; flex-wrap:wrap; gap:4px; margin:-6px 0; }
 .record-reading .reading-tools button { color:var(--ml-accent); }
 .record-reading .reading-tools .transfer-edit { margin-left:auto; color:var(--ml-text); }
 .record-destination__relation { display:block; font-size:11px; color:var(--ml-text-muted); }
@@ -95,4 +95,4 @@
 .record-identity .record-heading .record-excerpt {flex:1;min-width:0}
 .record-identity .record-heading:has(.record-pin) {gap:5px}
 
-.record-reading .record-write { align-self:flex-start; margin-top:2px; }
+.record-reading .record-meta .record-write { margin-left:auto; }

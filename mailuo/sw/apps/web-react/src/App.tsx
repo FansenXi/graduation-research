@@ -5529,7 +5529,7 @@ function App(){
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
           {hasReadingStack(authoredConfig)&&<ReadingAngles scope={previewReadingPlan.scope} onChange={chooseReadingScope}/>}
           <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
-          <ReadingRange scope={previewReadingPlan.scope} onChange={chooseReadingScope}/>
+          <ReadingRange scope={previewReadingPlan.scope} total={authoredConfig.nodeDisplays.length} onChange={chooseReadingScope}/>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
 {previewReadingPlan&&!layeredSteps&&canReturn&&<div className="canvas-mode-tools reading-steps">
@@ -5862,11 +5862,11 @@ function App(){
             expanded={previewReading&&selectedNodeRenderId?expandedSummary===selectedNodeRenderId:undefined}
             onExpand={previewReading&&selectedNodeRenderId?open=>setExpandedSummary(open?selectedNodeRenderId:undefined):undefined}
             history={previewTools&&readingHistory}
-            tools={previewTools&&<div className="reading-tools" role="group" aria-label="观察记录">
+            tools={previewTools&&<>
               <button type="button" onClick={e=>inspection.open({kind:'compare'},e.currentTarget)}>比较</button>
               <button type="button" onClick={e=>inspection.open({kind:'time'},e.currentTarget)}>时间</button>
               {!projectReadOnly&&<button type="button" className="transfer-edit" onClick={()=>editSelected(true)}>转到编辑</button>}
-            </div>}
+            </>}
             onEdit={!projectReadOnly&&layerWorkspaceMode!=='preview'?()=>editSelected():undefined}
             navigation={<>
               {previewTools&&<ReadingLocations key={selectedNodeRenderId} locations={otherLocations(readerViews,ws.view.id)}

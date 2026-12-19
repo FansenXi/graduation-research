@@ -34,8 +34,8 @@ export function recordHasReadableContent(record:RecordEntity,type:TypeDefinition
 }
 
 /** Clamp only the introductory text. Keep every field and the complete value accessible. */
-function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
-  as:'h2'|'p';value:string;label:string;lines:number;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
+function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describedBy}:{
+  as:'h2'|'p';value:string;label:string;lines:number;fitLines?:number;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
 }){
   const text=useRef<HTMLDivElement>(null),id=useId();
   const [overflow,setOverflow]=useState(false),[local,setLocal]=useState(false);
@@ -43,14 +43,20 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   useLayoutEffect(()=>{
     const node=text.current;
     if(!node||expanded)return;
-    const check=()=>setOverflow(node.scrollHeight>node.clientHeight+1);
+    const check=()=>{
+      // Avoid a second click for the last sentence of a short paragraph.
+      // A longer body keeps a compact opening so its destinations remain visible.
+      const height=fitLines>lines&&node.firstElementChild
+        ?Number.parseFloat(getComputedStyle(node.firstElementChild).lineHeight)*fitLines:node.clientHeight;
+      setOverflow(node.scrollHeight>height+1);
+    };
     check();
     const observer=new ResizeObserver(check);
     observer.observe(node);
     return ()=>observer.disconnect();
-  },[value,lines,expanded]);
+  },[value,lines,fitLines,expanded]);
   return <div className="record-excerpt">
-    <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:lines}}><Tag>{value}</Tag></div>
+    <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:overflow?lines:fitLines}}><Tag>{value}</Tag></div>
     {(expanded||overflow)&&<button type="button" aria-controls={id} aria-expanded={expanded} aria-describedby={describedBy}
       onClick={()=>(onExpand??setLocal)(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
   </div>;
@@ -87,6 +93,8 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
   const summaryHeading=useId();
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
+  const writeAction=onWrite&&<button type="button" className="record-edit record-write" disabled={onWrite.disabled} onClick={onWrite.open}>
+      {typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>;
   return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
     {back&&<div className="record-history">{back}{history}</div>}
     <div key={identity} className="record-identity">
@@ -98,11 +106,12 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
       <div className="record-meta">
         {date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
         <span>{category}</span>
+        {!tools&&writeAction}
         {review?.label&&<strong>{review.label}</strong>}
       </div>
       {summary&&<div className="record-lead">
         {showLabel&&<h3 id={summaryHeading}>{summaryLabel}</h3>}
-        <Excerpt as="p" lines={4} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}
+        <Excerpt as="p" lines={4} fitLines={8} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}
           value={summary.value} open={expanded} onExpand={onExpand}/>
       </div>}
     </div>
@@ -110,9 +119,9 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
       <h3>主题笔记</h3>
       <Excerpt as="p" lines={5} label="笔记" value={record.mailuoNote}/>
     </div>}
-    {onWrite&&<button type="button" className="record-edit record-write" disabled={onWrite.disabled} onClick={onWrite.open}>
-      {typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
-    {tools}
+    {tools&&<div className="reading-tools" role="group" aria-label="观察记录">
+      {writeAction}{tools}
+    </div>}
     {navigation}
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>

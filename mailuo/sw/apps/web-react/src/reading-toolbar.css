@@ -116,3 +116,4 @@
   .reading-range svg { display:none; }
   .canvas-tool-capsule .reading-range button { padding-inline:5px; }
 }
+.reading-range .reading-total { font-size:11px; font-variant-numeric:tabular-nums; }
