@@ -82,6 +82,47 @@ export async function run(ctx){
         if(current.nodes.length===3)sameScale(states[1],current);
       });
     }
+    const outline='港口供电排查',power='备用电源接通时间',cause='闸门交接时的位置';
+    await step('从空项目提炼第一条线索，再建两条同级主题',async()=>{
+      await button('返回工作区首页').click();
+      const leave=button('返回首页');
+      await leave.or(button('新建项目')).first().waitFor();
+      if(await leave.isVisible())await leave.click();
+      await button('新建项目').click();await button('添加资料').click();
+      await page.getByLabel('来源标题',{exact:true}).fill('港口交接簿');
+      await page.getByLabel('正文',{exact:true}).fill('晚间交接时，南闸报警。需要核对备用电源接通时间。');
+      await button('创建来源').click();await button('提炼主题').click();
+      const writing=page.getByRole('dialog',{name:'主题写作'});
+      const field=writing.getByRole('textbox',{name:'资料一正文'});
+      await field.click();await field.press('Control+a');await button('收下选文',writing).click();
+      await writing.getByLabel('主题名称',{exact:true}).fill(cause);
+      await button('创建主题',writing).click();await heading(cause).waitFor();
+      for(const name of [power,outline]){
+        await button('添加同级主题',panel).click();
+        const input=page.getByLabel('主题名称',{exact:true});
+        await input.fill(name);await input.press('Enter');await heading(name).waitFor();await settle(page);
+      }
+      await capture('parallel',3,outline);
+    });
+    const attach=async name=>{
+      await page.mouse.click(...await center(name));await heading(name).waitFor();
+      await button('设置上级',panel).click();
+      const dialog=page.getByRole('dialog',{name:'更改上级主题'});
+      const select=dialog.getByRole('combobox');
+      await select.focus();await select.press('End');
+      assert.equal(await select.locator('option:checked').innerText(),outline);
+      await button('确定',dialog).click();await dialog.waitFor({state:'hidden'});
+      await button('更改上级 · '+outline,panel).waitFor();
+    };
+    let firstAttachment;
+    await step('将已创建的供电记录放到排查主题下',async()=>{
+      await attach(power);firstAttachment=await capture('attach-first',3,power);
+    });
+    await step('将第二条线索归入同一主题，保持父级和两个子级可读',async()=>{
+      await attach(cause);
+      const second=await capture('attach-second',3,cause);
+      sameScale(firstAttachment,second);
+    });
     await step('另建项目，手动放大后添加首个分支，保留工作比例',async()=>{
       await button('返回工作区首页').click();
       const leave=button('返回首页');

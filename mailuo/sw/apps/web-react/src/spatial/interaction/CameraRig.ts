@@ -324,7 +324,7 @@ export class CameraRig implements CameraRigLike {
     return {x:minX<=maxX?clamp(offset.x,minX,maxX):0,y:minY<=maxY?clamp(offset.y,minY,maxY):0};
   }
 
-  /** The single marker in a new map had no usable horizontal extent.
+  /** The previous roots did not determine the span of the first branch.
    * Establish its first working scale around the parent, leaving the
    * opposite side available at the same scale. */
   frameFirstBranch(parent:Vec3,child:Vec3,margin:{x:number;y:number}):void{

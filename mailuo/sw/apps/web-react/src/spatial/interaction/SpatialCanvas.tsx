@@ -1059,28 +1059,29 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // A rig can be ready while its new view is still empty. Observe settled
   // population changes separately from setup, including the first layout with
   // nonzero extent. Never reframe a click placed at a canvas coordinate.
-  const editedDisplays=useRef<{view?:string;count:number;sole?:string}|undefined>(undefined);
+  const editedDisplays=useRef<{view?:string;count:number;layer?:string|null;branched:boolean}|undefined>(undefined);
   useLayoutEffect(()=>{
     if(!adapter.authoredLayers||props.readingContext){editedDisplays.current=undefined;return;}
     if(props.projectionPending||!rig)return;
     const last=editedDisplays.current;
     const records=adapter.projection.nodes.filter(n=>n.kind==='record');
-    editedDisplays.current={view:props.viewScopeId,count:records.length,sole:records.length===1?records[0]?.renderId:undefined};
-    if(!last||last.view!==props.viewScopeId||last.count===records.length||!records.length||props.blankCreation||props.placement)return;
-    // The caller reveals the new branch after this projection settles.
-    // Fitting the whole tree first would discard the author's working zoom.
-    if(last.count<records.length){
-      const created=records.find(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId);
-      if(created){
-        const parent=last.sole&&created.topic?.parentRenderId===last.sole&&!userInteractedRef.current&&
-          records.find(n=>n.renderId===last.sole);
-        if(parent){
-          const label=adapter.labels.get(created.renderId)?.label??'';
-          rig.frameFirstBranch(parent.position,created.position,selectedTitleMargin(label,false,rig.getVisibleViewport().width));
-        }
-        return;
+    const selected=records.find(n=>n.renderId===propsRef.current.selectedNodeRenderId);
+    const layer=selected?.layerId??props.focusLayerId;
+    const branched=records.some(n=>n.layerId===layer&&n.topic?.parentRenderId);
+    editedDisplays.current={view:props.viewScopeId,count:records.length,layer,branched};
+    if(!last||last.view!==props.viewScopeId||!records.length||props.blankCreation||props.placement)return;
+    // A new branch may be formed by attaching two existing roots. Counting
+    // records misses this transition, leaving no room for the opposite side.
+    // Only the first branch in an untouched layer establishes the scale.
+    if(!last.branched&&branched&&last.layer===layer&&!userInteractedRef.current&&selected?.topic?.parentRenderId){
+      const parent=records.find(n=>n.renderId===selected.topic!.parentRenderId&&n.layerId===layer);
+      if(parent){
+        const label=adapter.labels.get(selected.renderId)?.label??'';
+        rig.frameFirstBranch(parent.position,selected.position,selectedTitleMargin(label,false,rig.getVisibleViewport().width));
       }
     }
+    // For subsequent edits the caller reveals only the working context.
+    if(last.count===records.length||last.count<records.length&&selected?.topic)return;
     const action=contentChangeFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
       point=>rig.projectToScreen(point),rig.getVisibleViewport());
     if(action?.reveal){
