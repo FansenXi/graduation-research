@@ -510,6 +510,18 @@ function App(){
       return {...previous,...exclusive,[dock]:open};
     });
   }
+  const knowledgeSearch=useRef<HTMLInputElement>(null),focusSearchOnOpen=useRef(false);
+  useLayoutEffect(()=>{
+    if(!focusSearchOnOpen.current)return;
+    focusSearchOnOpen.current=false;
+    if(previewReading&&hierarchyOpen&&dockTab==='search')knowledgeSearch.current?.select();
+  },[hierarchyOpen,dockTab,!!previewReading]);
+  function openReadingSearch(){
+    rememberLookupOrigin();
+    if(hierarchyOpen&&dockTab==='search'){knowledgeSearch.current?.select();return;}
+    focusSearchOnOpen.current=true;
+    setDockTab('search');showReadingDock('hierarchy',true);
+  }
   // One edit viewpoint recorded when the preview opens; leaving the preview restores exactly it.
   const previewEditSnapshot=useRef<{viewId:string;dock:ReadingDock;authoringLayerId:string;selected:string;selectedNodeRenderId?:string;
     canvasSelection:CanvasSelectionItem[];searchPicked:string[];editingReveal?:{viewScope:string;layerId:string};
@@ -5283,6 +5295,12 @@ function App(){
         title={editorTitle} reveal={revealWindow} reset={resetPanels}
         pin={writer&&singleReader&&selectedRecord&&!writer.disabled&&!writer.pinned.has(selectedRecord.id)?
           {label:selectedName,open:()=>writer.open(selectedRecord,selectedName,true)}:undefined}/>}
+      {previewReading&&!empty&&<button type="button" className="reading-search" aria-label="搜索" title="搜索" aria-controls="structure-dock"
+        disabled={projectPreparing} aria-expanded={hierarchyOpen&&dockTab==='search'} onClick={openReadingSearch}>
+        <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <circle cx="7.5" cy="7.5" r="5.4"/><path d="m11.5 11.5 4.7 4.7"/>
+        </svg>
+      </button>}
       <button className="hierarchy-switch"  aria-pressed={hierarchyOpen} aria-controls="structure-dock" aria-expanded={hierarchyOpen}
         onClick={()=>previewReading?showReadingDock('hierarchy',!hierarchyOpen):setHierarchyPlace(editorHierarchy?'hidden':'docked')}>层级</button>
       {previewReading&&<button type="button" className="reader-details" aria-expanded={detailsOpen} aria-controls="properties-dock"
@@ -5451,7 +5469,7 @@ function App(){
       <div className="dock-tabs" role="tablist" aria-label="层级面板视图">
         {([['layers','图层'],['search','搜索'],['topics','专题']] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={dockTab===id} onClick={()=>setDockTab(id)}>{label}</button>)}
       </div>
-      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onClick={()=>{rememberLookupOrigin();if(search.trim())setDockTab('search');}} onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{rememberLookupOrigin();setPendingSearchEnter(undefined);setSearch(e.target.value);if(e.target.value.trim())setDockTab('search');}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
+      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input ref={knowledgeSearch} aria-label="搜索知识对象" value={search} placeholder="查找对象" onClick={()=>{rememberLookupOrigin();if(search.trim())setDockTab('search');}} onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{rememberLookupOrigin();setPendingSearchEnter(undefined);setSearch(e.target.value);if(e.target.value.trim())setDockTab('search');}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
 
         <div inert={spatialProjectionPending?true:undefined}>
           {canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}
