@@ -28,6 +28,8 @@ export async function run(ctx){
     assert.equal(await dialog.locator('.citation-page').textContent(),version.pages[0].text);
     await dragText(page,dialog.locator('.citation-page'),version.pages[0].text);
     await button('引用选文',dialog).click();
+    await dialog.getByRole('status').filter({hasText:'已引用 1 处'}).waitFor();
+    await button('完成',dialog).click();
     const saved=await download(ctx,'主动选择其他来源');
     const citation=saved.citations.at(-1);
     assert.deepEqual(citation.target,{kind:'record',id:record.id});

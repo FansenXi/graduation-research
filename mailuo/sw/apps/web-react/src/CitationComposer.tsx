@@ -135,6 +135,10 @@ export function RecordSourceAction({recordId,title,snapshot,linked,sourceTitle,a
   sourceTitle:(id:string)=>string;actions?:CitationActions;
 }){
   const [open,setOpen]=useState(false);
+  // Each excerpt is a separate confirmed edit. Keep the current source,
+  // version and page mounted until the user finishes collecting evidence.
+  const [submitted,setSubmitted]=useState<string[]>([]);
+  const count=submitted.filter(id=>snapshot.citations.has(id)).length;
   const dialog=useRef<HTMLDialogElement>(null);
   useLayoutEffect(()=>{
     if(!open)return;
@@ -144,16 +148,22 @@ export function RecordSourceAction({recordId,title,snapshot,linked,sourceTitle,a
   },[open]);
   const label=actions?'摘引原文':'查看原文';
   return <>
-    <button type="button" className="record-edit" disabled={actions?.saving} onClick={()=>setOpen(true)}>{label}</button>
+    <button type="button" className="record-edit" disabled={actions?.saving} onClick={()=>{setSubmitted([]);setOpen(true);}}>{label}</button>
     {open&&<dialog ref={dialog} className="quote-dialog" role="dialog" aria-label={label}
       onCancel={event=>{event.preventDefault();if(!actions?.saving)setOpen(false);}}
       onKeyDown={event=>event.stopPropagation()}>
-      <header><h2>{label}</h2><button type="button" className="zoom-chip" disabled={actions?.saving}
-        onClick={()=>setOpen(false)}>关闭</button></header>
+      <header><h2>{label}</h2>
+        {actions&&<span role="status">{actions.saving?'保存中…':count?'已引用 '+count+' 处':''}</span>}
+        <button type="button" className="zoom-chip" disabled={actions?.saving}
+          onClick={()=>setOpen(false)}>{count?'完成':'关闭'}</button>
+      </header>
       <strong>{title}</strong>
       <CitationComposer target={{kind:'record',id:recordId}} snapshot={snapshot} linked={linked}
         sourceTitle={sourceTitle} saving={actions?.saving}
-        onSetCitation={actions?async citation=>{await actions.onSetCitation(citation);setOpen(false);}:undefined}/>
+        onSetCitation={actions?async citation=>{
+          await actions.onSetCitation(citation);
+          setSubmitted(ids=>[...ids,citation.id]);
+        }:undefined}/>
     </dialog>}
   </>;
 }

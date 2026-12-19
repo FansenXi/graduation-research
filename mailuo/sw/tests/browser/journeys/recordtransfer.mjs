@@ -37,6 +37,8 @@ export async function run(ctx){
     await dragText(page,edit.locator('.citation-page'),phrase);
     assert.equal(await edit.getByLabel('引文摘录').inputValue(),phrase);
     await button('引用选文',edit).click();
+    await edit.getByRole('status').filter({hasText:'已引用 1 处'}).waitFor();
+    await button('完成',edit).click();
     await editor.locator('summary').filter({hasText:'记录引文'}).click();
     await editor.getByText('待人工确认').waitFor();
     assert.equal(await editor.locator('mark').textContent(),phrase);

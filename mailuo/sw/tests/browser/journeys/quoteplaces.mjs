@@ -67,6 +67,8 @@ export async function run(ctx){
   });
   await step('引用第二处，再打开修订稿，待核对的候选不自动高亮',async()=>{
     await button('引用选文',dialog).click();
+    await dialog.getByRole('status').filter({hasText:'已引用 1 处'}).waitFor();
+    await button('完成',dialog).click();
     await reader.locator('summary').filter({hasText:'记录引文'}).click();
     await quote.getByText('需重新定位').waitFor();
     assert.equal(await quote.locator('mark').count(),0);

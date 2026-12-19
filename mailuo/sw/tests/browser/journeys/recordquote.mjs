@@ -68,6 +68,8 @@ export async function run(ctx){
   let draft;
   await step('登记到回忆信，保留原誊写关系、字段依据、审核状态和视图',async()=>{
     await button('引用选文',dialog).click();
+    await dialog.getByRole('status').filter({hasText:'已引用 1 处'}).waitFor();
+    await button('完成',dialog).click();
     await recordQuotes.click();
     await article.getByText('待人工确认').waitFor();
     assert.equal(await article.locator('mark').textContent(),quote);

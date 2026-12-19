@@ -20,6 +20,7 @@
 }
 .quote-dialog::backdrop {background:#0005}
 .quote-dialog header {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.quote-dialog header [role=status] {margin-left:auto;font-size:12px;color:var(--ml-text-muted)}
 .quote-dialog h2 {font-size:16px;line-height:1.5;margin:0}
 .quote-dialog > strong {display:block;margin:4px 0 16px;color:var(--ml-accent);font-size:13px;overflow-wrap:anywhere}
 .quote-composer {display:grid;gap:10px;grid-template-columns:minmax(0,1fr);margin-top:8px}
