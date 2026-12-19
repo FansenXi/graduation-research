@@ -86,4 +86,28 @@ export async function run(ctx){
     assert.equal(w.citations[0].locator.sourceId,w.sources[1].id);
     assert.equal(w.citations[0].locator.excerpt,files[1][1]);
   });
+  await button('关闭项目文件').click();
+  const pickSource=async([label,text])=>{
+    await button('资料').click();
+    await button(label,page.getByRole('group',{name:'资料菜单'})).click();
+    await title.waitFor();assert.equal(await title.inputValue(),label);
+    const first=page.locator('.source-entry').first();
+    assert.equal(await first.locator('summary').first().innerText(),label);
+    const pageText=first.locator('.citation-page');
+    await pageText.waitFor({timeout:4000});assert.equal(await pageText.innerText(),text);
+    assert.equal(await page.locator('.source-entry[open] > summary').count(),1);
+  };
+  await step('资料菜单选第一份访谈，标题和展开的正文都跟随选择',async()=>{
+    await pickSource(files[0]);
+  });
+  await step('切回简报，手动折叠后重新从菜单打开同一来源',async()=>{
+    await pickSource(files[1]);
+    const entry=page.locator('.source-entry').first();
+    await entry.locator('.source-version-pages summary').click();
+    await entry.locator('summary').first().click();
+    await pickSource(files[1]);
+    await button('从原文提炼主题',entry).click();
+    const writing=page.getByRole('dialog',{name:'主题写作'});
+    assert.equal(await writing.getByRole('textbox',{name:'资料一正文'}).inputValue(),files[1][1]);
+  });
 }

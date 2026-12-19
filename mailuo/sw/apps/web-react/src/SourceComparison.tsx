@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {citationLocatorKey,listSourceVersions,type CitationLocator,type SourceVersionEntity} from '../../../packages/citation-engine/src/index.js';
 import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import {pageName,versionName} from './citation-labels';
-import {makeReaderText,readerMatch,readerMatches,readerReveal,readerSelection,type ReaderSelection,type ReaderText} from './source-comparison-model';
+import {readablePages,textPages,hasText,resolveLocation,makeReaderText,readerMatch,readerMatches,readerReveal,readerSelection,type ReaderSelection,type ReaderText} from './source-comparison-model';
 import './source-comparison.css';
 
 type Location={sourceId:string;versionId:string;pageId:string};
@@ -11,23 +11,9 @@ type Props={snapshot:CitationEvidenceSnapshot;sourceTitle:(id:string)=>string;li
   reveal?:{locator:CitationLocator};scoped?:boolean};
 type RevealRequest={pane:'first'|'second';locator:CitationLocator};
 
-const textPages=(version:SourceVersionEntity|undefined)=>version?.pages?.filter(page=>typeof page.text==='string')??[];
-const readablePages=(version:SourceVersionEntity|undefined)=>textPages(version).filter(page=>!!page.text?.trim());
-const hasText=(version:SourceVersionEntity)=>readablePages(version).length>0;
 export function readableSourceIds(versions:readonly SourceVersionEntity[],sources:CitationEvidenceSnapshot['sources']){
   const available=new Set(versions.filter(hasText).map(version=>version.sourceId));
   return [...sources.keys()].filter(id=>available.has(id));
-}
-function resolveLocation(versions:readonly SourceVersionEntity[],sources:readonly string[],choice?:Partial<Location>){
-  const sourceId=choice?.sourceId&&sources.includes(choice.sourceId)?choice.sourceId:
-    sources.find(id=>versions.some(version=>version.sourceId===id&&hasText(version)))??sources[0]??'';
-  const sourceVersions=listSourceVersions(versions,sourceId);
-  const version=sourceVersions.find(item=>item.versionId===choice?.versionId)??
-    [...sourceVersions].reverse().find(hasText)??sourceVersions.at(-1);
-  const pages=textPages(version);
-  const page=pages.find(item=>item.pageId===choice?.pageId)??readablePages(version)[0]??pages[0];
-  return {sourceId,versions:sourceVersions,version,pages,page,
-    location:{sourceId,versionId:version?.versionId??'',pageId:page?.pageId??''}};
 }
 function alternateLocation(versions:readonly SourceVersionEntity[],sources:readonly string[],first:Location):Location{
   const other=sources.find(id=>id!==first.sourceId&&versions.some(version=>version.sourceId===id&&hasText(version)));

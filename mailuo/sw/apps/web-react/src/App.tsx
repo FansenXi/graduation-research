@@ -61,7 +61,7 @@ import {watchEditResumeFocus} from './edit-resume-focus';
 import {readPinnedWindows,writePinnedWindows} from './pinned-window-storage';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
-import type {CitationLocator} from '../../../packages/citation-engine/src/index.js';
+import type {CitationLocator,SourceVersionEntity} from '../../../packages/citation-engine/src/index.js';
 import {StartFromSource} from './SourceComparison';
 import {SourceTextInput,type SourceFileState} from './SourceTextInput';
 import {SourceVersionEditor} from './SourceVersionEditor';
@@ -1190,6 +1190,7 @@ function App(){
   const [recentSource,setRecentSource]=useState<{session:string;id:string}>();
   const newSourceOpen=recentSource?.session===draftSession?recentSource.id:undefined;
   const sourceComposer=useRef<HTMLDetailsElement>(null);
+  const catalogEntry=useRef<HTMLDetailsElement>(null);
   const sourceFileRead=useRef(0);
   const [sourceFile,setSourceFile]=useState<SourceFileState>();
   const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
@@ -1197,9 +1198,10 @@ function App(){
     const form=sourceComposer.current;
     if(mode==='source'&&form&&editingSource?.id){
       form.open=true;
+      if(catalogEntry.current)catalogEntry.current.open=true;
       form.scrollIntoView({block:'nearest'});
     }
-  },[mode,editingSource?.id]);
+  },[mode,editingSource]);
   const editingSourceRef=useRef(editingSource);editingSourceRef.current=editingSource;
   function beginSourceField(field:'title'|'url'|'uri'|'archive_id'){
     if(editingSource)liveSourceGroup.current={id:crypto.randomUUID(),session:draftSession,sourceId:editingSource.id,field,composing:false};
@@ -3617,14 +3619,27 @@ function App(){
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
   if(lineStyleTarget)latestLine.current=lineStyleTarget;
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
+  // Selecting a source owns both the metadata form and the catalog. Keep
+  // the last import as a fallback only when no explicit selection exists.
+  const catalogTarget=editingSource??(recentSource?.session===draftSession?recentSource:undefined);
   const sourceCatalog=useMemo(()=>{
     if(mode!=='source'||!snapshot)return [];
-    const recent=newSourceOpen&&snapshot.sources.get(newSourceOpen);
-    if(!recent)return [...snapshot.sources.values()];
-    const entries=[recent];
-    for(const source of snapshot.sources.values())if(source.id!==recent.id)entries.push(source);
+    const target=catalogTarget&&snapshot.sources.get(catalogTarget.id);
+    const entries=target?[target]:[];
+    for(const source of snapshot.sources.values())if(source!==target)entries.push(source);
     return entries;
-  },[mode,snapshot?.sources,newSourceOpen]);
+  },[mode,snapshot?.sources,catalogTarget]);
+  const catalogVersions=useMemo(()=>{
+    const groups=new Map<string,SourceVersionEntity[]>();
+    if(mode==='source'&&workspaceCitations?.evidence){
+      for(const v of workspaceCitations.evidence.sourceVersions.values()){
+        const versions=groups.get(v.sourceId);
+        if(versions)versions.push(v);
+        else groups.set(v.sourceId,[v]);
+      }
+    }
+    return groups;
+  },[mode,workspaceCitations?.evidence]);
   const empty=!!snapshot&&!snapshot.records.size;
   const emptyTitle=snapshot?.sources.size?'空白画布':'空工作区';
   const firstNodeForm=empty&&!types.length&&!recordDraftTarget;
@@ -6707,15 +6722,16 @@ function App(){
         {!!snapshot?.sources.size&&<h2>来源目录</h2>}
         {workspaceCitations?.evidence&&<SourceSearch snapshot={workspaceCitations.evidence}
           sourceName={id=>referenceSourceNames.get(id)??'未命名来源'} recordName={id=>referenceRecordNames.get(id)??'找不到记录'}/>}
-        {sourceCatalog.map(source=><details className="source-entry" key={source.id} open={source.id===newSourceOpen?true:undefined}>
+        {sourceCatalog.map(source=><details className="source-entry" key={source.id}
+          ref={source.id===catalogTarget?.id?catalogEntry:undefined} open={source.id===catalogTarget?.id?true:undefined}>
           <summary>{referenceSourceNames.get(source.id)}</summary>
           <button disabled={projectReadOnly} onClick={()=>loadSource(source.id)}>编辑此来源</button>
           <dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&key!=='id'&&typeof value==='string'&&value).map(([key,value])=><div key={key}>
             <dt>{({url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt>
             <dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<SourceLink href={String(value)}>{String(value)}</SourceLink>:key==='reviewStatus'&&value==='unverified'?'未核实':String(value)}</dd>
           </div>)}</dl>
-          {workspaceCitations?.evidence&&<SourceVersionEditor extract={extract} sourceId={source.id} saving={savingCitation||projectReadOnly} initiallyExpanded={source.id===newSourceOpen}
-            versions={[...workspaceCitations.evidence.sourceVersions.values()].filter(version=>version.sourceId===source.id)}
+          {workspaceCitations?.evidence&&<SourceVersionEditor extract={extract} sourceId={source.id} saving={savingCitation||projectReadOnly} reveal={source.id===catalogTarget?.id?catalogTarget:undefined}
+            versions={catalogVersions.get(source.id)??[]}
             onSave={version=>commitCitation({type:'source.version.upsert',value:version})}/>}
           <details><summary>技术信息</summary><dl><div><dt>来源 ID</dt><dd>{source.id}</dd></div></dl></details>
         </details>)}

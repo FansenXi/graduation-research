@@ -1,5 +1,20 @@
-import {checkCitation,type CitationLocator,type SourceVersionEntity,type TextRange} from '../../../packages/citation-engine/src/index.js';
+import {listSourceVersions,checkCitation,type CitationLocator,type SourceVersionEntity,type TextRange} from '../../../packages/citation-engine/src/index.js';
 import {excerptAt} from './citation-selection';
+
+export const textPages=(version:SourceVersionEntity|undefined)=>version?.pages?.filter(page=>typeof page.text==='string')??[];
+export const readablePages=(version:SourceVersionEntity|undefined)=>textPages(version).filter(page=>!!page.text?.trim());
+export const hasText=(version:SourceVersionEntity)=>readablePages(version).length>0;
+export function resolveLocation(versions:readonly SourceVersionEntity[],sources:readonly string[],choice?:Partial<Pick<CitationLocator,'sourceId'|'versionId'|'pageId'>>){
+  const sourceId=choice?.sourceId&&sources.includes(choice.sourceId)?choice.sourceId:
+    sources.find(id=>versions.some(version=>version.sourceId===id&&hasText(version)))??sources[0]??'';
+  const sourceVersions=listSourceVersions(versions,sourceId);
+  const version=sourceVersions.find(item=>item.versionId===choice?.versionId)??
+    [...sourceVersions].reverse().find(hasText)??sourceVersions.at(-1);
+  const pages=textPages(version);
+  const page=pages.find(item=>item.pageId===choice?.pageId)??readablePages(version)[0]??pages[0];
+  return {sourceId,versions:sourceVersions,version,pages,page,
+    location:{sourceId,versionId:version?.versionId??'',pageId:page?.pageId??''}};
+}
 
 /** A textarea displays CR and CRLF as LF. Compact boundary maps preserve the
  * original UTF-16 and code-point offsets without rescanning a page per match. */
