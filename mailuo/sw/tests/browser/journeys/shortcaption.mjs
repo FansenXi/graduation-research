@@ -29,8 +29,8 @@ export async function run({page,step,openProject,dir,button}){
       assert.ok(Math.hypot(box.x+box.width/2-point.x,box.y+box.height/2-point.y)<170,JSON.stringify({box,point}));
       const collisions=await caption.evaluate(el=>{
         const r=el.getBoundingClientRect(),hits=b=>r.left<b.right&&b.left<r.right&&r.top<b.bottom&&b.top<r.bottom;
-        return [...document.querySelectorAll('.spatial-label[data-visible=true],[data-link-end],.canvas-toolbar > *')]
-          .filter(item=>item.getClientRects().length&&getComputedStyle(item).visibility!=='hidden'&&hits(item.getBoundingClientRect()))
+        return [...document.querySelectorAll('.spatial-label[data-visible=true],[data-link-end],[data-relation-caption],.canvas-toolbar > *')]
+          .filter(item=>item!==el&&item.getClientRects().length&&getComputedStyle(item).visibility!=='hidden'&&hits(item.getBoundingClientRect()))
           .map(item=>item.textContent||item.dataset.linkEnd);
       });
       assert.deepEqual(collisions,[]);await assertMarkClearance(page);

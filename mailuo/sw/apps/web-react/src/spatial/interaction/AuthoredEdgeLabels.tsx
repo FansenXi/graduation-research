@@ -4,14 +4,14 @@ import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
 import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from './label-placement.js';
-import {placeCrowdedCaptions,suppressBackgroundCaption} from './relation-captions.js';
+import {placeCrowdedCaptions,suppressBackgroundCaption,type CaptionPlacement} from './relation-captions.js';
 import './relation-captions.css';
 import type {RelationPairs} from './relation-pairs.js';
 import {linkMarkLayer,markCaption} from './relation-mark-layer.js';
 import {placeLinkEnds} from './relation-marks.js';
 import {captionTrace} from './relation-trace.js';
 import type {LabelRecord} from '../contracts.js';
-import {placeEdgeLabels} from './edge-label-placement.js';
+import {placeEdgeLabels,type EdgeLabelPlacement} from './edge-label-placement.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
 import {authoredRelationLabelFont,visualTokens} from '../visual-tokens.js';
 import type {SpatialRuntime} from '../runtime.js';
@@ -27,6 +27,8 @@ export interface AuthoredEdgeLabelsProps {
   semanticZoom?:number;
   /** Keep unrelated roles in the background when zooming along a spatial reading route. */
   spaceSubject?:string;
+  /** Current reading subject in every reading mode, for caption placement. */
+  readingSubject?:string;
   focusedSelection?:boolean;
   onSelectRole?:SelectRelationLine;
   onSelectTitle?:SelectRelationLine;
@@ -38,7 +40,7 @@ export interface AuthoredEdgeLabelsProps {
 }
 
 /** A title selects its own display even if an unrelated line lies behind it. */
-export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,focusedSelection,onSelectRole,onSelectTitle,activeLayerId,records,screenPositions,runtime,pairs}:AuthoredEdgeLabelsProps){
+export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,readingSubject,focusedSelection,onSelectRole,onSelectTitle,activeLayerId,records,screenPositions,runtime,pairs}:AuthoredEdgeLabelsProps){
   const container=useRef<HTMLDivElement|null>(null);
   const restrictToRelation=useRef(focusedSelection);
   restrictToRelation.current=focusedSelection;
@@ -50,6 +52,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
   selectedRef.current=selectedNodeRenderIds;
   const spaceSubjectRef=useRef(spaceSubject);
   spaceSubjectRef.current=spaceSubject;
+  const readingSubjectRef=useRef(readingSubject);
+  readingSubjectRef.current=readingSubject;
   const detailRef=useRef(false);
   detailRef.current=!spaceSubject&&(semanticZoom??1)>=.95;
   useEffect(()=>{
@@ -91,10 +95,12 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean;key?:number}[]=[];
       const namedDisplays=new Set<string>();
       const {activeLayerId:active,records,pairs:plan}=titles.current;
-      const endpoints=new Map<string,string[]>();
+      const endpoints=new Map<string,string[]>(),participants=new Map<string,string[]>();
       for(const label of labels??[]){
         if(!label.persistent||!label.displayId||label.opacity<=0)continue;
         const id=label.endpointRenderIds[1]!;
+        const participantsForDisplay=participants.get(label.displayId)??[];
+        participantsForDisplay.push(id);participants.set(label.displayId,participantsForDisplay);
         if(!records.get(id)?.label)continue;
         const list=endpoints.get(label.displayId)??[];
         list.push(id);
@@ -258,20 +264,41 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const requests=pending.filter(item=>!item.priority&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lineIds.get(item.label.renderId)??'',displayId:item.label.displayId,
         scope:item.label.captionScope,preferred:item.label.layoutPlacement,centered:item.label.persistent,width:item.width,height:item.height}));
-      const placed=placeEdgeLabels(requests,lines,obstacles,width,height);
-      for(const choice of placed.values())occupied.add(choice.rect);
-      const unplaced=requests.filter(request=>request.centered&&!placed.has(request.renderId));
       const number=(id?:string)=>id?plan.displays.get(id)?.number??Infinity:Infinity;
-      unplaced.sort((a,b)=>number(a.displayId)-number(b.displayId));
-      const endpointMarkers=new Map<string,LabelRect[]>();
-      for(const {displayId} of unplaced){
-        if(!displayId||endpointMarkers.has(displayId))continue;
-        const ends=endpoints.get(displayId);
-        if(ends)endpointMarkers.set(displayId,ends.flatMap(id=>{
-          const marker=nodeMarkers.get(id);return marker?[marker]:[];
-        }));
+      const activeDisplays=new Set<string>();
+      const subject=readingSubjectRef.current;
+      for(const item of pending){
+        const {label}=item;
+        if(!label.persistent||!label.displayId)continue;
+        if(label.relationSelected||participants.get(label.displayId)?.some(id=>id===subject||selected?.has(id)))
+          activeDisplays.add(label.displayId);
       }
-      const crowded=placeCrowdedCaptions(unplaced,lines,occupied,width,height,endpointMarkers);
+      const activeRequests=requests.filter(request=>request.scope==='relation'&&request.displayId&&activeDisplays.has(request.displayId));
+      const placed=new Map<string,EdgeLabelPlacement>();
+      const crowded=new Map<string,CaptionPlacement>();
+      const placeGroup=(group:typeof requests,boxes:readonly LabelRect[])=>{
+        const clear=placeEdgeLabels(group,lines,boxes,width,height);
+        for(const [id,choice] of clear){placed.set(id,choice);occupied.add(choice.rect);}
+        const unplaced=group.filter(request=>request.centered&&!clear.has(request.renderId));
+        unplaced.sort((a,b)=>number(a.displayId)-number(b.displayId));
+        const endpointMarkers=new Map<string,LabelRect[]>();
+        for(const {displayId} of unplaced){
+          if(!displayId||endpointMarkers.has(displayId))continue;
+          const ends=endpoints.get(displayId);
+          if(ends)endpointMarkers.set(displayId,ends.flatMap(id=>{
+            const marker=nodeMarkers.get(id);return marker?[marker]:[];
+          }));
+        }
+        for(const [id,choice] of placeCrowdedCaptions(unplaced,lines,occupied,width,height,endpointMarkers))crowded.set(id,choice);
+      };
+      if(activeRequests.length&&activeRequests.length<requests.length){
+        const activeIds=new Set(activeRequests.map(request=>request.renderId));
+        placeGroup(activeRequests,obstacles);
+        // Include both accepted captions and their leader segments in the
+        // second pass. The index already owns the same visible obstacles.
+        placeGroup(requests.filter(request=>!activeIds.has(request.renderId)),
+          occupied.nearby({x:0,y:0,width,height}));
+      }else placeGroup(requests,obstacles);
       for(const item of pending){
         const {label,element}=item;
         const extra=crowded.get(label.renderId);
