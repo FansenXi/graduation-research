@@ -6,7 +6,7 @@ export async function run({page,step,button,openProject}) {
   const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
   const panel=page.getByRole('region',{name:'关系详情'});
   const add=page.getByRole('dialog',{name:'再加一种关系'});
-  const save=button('保存语义',add);
+  const save=button('确认添加',add);
   const type=add.getByLabel('语义类型');
   const roles=add.getByLabel('角色分配');
 

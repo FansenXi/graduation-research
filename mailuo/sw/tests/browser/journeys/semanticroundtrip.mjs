@@ -127,7 +127,7 @@ export async function run({page,button,openProject,step,dir}){
     await choose(add.getByLabel('校订依据',{exact:true}),source);
   });
   await step('保存并展开第四条语义，核对角色、字段值和来源',async()=>{
-    await button('保存语义',add).click();
+    await button('确认添加',add).click();
     await add.waitFor({state:'hidden'});
     await checkCustom();
   });

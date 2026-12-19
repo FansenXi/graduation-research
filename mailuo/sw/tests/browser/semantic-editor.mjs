@@ -134,7 +134,7 @@ async function fillTeaching(add,alias) {
   await add.getByLabel('来源',{exact:true}).selectOption('source:letter');
 }
 async function save(dialog) {
-  await button(dialog,'保存语义').click();
+  await button(dialog,await dialog.getAttribute('aria-label')==='再加一种关系'?'确认添加':'保存更改').click();
   await dialog.waitFor({state:'hidden'});
 }
 const site=fileURLToPath(new URL('../../apps/web-react/dist/',import.meta.url));
@@ -209,7 +209,7 @@ try{
   await snapshot(page,'讲授天文学');
   await button(panel,'再加一种关系').click();
   await button(add,'自定义名称').click();
-  await button(add,'保存语义').click();
+  await button(add,'确认添加').click();
   await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
   await add.getByLabel('类型名称').fill('共同研究');
   await add.getByText('自定义角色名称',{exact:true}).click();

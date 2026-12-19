@@ -36,7 +36,7 @@ export async function run(ctx){
       complete:{kind:'value',selector:'dialog[aria-label="编辑语义"] select[aria-label="来源"]',value:''}},()=>page.keyboard.press('Home'));
   });
   await step('保存语义并核对双层关系',async()=>{
-    const commit=button('保存语义',edit);
+    const commit=button('保存更改',edit);
     await measure(commit,{name:'关系语义 · 保存',event:'click',
       pendingSelector:'dialog[aria-label="编辑语义"] footer button.primary',complete:{all:[
         {kind:'hidden',selector:'dialog[aria-label="编辑语义"][open]'},

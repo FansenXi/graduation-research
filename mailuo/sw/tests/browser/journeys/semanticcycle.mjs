@@ -124,7 +124,7 @@ export async function run({page,step,button,openProject,dir}){
     await button('继续编辑',edit).click();
     assert.equal(await edit.getByLabel('说明').inputValue(),description);
     assert.equal(await reference.inputValue(),'');
-    await button('保存语义',edit).click();
+    await button('保存更改',edit).click();
     await edit.waitFor({state:'hidden'});
     await checkResearch(false);
     await checkTeaching('讲授天文学','陈冬','叶宁');
@@ -177,7 +177,7 @@ export async function run({page,step,button,openProject,dir}){
   });
   await step('补回书信来源，复核双层显示及共同研究的提议人',async()=>{
     await reference.selectOption({label:source});
-    await button('保存语义',edit).click();
+    await button('保存更改',edit).click();
     await edit.waitFor({state:'hidden'});
     await checkResearch(true);
     await checkFile('恢复引用',[sourced]);

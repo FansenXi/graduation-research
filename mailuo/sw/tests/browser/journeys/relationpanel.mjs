@@ -33,9 +33,12 @@ export async function run({page,step,button,openProject,dir}){
       assert.equal(await button('关闭编辑面板').isDisabled(),true);
       assert.equal(await button('建立关系',form).getAttribute('aria-busy'),'true');
     }finally{gate.resolve();}
-    const choice=page.getByRole('dialog',{name:'选择关系'});await choice.waitFor();
+    const add=page.getByRole('dialog',{name:'再加一种关系'});await add.waitFor();
+    assert.equal(await page.getByRole('dialog',{name:'选择关系'}).count(),0);
     await page.unroute('**/relation-candidates');
-    await button('取消',choice).click();
+    await button('取消',add).click();
+    await add.waitFor({state:'hidden'});
+    await button('移除发信人「叶宁」',form).waitFor();
   });
   await step('取消草稿可继续编辑，也可确认放弃',async()=>{
     const confirm=page.getByRole('dialog',{name:'未应用的编辑'});
@@ -61,7 +64,7 @@ export async function run({page,step,button,openProject,dir}){
     await dialog.getByLabel('语义类型').selectOption({label:'师生'});
     await page.setViewportSize({width:390,height:640});
     const dialogBox=await dialog.boundingBox();
-    for(const name of ['取消','保存语义']){
+    for(const name of ['取消','确认添加']){
       const box=await button(name,dialog).boundingBox();
       assert.ok(box&&dialogBox&&box.x>=dialogBox.x&&box.y>=dialogBox.y&&
         box.x+box.width<=dialogBox.x+dialogBox.width&&box.y+box.height<=dialogBox.y+dialogBox.height);

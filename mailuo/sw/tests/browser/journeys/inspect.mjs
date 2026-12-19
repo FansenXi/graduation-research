@@ -40,7 +40,7 @@ export async function run({page,step,button,openProject}){
     await pick.selectOption(value);
     await checkTeaching();
     await edit.getByLabel('简述').fill('师生书信研读');
-    await button('保存语义',edit).click();
+    await button('保存更改',edit).click();
     await edit.waitFor({state:'hidden'});
     await summary.filter({hasText:'师生书信研读'}).waitFor();
     for(const label of ['师生','通信'])await button('编辑语义',row(label)).waitFor();

@@ -2651,13 +2651,15 @@ function App(){
       candidates:structuredClone(candidates),selected:candidates.length===1?candidates[0]!.id:'',bindings:{},...detail};
     setRelationChoice(choice);
     const only=choice.candidates.length===1?choice.candidates[0]:undefined;
-    // A unique link already at the two picked displays cannot be referenced
-    // twice. Show its previous meanings alongside the single available action.
-    if(choice.canvas&&only&&directPair(only)&&matchingDisplays(choice,only).length===1)
+    // An exact pair already present here has no second reference action.
+    // Keep the submitted roles and fields in the one remaining decision.
+    if(only&&canExtendPair(choice,only)&&matchingDisplays(choice,only).length===1)
       editCandidate(choice,only,true);
   }
-  const directChoices=relationChoice?.candidates.filter(candidate=>relationChoice.form?
-    samePair(candidate,relationChoice.form.draft):!!directPair(candidate))??[];
+  function canExtendPair(choice:RelationChoiceState,candidate:RelationEntity){
+    return choice.form?samePair(candidate,choice.form.draft):!!directPair(candidate);
+  }
+  const directChoices=relationChoice?.candidates.filter(candidate=>canExtendPair(relationChoice,candidate))??[];
   const choiceTarget=directChoices.find(candidate=>candidate.id===relationChoice?.selected);
   const choiceDisplays=choiceTarget?authoredConfig?.relationDisplays.filter(display=>
     display.relationId===choiceTarget.id&&display.layerId===relationChoice?.layerId)??[]:[];

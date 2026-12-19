@@ -55,7 +55,7 @@ export async function run({page,step,button,openProject,dir,width}) {
     await edit.getByLabel('简述').fill(revised);
   });
   await step('保存并核对新角色、简述、来源及语义数量',async()=>{
-    await button('保存语义',edit).click();
+    await button('保存更改',edit).click();
     await edit.waitFor({state:'hidden'});
     await checkTeaching(revised,'叶宁','陈冬');
     await badge(3).waitFor();

@@ -44,7 +44,7 @@ export async function run({page,step,button,openProject}) {
     assert.equal(await button('新建独立关系',add).count(),0);
     assert.equal(await button('引用已有关系',add).count(),0);
     assert.equal(await add.getByLabel('语义类型').inputValue(),'');
-    assert.equal(await button('保存语义',add).isDisabled(),true);
+    assert.equal(await button('确认添加',add).isDisabled(),true);
   });
   const scope=add.getByText('同步到 2 个图层',{exact:true});
   if(await scope.isVisible()){
@@ -62,10 +62,10 @@ export async function run({page,step,button,openProject}) {
     await button('交换起点和终点',add).click();
     assert.match(await preview.innerText(),/起点\s*陈冬[\s\S]*终点\s*叶宁/);
     await button('交换起点和终点',add).click();
-    await button('保存语义',add).click();
+    await button('确认添加',add).click();
     await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
     const dialog=await add.boundingBox();
-    for(const label of ['取消','保存语义']){
+    for(const label of ['取消','确认添加']){
       const box=await button(label,add).boundingBox();
       if(!dialog||!box||box.x<dialog.x||box.y<dialog.y||
         box.x+box.width>dialog.x+dialog.width||box.y+box.height>dialog.y+dialog.height)
@@ -84,7 +84,7 @@ export async function run({page,step,button,openProject}) {
     await add.getByLabel('来源',{exact:true}).selectOption({label:'来往书信汇编'});
   });
   await step('保存到原连线，展开第四条语义',async()=>{
-    await button('保存语义',add).click();
+    await button('确认添加',add).click();
     await add.waitFor({state:'hidden'});
     await badge(4).waitFor();
     await inspectFourth();

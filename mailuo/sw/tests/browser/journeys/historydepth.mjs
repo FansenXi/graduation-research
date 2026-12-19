@@ -36,7 +36,7 @@ export async function run(ctx){
     await change.click();
     assert.equal(await description.inputValue(),current);
     await description.fill(value);
-    await button('保存语义',editor).click();
+    await button('保存更改',editor).click();
     await editor.waitFor({state:'hidden'});
     await check('保存语义',value,true,false);
   }

@@ -225,6 +225,6 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
       <footer><button type="button" disabled={busy} onClick={cancel}>{draft.replacePlaceholder?'暂不命名':'取消'}</button>
         <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={!remove&&!roles} onAction={submit}>
-          {quick?'保存名称':remove?'确认移除':draft.rename||draft.changeType?'保存更改':'保存语义'}</EditButton></footer>}
+          {quick?'保存名称':remove?'确认移除':item||draft.rename||draft.changeType?'保存更改':'确认添加'}</EditButton></footer>}
   </dialog>;
 }

@@ -51,7 +51,7 @@ export async function run(ctx){
     await connect(b,a);await adding.waitFor();
     assert.match(await adding.innerText(),/老师\s*许晖/);
     assert.equal(await adding.getByLabel('语义类型').inputValue(),'');
-    assert.ok(await button('保存语义',adding).isDisabled());
+    assert.ok(await button('确认添加',adding).isDisabled());
     assert.equal(await page.getByRole('dialog',{name:'选择关系'}).count(),0);
   });
   await step('自定义第二种关系并交换方向，角色跟随人名',async()=>{
@@ -61,7 +61,7 @@ export async function run(ctx){
     await button('交换起点和终点',adding).click();await roles(adding,'出资人','设计师');
   });
   await step('一条线显示两个名称，键盘可查阅',async()=>{
-    await button('保存语义',adding).click();await adding.waitFor({state:'hidden'});
+    await button('确认添加',adding).click();await adding.waitFor({state:'hidden'});
     await check('师生 · 合伙人');
     assert.equal(await title.getAttribute('tabindex'),'0');
     await page.mouse.move(6,107);

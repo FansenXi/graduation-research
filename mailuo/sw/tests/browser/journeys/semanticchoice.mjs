@@ -17,7 +17,7 @@ export async function run(ctx){
       const type=dialog.getByLabel('语义类型');
       assert.equal(await type.inputValue(),'');
       assert.equal(await type.locator('option:checked').innerText(),'选择已有名称');
-      assert.ok(await button('保存语义',dialog).isDisabled());
+      assert.ok(await button('确认添加',dialog).isDisabled());
       assert.equal(await dialog.getByLabel('类型名称').count(),0);
       await page.screenshot({path:join(dir,`${name}-选择类型.png`)});
       await button('取消',dialog).click();await dialog.waitFor({state:'hidden'});

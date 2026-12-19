@@ -17,7 +17,7 @@ export async function run({page,step,button,openProject,dir,width}){
     if(!await button('编辑语义',teaching).isVisible())await teaching.locator('summary').click();
     await button('编辑语义',teaching).click();
     await edit.getByLabel('简述').fill(text);
-    await button('保存语义',edit).click();
+    await button('保存更改',edit).click();
     await edit.waitFor({state:'hidden'});
     await teaching.locator('summary').filter({hasText:text}).waitFor();
   };
