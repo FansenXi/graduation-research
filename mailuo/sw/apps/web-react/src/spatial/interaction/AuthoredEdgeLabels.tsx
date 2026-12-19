@@ -160,13 +160,15 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       if(!pending.length){captions.commit();marks.clear();trace.refresh(runtime.hoveredBranchRenderId);return;}
       const obstacles=[...screenPositions.current.values()].filter(position=>position.visible)
         .map(position=>({x:position.x,y:position.y,width:position.width,height:position.height}));
+      const nodeMarkers=new Map<string,LabelRect>();
       for(const node of runtime.projection?.nodes??[]){
         if(node.kind!=='record')continue;const frame=runtime.frames.get(node.renderId);
         if(!frame?.visible||frame.opacity<=0)continue;
         projected.fromArray(frame.position).project(camera);if(projected.z< -1||projected.z>1)continue;
         const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
         const r=Math.max(visualTokens.size.nodeSelectedPx,screenPositions.current.get(node.renderId)?.markerRadius??0);
-        obstacles.push({x:x-r,y:y-r,width:2*r,height:2*r});
+        const marker={x:x-r,y:y-r,width:2*r,height:2*r};
+        obstacles.push(marker);nodeMarkers.set(node.renderId,marker);
       }
       obstacles.push(...controlRects(root,true));
       const occupied=new LabelCollisionIndex(2);
@@ -261,7 +263,15 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const unplaced=requests.filter(request=>request.centered&&!placed.has(request.renderId));
       const number=(id?:string)=>id?plan.displays.get(id)?.number??Infinity:Infinity;
       unplaced.sort((a,b)=>number(a.displayId)-number(b.displayId));
-      const crowded=placeCrowdedCaptions(unplaced,lines,occupied,width,height);
+      const endpointMarkers=new Map<string,LabelRect[]>();
+      for(const {displayId} of unplaced){
+        if(!displayId||endpointMarkers.has(displayId))continue;
+        const ends=endpoints.get(displayId);
+        if(ends)endpointMarkers.set(displayId,ends.flatMap(id=>{
+          const marker=nodeMarkers.get(id);return marker?[marker]:[];
+        }));
+      }
+      const crowded=placeCrowdedCaptions(unplaced,lines,occupied,width,height,endpointMarkers);
       for(const item of pending){
         const {label,element}=item;
         const extra=crowded.get(label.renderId);

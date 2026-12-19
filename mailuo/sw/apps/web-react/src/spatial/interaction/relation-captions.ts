@@ -10,7 +10,8 @@ const clamp=(n:number,a:number,b:number)=>Math.min(b,Math.max(a,n));
  * its own stroke, or point back to an exposed spot on it. A branch role
  * must never follow another participant, even within the same display. */
 export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines:readonly LabelLine[],
-  occupied:LabelCollisionIndex, width:number,height:number):Map<string,CaptionPlacement>{
+  occupied:LabelCollisionIndex, width:number,height:number,
+  endpointMarkers:ReadonlyMap<string,readonly LabelRect[]>=new Map()):Map<string,CaptionPlacement>{
   const result=new Map<string,CaptionPlacement>();
   if(!requests.length)return result;
   const byDisplay=new Map<string,LabelLine[]>();
@@ -37,7 +38,6 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
       // pixels also finds narrow gaps missed by fixed fractions on long lines.
       const steps=clamp(Math.ceil(length/12),2,32);
       for(let i=0;i<steps;i++){
-        if(i===0&&anchors.some(a=>a.point.x===line.from.x&&a.point.y===line.from.y))continue;
         const t=i/steps,x=line.from.x+t*dx,y=line.from.y+t*dy;
         if(x<4||x>width-4||y<4||y>height-4||occupied.collides({x:x-2,y:y-2,width:4,height:4}))continue;
         anchors.push({line,point:{x,y}});
@@ -54,11 +54,12 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
         if(lineIntersectsRect(other,rect))return;
       }
       const end={x:clamp(anchor.x,rect.x,rect.x+w),y:clamp(anchor.y,rect.y,rect.y+h)};
-      if(!inline){
-        // A clear corridor prevents a leader from crossing a title, control,
-        // marker or another accepted leader. Leader paths are short and axial.
-        if(occupied.collides(corridor(anchor,end)))return;
-      }
+      // A short branch may be enclosed by its own endpoint markers. A
+      // leader can leave through the marker belonging to this branch; all
+      // titles, other markers, captions and controls remain obstacles.
+      const endpoint=endpointMarkers.get(request.displayId!)?.find(box=>
+        line.to.x>=box.x&&line.to.x<=box.x+box.width&&line.to.y>=box.y&&line.to.y<=box.y+box.height);
+      if(!inline&&segmentBlocked(occupied,anchor,end,endpoint))return;
       for(const other of lines)if(!other.relationId&&lineIntersectsRect(other,rect)){cost+=48;break;}
       if(cost>=score)return;
       score=cost;
@@ -68,20 +69,24 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
       offer(line,point,point.x-w/2,point.y-h/2,0,true);
       if(score===0)break;
     }
-    if(score>0)for(const distance of [8,20,36,56,80]){
+    if(score>0)for(const distance of [8,17,20,36,56,80,112,152]){
       if(score<=distance)break;
       for(const {line,point} of anchors){
         const {x,y}=point;
-        for(const sign of [-1,1]){
-          offer(line,point,x+sign*distance-(sign<0?w:0),y-h/2,distance,false);
-          offer(line,point,x-w/2,y+sign*distance-(sign<0?h:0),distance,false);
+        // Slide along each side of the anchor as well as moving away from
+        // the stroke. Short links often have free space diagonally, while
+        // their horizontal and vertical corridors end inside node titles.
+        for(const offset of [0,-16,16,-32,32,-64,64,-96,96])for(const sign of [-1,1]){
+          const dx=Math.max(0,Math.abs(offset)-w/2),dy=Math.max(0,Math.abs(offset)-h/2);
+          offer(line,point,x+sign*distance-(sign<0?w:0),y-h/2+offset,Math.hypot(distance,dy),false);
+          offer(line,point,x-w/2+offset,y+sign*distance-(sign<0?h:0),Math.hypot(distance,dx),false);
         }
         if(score<=distance)break;
       }
     }
     if(best){
       result.set(request.renderId,best);occupied.add(best.rect);
-      if(best.leaderEnd)occupied.add(corridor(best.anchor,best.leaderEnd));
+      if(best.leaderEnd)visitSegment(best.anchor,best.leaderEnd,box=>{occupied.add(box);return false;});
     }else missing.push(request);
   }
   // The near-line pass processes wide names first. Restore display order
@@ -92,8 +97,18 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
   }
   return result;
 }
-function corridor(a:Point,b:Point):LabelRect {
-  return {x:Math.min(a.x,b.x)-1,y:Math.min(a.y,b.y)-1,width:Math.abs(a.x-b.x)+2,height:Math.abs(a.y-b.y)+2};
+// Small overlapping boxes follow the actual segment instead of treating its
+// entire diagonal bounding box as occupied. Each pass is bounded in length.
+function visitSegment(a:Point,b:Point,visit:(box:LabelRect)=>boolean):boolean {
+  const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2));
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    if(visit({x:a.x+(b.x-a.x)*t-1,y:a.y+(b.y-a.y)*t-1,width:2,height:2}))return true;
+  }
+  return false;
+}
+function segmentBlocked(index:LabelCollisionIndex,a:Point,b:Point,ignore?:LabelRect):boolean {
+  return visitSegment(a,b,box=>index.collides(box,ignore));
 }
 
 /** Keep names whose strokes are surrounded by text together at the bottom.

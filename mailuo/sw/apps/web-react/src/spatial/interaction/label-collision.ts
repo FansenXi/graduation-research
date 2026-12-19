@@ -12,11 +12,11 @@ export class LabelCollisionIndex {
     return {left:Math.floor((rect.x-p)/s),right:Math.floor((rect.x+rect.width+p)/s),
       top:Math.floor((rect.y-p)/s),bottom:Math.floor((rect.y+rect.height+p)/s)};
   }
-  collides(rect:LabelRect):boolean{
+  collides(rect:LabelRect,ignore?:LabelRect):boolean{
     const b=this.bounds(rect);
     for(let y=b.top;y<=b.bottom;y++)for(let x=b.left;x<=b.right;x++){
       const cell=this.cells.get(`${x},${y}`);
-      if(cell?.some(other=>labelOverlaps(rect,other,this.padding)))return true;
+      if(cell?.some(other=>other!==ignore&&labelOverlaps(rect,other,this.padding)))return true;
     }
     return false;
   }

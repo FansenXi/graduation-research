@@ -97,3 +97,43 @@ test('background suppression measures attenuation relative to authored opacity',
   assert.equal(suppressBackgroundCaption({...state,opacity:.05,selected:true}),false,'selected relationships remain');
   assert.equal(suppressBackgroundCaption({...state,opacity:.05,focused:false}),false,'ordinary view retains authored content');
 });
+
+test('a short link can lead through its own endpoint marker to nearby free space',()=>{
+  const top={x:398.4,y:235.3,width:30,height:30};
+  const bottom={x:397.6,y:280.6,width:30,height:30};
+  const index=new LabelCollisionIndex(2);
+  const obstacles=[top,bottom,{x:432,y:223,width:117,height:55},
+    {x:257,y:268,width:137,height:55},{x:431,y:330,width:100,height:21},
+    {x:433,y:194,width:103,height:21},{x:307,y:210,width:38,height:21},
+    {x:399,y:189,width:30,height:30}];
+  for(const box of obstacles)index.add(box);
+  const lines=[
+    {renderId:'top',relationId:'r',displayId:'short',from:{x:413,y:273},to:{x:413.4,y:250.3}},
+    {renderId:'bottom',relationId:'r',displayId:'short',from:{x:413,y:273},to:{x:412.6,y:295.6}},
+    {renderId:'other',relationId:'other',displayId:'other',from:{x:241,y:336},to:{x:412.6,y:295.6}},
+  ];
+  const request=req('top','short',{width:128,height:22});
+  const result=placeCrowdedCaptions([request],lines,index,564,724,new Map([['short',[top,bottom]]]));
+  const placement=result.get('top');
+  assert.ok(placement?.leaderEnd&&!placement.margin);
+  assert.equal(placement.anchorLineId,'bottom');
+  assert.ok(placement.rect.x>=429&&placement.rect.y<330,JSON.stringify(placement));
+  assert.ok(Math.hypot(placement.leaderEnd.x-placement.anchor.x,placement.leaderEnd.y-placement.anchor.y)<40);
+  for(const box of obstacles){
+    assert.ok(!labelOverlaps(placement.rect,box,0));
+    if(box===bottom)continue;
+    for(let i=0;i<=100;i++){
+      const t=i/100,x=placement.anchor.x+(placement.leaderEnd.x-placement.anchor.x)*t;
+      const y=placement.anchor.y+(placement.leaderEnd.y-placement.anchor.y)*t;
+      assert.ok(!(x>=box.x&&x<=box.x+box.width&&y>=box.y&&y<=box.y+box.height));
+    }
+  }
+});
+
+test('ignoring one endpoint marker does not ignore another overlapping obstacle',()=>{
+  const index=new LabelCollisionIndex(2),endpoint={x:10,y:10,width:30,height:30};
+  const title={x:25,y:10,width:30,height:30};
+  index.add(endpoint);index.add(title);
+  assert.equal(index.collides({x:12,y:15,width:2,height:2},endpoint),false);
+  assert.equal(index.collides({x:28,y:15,width:2,height:2},endpoint),true);
+});
