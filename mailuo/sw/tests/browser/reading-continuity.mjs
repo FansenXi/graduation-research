@@ -24,11 +24,13 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
     });
   }
   await point('comet',comet);
+  assert.equal(await button('详情').getAttribute('aria-expanded'),'false','单击只选中，不自动展开侧栏');
+  await press('read-comet','读正文','打开预言正文，保留详情随阅读更新');
   const target=button('向下读').getByText(sighting,{exact:true});
   frames.comet.destinationVisible=await target.isVisible()&&await target.evaluate(el=>el.scrollWidth<=el.clientWidth+1);
   await step('preview',['hover','辨认观测年份和落点'],()=>button('向下读').hover());
   await down('sighting',sighting);
-  assert.equal(await button('详情').getAttribute('aria-expanded'),'true','点标题后应显示正文并随阅读更新');
+  assert.equal(await button('详情').getAttribute('aria-expanded'),'true','已展开的正文应随阅读更新');
   assert.match(await record.innerText(),/1758 年 12 月 25 日/);
   await point('prediction',prediction);
   assert.match(await record.innerText(),/1531、1607、1682/);
