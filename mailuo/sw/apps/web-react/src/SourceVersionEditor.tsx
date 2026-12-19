@@ -26,7 +26,7 @@ function VersionPages({version,title,extract,initiallyExpanded}:{version:SourceV
           {pages.map((item,i)=><option key={item.pageId} value={item.pageId}>{pageLabel(item.pageId,item.label,i)}</option>)}
         </select>}
       <p ref={body} key={page.pageId} className="citation-page">{page.text||'此页未收录正文'}</p>
-      {extract&&page.text?.trim()&&<button type="button" className="zoom-chip" disabled={extract.disabled}
+      {extract&&page.text?.trim()&&<button type="button" className="primary source-page-extract" disabled={extract.disabled}
         onMouseDown={event=>event.preventDefault()} onClick={()=>{
           const address={sourceId:version.sourceId,versionId:version.versionId,pageId:page.pageId};
           const selection=body.current&&selectedExcerpt(body.current,page.text!);

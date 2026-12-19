@@ -892,6 +892,22 @@ button.primary:only-child,
 .context-sources .source-level { display:inline-block; margin-left:6px; font-size:10px; color:var(--ml-text-muted); }
 .context-sources .help { margin:2px 0; }
 
+.source-text-picker {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-block:8px;
+}
+.source-text-picker button { flex:none; }
+.source-text-picker span {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:12px;
+  color:var(--ml-text-muted);
+}
+.source-version-pages button.source-page-extract { margin-top:6px; }
 .source-version-editor {
   display:flex;
   flex-direction:column;
