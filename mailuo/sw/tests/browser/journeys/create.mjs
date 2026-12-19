@@ -50,9 +50,8 @@ export async function run({page,step,button,dir,width}) {
   });
   await step('选择连线',async()=>{
     await button('连线').click();
-    await page.getByText('起点：'+end,{exact:true}).waitFor();
-    await button('取消起点（继续连线）').click();
     await page.getByText('请选择起点。',{exact:true}).waitFor();
+    assert.equal(await page.locator('.canvas-link-status__origin').count(),0,'刚创建的节点只保留编辑焦点');
     // Check the actual rendered targets, independently of label collision
     // avoidance. A warmed empty canvas must not keep its placeholder camera.
     const points=await page.evaluate(()=>window.__spatialDebug.diagnose().nodes

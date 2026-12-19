@@ -331,9 +331,9 @@ function App(){
   const cutPreviewView=useRef<string|undefined>(undefined);
   const cutPreviewSelection=useRef<CanvasSelectionItem[]|undefined>(undefined);
   const canvasSelectionRef=useRef<CanvasSelectionItem[]>([]);
-  // Selecting the first heading after outline import gives the keyboard a
-  // destination. It is not an instruction to start the next line there.
-  const automaticOutlineFocus=useRef<string|null>(null);
+  // An explicit pick belongs to one selection and one edit revision. Creation,
+  // rename, undo and session restoration can all leave a keyboard selection.
+  const [linkPick,setLinkPick]=useState<{selection:CanvasSelectionItem[];revision:number;scope:string}>();
   const canvasSelectionScope=useRef<string|undefined>(undefined);
   const [canvasLinkMode,setCanvasLinkMode]=useState(false);
   const [canvasLinkStart,setCanvasLinkStart]=useState<{session:string;viewId:string;recordId:string;nodeDisplayId:string;name:string}>();
@@ -2526,8 +2526,25 @@ function App(){
     window.addEventListener('keydown',cancelPick);
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
+  const pickedOrigin=linkPick&&linkPick.selection===canvasSelection&&linkPick.scope===viewScopeId&&linkPick.revision===revision
+    ?canvasSelection[0]:undefined;
+  function startCanvasLink(){
+    if(canvasLinkMode)return;
+    changeMode('explore',false,()=>{
+      setCanvasLinkMode(true);
+      setLinkPick(undefined);
+      // Changing mode can wait for a write or a draft dialog. Recheck the
+      // original click against the live selection before adopting either end.
+      if(!pickedOrigin?.nodeDisplayId||!ws||canvasSelectionRef.current!==canvasSelection||
+        canvasSelectionScope.current!==viewScopeId||revisionClock.current!==revision){
+        resetCanvasLink(false);
+        return;
+      }
+      setCanvasLinkStart({session:draftSession,viewId:ws.view.id,recordId:pickedOrigin.recordId,nodeDisplayId:pickedOrigin.nodeDisplayId,
+        name:referenceRecordNames.get(pickedOrigin.recordId)??'未命名节点'});
+    });
+  }
   function selectCanvasRecord(id:string|null,renderId?:string,additive=false,options:SelectOptions={}){
-    automaticOutlineFocus.current=null;
     const {discardPosition=false,afterLive=false,discardLiterature=false,fromSearch=false}=options;
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&sameValue(selection,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true});});return;}
@@ -2588,6 +2605,8 @@ function App(){
         setPick({view:viewScopeId,scope:previewReading?.scope,selection:next,held,
           intent:{renderId:leadRenderId,center:options.pick==='center',layout:held?.scope==='focus'?readingContextOf(held):undefined}});
       }else setPick(undefined);
+      setLinkPick(layerWorkspaceMode==='edit'&&viewScopeId&&(options.pick||fromSearch)&&!additive&&next.length===1&&lead?.nodeDisplayId
+        ?{selection:next,revision:revisionClock.current,scope:viewScopeId}:undefined);
       canvasSelectionRef.current=next;setCanvasSelection(next);
       setSearchPicked(prior=>fromSearch&&renderId?(additive?(next.some(item=>item.renderId===renderId)?[...new Set([...prior,renderId])]:prior.filter(item=>item!==renderId)):[renderId]):[]);
       const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
@@ -5180,7 +5199,6 @@ function App(){
           const group=op.type==='topic.outline'&&op.parentId?new Set([nodeDisplayRenderId(op.viewId,op.parentId),
             ...op.items.map(item=>nodeDisplayRenderId(op.viewId,item.nodeId))]):undefined;
           selectAuthoredDisplay(node,op.type!=='topic.edit'||op.action!=='collapse'?'explore':undefined,group);
-          automaticOutlineFocus.current=op.type==='topic.outline'&&!op.parentId?node.id:null;
           if(op.type==='branch.transfer')setNotice('已粘贴跨项目副本','confirmation');
           else if(op.type==='branch.copy')setNotice(op.mode==='duplicate'?'已粘贴独立副本':'已粘贴引用，内容与原记录共享','confirmation');
           else setNotice('');
@@ -5700,11 +5718,8 @@ function App(){
         <button type="button" aria-pressed={canvasMoveMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasMoveMode)changeMode('explore',false,()=>setCanvasMoveMode(true));}}>移动</button>
         <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
-          onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>{setCanvasLinkMode(true);
-            const chosen=canvasSelectionRef.current;
-            if(chosen.length===1&&chosen[0]?.nodeDisplayId&&chosen[0].nodeDisplayId!==automaticOutlineFocus.current&&ws){const node=chosen[0];
-              setCanvasLinkStart({session:draftSession,viewId:ws.view.id,recordId:node.recordId,nodeDisplayId:node.nodeDisplayId!,name:referenceRecordNames.get(node.recordId)??'未命名节点'});}
-          });}}>连线</button>
+          title={pickedOrigin?'从「'+(referenceRecordNames.get(pickedOrigin.recordId)??'未命名节点')+'」连线':undefined}
+          onClick={startCanvasLink}>连线{canvasLinkMode&&<span className="canvas-link-step">{canvasLinkStart?' → 选终点':' · 选起点'}</span>}</button>
       </div>}
 {!previewReadingPlan&&authoredConfig.layers.length>1&&<button type="button" title="全图预览"
           disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
