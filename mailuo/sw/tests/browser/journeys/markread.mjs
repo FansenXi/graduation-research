@@ -14,6 +14,8 @@ export async function run({page,openProject,step,button}){
     assert.ok(number);id=await caption.getAttribute('data-relation-caption');
     ends=area.locator('[data-link-end][data-link-mark="'+number+'"]');
     assert.equal(await ends.count(),2);
+    assert.equal(await caption.getAttribute('title'),'查看关系 · '+title);
+    assert.deepEqual(await ends.evaluateAll(nodes=>nodes.map(n=>n.title)),Array(2).fill('查看关系 · '+title));
     assert.equal(await ends.evaluateAll(nodes=>nodes.filter(n=>n.tabIndex>=0).length),0);
   });
   for(const i of [0,1]){

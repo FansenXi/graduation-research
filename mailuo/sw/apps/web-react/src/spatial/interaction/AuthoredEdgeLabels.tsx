@@ -144,7 +144,9 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         }
         if(element.textContent!==label.text)element.textContent=label.text;
         if(interactive&&label.persistent){
-          if(element.getAttribute('aria-label')!==label.text)element.setAttribute('aria-label',label.text);
+          if(element.getAttribute('aria-label')!==label.text){
+            element.setAttribute('aria-label',label.text);element.title='查看关系 · '+label.text;
+          }
           element.setAttribute('aria-pressed',String(label.relationSelected));
           const description=endpoints.get(label.displayId??'')?.map(id=>records.get(id)!.label).join('\n')??'';
           if(element.getAttribute('aria-description')!==description)element.setAttribute('aria-description',description);
