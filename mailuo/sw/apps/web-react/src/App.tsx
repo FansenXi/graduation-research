@@ -3673,6 +3673,22 @@ function App(){
   }
 
   const semanticInspector=mode==='explore'&&!layerEditorOpen&&selectedRelation?.mailuoSemantics?.items.length&&directPair(selectedRelation);
+  // The relation chooser and quote composer must agree on sources across
+  // every assertion, including sources linked through research contexts.
+  function relationEvidenceSummary(candidate:RelationEntity){
+    const type=relationTypes.find(item=>item.id===candidate.typeId);
+    const meanings=candidate.mailuoSemantics?.items;
+    const rows=meanings?.length?meanings.map(item=>({
+      relation:{id:candidate.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,fields:item.fields,roles:item.roles},
+      type:relationTypes.find(def=>def.id===item.relationTypeId),sources:item.sourceIds??[]
+    })):[{relation:candidate,type,sources:[]}];
+    const evidence=collectRelationEvidence(candidate,type,ws?.contexts??[]);
+    for(const row of rows){
+      for(const id of row.sources)evidence.sourceIds.add(id);
+      for(const id of collectRelationEvidence(row.relation,row.type,[]).sourceIds)evidence.sourceIds.add(id);
+    }
+    return {type,rows,evidence};
+  }
   function relationDetails(relation:RelationEntity,editHost?:HTMLSpanElement|null){
     if(!ws||!snapshot)return null;
     const canEdit=!projectReadOnly&&!reveal&&layerWorkspaceMode==='edit'&&!stylePanelOpen&&!nodeStyleOpen&&!savingRelation;
@@ -5234,17 +5250,7 @@ function App(){
       <h2>选择关系</h2>
       <div inert={relationChoiceBusy||!!relationChoice.outcome?true:undefined}>
       {relationChoice.candidates.map(candidate=>{
-        const type=relationTypes.find(item=>item.id===candidate.typeId);
-        const meanings=candidate.mailuoSemantics?.items;
-        const rows=meanings?.length?meanings.map(item=>({
-          relation:{id:candidate.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,fields:item.fields,roles:item.roles},
-          type:relationTypes.find(def=>def.id===item.relationTypeId),sources:item.sourceIds??[]
-        })):[{relation:candidate,type,sources:[]}];
-        const evidence=collectRelationEvidence(candidate,type,ws?.contexts??[]);
-        for(const row of rows){
-          for(const id of row.sources)evidence.sourceIds.add(id);
-          for(const id of collectRelationEvidence(row.relation,row.type,[]).sourceIds)evidence.sourceIds.add(id);
-        }
+        const {type,rows,evidence}=relationEvidenceSummary(candidate);
         const name=relationName(candidate.id);
         for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='relation'&&citation.target.id===candidate.id)evidence.sourceIds.add(citation.locator.sourceId);
         const layers=relationLayers(candidate.id);
@@ -5737,7 +5743,8 @@ function App(){
         </div>}
         {workspaceCitations?.evidence&&(!previewReading||[...workspaceCitations.evidence.citations.values()].some(c=>
           c.target.kind==='relation'&&c.target.id===selectedRelation.id))&&<CitationEvidence key={selectedRelation.id} relation={selectedRelation} snapshot={workspaceCitations.evidence}
-          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} {...citationActions}/>}
+          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'}
+          linked={relationEvidenceSummary(selectedRelation).evidence.sourceIds} {...citationActions}/>}
       </div>}
       {readingRecord&&
         <section className="record-selection-actions" aria-label="选中节点操作">

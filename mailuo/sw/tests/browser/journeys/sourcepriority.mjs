@@ -1,0 +1,38 @@
+// Verify the selected record's sources before choosing a different source explicitly.
+import assert from 'node:assert/strict';
+import {download,load} from '../authoring/files.mjs';
+import {dragText} from './recordquote.mjs';
+
+export async function run(ctx){
+  const {page,step,button,openProject}=ctx;
+  const file=new URL('../../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
+  const original=await load(file);
+  const record=original.records.find(item=>item.id==='local:event-comet-prediction');
+  const other=original.sources.find(item=>item.id==='src:humphrey');
+  const version=original.sourceVersions.find(item=>item.sourceId===other.id);
+  const reader=page.getByRole('region',{name:'记录内容'});
+  const dialog=page.getByRole('dialog',{name:'摘引原文'});
+  await openProject('newton');
+  await step('打开彗星预言的摘引窗口',async()=>{
+    await button('展开「小事件」的内容').click();
+    await page.getByRole('region',{name:'「小事件」的节点和关系'}).getByRole('button',{name:/^1705 年预言彗星回归/}).first().click();
+    await button('摘引原文',reader).click();
+  });
+  await step('关联出处优先，尚无正文时不展示其他文献',async()=>{
+    assert.ok(record.fields.source_ids.includes(await dialog.getByLabel('引文来源').inputValue()));
+    assert.equal(await dialog.locator('.citation-page').count(),0);
+    await dialog.getByText('这个来源暂无正文版本。').waitFor();
+  });
+  await step('主动选择其他文献并摘录',async()=>{
+    await dialog.getByLabel('引文来源').selectOption(other.id);
+    assert.equal(await dialog.locator('.citation-page').textContent(),version.pages[0].text);
+    await dragText(page,dialog.locator('.citation-page'),version.pages[0].text);
+    await button('引用选文',dialog).click();
+    const saved=await download(ctx,'主动选择其他来源');
+    const citation=saved.citations.at(-1);
+    assert.deepEqual(citation.target,{kind:'record',id:record.id});
+    assert.equal(citation.locator.sourceId,other.id);
+    assert.equal(citation.locator.excerpt,version.pages[0].text);
+    assert.deepEqual({...saved,citations:saved.citations.slice(0,-1)},original);
+  });
+}

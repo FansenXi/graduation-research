@@ -173,21 +173,22 @@ export function RecordCitations({snapshot,items,title,actions}:{
  * confirmation command. The reader only shows a highlight for a checked range;
  * closing/expanding it never changes selection, camera or persisted data.
  */
-export function CitationEvidence({relation,snapshot,sourceTitle=sourceId=>sourceName(snapshot,sourceId),saving,onReverify,onSetCitation}:{
+export function CitationEvidence({relation,snapshot,sourceTitle=sourceId=>sourceName(snapshot,sourceId),linked,saving,onReverify,onSetCitation}:{
   relation:{id:string}; snapshot:CitationEvidenceSnapshot;
-  sourceTitle?:(sourceId:string)=>string;saving?:boolean;
+  sourceTitle?:(sourceId:string)=>string;linked?:ReadonlySet<string>;saving?:boolean;
   onReverify?:Reverify;
   onSetCitation?:(citation:CitationEntity)=>void|Promise<void>;
 }){
   const citations=[...snapshot.citations.values()].filter(citation=>citation.target.kind==='relation'&&citation.target.id===relation.id);
   const versions=[...snapshot.sourceVersions.values()];
+  const related=new Set([...linked??[],...citations.map(citation=>citation.locator.sourceId)]);
   return <section className="citation-evidence" aria-label="引用与版本证据">
     <h3>引用与版本</h3>
     {!citations.length&&<p className="help">这条关系暂无版本化引文。</p>}
     {citations.map(citation=><CitationRow key={citation.id} citation={citation} snapshot={snapshot} versions={versions}
       title={sourceTitle(citation.locator.sourceId)} saving={saving} onReverify={onReverify}/>)}
     {onSetCitation&&<details className="citation-form"><summary>登记引文</summary>
-      <CitationComposer target={{kind:'relation',id:relation.id}} snapshot={snapshot} sourceTitle={sourceTitle}
+      <CitationComposer target={{kind:'relation',id:relation.id}} snapshot={snapshot} sourceTitle={sourceTitle} linked={related}
         saving={saving} onSetCitation={onSetCitation}/>
     </details>}
   </section>;
