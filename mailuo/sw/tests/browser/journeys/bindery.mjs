@@ -23,22 +23,25 @@ export async function run(ctx){
   };
   const ready=page.getByText('请选择起点。',{exact:true});
   await step('在画布上试选起点，取消后继续连线',async()=>{
-    await button('连线').click();await ready.waitFor();
+    await button('连线').click();
+    // The tool adopts a previously selected node as its starting point.
+    await ready.or(page.locator('.canvas-link-status__origin')).waitFor();
+    if(await button('取消起点（继续连线）').isVisible())await button('取消起点（继续连线）').click();
+    await ready.waitFor();
     await tap(edges[0][0]);
     await button('取消起点（继续连线）').click();
     await ready.waitFor();
   });
-  let chooseType=!initial.mailuoEditorPreferences?.defaultCanvasRelationTypeId&&initial.schema.relationTypes.length>0;
   for(const [a,b] of edges){
     await step(a+' → '+b,async()=>{
       await tap(a);await page.getByText('起点：'+a,{exact:true}).waitFor({timeout:5000});
       await tap(b);
-      if(chooseType){
-        const dialog=page.getByRole('dialog',{name:'选择连线关系类型'});
-        await dialog.getByRole('radio',{name:'创建通用关系'}).check();
-        await button('继续',dialog).click();
-        chooseType=false;
-      }
+      // A blank canvas link is committed automatically and then offers a
+      // name. Leave it unnamed so this journey can continue drawing.
+      const naming=page.getByRole('dialog',{name:'命名连线'});
+      await naming.waitFor();
+      await button('暂不命名',naming).click();
+      await naming.waitFor({state:'hidden'});
       await ready.waitFor();
       await page.getByText(/已建立关系/).first().waitFor({timeout:5000});
       await settle(page);
