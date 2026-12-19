@@ -20,6 +20,14 @@ export class LabelCollisionIndex {
     }
     return false;
   }
+  /** Return each obstacle in the queried screen-space cells once. */
+  nearby(rect:LabelRect):LabelRect[]{
+    const b=this.bounds(rect),found=new Set<LabelRect>();
+    for(let y=b.top;y<=b.bottom;y++)for(let x=b.left;x<=b.right;x++){
+      for(const other of this.cells.get(`${x},${y}`)??[])found.add(other);
+    }
+    return [...found];
+  }
   add(rect:LabelRect):void{
     const b=this.bounds(rect);
     for(let y=b.top;y<=b.bottom;y++)for(let x=b.left;x<=b.right;x++){

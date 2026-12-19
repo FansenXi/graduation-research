@@ -156,3 +156,31 @@ test('a relation title on either branch names that display only, independently o
   styles.set('e0',{opacity:1});styles.set('e2',{...caption,opacity:0});
   assert.equal(labels(edges).get('e0').semanticTitle,'史料关联');
 });
+
+test('a short relation at a canvas edge finds the row between obstacle boundaries in either role order',()=>{
+  // The 22px name fits in the narrow row below the endpoint and above
+  // another node; fixed offsets skip that row and previously chose margin.
+  for(const reversed of [false,true])for(const mirror of [false,true])for(const shift of [0,390]){
+    const reflect=box=>({...box,x:mirror?564-box.x-box.width:box.x,y:box.y+shift});
+    const pt=p=>({x:mirror?564-p.x:p.x,y:p.y+shift});
+    const top=reflect({x:487.4,y:189.5,width:30,height:30});
+    const bottom=reflect({x:485.65,y:246.7,width:30,height:30});
+    const obstacles=[top,bottom,reflect({x:294,y:205,width:190,height:38}),
+      reflect({x:398,y:165,width:158,height:21}),reflect({x:376.3,y:246.7,width:30,height:30}),
+      reflect({x:483.9,y:303,width:30,height:30}),reflect({x:377,y:308,width:103,height:21}),
+      reflect({x:372,y:281,width:38,height:21})];
+    const index=new LabelCollisionIndex(2);for(const box of obstacles)index.add(box);
+    const lines=[
+      {renderId:'bottom',relationId:'r',displayId:'short',from:pt({x:501.53,y:233.22}),to:pt({x:500.65,y:261.7})},
+      {renderId:'top',relationId:'r',displayId:'short',from:pt({x:501.53,y:233.22}),to:pt({x:502.41,y:204.5})},
+    ];
+    if(reversed)lines.reverse();
+    const placement=placeCrowdedCaptions([req(lines[0].renderId,'short',{width:84,height:22})],lines,index,564,724,
+      new Map([['short',[top,bottom]]])).get(lines[0].renderId);
+    assert.ok(placement?.leaderEnd&&!placement.margin,JSON.stringify({mirror,reversed,shift,placement}));
+    assert.equal(placement.anchorLineId,'bottom');
+    assert.equal(placement.rect.y,279+shift);
+    assert.ok(Math.hypot(placement.leaderEnd.x-placement.anchor.x,placement.leaderEnd.y-placement.anchor.y)<70);
+    for(const obstacle of obstacles)assert.ok(!labelOverlaps(placement.rect,obstacle,2));
+  }
+});

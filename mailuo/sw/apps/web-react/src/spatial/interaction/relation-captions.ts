@@ -84,6 +84,36 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
         if(score<=distance)break;
       }
     }
+    // Fixed offsets can skip a narrow but valid row beside a short link.
+    // Only when those positions failed, try edges of nearby obstacles. The
+    // collision index bounds this search to local cells; tiny sampled leader
+    // boxes need not generate candidates but remain collision obstacles.
+    if(!best)for(const {line,point} of anchors){
+      const radius=152;
+      const left=Math.max(0,point.x-radius-w),top=Math.max(0,point.y-radius-h);
+      const right=Math.min(width,point.x+radius+w),bottom=Math.min(height,point.y+radius+h);
+      const nearby=occupied.nearby({x:left,y:top,width:right-left,height:bottom-top})
+        .filter(box=>box.width>3||box.height>3)
+        .sort((a,b)=>distanceToRect(point,a)-distanceToRect(point,b)).slice(0,32);
+      const xs=new Set<number>(),ys=new Set<number>();
+      for(const box of nearby){
+        xs.add(Math.floor(box.x-w-2));xs.add(Math.ceil(box.x+box.width+2));
+        ys.add(Math.floor(box.y-h-2));ys.add(Math.ceil(box.y+box.height+2));
+      }
+      // Align to the viewport as well as to the anchor, retaining a bounded
+      // set of offsets while accommodating a name close to a canvas edge.
+      const offsets=[0,-16,16,-32,32,-64,64,-96,96];
+      const rowXs=[4,width-4-w,...offsets.map(offset=>Math.round(point.x-w/2+offset))];
+      const columnYs=[4,height-4-h,...offsets.map(offset=>Math.round(point.y-h/2+offset))];
+      for(const y of ys)for(const x of rowXs){
+        const cost=distanceToRect(point,{x,y,width:w,height:h});
+        if(cost<=radius)offer(line,point,x,y,cost,false);
+      }
+      for(const x of xs)for(const y of columnYs){
+        const cost=distanceToRect(point,{x,y,width:w,height:h});
+        if(cost<=radius)offer(line,point,x,y,cost,false);
+      }
+    }
     if(best){
       result.set(request.renderId,best);occupied.add(best.rect);
       if(best.leaderEnd)visitSegment(best.anchor,best.leaderEnd,box=>{occupied.add(box);return false;});
@@ -96,6 +126,10 @@ export function placeCrowdedCaptions(requests:readonly EdgeLabelRequest[], lines
     placeInMargin(requests.filter(request=>missed.has(request)),byDisplay,lines,occupied,width,height,result);
   }
   return result;
+}
+function distanceToRect(point:Point,rect:LabelRect):number {
+  return Math.hypot(Math.max(rect.x-point.x,0,point.x-rect.x-rect.width),
+    Math.max(rect.y-point.y,0,point.y-rect.y-rect.height));
 }
 // Small overlapping boxes follow the actual segment instead of treating its
 // entire diagonal bounding box as occupied. Each pass is bounded in length.

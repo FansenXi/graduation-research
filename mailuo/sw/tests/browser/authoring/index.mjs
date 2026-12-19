@@ -37,6 +37,7 @@ const titles={
   readnoteconflict:'同时修改同一条笔记',readnotesmall:'窄窗阅读笔记',readnotesnapshot:'历史快照与阅读笔记',
   sourcepriority:'摘引时优先采用当前主题出处',resumetopic:'同一文件多份编辑稿的章节与笔记',comparewrite:'对照项目资料提炼子主题',
   recordquote:'摘引原文、撤销与重开',quoteplaces:'引文位置和归属',homehistory:'首页展开历史、快照与会话身份',
+  shortcaption1440:'短关系名称与参与者 · 宽窗',shortcaption1024:'短关系名称与参与者 · 窄窗',
   sharedmarksmove1440:'移动共用节点与关系编号 · 宽窗',sharedmarksmove1024:'移动共用节点与关系编号 · 窄窗',
   semanticchoice1440:'已有关系追加语义时选择类型 · 宽窗',semanticchoice1024:'已有关系追加语义时选择类型 · 窄窗',
   positions:'手动坐标、画布放置和自动排布',crossviewcut:'跨视图迁移书稿、撤销和重做',directselect:'选择模式下拖动节点',
