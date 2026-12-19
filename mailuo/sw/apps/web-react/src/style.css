@@ -1848,3 +1848,23 @@ button[data-edit-pending][aria-busy="true"]::after {
 }
 .layer-editor-summary strong { color:var(--ml-text); }
 .layer-editor-summary:focus-visible { outline:1px solid var(--ml-accent); outline-offset:2px; }
+
+.empty-workspace-actions button[aria-pressed="true"] {
+  background:var(--ml-accent-bg);
+  border-color:var(--ml-accent);
+  color:var(--ml-text);
+}
+.empty-workspace-files { margin-top:12px; }
+.empty-workspace-files .zoom-chip { border-color:transparent; background:none; }
+.source-composer { min-width:0; }
+.source-composer > summary { margin-bottom:6px; color:var(--ml-text); }
+.source-commit {
+  display:flex;
+  gap:6px;
+  position:sticky;
+  bottom:0;
+  background:var(--ml-panel);
+  padding:5px 0;
+  z-index:1;
+}
+.source-library > h2 { font-size:13px; margin-top:4px; }

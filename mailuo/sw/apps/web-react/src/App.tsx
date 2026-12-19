@@ -1158,10 +1158,19 @@ function App(){
   const [suppressSchemaReminder,setSuppressSchemaReminder]=useState(false);
   const schemaReview=useRef<{workspace:Workspace;key:string;typeId:string;draftRevision:number}|undefined>(undefined);
   const [sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState(''),[sourceText,setSourceText]=useState('');
-  const [newSourceOpen,setNewSourceOpen]=useState('');
+  const [recentSource,setRecentSource]=useState<{session:string;id:string}>();
+  const newSourceOpen=recentSource?.session===draftSession?recentSource.id:undefined;
+  const sourceComposer=useRef<HTMLDetailsElement>(null);
   const sourceFileRead=useRef(0);
   const [sourceFile,setSourceFile]=useState<SourceFileState>();
   const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
+  useLayoutEffect(()=>{
+    const form=sourceComposer.current;
+    if(mode==='source'&&form&&editingSource?.id){
+      form.open=true;
+      form.scrollIntoView({block:'nearest'});
+    }
+  },[mode,editingSource?.id]);
   const editingSourceRef=useRef(editingSource);editingSourceRef.current=editingSource;
   function beginSourceField(field:'title'|'url'|'uri'|'archive_id'){
     if(editingSource)liveSourceGroup.current={id:crypto.randomUUID(),session:draftSession,sourceId:editingSource.id,field,composing:false};
@@ -3459,6 +3468,14 @@ function App(){
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
   if(lineStyleTarget)latestLine.current=lineStyleTarget;
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
+  const sourceCatalog=useMemo(()=>{
+    if(mode!=='source'||!snapshot)return [];
+    const recent=newSourceOpen&&snapshot.sources.get(newSourceOpen);
+    if(!recent)return [...snapshot.sources.values()];
+    const entries=[recent];
+    for(const source of snapshot.sources.values())if(source.id!==recent.id)entries.push(source);
+    return entries;
+  },[mode,snapshot?.sources,newSourceOpen]);
   const empty=!!snapshot&&!snapshot.records.size;
   const firstNodeForm=empty&&!types.length&&!recordDraftTarget;
   function layerName(id:string){
@@ -4338,7 +4355,7 @@ function App(){
           {type:'source.upsert',value:{id,title:sourceTitle.trim(),uri:sourceUri.trim(),reviewStatus:'unverified'}},
           {type:'source.version.upsert',value:{sourceId:id,versionId:`version:${crypto.randomUUID()}`,label:'初版',pages:[{pageId:`page:${crypto.randomUUID()}`,label:'正文',text:sourceText}]}},
         ]},stillCurrent,undefined,undefined,undefined,undefined,undefined,{kind:'source',id,typeId:'',fieldIds:['title','uri'],wasNew:true});
-        if(ownsDraft()){loadSource('',false,true);setNewSourceOpen(id);setNotice('已创建来源和正文');}
+        if(ownsDraft()){loadSource('',false,true);setRecentSource({session,id});setNotice('已创建来源和正文');}
       }else{
         const plan=await projectService.prepareSourceCreation(sourceTitle,sourceUri);
         if(!stillCurrent())throw Error('项目或输入已变化，请重新操作');
@@ -5792,13 +5809,20 @@ function App(){
       </section>}
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
-        {<div className="empty-workspace-actions">
-          {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
-          {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
+        <div className="empty-workspace-actions">
           <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>{types.length>0?'创建首条记录':'新建节点'}</button>
+          {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
+          {!projectReadOnly&&<button type="button" className="zoom-chip" aria-pressed={mode==='source'} disabled={layerToolsDisabled}
+            onClick={()=>changeMode('source',false,()=>{
+              const form=sourceComposer.current;
+              if(form){form.open=true;form.scrollIntoView({block:'nearest'});}
+            })}>从资料提炼</button>}
+          {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
+        </div>
+        <div className="empty-workspace-actions empty-workspace-files">
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
-        </div>}
+        </div>
       </section>:semanticConfig&&<div className="atlas-heading"><h1>知识的形成与传递</h1></div>}
       <CanvasCreationHandoff key={viewScopeId} handle={creationHandoff} canvas={spatialControls}/>
       {canvasCreateDraft&&ws&&<CanvasCreationSession canvas={spatialControls} handoff={creationHandoff} initial={canvasCreateDraft} handle={creationSession}
@@ -6362,11 +6386,27 @@ function App(){
         </footer>}
         </>}
       </div>}
-      {mode==='source'&&<div className="form"><h2>已有资料</h2>
+      {mode==='source'&&<div className="form source-library">
+        <details ref={sourceComposer} className="source-composer" key={editingSource?.id??'new'} open><summary>{editingSource?'编辑来源':'新增来源'}</summary><label className="field">来源标题<input data-live-property={editingSource?'true':undefined} value={sourceTitle} disabled={projectReadOnly} onKeyDown={event=>createSourceOnEnter(event,'title')} onFocus={()=>beginSourceField('title')} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField('title',e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField('title',e.target.value):(setSourceTitle(e.target.value),markEditorDraft())}/></label><label className="field">链接或档案定位<input data-live-property={editingSource?'true':undefined} value={sourceUri} disabled={projectReadOnly} onKeyDown={event=>createSourceOnEnter(event,editingSource?.locator??'uri')} onFocus={()=>{if(editingSource)beginSourceField(editingSource.locator);}} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField(editingSource.locator,e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField(editingSource.locator,e.target.value):(setSourceUri(e.target.value),markEditorDraft())}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
+        .filter(claim=>claim.evidence.sourceIds.includes(editingSource.id))
+        .map(claim=><li key={claim.id}>{document.context.label} · {claim.statement}</li>))}</ul></details>}
+        {!editingSource&&<>
+          <SourceTextInput disabled={projectReadOnly} file={sourceFile} text={sourceText} onPick={selectSourceText}
+            onEdit={value=>{
+              if(!value||sourceFile?.loading){sourceFileRead.current++;setSourceFile(undefined);}
+              setSourceText(value);markEditorDraft();
+            }}/>
+          <div className="source-commit">
+            <EditButton className="primary" ref={createSourceButton} disabled={projectReadOnly||sourceFile?.loading} onAction={saveSource}>创建来源</EditButton>{' '}
+            {editorDraftDirty&&<button type="button" onClick={()=>loadSource('',false,true)}>取消</button>}
+          </div>
+        </>}
+
+        {editingSource&&<button disabled={projectReadOnly} onClick={()=>loadSource('')}>新建来源</button>}
+        {!!snapshot?.sources.size&&<h2>来源目录</h2>}
         {workspaceCitations?.evidence&&<SourceSearch snapshot={workspaceCitations.evidence}
           sourceName={id=>referenceSourceNames.get(id)??'未命名来源'} recordName={id=>referenceRecordNames.get(id)??'找不到记录'}/>}
-        <h2>来源目录</h2>
-        {[...snapshot?.sources.values()??[]].map(source=><details className="source-entry" key={source.id} open={source.id===newSourceOpen?true:undefined}>
+        {sourceCatalog.map(source=><details className="source-entry" key={source.id} open={source.id===newSourceOpen?true:undefined}>
           <summary>{referenceSourceNames.get(source.id)}</summary>
           <button disabled={projectReadOnly} onClick={()=>loadSource(source.id)}>编辑此来源</button>
           <dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&key!=='id'&&typeof value==='string'&&value).map(([key,value])=><div key={key}>
@@ -6378,20 +6418,6 @@ function App(){
             onSave={version=>commitCitation({type:'source.version.upsert',value:version})}/>}
           <details><summary>技术信息</summary><dl><div><dt>来源 ID</dt><dd>{source.id}</dd></div></dl></details>
         </details>)}
-        <details key={editingSource?.id??'new'} open><summary>{editingSource?'编辑来源':'新增来源'}</summary><label className="field">来源标题<input data-live-property={editingSource?'true':undefined} value={sourceTitle} disabled={projectReadOnly} onKeyDown={event=>createSourceOnEnter(event,'title')} onFocus={()=>beginSourceField('title')} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField('title',e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField('title',e.target.value):(setSourceTitle(e.target.value),markEditorDraft())}/></label><label className="field">链接或档案定位<input data-live-property={editingSource?'true':undefined} value={sourceUri} disabled={projectReadOnly} onKeyDown={event=>createSourceOnEnter(event,editingSource?.locator??'uri')} onFocus={()=>{if(editingSource)beginSourceField(editingSource.locator);}} onBlur={()=>{if(liveSourceGroup.current)liveInputs.current.close(liveSourceGroup.current.id);liveSourceGroup.current=undefined;}} onCompositionStart={()=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=true;}} onCompositionEnd={e=>{if(liveSourceGroup.current)liveSourceGroup.current.composing=false;if(editingSource)queueSourceField(editingSource.locator,e.currentTarget.value);}} onChange={e=>editingSource?queueSourceField(editingSource.locator,e.target.value):(setSourceUri(e.target.value),markEditorDraft())}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
-        .filter(claim=>claim.evidence.sourceIds.includes(editingSource.id))
-        .map(claim=><li key={claim.id}>{document.context.label} · {claim.statement}</li>))}</ul></details>}
-        {!editingSource&&<>
-          <SourceTextInput disabled={projectReadOnly} file={sourceFile} text={sourceText} onPick={selectSourceText}
-            onEdit={value=>{
-              if(!value||sourceFile?.loading){sourceFileRead.current++;setSourceFile(undefined);}
-              setSourceText(value);markEditorDraft();
-            }}/>
-          <EditButton className="primary" ref={createSourceButton} disabled={projectReadOnly||sourceFile?.loading} onAction={saveSource}>创建来源</EditButton>{' '}
-          {editorDraftDirty&&<button type="button" onClick={()=>loadSource('',false,true)}>取消</button>}
-        </>}
-
-        {editingSource&&<button disabled={projectReadOnly} onClick={()=>loadSource('')}>新建来源</button>}
         <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} disabled={projectReadOnly} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button disabled={projectReadOnly} onClick={importSources}>导入来源</button></details>
         </details>
       </div>}
