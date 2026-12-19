@@ -1,32 +1,164 @@
 'use strict';
-const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
-const {chromium}=require('playwright-core');
-const button=(p,name)=>p.getByRole('button',{name,exact:true});
-function workspace(){
- const count=85,records=Array.from({length:count},(_,i)=>({id:`r${i}`,typeId:'test.type',schemaVersion:1,fields:{name:i?`主题 ${i} 事项`:'项目总览'},revision:1}));
- const nodeDisplays=records.map((r,i)=>({id:`n${i}`,entityId:r.id,layerId:'layer:test',...(i?{mailuoParentDisplayId:`n${i<=4?0:1+Math.floor((i-5)/20)}`}:{ }),...(i>=1&&i<=4?{mailuoTopicSide:i%2?'right':'left'}:{})}));
- return {format:'mailuo-workspace',formatVersion:'0.5.3',id:'test:topic-density',exchange:{format:'mailuo-exchange',version:1},schema:{recordTypes:[{id:'test.type',version:1,label:'主题',fields:[{id:'name',label:'名称',dataType:'string'}]}],relationTypes:[]},records,relations:[],sources:[],views:[{id:'default',positions:{},authoredDisplay:{format:'mailuo-authored-display',version:1,layers:[{id:'layer:test',name:'图层',visible:true,mailuoLayoutMode:'auto'}],nodeDisplays,relationDisplays:[]}}]};
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {withTopicMap} = require('./topic-title-fixture.cjs');
+// Four branches of twenty leaves each. Use the visible hit boxes for clicks.
+const names = Array.from({length: 85}, (_, i) => (i ? '主题 ' + i + ' 事项' : '项目总览'));
+const parents = names.map((_, i) => (i === 0 ? null : i <= 4 ? 0 : 1 + Math.floor((i - 5) / 20)));
+
+function intervals() {
+  const samples = [];
+  return new Promise((resolve) => {
+    let prev;
+    function tick(t) {
+      if (prev !== undefined) samples.push(t - prev);
+      prev = t;
+      if (samples.length < 90) requestAnimationFrame(tick);
+      else {
+        samples.sort((a, b) => a - b);
+        resolve({p50: samples[45], p95: samples[85]});
+      }
+    }
+    requestAnimationFrame(tick);
+  });
 }
-(async()=>{
- const temp=fs.mkdtempSync(path.join(os.tmpdir(),'topic-density-')),codec=await import('../../dist/project-files/src/index.js'),file=path.join(temp,'tree.mlproj');fs.writeFileSync(file,await codec.convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(workspace())),{name:'密集主题图',sourceName:'tree.json'}));
- const server=spawn(process.execPath,['tools/run-project-server.mjs'],{env:{...process.env,MAILUO_SERVICE_ROOT:path.join(temp,'sessions'),MAILUO_SERVICE_PORT:'0'},stdio:['ignore','pipe','pipe']});let browser;
- try{
-  const address=await new Promise((resolve,reject)=>{let out='';server.stdout.on('data',c=>{out+=c;if(out.includes('\n'))resolve(JSON.parse(out.split('\n')[0]).address)});server.stderr.on('data',c=>process.stderr.write(c));server.on('exit',c=>reject(Error(`server exit ${c}`)));});
-  browser=await chromium.launch({headless:true,executablePath:process.env.MAILUO_EDGE||'/usr/bin/chromium',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});await context.addInitScript(()=>Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:undefined}));const p=await context.newPage();p.setDefaultTimeout(45000);
-  await p.goto(address);const chooser=p.waitForEvent('filechooser');await button(p,'打开项目').click();await(await chooser).setFiles(file);await p.locator('.spatial-canvas-host canvas').first().waitFor();await p.waitForFunction(()=>window.__spatialDebug?.ready);await button(p,'适配视图').click();await p.waitForFunction(()=>!window.__spatialDebug.snapshot().animating);await p.waitForTimeout(1000);
-  const metrics=await p.evaluate(async()=>{const intervals=[];await new Promise(resolve=>{let prev=0,n=0;function tick(t){if(prev)intervals.push(t-prev);prev=t;if(++n<91)requestAnimationFrame(tick);else resolve();}requestAnimationFrame(tick)});intervals.sort((a,b)=>a-b);const labels=[...document.querySelectorAll('.spatial-label')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{const t=e.querySelector('.spatial-label-text'),r=e.getBoundingClientRect();return {id:e.dataset.renderId,text:t?.textContent,clipped:e.scrollWidth>e.clientWidth||(t&&(t.scrollWidth>t.clientWidth||t.scrollHeight>t.clientHeight)),x:r.x,y:r.y,width:r.width,height:r.height};});return {nodes:window.__spatialDebug.diagnose().nodes.length,visible:labels.length,complete:labels.filter(l=>!l.clipped).length,clipped:labels.filter(l=>l.clipped).length,hidden:85-labels.length,p50:intervals[Math.floor(intervals.length*.5)],p95:intervals[Math.floor(intervals.length*.95)],errors:window.__spatialDebug.errors,labels};});if(process.env.MAILUO_BROWSER_EVIDENCE){fs.mkdirSync(process.env.MAILUO_BROWSER_EVIDENCE,{recursive:true});await p.screenshot({path:path.join(process.env.MAILUO_BROWSER_EVIDENCE,'dense.png')});}
-  const target=metrics.labels.find(l=>!l.clipped&&l.text==='主题 25 事项');assert.ok(target,'complete visible title needed for click');await p.mouse.move(target.x+target.width/2,target.y+target.height/2);await p.waitForTimeout(250);
-  const hover=await p.evaluate(id=>{const e=[...document.querySelectorAll('.spatial-label')].find(e=>e.dataset.renderId===id),r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};},target.id);
-  metrics.hoverStable=['x','y','width','height'].every(k=>Math.abs(target[k]-hover[k])<1);const hoverPeers=await p.evaluate(()=>[...document.querySelectorAll('.spatial-label')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{const r=e.getBoundingClientRect();return {id:e.dataset.renderId,x:r.x,y:r.y,width:r.width,height:r.height}}));await p.mouse.click(hover.x+hover.width/2,hover.y+hover.height/2);await p.waitForTimeout(500);
-  const selectedPeers=await p.evaluate(()=>[...document.querySelectorAll('.spatial-label')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{const r=e.getBoundingClientRect();return {id:e.dataset.renderId,x:r.x,y:r.y,width:r.width,height:r.height}}));const byId=new Map(selectedPeers.map(l=>[l.id,l]));metrics.peersHidden=hoverPeers.filter(l=>!byId.has(l.id)).length;metrics.peersMoved=hoverPeers.filter(l=>{const n=byId.get(l.id);return n&&['x','y','width','height'].some(k=>Math.abs(l[k]-n[k])>=1)}).length;
-  const selected=await p.evaluate(id=>{const e=[...document.querySelectorAll('.spatial-label')].find(e=>e.dataset.renderId===id),r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,selected:e.dataset.selected};},target.id);metrics.clickStable=selected.selected==='true'&&['x','y','width','height'].every(k=>Math.abs(selected[k]-hover[k])<1);delete metrics.labels;
-  metrics.additionalClicks=[];
-  const labelsNow=()=>p.evaluate(()=>[...document.querySelectorAll('.spatial-label')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{const r=e.getBoundingClientRect();return {id:e.dataset.renderId,text:e.querySelector('.spatial-label-text')?.textContent,selected:e.dataset.selected,x:r.x,y:r.y,width:r.width,height:r.height}}));
-  for(const text of ['主题 26 事项','主题 47 事项','主题 50 事项','主题 80 事项']){await p.mouse.move(1,1);await p.waitForTimeout(150);const before=await labelsNow(),t=before.find(l=>l.text===text);if(!t){metrics.additionalClicks.push({text,visible:false});continue;}await p.mouse.move(t.x+t.width/2,t.y+t.height/2);await p.waitForTimeout(200);const hovered=await labelsNow(),h=hovered.find(l=>l.id===t.id);if(!h){metrics.additionalClicks.push({text,visible:true,hoverStable:false});continue;}await p.mouse.click(h.x+h.width/2,h.y+h.height/2);await p.waitForTimeout(350);const after=await labelsNow(),a=after.find(l=>l.id===t.id),index=new Map(after.map(l=>[l.id,l]));metrics.additionalClicks.push({text,visible:true,hoverStable:['x','y','width','height'].every(k=>Math.abs(t[k]-h[k])<1),clickStable:!!a&&a.selected==='true'&&['x','y','width','height'].every(k=>Math.abs(a[k]-h[k])<1),peersHidden:hovered.filter(l=>!index.has(l.id)).length,peersMoved:hovered.filter(l=>{const n=index.get(l.id);return n&&['x','y','width','height'].some(k=>Math.abs(l[k]-n[k])>=1)}).length});}
-  const canvas=await p.locator('.spatial-canvas-host canvas').first().boundingBox();await p.mouse.move(canvas.x+canvas.width/2,canvas.y+canvas.height/2);
-  const motion=p.evaluate(async()=>{const times=[];await new Promise(resolve=>{let prev=0,n=0;function tick(t){if(prev)times.push(t-prev);prev=t;if(++n<91)requestAnimationFrame(tick);else resolve()}requestAnimationFrame(tick)});times.sort((a,b)=>a-b);return {p50:times[Math.floor(times.length*.5)],p95:times[Math.floor(times.length*.95)]};});
-  for(let i=0;i<14;i++){await p.mouse.wheel(0,i%2?25:-25);await p.waitForTimeout(70);}metrics.motion=await motion;
-  console.log(JSON.stringify(metrics));assert.equal(metrics.nodes,85);assert.equal(metrics.errors.length,0);assert.equal(metrics.hoverStable,true,'hover keeps its title hit box');assert.equal(metrics.clickStable,true,'click keeps its title hit box');assert.ok(metrics.additionalClicks.filter(x=>x.visible).every(x=>x.hoverStable&&x.clickStable),`additional clicks changed title hit boxes: ${JSON.stringify(metrics.additionalClicks)}`);assert.ok(metrics.visible>=64,`dense visible labels fell below baseline: ${metrics.visible}/85`);await context.close();
- }finally{if(browser)await browser.close();server.kill();}
-})().catch(e=>{console.error(e.stack||e);process.exitCode=1});
+
+function visibleTitles() {
+  return [...document.querySelectorAll('.spatial-label[data-visible=true]')]
+    .filter((e) => e.getBoundingClientRect().width > 0)
+    .map((e) => {
+      const t = e.querySelector('.spatial-label-text');
+      const {x, y, width, height} = e.getBoundingClientRect();
+      return {
+        id: e.dataset.renderId,
+        text: t?.textContent,
+        selected: e.dataset.selected === 'true',
+        x,
+        y,
+        width,
+        height,
+        clipped:
+          !t ||
+          e.scrollWidth > e.clientWidth ||
+          e.scrollHeight > e.clientHeight ||
+          t.scrollWidth > t.clientWidth ||
+          t.scrollHeight > t.clientHeight,
+      };
+    });
+}
+function stable(a, b) {
+  return !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+}
+
+async function checkHit(p, text) {
+  await p.mouse.move(1, 1);
+  await p.waitForTimeout(150);
+  const title = (await p.evaluate(visibleTitles)).find((l) => !l.clipped && l.text === text);
+  assert.ok(title, 'expected a complete click target ' + text);
+  const x = title.x + title.width / 2,
+    y = title.y + title.height / 2;
+  await p.mouse.move(x, y);
+  await p.waitForTimeout(250);
+  const hover = await p.evaluate(visibleTitles);
+  assert.ok(
+    stable(
+      title,
+      hover.find((l) => l.id === title.id),
+    ),
+    text + ' shifted on hover',
+  );
+  await p.mouse.click(x, y);
+  await p.waitForFunction(
+    (id) => [...document.querySelectorAll('.spatial-label[data-selected=true]')].some((e) => e.dataset.renderId === id),
+    title.id,
+  );
+  await p.waitForTimeout(350);
+  const after = new Map((await p.evaluate(visibleTitles)).map((l) => [l.id, l]));
+  assert.ok(after.get(title.id)?.selected && stable(title, after.get(title.id)), text + ' shifted on selection');
+  const moved = hover.filter((l) => !stable(l, after.get(l.id))).map((l) => l.text);
+  assert.deepEqual(moved, [], text + ' hid or moved a neighbour');
+}
+
+// A fitted map may omit a title. Its marker must still be reachable without
+// typing a search term or knowing which topic is underneath the pointer.
+async function checkMarkers(p, initial) {
+  const visible = initial.map((l) => l.id);
+  const hidden = await p.evaluate((ids) => {
+    const box = document.querySelector('.spatial-canvas-host').getBoundingClientRect();
+    return window.__spatialDebug
+      .diagnose()
+      .nodes.filter((n) => !ids.includes(n.renderId))
+      .map((n) => ({id: n.renderId, x: n.screen.x + box.x, y: n.screen.y + box.y}));
+  }, visible);
+  for (const marker of hidden) {
+    await p.mouse.move(marker.x, marker.y);
+    await p.waitForFunction(
+      (id) =>
+        [...document.querySelectorAll('.spatial-label[data-visible=true]')].some((e) => e.dataset.renderId === id),
+      marker.id,
+      {timeout: 4500},
+    );
+    await p.mouse.click(marker.x, marker.y);
+    await p.waitForFunction(
+      (id) =>
+        [...document.querySelectorAll('.spatial-label[data-selected=true]')].some((e) => e.dataset.renderId === id),
+      marker.id,
+      {timeout: 4500},
+    );
+    const selected = (await p.evaluate(visibleTitles)).find((l) => l.id === marker.id);
+    assert.ok(selected?.selected && !selected.clipped, 'expected the complete title on selection ' + marker.id);
+    await p.mouse.move(1, 1);
+  }
+  return hidden.length;
+}
+
+async function check(viewport) {
+  const evidence = process.env.MAILUO_BROWSER_EVIDENCE;
+  const {width} = viewport;
+  await withTopicMap({names, parents, id: 'test:topic-density', title: '密集主题图', viewport, evidence}, async (p) => {
+    const idle = await p.evaluate(intervals);
+    const labels = await p.evaluate(visibleTitles);
+    if (evidence) await p.screenshot({path: path.join(evidence, width === 1440 ? 'dense.png' : 'narrow.png')});
+    const nodes = await p.evaluate(() => window.__spatialDebug.diagnose().nodes.length);
+    assert.equal(nodes, names.length);
+    assert.equal(labels.length, new Set(labels.map((l) => l.id)).size);
+    assert.deepEqual(
+      labels.filter((l) => l.clipped).map((l) => l.text),
+      [],
+    );
+    assert.ok(labels.length >= 75, 'too few visible titles: ' + labels.length);
+    const clicks = [25, 26, 47, 50, 80];
+    for (const id of clicks) await checkHit(p, names[id]);
+    const hidden = await checkMarkers(p, labels);
+    assert.equal(hidden + labels.length, nodes);
+    const canvas = await p.locator('.spatial-canvas-host canvas').first().boundingBox();
+    await p.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+    const motion = p.evaluate(intervals);
+    for (let i = 0; i < 14; i++) {
+      await p.mouse.wheel(0, i % 2 ? 25 : -25);
+      await p.waitForTimeout(70);
+    }
+    const metrics = {
+      width,
+      nodes,
+      visible: labels.length,
+      complete: labels.length,
+      hidden,
+      clicks,
+      markersChecked: hidden,
+      idle,
+      motion: await motion,
+    };
+    console.log(JSON.stringify(metrics));
+    assert.deepEqual(await p.evaluate(() => window.__spatialDebug.errors), []);
+  });
+}
+
+(async () => {
+  await check({width: 1440, height: 900});
+  await check({width: 1024, height: 768});
+})().catch((e) => {
+  console.error(e.stack || e);
+  process.exitCode = 1;
+});
