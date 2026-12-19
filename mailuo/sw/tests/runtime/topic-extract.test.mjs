@@ -84,7 +84,9 @@ test('an existing layer accepts a root or a same-layer parent and preserves rela
     const added=config(after).nodeDisplays.at(-1);
     assert.equal(added.entityId,'record:new');assert.equal(added.layerId,'layer:letters');
     assert.equal(added.mailuoParentDisplayId??null,parentId);
-    assert.equal(added.fixed,true);assert.ok(added.position.y>20);
+    assert.equal(added.fixed,true);assert.ok(Number.isFinite(added.position.x)&&Number.isFinite(added.position.y));
+    if(parentId)assert.equal(Math.abs(added.position.x-oldNodes[0].position.x),150);
+    else assert.ok(added.position.y>20);
     await decodeWorkspaceV3(JSON.stringify(after));
   }
 });

@@ -90,8 +90,10 @@ test('attaching to a folded parent opens only its path and preserves unrelated d
   }
   const added=config(after).nodeDisplays.slice(-6);
   assert.deepEqual(parents(added),[b.id,'node:1','node:2','node:1',b.id,'node:5']);
-  assert.ok(added.every(node=>node.fixed&&node.position.y>20));
-  assert.deepEqual(added.map(node=>node.position.y),[276,354,432,510,588,666]);
+  assert.ok(added.every(node=>node.fixed&&node.position));
+  const first=added[0],child=added[1];
+  assert.equal(child.position.x,first.position.x+150);
+  assert.equal(new Set(added.map(node=>JSON.stringify(node.position))).size,added.length);
   await decode(after);
 });
 
@@ -143,8 +145,12 @@ test('a large outline uses one manual placement pass and has no fixed candidate-
   const added=config(output).nodeDisplays.slice(-count);
   assert.equal(added.length,count);
   assert.equal(added[0].mailuoParentDisplayId,'node:a:letters');
-  assert.equal(added.at(-1).position.y-added[0].position.y,(count-1)*78);
+  assert.equal(new Set(added.map(node=>JSON.stringify(node.position))).size,count);
+  assert.ok(added.every(node=>Math.abs(node.position.x-config(before).nodeDisplays[0].position.x)===150));
   assert.deepEqual(config(output).nodeDisplays.slice(0,4),config(before).nodeDisplays);
+  const again=applyTopicOutline(output,command({viewId:'view:layers',layerId:'layer:letters',parentId:'node:a:letters',
+    items:[{name:'追加',recordId:'large:later-record',nodeId:'large:later-node',depth:0}]}));
+  assert.ok(config(again).nodeDisplays.at(-1).position);
 });
 
 test('one history action produces one receipt, retries safely, and round-trips through undo and redo',async()=>{

@@ -2,7 +2,7 @@ import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
 import type {PortablePack,PortablePackV2,PortablePackV3} from '../../package-io/src/index.js';
 import {checkAuthoredDisplay,createInitialAuthoredLayer} from '../../view-engine/src/index.js';
-import {authoredLayerLayoutMode,TOPIC_COLUMN,TOPIC_ROW} from '../../view-engine/src/authored-layer-layout.js';
+import {authoredLayerLayoutMode,placeManualTopicChildren,TOPIC_COLUMN,TOPIC_ROW} from '../../view-engine/src/authored-layer-layout.js';
 import {indexWorkspaceIdentityOccurrences} from './deletion-opaque-references.js';
 import {mayContainIdentity} from './identity-reservations.js';
 import {planQuickRecord} from './default-authoring.js';
@@ -112,28 +112,32 @@ function applyOutline(workspace:Record<string,unknown>,op:TopicOutline,allowExis
   const oldLayerNodes=config.nodeDisplays.filter(node=>node.layerId===layer.id);
   let additions=newNodes;
   if(authoredLayerLayoutMode(layer,oldLayerNodes)==='manual'){
-    // Place the new forest beyond the old layer bounds, preserving every
-    // existing coordinate and leaving room for relation hubs and branches.
-    // All rows are separated, including rows in different root trees.
-    let top=Infinity,bottom=-Infinity;
-    for(const node of oldLayerNodes){
-      if(!node.position)throw Error('此图层的手动坐标不完整，请先确认排布。');
-      top=Math.min(top,node.position.y);bottom=Math.max(bottom,node.position.y);
-    }
-    let start=0,step=TOPIC_ROW;
-    if(oldLayerNodes.length){
-      const spacing=(value:number)=>Math.max(TOPIC_ROW,Math.abs(value)*Number.EPSILON*8);
-      step=spacing(bottom);start=bottom+Math.max(256,step*3);
-      if(!Number.isFinite(start+(op.items.length-1)*step)||start<=bottom){
-        step=-spacing(top);start=top-Math.max(256,-step*3);
-        if(!Number.isFinite(start+(op.items.length-1)*step)||start>=top)throw Error('无法为大纲找到可用坐标。');
+    if(parent){
+      additions=placeManualTopicChildren(config,layer.id,newNodes);
+    }else{
+      // Place an independent forest beyond the old layer bounds, preserving every
+      // existing coordinate and leaving room for relation hubs and branches.
+      // All rows are separated, including rows in different root trees.
+      let top=Infinity,bottom=-Infinity;
+      for(const node of oldLayerNodes){
+        if(!node.position)throw Error('此图层的手动坐标不完整，请先确认排布。');
+        top=Math.min(top,node.position.y);bottom=Math.max(bottom,node.position.y);
       }
+      let start=0,step=TOPIC_ROW;
+      if(oldLayerNodes.length){
+        const spacing=(value:number)=>Math.max(TOPIC_ROW,Math.abs(value)*Number.EPSILON*8);
+        step=spacing(bottom);start=bottom+Math.max(256,step*3);
+        if(!Number.isFinite(start+(op.items.length-1)*step)||start<=bottom){
+          step=-spacing(top);start=top-Math.max(256,-step*3);
+          if(!Number.isFinite(start+(op.items.length-1)*step)||start>=top)throw Error('无法为大纲找到可用坐标。');
+        }
+      }
+      const originX=0,offset=0;
+      additions=newNodes.map((node,index)=>{
+        const proposedX=originX+(op.items[index]!.depth+offset)*TOPIC_COLUMN;
+        return {...node,position:{x:Number.isFinite(proposedX)?proposedX:originX,y:start+index*step},fixed:true};
+      });
     }
-    const originX=parent?.position?.x??0,offset=parent?1:0;
-    additions=newNodes.map((node,index)=>{
-      const proposedX=originX+(op.items[index]!.depth+offset)*TOPIC_COLUMN;
-      return {...node,position:{x:Number.isFinite(proposedX)?proposedX:originX,y:start+index*step},fixed:true};
-    });
   }
   const edited={...view,authoredDisplay:{...config,nodeDisplays:preserveTopicSides(config.nodeDisplays,[...existing,...additions],config.layers)}};
   return {...workspace,schema,records:[...raw.records,...records],views:views.map(item=>item===view?edited:item)};
