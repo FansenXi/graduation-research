@@ -5205,6 +5205,17 @@ function App(){
   function editorTitle(item:WritingWindow){
     return (!item.dirty&&item.session.record&&referenceRecordNames.get(item.session.record.id))||item.session.title||'未命名记录';
   }
+  // Native dialog.close() restores the launcher. After writing on the
+  // selected canvas node, Enter must continue the map, not reopen that note.
+  const closingWriter=useRef<WritingSession|undefined>(undefined);
+  useLayoutEffect(()=>{
+    const closed=closingWriter.current;
+    closingWriter.current=undefined;
+    if(!closed||closed.scope!==viewScopeId||layerWorkspaceMode!=='edit'||mode!=='explore'||projectReadOnly||
+      !closed.record||closed.record.id!==selectedRecord?.id||closed.parentId!==selectedNodeDisplay?.nodeDisplayId||
+      canvasSelection.length!==1||document.querySelector('dialog:modal'))return;
+    focusTopicCanvas();
+  },[editors.windows]);
   function renderWriter(item:WritingWindow){
     if(!ws||!workspaceCitations?.evidence)return null;
     const pinned=item.placement!=='modal',base=item.session;
@@ -5228,7 +5239,10 @@ function App(){
           value={Object.hasOwn(values,field.id)?values[field.id]:fieldText(writing.record!.fields[field.id])} onChange={value=>change(field.id,value)}/>):undefined}
       snapshot={workspaceCitations.evidence} sourceTitle={id=>referenceSourceNames.get(id)??'未命名来源'} config={authoredConfig}
       recordName={id=>referenceRecordNames.get(id)??'未命名记录'}
-      onClose={()=>editors.close(item.id)} onSave={(edit,fields)=>saveWriting(item,writing,edit,fields)}
+      onClose={()=>{
+        if(!pinned&&!writing.noteOnly&&writing.parentId)closingWriter.current=writing;
+        editors.close(item.id);
+      }} onSave={(edit,fields)=>saveWriting(item,writing,edit,fields)}
       onRecover={historyOutcome?.session===draftSession&&historyOutcome.writerId===item.id?async edit=>{
         const result=await recoverHistoryOutcome(message=>{throw Error(message);});
         if(result?.outcome!=='committed'){
