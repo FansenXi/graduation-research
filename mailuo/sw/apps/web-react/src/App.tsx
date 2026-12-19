@@ -5386,7 +5386,7 @@ function App(){
       })}</section>}
     {historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
-  <div className="workspace workbench" data-shelf={shelfOpen||undefined} data-hierarchy={hierarchyOpen&&hierarchy.panel.place==='docked'} data-details={detailsOpen&&panelPlace==='docked'} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending||projectPreparing?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
+  <div className="workspace workbench" data-comparing={singleReader&&!!partner&&!!previewReading||undefined} data-shelf={shelfOpen||undefined} data-hierarchy={hierarchyOpen&&hierarchy.panel.place==='docked'} data-details={detailsOpen&&panelPlace==='docked'} data-file-reader={previewReading?.fromFile||undefined} inert={historyPending||projectPreparing?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
     if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
     onClick={event=>{
       if(event.detail>0&&event.target instanceof Element&&event.target.closest('.citation-evidence > summary')&&

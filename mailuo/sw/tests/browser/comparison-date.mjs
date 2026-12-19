@@ -9,6 +9,7 @@ await runReader(async({page,point,press,step,frames,down})=>{
   const chosen=compare.locator('.ob-partner');
   const prediction='1705 年预言彗星回归',date='1686-10-18';
   await point('comet',comet);
+  await press('read-comet','读正文','先打开详情，向下阅读时保持正文可见');
   await down('anchor',sighting);
   await press('compare','比较','将其他记录与实测作比较');
   const top=compare.locator('.ob-choices button').first();

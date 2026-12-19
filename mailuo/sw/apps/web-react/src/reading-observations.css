@@ -4,6 +4,7 @@
   padding:10px 12px;
 }
 .properties-dock .reading-observations {
+  container:observations / inline-size;
   display:flex;
   flex-direction:column;
   flex:1;
@@ -112,6 +113,14 @@
   border-top:1px solid var(--ml-line);
 }
 .ob-choices button { padding:7px 4px; }
+.ob-find:focus:not(:placeholder-shown) + .ob-choices > div:first-child button,
+.reading-observations .ob-choices button:focus-visible {
+  background:var(--ml-accent-bg);
+  box-shadow:inset 2px 0 var(--ml-accent);
+}
+.ob-find:focus:not(:placeholder-shown) + .ob-choices > div:first-child button::after,
+.ob-choices button:focus-visible::after { content:"↵" / ""; color:var(--ml-accent); }
+.ob-choices button small:last-child { margin-left:auto; }
 .ob-choices small { color:var(--ml-text-muted); font-size:11px; max-width:40%; flex-shrink:0; text-align:right; }
 .ob-choices .ob-match-date { display:block; max-width:none; text-align:left; font-variant-numeric:tabular-nums; }
 .reading-observations .ob-controls .ob-partner {
@@ -128,3 +137,27 @@
 .ob-record-body h3 { margin:0 0 6px; font-size:13px; }
 .ob-record-body h4 { margin:6px 0 2px; font-size:12px; color:var(--ml-text-muted); }
 .ob-record-body p { margin:2px 0 6px; white-space:pre-wrap; }
+
+/* Share the width with the canvas only while comparing two records.
+   A floating inspector and a visible hierarchy keep their own geometry. */
+@media (min-width:1000px) {
+  .workbench[data-comparing][data-hierarchy="false"][data-details="true"] {
+    --properties:clamp(478px,46vw,720px);
+  }
+}
+@container observations (min-width:440px) {
+  .reading-observations .ob-controls:has(.ob-partner),
+  .reading-observations .ob-bodies {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    column-gap:10px;
+    font-size:13px;
+  }
+  .reading-observations .ob-controls:has(.ob-partner) { align-items:center; }
+  .ob-controls:has(.ob-partner) > button:first-child { grid-column:1 / -1; }
+  .reading-observations .ob-controls:has(.ob-partner) b,
+  .reading-observations .ob-controls .ob-partner { font-weight:600; font-size:14px; }
+  .ob-controls:has(.ob-partner) b { padding-inline:8px; }
+  .ob-controls .ob-partner small { font-weight:400; }
+  .ob-record-body { min-width:0; }
+  .ob-record-body h3 { display:none; }
+}

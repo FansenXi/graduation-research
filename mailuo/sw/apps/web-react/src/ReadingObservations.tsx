@@ -173,8 +173,9 @@ function ObservationView(p:Props){
   useLayoutEffect(()=>{
     const dock=top.current?.closest('.properties-dock');
     if(dock)dock.scrollTop=0;
-    top.current?.focus({preventScroll:true});
-  },[other]);
+    const focus=top.current?.querySelector<HTMLInputElement>('.ob-find')??top.current;
+    focus?.focus({preventScroll:true});
+  },[mode,other]);
   const paired=(id:string)=>{
     const links=[...(left.get(id)??[]),...(right.get(id)??[])];
     // The same hyperedge can justify both sides of a shared neighbor.
