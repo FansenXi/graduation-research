@@ -1677,10 +1677,16 @@ button.primary:only-child,
   color:var(--ml-text-dim);
 }
 .project-row[open] > summary::before,
-details.project-row[open] > summary::before { content:"▾"; }
+details.project-row[open] > summary::before,
+.project-row__summary[aria-expanded="true"]::before { content:"▾"; }
 .project-row > summary:hover,
 .project-row__summary:hover { background:var(--ml-panel-hover); }
-.project-row__summary { list-style:none; }
+.project-row__summary { list-style:none; cursor:pointer; }
+.project-session-scroll-hint { margin:4px 8px; font-size:11px; color:var(--ml-text-muted); }
+.project-current-sessions { padding:0 8px !important; max-height:16rem; overflow-y:auto; }
+.project-current-session { display:flex; align-items:center; gap:8px; border-top:1px solid var(--ml-line); }
+.project-current-session > span { flex:1; min-width:0; }
+.project-current-session .session-meta { display:block; }
 .project-row__name {
   flex:1;
   min-width:0;

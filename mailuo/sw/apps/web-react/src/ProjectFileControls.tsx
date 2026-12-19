@@ -129,7 +129,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
     {model.pendingDraft&&<p>编辑面板中有尚未生效的内容，请先处理。</p>}
     {switchRequest&&<section className="project-file-confirm" role="dialog" aria-label={switchRequest.kind==='source'?'重新打开原文件':'未保存的修改'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setSwitchRequest(undefined);}}}>
       {switchRequest.kind==='source'
-        ?<><p>从磁盘打开「{fileName}」？当前修改保留在原会话，可从首页的历史分支找回。</p>
+        ?<><p>从磁盘打开「{fileName}」？当前修改保留在原会话，可从首页的项目会话直接打开。</p>
           <button type="button" disabled={!canWrite} onClick={()=>void reopen(switchRequest.expected)}>在新会话中打开</button></>
         :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,!!fileName,issue,dirty)}</p>
           {binding?.canSave&&!model.pendingDraft&&<button type="button" disabled={!canWrite} onClick={()=>void saveCurrent()}>写回当前文件</button>}

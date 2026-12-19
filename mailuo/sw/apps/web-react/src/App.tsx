@@ -54,6 +54,7 @@ import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
 import {WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
+import {readWorkLocation,rememberWorkLocation} from './work-location';
 import {readPinnedWindows,writePinnedWindows} from './pinned-window-storage';
 import {WritingDialog} from './WritingDialog';
 import type {SourcePage,WritingSession,WritingEdit} from './topic-writing';
@@ -1218,8 +1219,12 @@ function App(){
     if(current!==latestWorkspace.current) return Promise.reject(Error('工作区已变化，请重新操作'));
     return projectService.syncCurrent(key);
   }
-  async function adoptRemoteProject(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,entry:'open-file'|'edit'='edit',expected?:import('./project-service').ProjectChoice){
-    const data=await projectService.bindRemote(client,snapshot,name,expected),key=`remote:${client.sessionId}`;
+  async function adoptRemoteProject(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,entry:'open-file'|'edit'|'resume'='edit',expected?:import('./project-service').ProjectChoice){
+    const initial=await projectService.bindRemote(client,snapshot,name,expected),key=`remote:${client.sessionId}`;
+    const saved=entry==='resume'&&!snapshot.readOnly&&!client.pending()&&!checkpointTarget.current
+      ?readWorkLocation(client.sessionId,initial):undefined;
+    const place=saved&&workspaceRecord(initial,saved.node.entityId)?saved:undefined;
+    const data=place?selectWorkspaceView(initial,place.viewId):initial;
     const blockedCheckpoint=snapshot.readOnly&&checkpointTarget.current?.sessionId===client.sessionId;
     setReadonlyCheckpointNotice(blockedCheckpoint?client.sessionId:undefined);
     if(blockedCheckpoint)checkpointTarget.current=undefined;
@@ -1239,23 +1244,32 @@ function App(){
     setProjectReadOnly(snapshot.readOnly);
     importedDuringStartup.current=true;setWs(data);
     clearEditorDraft();clearLiteratureDrafts();setMode('explore');setLayerEditor(undefined);setStylePanelOpen(false);setNodeStyleOpen(false);setCopyDisplayIds(undefined);
-    setCanvasLinkMode(false);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setDeletePrompt(undefined);setSelectedNodeRenderId(undefined);
+    setCanvasLinkMode(false);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setDeletePrompt(undefined);
     setActiveRelationRole(null);setEditingRelation(undefined);setRelRoles({});setRelationValues({});loadSource('');
-    setSelected('');clearRelationSelection();setSearch('');setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');
+    clearRelationSelection();setSearch('');setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');
     setExpandedSummary(undefined);setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setReveal(undefined);setZoom(.62);layerCameraCache.current.clear();
     pendingAuthoringLayerFocus.current=undefined;pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;
-    canvasSelectionRef.current=[];setCanvasSelection([]);canvasSelectionScope.current=undefined;setRecordDraftTarget(undefined);setPositionHistoryDraft(false);
+    const scope=workspaceViewScope(key,client.sessionId,data);
+    const node=place?.node,renderId=node&&nodeDisplayRenderId(data.view.id,node.id);
+    const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
+    canvasSelectionScope.current=scope;canvasSelectionRef.current=selection;setCanvasSelection(selection);
+    setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);setRecordDraftTarget(undefined);setPositionHistoryDraft(false);
     if(client.pending())setHistoryOutcome({session:JSON.stringify([key,client.sessionId]),message:new ProjectEditOutcomeError('unknown').message});else setHistoryOutcome(undefined);
     setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');
     setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');
     const url=new URL(window.location.href);url.search='';url.searchParams.set('project-session',client.sessionId);window.history.replaceState(null,'',url);
     const first=entry==='open-file'?openingReadingLayer(data.view,data.editor.snapshot):undefined;
-    if(first){
+    if(first||place?.reading){
       previewEditSnapshot.current=undefined;
-      setAuthoringLayerId(first);
-      setPreviewReading({viewScope:workspaceViewScope(key,client.sessionId,data),layerId:first,
-        scope:'pyramid',fromFile:true,hierarchy:false});
+      const layerId=node?.layerId??first;
+      setAuthoringLayerId(layerId??'');
+      setPreviewReading({viewScope:scope,layerId,scope:place?.reading??'pyramid',
+        fromFile:true,hierarchy:false,details:!!place});
       setLayerWorkspaceMode('preview');
+    }else if(node){
+      setAuthoringLayerId(node.layerId);
+      pendingAuthoringLayerFocus.current={viewScope:scope,layerId:node.layerId,
+        plan:{kind:'node',nodeDisplayId:node.id}};
     }
     setStartPage(false);
   }
@@ -1267,7 +1281,7 @@ function App(){
         const remoteId=new URL(window.location.href).searchParams.get('project-session');
         if(remoteId){
           const {client,snapshot}=await ProjectClient.resume(remoteId);
-          if(active)await adoptRemoteProject(client,snapshot,snapshot.name);
+          if(active)await adoptRemoteProject(client,snapshot,snapshot.name,'resume');
           return;
         }
         throw Error('项目会话不可用，请从首页打开项目文件或新建项目。');
@@ -1423,6 +1437,17 @@ function App(){
   const canvasReveal=reveal?.layerId??revealedRouteLayer??(layerWorkspaceMode==='edit'?revealedEditingLayer:undefined);
   const readingSelectedDisplay=useMemo(()=>authoredConfig&&selectedNodeRenderId&&ws?authoredConfig.nodeDisplays.find(node=>
     JSON.stringify(['node-display',ws.view.id,node.id])===selectedNodeRenderId):undefined,[authoredConfig,selectedNodeRenderId,ws]);
+  // Track the last single, concrete topic. Closing a panel, clearing the
+  // selection or inspecting a temporary result must not erase that place.
+  const rememberedDisplayId=readingSelectedDisplay?.entityId===selected?readingSelectedDisplay?.id:undefined;
+  useEffect(()=>{
+    if(!projectSessionId||projectReadOnly||startPage||workspaceCacheKey!==`remote:${projectSessionId}`||
+      !ws||!rememberedDisplayId||canvasSelection.length!==1||canvasLinkMode||reveal||historyOutcome||
+      (previewReading&&previewReading.viewScope!==viewScopeId))return;
+    rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
+      recordId:selected,reading:previewReading?.scope});
+  },[projectSessionId,projectReadOnly,startPage,workspaceCacheKey,ws?.id,ws?.view.id,rememberedDisplayId,
+    canvasSelection.length,canvasLinkMode,!!reveal,!!historyOutcome,selected,previewReading?.scope,previewReading?.viewScope,viewScopeId]);
   // While a route is still landing, the pending target is already the concrete display to read:
   // planning from it makes the target's direct correspondences
   // enter the projection before the camera frames them.

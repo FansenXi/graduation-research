@@ -1,3 +1,4 @@
+import {rememberEdit} from './recent-session.js';
 import {CommitWorkspaceText,confirmsEditGroup,snapshotSha256} from './commit-workspace';
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {HistoryAction} from '../../../packages/workspace-commands/src/index.js';
@@ -226,6 +227,7 @@ export class ProjectService {
       verify?.(workspace);
       client.acknowledge(path,submittedPlan(encoded,client,path,input),encoded);
       remote.snapshot=result;remote.name=result.name;
+      if(published)rememberEdit(result.projectId,client.sessionId);
       return {state:this.historyState()!,workspace};
     }catch(error){
       const request=error instanceof ProjectPlanResultUnknown?error.request:submittedPlan(encoded,client,path,input);
@@ -758,6 +760,7 @@ export class ProjectService {
         const workspace=selectWorkspaceView(await remote.reader.consume(result,encoded,graphCandidate(current,remote.snapshot,result)),current.view.id);
         if(this.#remote!==remote)throw Error('项目会话已变化');
         remote.client.acknowledge('commit',request,encoded);remote.snapshot=result;remote.name=result.name;
+        if(published)rememberEdit(result.projectId,remote.client.sessionId);
         return {state:this.historyState()!,workspace};
       }catch(error){
         const pending=error instanceof ProjectResultUnknown?error.request:received;
