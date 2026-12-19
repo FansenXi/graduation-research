@@ -1,4 +1,5 @@
 import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
+import {cleanComparison,type ComparisonPlace} from './comparison-place';
 import {recordLayerLabels} from './reading-views';
 import type {ReadingScope} from './preview-reading.js';
 import type {Workspace} from './workspace.js';
@@ -11,7 +12,7 @@ export interface ReadingVisit {
   kind:'route'|'lookup'|'inspect'; direction?:'enter'|'exit'; landingDisplayId?:string;
   focus?:{displayId:string;recordId:string}; dockTab?:'layers'|'search'|'topics';
 }
-export interface ReadingResume {focus?:{displayId:string;recordId:string}; visits:ReadingVisit[]}
+export interface ReadingResume {comparison?:ComparisonPlace;focus?:{displayId:string;recordId:string}; visits:ReadingVisit[]}
 interface WorkLocation {
   workspaceId:string;
   viewId:string;
@@ -87,7 +88,8 @@ function boundedResume(value:ReadingResume):ReadingResume{
       ...(v.focus&&shortId(v.focus.displayId)&&shortId(v.focus.recordId)?{focus:{displayId:v.focus.displayId,recordId:v.focus.recordId}}:{}),
       ...(v.dockTab&&['layers','search','topics'].includes(v.dockTab)?{dockTab:v.dockTab}:{})});
   }
-  return {...(focus?{focus}:{}),visits};
+  const comparison=cleanComparison(value.comparison);
+  return {...(focus?{focus}:{}),...(comparison?{comparison}:{}),visits};
 }
 
 // Update only the last concrete location in this view; an empty selection does
@@ -149,7 +151,10 @@ export function readWorkLocation(sessionId:string,workspace:Workspace,hasRecord:
       const location=recordLayerLabels(config,visit.recordId)(visit.layerId,visit.displayId);
       visits.push({...visit,location,focus:focusIn(config,visit.focus)});
     }
-    const resume=rawResume?{...(focus?{focus}:{}),visits}:undefined;
+    const other=rawResume?.comparison;
+    const comparison=node&&state?.details&&other&&other.recordId!==recordId&&hasRecord(other.recordId)&&
+      appearance(current,other.displayId,other.recordId)?other:undefined;
+    const resume=rawResume?{...(focus?{focus}:{}),...(comparison?{comparison}:{}),visits}:undefined;
     return {viewId,node,reading,readingState:state,readingResume:resume,...(validCamera(camera)?{camera:cleanCamera(camera)}:{})};
   }catch{/* Invalid local preferences fall back to the ordinary opening view. */}
 }

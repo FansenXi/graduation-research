@@ -47,6 +47,7 @@ import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {ReadingConnection} from './ReadingConnection';
 import {ComparisonBodies,ReadingObservations} from './ReadingObservations';
 import {openingReadingLayer} from './reading-entry';
+import {captureComparison,restoreComparison,type ComparisonPlace} from './comparison-place';
 import {useReadingInspection} from './useReadingInspection';
 import {RecordReading,RecordSources,recordLinks,recordHasReadableContent} from './RecordReading';
 import {ReadingDestinations} from './ReadingDestinations';
@@ -513,6 +514,8 @@ function App(){
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
   const pendingLayerFocus=useRef<{viewScope:string;layerId:string;sourceLayerId?:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number}}|undefined>(undefined);
   const pendingLayerReturn=useRef<Pick<VisitFrame,'viewScope'|'camera'>|undefined>(undefined);
+  const comparisonBody=useRef<HTMLDivElement>(null);
+  const pendingComparison=useRef<{scope:string;primary:string;other:ComparisonPlace}|undefined>(undefined);
   const pendingWorkCamera=useRef<{viewScope:string;reading?:ReadingScope;camera:SpatialCameraSnapshot}|undefined>(undefined);
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   // The file reader starts with the whole canvas. An author preview inherits
@@ -1321,6 +1324,8 @@ function App(){
     pendingWorkCamera.current=place?.camera?{viewScope:scope,reading:place.reading,camera:place.camera}:undefined;
     const node=place?.node,renderId=node&&nodeDisplayRenderId(data.view.id,node.id);
     const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
+    const other=place?.readingResume?.comparison;
+    pendingComparison.current=other&&renderId?{scope,primary:renderId,other}:undefined;
     if(place?.readingResume&&place.reading){
       const visits:LayerVisit[]=[];
       for(const v of place.readingResume.visits){
@@ -1561,7 +1566,7 @@ function App(){
     const node=id&&authoredConfig?.nodeDisplays.find(n=>n.id===id);
     return node?{displayId:node.id,recordId:node.entityId}:undefined;
   }
-  function readingResume():ReadingResume|undefined{
+  function readingResume(onExit=false):ReadingResume|undefined{
     if(!previewReading||previewReading.viewScope!==viewScopeId)return;
     const focus=heldReadingFocus();
     const visits=layerVisits.slice(-maxReadingVisits).flatMap(v=>{
@@ -1571,6 +1576,11 @@ function App(){
         hierarchy:v.reader.hierarchy,details:v.reader.details===true,expanded:v.expanded===true,camera:v.camera.state,kind:v.kind,
         ...(v.kind==='route'?{direction:v.direction,landingDisplayId:v.landingDisplayId}:{}),...(v.focus?{focus:v.focus}:{}),...(v.dock?{dockTab:v.dock.dockTab}:{})}];
     });
+    const body=comparisonBody.current;
+    if(onExit&&body&&partner&&ws&&detailsOpen){
+      const peer=authoredConfig?.nodeDisplays.find(n=>n.entityId===partner.recordId&&nodeDisplayRenderId(ws.view.id,n.id)===partner.renderId);
+      if(peer)return {focus,visits,comparison:captureComparison(body,peer.entityId,peer.id)};
+    }
     return {focus,visits};
   }
   useEffect(()=>{
@@ -1721,7 +1731,7 @@ function App(){
     const readingState=previewReading?{layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true}:undefined;
     if(rememberedDisplayId&&canvasSelection.length===1&&!canvasLinkMode)
       rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
-        recordId:selected,reading:previewReading?.scope,camera,readingState,readingResume:readingResume()});
+        recordId:selected,reading:previewReading?.scope,camera,readingState,readingResume:readingResume(true)});
     else rememberWorkCamera(projectSessionId,ws.id,ws.view.id,previewReading?.scope,camera,readingState);
   }
   useEffect(()=>{window.addEventListener('pagehide',saveWorkCamera);return()=>window.removeEventListener('pagehide',saveWorkCamera);});
@@ -3866,6 +3876,23 @@ function App(){
   const activeRoute=panel?.kind==='connection'?routeOptions.find(item=>item.renderId===panel.renderId):undefined;
   const observation=panel&&panel.kind!=='connection'?panel.kind:undefined;
   const partner=panel?.kind==='compare'?panel.partner:undefined;
+  useLayoutEffect(()=>{
+    const pending=pendingComparison.current;
+    if(!pending||pending.scope!==viewScopeId)return;
+    if(!previewReading||!detailsOpen||selectedNodeRenderId!==pending.primary){
+      pendingComparison.current=undefined;
+      return;
+    }
+    if(!singleReader||!ws||pending.primary!==selectedNodeDisplay?.renderId)return;
+    const {other}=pending;
+    const renderId=nodeDisplayRenderId(ws.view.id,other.displayId);
+    if(!partner){
+      inspection.open({kind:'compare',partner:{recordId:other.recordId,renderId}});
+      return;
+    }
+    pendingComparison.current=undefined;
+    if(partner.renderId===renderId&&comparisonBody.current)restoreComparison(comparisonBody.current,other);
+  },[viewScopeId,selectedNodeRenderId,selectedNodeDisplay?.renderId,singleReader,!!previewReading,detailsOpen,partner]);
   const previewTarget=inspection.dockTarget??activeRoute?.renderId??partner?.renderId;
   function compareWith(recordId:string,renderId:string){
     if(panel?.kind!=='compare'||recordId===selected)return;
@@ -6250,7 +6277,7 @@ function App(){
             onBack={inspection.close} onTravel={()=>followLayerRoute(activeRoute.node,activeRoute.direction)}
             onFocus={locateParticipant}/>}
           {singleReader&&observation&&authoredConfig&&<ReadingObservations mode={observation} record={selectedRecord}
-            partner={partner?.recordId} layerId={selectedNodeDisplay?.layerId} onWrite={readerWrite} onRelation={openDirectoryRelation}
+            partner={partner?.recordId} comparisonBody={comparisonBody} layerId={selectedNodeDisplay?.layerId} onWrite={readerWrite} onRelation={openDirectoryRelation}
             onCompare={(id,display)=>compareWith(id,nodeDisplayRenderId(ws.view.id,display))}
             onChangePartner={()=>inspection.open({kind:'compare'})}
             snapshot={snapshot} config={authoredConfig} schema={panelData!.schema}

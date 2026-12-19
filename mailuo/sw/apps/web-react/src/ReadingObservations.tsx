@@ -10,6 +10,7 @@ import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import type {ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
 import {comparisonLocations,observationSources,recordedDate,compareNeighbors,neighbors,observedRecords,timeline,type Link,type Observation} from './reading-observations';
+import type {ComparisonGroup} from './comparison-place';
 import {ComparisonPicker} from './ComparisonPicker';
 import {recordBodyFields} from './RecordReading';
 import {RecordCitations,recordCitationsBySource} from './CitationEvidence';
@@ -18,6 +19,7 @@ import './reading-observations.css';
 export interface ReadingObservationsProps {
   mode:'compare'|'time';
   partner?:string;
+  comparisonBody?:import('react').RefObject<HTMLDivElement|null>;
   layerId?:string;
   onCompare:(id:string,displayId:string)=>void;
   onChangePartner:()=>void;
@@ -56,6 +58,11 @@ function Sources({ids,p,prefix}:{ids:Iterable<string>;p:Props;prefix?:string}){
 type Attribution={label:string;ids:string[]};
 
 /** Each expandable record owns one bibliography. Numbers refer to sources, never to assertions. */
+function linkName(claim:Link['assertion'],p:Props){
+  const label=claim.fields[p.labelField??'name'];
+  return typeof label==='string'&&label.trim()?label:p.schema.getRelationType(claim.relationTypeId)?.label||'关联';
+}
+
 function Assertions({links,p,attributions,partner}:{links:Link[];p:Props;attributions?:Attribution[];partner?:string}){
   const prefix=useId();
   const seen=new Set<string>();
@@ -83,8 +90,7 @@ function Assertions({links,p,attributions,partner}:{links:Link[];p:Props;attribu
     });
   }
   return <>{entries.map(({a,relationId,type,ids,shared,locations})=>{
-    const label=a.fields[p.labelField??'name'];
-    const name=typeof label==='string'&&label.trim()?label:type?.label||'关联';
+    const name=linkName(a,p);
     const status=evidenceStatusLabel(a.fields[p.presentation?.evidencePolicy.relationStatusField??'status'],p.presentation);
     const date=recordedDate(a.fields[p.dateField]).label;
     return <div className="ob-link" key={JSON.stringify([relationId,a.id])}>
@@ -126,22 +132,26 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
     onFocus={()=>p.onHighlight(id)} onBlur={()=>p.onHighlight()} onClick={()=>{p.onHighlight();p.onLocate(id);}}>
     <span>{title}</span><span aria-hidden="true">◎</span>
   </button>;
-  return <div className="ob-row">
+  return <div className="ob-row" data-comparison-record={record.id}>
     {(date||status)&&<div className="ob-date">{[date,status].filter(Boolean).join(' · ')}</div>}
-    {displays.length===1?target(displays[0].id,name):<details>
+    {displays.length===1?target(displays[0].id,name):<details className="ob-positions">
       <summary>{name} · {displays.length} 处</summary>
       {displays.map(({id,layerId},i)=>target(id,(p.config.layers.find(l=>l.id===layerId)?.name||'图层')+' · '+(i+1)))}
     </details>}
     {!!(links.length||attributions.length)&&<details className="ob-evidence">
-      <summary>{links.length?'关联'+(attributions.length?'与来源':''):'来源'}</summary>
+      <summary>{links.length&&p.mode==='compare'?
+        [...new Set(links.map(link=>linkName(link.assertion,p)))].join(' · '):
+        links.length?'关联'+(attributions.length?'与来源':''):'来源'}</summary>
       <Assertions links={links} p={p} attributions={attributions}/>
     </details>}
   </div>;
 }
 
-function Group({title,count,expanded=true,children}:{title:string;count:number;expanded?:boolean;children:ReactNode}){
-  return <details className="ob-group" open={expanded&&count>0}>
-    <summary>{title} <strong>{count}</strong></summary>
+function Group({title,count,expanded=true,children,section,preview}:{
+  title:string;count:number;expanded?:boolean;children:ReactNode;section?:ComparisonGroup;preview?:string;
+}){
+  return <details className="ob-group" data-comparison-group={section} open={expanded&&count>0}>
+    <summary>{title} <strong>{count}</strong>{preview&&<span className="ob-preview">{preview}</span>}</summary>
     {children}
   </details>;
 }
@@ -190,6 +200,7 @@ function ObservationView(p:Props){
     const focus=top.current?.querySelector<HTMLInputElement>('.ob-find')??top.current;
     focus?.focus({preventScroll:true});
   },[mode,other]);
+  const names=(ids:string[])=>ids.slice(0,3).map(id=>recordName(id)).join('、')+(ids.length>3?'…':'');
   const paired=(id:string)=>{
     const links=[...(left.get(id)??[]),...(right.get(id)??[])];
     // The same hyperedge can justify both sides of a shared neighbor.
@@ -227,14 +238,14 @@ function ObservationView(p:Props){
     {mode==='compare'&&!other&&<ComparisonPicker records={records} anchor={record.id} layerId={p.layerId}
       links={left} dateField={p.dateField} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
       highlight={p.onHighlight} choose={p.onCompare}/>}
-    {mode==='compare'&&other&&<div className="ob-content" key={other}>
+    {mode==='compare'&&other&&<div className="ob-content" ref={p.comparisonBody} key={other}>
       <ComparisonBodies primary={record} other={records.get(other)!.record} p={p}/>
-      <Group title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
+      <Group section="direct" title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
         <Assertions links={comparison.direct} p={p} partner={other}/>
       </Group>
-      <Group title="共同关联" count={comparison.common.length}>{comparison.common.map(paired)}</Group>
-      <Group title={'仅 '+recordName(record.id)+' 关联'} count={comparison.onlyLeft.length} expanded={false}>{comparison.onlyLeft.map(paired)}</Group>
-      <Group title={'仅 '+recordName(other)+' 关联'} count={comparison.onlyRight.length} expanded={false}>{comparison.onlyRight.map(paired)}</Group>
+      <Group section="common" title="共同关联" count={comparison.common.length}>{comparison.common.map(paired)}</Group>
+      <Group section="primary" preview={names(comparison.onlyLeft)} title={'仅 '+recordName(record.id)+' 关联'} count={comparison.onlyLeft.length} expanded={false}>{comparison.onlyLeft.map(paired)}</Group>
+      <Group section="partner" preview={names(comparison.onlyRight)} title={'仅 '+recordName(other)+' 关联'} count={comparison.onlyRight.length} expanded={false}>{comparison.onlyRight.map(paired)}</Group>
     </div>}
     {dates&&<div className="ob-content" key={JSON.stringify([layer,all])}>
       <Group title="按记录时间" count={dates.dated.length}>{dates.dated.map(entry)}</Group>

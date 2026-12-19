@@ -38,6 +38,7 @@ for(const width of [1440,1024]){
   add('newton','markread'+width,'markread',{width});
   add('newton','readingentry'+width,'readingentry',{width});
   add('newton','pairreading'+width,'pairreading',{width});
+  add('newton','compareresume'+width,'compareresume',{width});
   add('newton','pairednotes'+width,'pairednotes',{width});
 }
 add('newton','readfocusreturn','readfocusreturn',{width:1024});

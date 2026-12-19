@@ -162,3 +162,49 @@ test('resuming across a deleted record keeps only the valid suffix and does not 
   assert.ok(views<=2,'same view was read '+views+' times');
   assert.equal(readWorkLocation('reader',selected,()=>false),undefined);
 });
+
+test('the second side of a comparison is a concrete display in the same view and session',()=>{
+  const {workspace,rememberWorkLocation,readWorkLocation,values}=fixture();
+  const comparison={recordId:'person:b',displayId:'node:b:letters',scrollTop:672,
+    open:['direct','primary'],evidence:['person:b'],locations:[],anchor:{recordId:'person:b',offset:-12.5}};
+  const saved={...location,readingState:{details:true,hierarchy:false},
+    readingResume:{visits:[],comparison:{...comparison,note:'不存正文'}}};
+  rememberWorkLocation('compare',saved);
+  assert.ok(!values.get('mailuo.work-location.v1:compare').includes('不存正文'));
+  const place=()=>readWorkLocation('compare',workspace);
+  assert.deepEqual(JSON.parse(JSON.stringify(place().readingResume.comparison)),comparison);
+  assert.equal(readWorkLocation('other',workspace),undefined);
+  assert.equal(readWorkLocation('compare',workspace,id=>id!=='person:b').readingResume.comparison,undefined);
+  const view=workspace.viewEditors.find(editor=>editor.view.id===location.viewId).view;
+  const nodes=view.authoredDisplay.nodeDisplays;
+  assert.ok(nodes.some(n=>n.entityId==='person:b'&&n.id!==comparison.displayId));
+  const peer=nodes.find(n=>n.id===comparison.displayId);
+  peer.entityId='person:a';
+  assert.equal(place().node.id,location.displayId);
+  assert.equal(place().readingResume.comparison,undefined);
+  peer.entityId='person:b';
+  rememberWorkLocation('compare',{...saved,readingState:{details:false,hierarchy:false}});
+  assert.equal(place().readingResume.comparison,undefined);
+  rememberWorkLocation('compare',{...saved,readingResume:{visits:[]}});
+  assert.equal(place().readingResume.comparison,undefined);
+});
+
+test('ignore invalid comparison state while retaining the valid primary location',()=>{
+  const {workspace,rememberWorkLocation,readWorkLocation}=fixture();
+  const base={recordId:'person:b',displayId:'node:b:people',scrollTop:0,open:[],locations:[],evidence:[]};
+  function write(comparison){
+    rememberWorkLocation('bad',{...location,readingState:{details:true,hierarchy:false},
+      readingResume:{visits:[],comparison}});
+    const place=readWorkLocation('bad',workspace);
+    assert.equal(place.node.id,location.displayId);
+    return place.readingResume.comparison;
+  }
+  for(const input of [null,{},location,{...base,open:null},{...base,recordId:'person:a'},
+    {...base,displayId:'x'.repeat(513)},{...base,displayId:'removed'}])
+    assert.equal(write(input),undefined);
+  const value=write({...base,open:['primary','unknown','primary'],evidence:Array(75).fill('one'),
+    locations:[42,'person:b',{}],scrollTop:Infinity,anchor:{recordId:'person:b',offset:-1e15}});
+  assert.equal(value.evidence.length,32);assert.equal(value.scrollTop,0);
+  assert.equal(value.anchor,undefined);assert.deepEqual(Array.from(value.locations),['person:b']);
+  assert.deepEqual(Array.from(value.open),['primary']);
+});
