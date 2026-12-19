@@ -184,3 +184,15 @@ test('a short relation at a canvas edge finds the row between obstacle boundarie
     for(const obstacle of obstacles)assert.ok(!labelOverlaps(placement.rect,obstacle,2));
   }
 });
+
+test('reading uses the declared judgment before a generic type without masking authored labels or mixing assertions',()=>{
+  const data={...relation,fields:{heading:'发布记录',name:'非展示字段'}};
+  const read=(r,style={},field='heading')=>semanticGeometry([{relationId:'r',renderId:'a'}],new Map([['a',style]]),[r],()=>'资料关联',field)?.styles.get('a')?.semanticTitle;
+  assert.equal(read(data),'发布记录');
+  assert.equal(read(data,{},'missing'),'资料关联');
+  assert.equal(read(data,{roleLabel:'版本线索',captionScope:'relation'}),'版本线索');
+  assert.equal(read({...data,mailuoSemantics:{items:[{roles:data.roles,relationTypeId:'q',fields:{heading:'引文归属'}}]}}),'引文归属');
+  assert.equal(read({...data,mailuoSemantics:{items:[{roles:data.roles,relationTypeId:'q',fields:{}}]}}),'资料关联');
+  assert.equal(read({...data,mailuoRelationCompletion:{}}),undefined);
+  assert.equal(style(data).semanticTitle,'编辑');
+});

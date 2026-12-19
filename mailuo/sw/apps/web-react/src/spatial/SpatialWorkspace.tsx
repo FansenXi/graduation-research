@@ -79,7 +79,8 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
       if(result.authoredLayers){
         result.editAttention=props.editAttention;
         if(!authoredStyles?.value)throw Error('作者图层缺少可解析的关系样式');
-        result.semanticGeometry=semanticGeometry(result.projection.edges,authoredStyles.value.styles,props.relations,props.relationTypeName);
+        result.semanticGeometry=semanticGeometry(result.projection.edges,authoredStyles.value.styles,props.relations,props.relationTypeName,
+          props.readingContext?props.presentation?.fieldRoles.label:undefined);
         result.authoredEdgeStyles=result.semanticGeometry?.styles??authoredStyles.value.styles;
         result.authoredNodeStyles=props.authoredNodeStyles;
         if(props.authoredNodeStyles){
@@ -104,7 +105,7 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
     }catch(error){
       return {adapter:null,error:String(error)};
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,adapterZoom,props.relationTypeName,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,adapterZoom,props.relationTypeName,!!props.readingContext,authoredStyles,attempt]);
 
   const {adapter,error:adapterError}=outcome;
   // Only committed results may serve as the placeholder for a later pending

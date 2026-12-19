@@ -24,7 +24,7 @@ export interface SemanticGeometry {
  * second endpoint is a concrete node display. Never group by historical entity ID or by position.
  */
 export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>,
-  relations:readonly RelationEntity[],typeName?:(typeId:string)=>string):SemanticGeometry|undefined{
+  relations:readonly RelationEntity[],typeName?:(typeId:string)=>string,readingLabelField?:string):SemanticGeometry|undefined{
   const multiple=new Map(relations.filter(r=>(r.mailuoSemantics?.items.length??0)>1).map(r=>[r.id,r.mailuoSemantics!.items]));
   // An ordinary graph has nothing to compact. Resolve a binary name once
   // per relation, even when several views draw it with multiple branches.
@@ -38,7 +38,11 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
     if(typeId.startsWith('relation.default.'))continue;
     const roles=Object.values(item?.roles??relation.roles).filter(ids=>ids.length);
     if(roles.length!==2||roles.some(ids=>ids.length!==1)||roles[0]![0]===roles[1]![0])continue;
-    const title=typeName(typeId)?.trim();
+    // The reader needs the judgment, not just its category. Only use the
+    // active assertion's own declared label. Missing cross-layer paint
+    // cannot supply one, and no sibling or inactive assertion can leak in.
+    const specific=readingLabelField?(item??relation).fields?.[readingLabelField]:undefined;
+    const title=(typeof specific==='string'&&specific.trim())||typeName(typeId)?.trim();
     if(title&&title!==typeId)titles.set(relation.id,title);
   }
   if(!multiple.size&&!titles.size)return;
