@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {checkCitation,citationLocatorKey,listSourceVersions,type CitationEntity,type CitationLocator,
   type SourceVersionEntity} from '../../../packages/citation-engine/src/index.js';
@@ -113,7 +114,7 @@ export function CitationComposer(props:ComposerProps){
       {!sourceId&&<option value="">请选择来源</option>}
       {!!related.length&&<optgroup label="当前对象关联的来源">{related.map(id=><option key={id} value={id}>{sourceTitle(id)}</option>)}</optgroup>}
       {!!others.length&&<optgroup label="其他来源">{others.map(id=><option key={id} value={id}>{sourceTitle(id)}</option>)}</optgroup>}</select></label>
-    {link&&<p className="help"><a href={link} target="_blank" rel="noreferrer">查看来源 ↗</a></p>}
+    {link&&<p className="help"><SourceLink href={link}>查看来源 ↗</SourceLink></p>}
     {!sourceId?<p className="help">请选择来源后查看正文。</p>:!versions.length?<p className="help">这个来源暂无正文版本。</p>:<><div className="quote-location">
       <label className="field">引文版本<select aria-label="引文版本" value={version?.versionId??''} disabled={saving}
         onChange={event=>{setVersion(event.target.value);setPage('');}}>

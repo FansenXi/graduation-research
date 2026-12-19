@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import {useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import './record-reading.css';
 import {titleContainsDate} from './title-date.js';
@@ -182,7 +183,7 @@ export function RecordSources({record,type,snapshot,citations,citationActions,wr
       const items=quotes.get(id);
       if(editing&&items&&citations)return <li key={id}>{sourceName(id)}
         <RecordCitations actions={citationActions} items={items} snapshot={citations} title={sourceName(id)}/></li>;
-      return <li key={id}>{source?(url?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)} ↗</a>:<span>{sourceName(id)} · 无网址</span>):<span>找不到来源：{id}</span>}
+      return <li key={id}>{source?(url?<SourceLink href={url}>{sourceName(id)} ↗</SourceLink>:<span>{sourceName(id)} · 无网址</span>):<span>找不到来源：{id}</span>}
         {(usage.fields.length>0||usage.record)&&<small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>}
         {typeof source?.archive_id==='string'&&source.archive_id.trim()&&<small>{source.archive_id}</small>}
         {typeof source?.note==='string'&&source.note.trim()&&<small>{source.note}</small>}

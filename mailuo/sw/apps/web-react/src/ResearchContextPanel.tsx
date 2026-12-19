@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import type {EditorPanelData} from './editor-panel-data';
 import {useViewInputFocus} from './useViewInputFocus';
 import {createPortal} from 'react-dom';
@@ -74,7 +75,7 @@ const sourceLevelLabels=new Map([
 function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
   const title=String(source?.title??id),url=source?.url??source?.uri;
   return typeof url==='string'&&/^https?:\/\//i.test(url)
-    ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
+    ?<SourceLink href={url}>{title}</SourceLink>:<span>{title}</span>;
 }
 
 export function ResearchContextPanel({layoutHost,workspace,panelData,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onLayout}:Props){

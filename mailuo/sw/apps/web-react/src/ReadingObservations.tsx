@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import {evidenceStatusLabel} from './evidence-status';
 import {useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredDisplayConfig,GraphSnapshot,RecordEntity} from '../../../packages/core-model/src/index.js';
@@ -45,7 +46,7 @@ function Sources({ids,p,prefix}:{ids:Iterable<string>;p:Props;prefix?:string}){
     const target=prefix?prefix+'-'+(i+1):undefined;
     return <div className="ob-source" key={id}>
       {prefix&&<span>[{i+1}]</span>}
-      {href?<a id={target} href={href} target="_blank" rel="noreferrer">{name} ↗</a>:<span id={target} tabIndex={-1}>{name}</span>}
+      {href?<SourceLink id={target} href={href}>{name} ↗</SourceLink>:<span id={target} tabIndex={-1}>{name}</span>}
     </div>;
   })}</>;
 }

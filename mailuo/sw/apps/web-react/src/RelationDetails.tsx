@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import {evidenceStatusLabel} from './evidence-status';
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -76,7 +77,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
       const source=snapshot.sources.get(id);
       const url=source?.url??source?.uri;
       return <li key={id}>{typeof url==='string'&&/^https?:\/\//i.test(url)
-        ?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)}</a>
+        ?<SourceLink href={url}>{sourceName(id)}</SourceLink>
         :source?sourceName(id):`找不到来源：${id}`}
         {typeof source?.archive_id==='string'&&<div className="help">{source.archive_id}</div>}
         {typeof source?.note==='string'&&<div className="help">{source.note}</div>}

@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import {SourceSearch} from './SourceSearch';
 import {createEditActivity} from './edit-activity';
 import {useSessionRevision} from './useSessionRevision';
@@ -6468,7 +6469,7 @@ function App(){
           <button disabled={projectReadOnly} onClick={()=>loadSource(source.id)}>编辑此来源</button>
           <dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&key!=='id'&&typeof value==='string'&&value).map(([key,value])=><div key={key}>
             <dt>{({url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt>
-            <dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<a href={String(value)} target="_blank" rel="noreferrer">{String(value)}</a>:key==='reviewStatus'&&value==='unverified'?'未核实':String(value)}</dd>
+            <dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<SourceLink href={String(value)}>{String(value)}</SourceLink>:key==='reviewStatus'&&value==='unverified'?'未核实':String(value)}</dd>
           </div>)}</dl>
           {workspaceCitations?.evidence&&<SourceVersionEditor extract={extract} sourceId={source.id} saving={savingCitation||projectReadOnly} initiallyExpanded={source.id===newSourceOpen}
             versions={[...workspaceCitations.evidence.sourceVersions.values()].filter(version=>version.sourceId===source.id)}

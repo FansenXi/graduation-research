@@ -1,3 +1,4 @@
+import {SourceLink} from './SourceLink';
 import {memo,useId,type ReactNode,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
 import {citationLocatorKey,listSourceVersions,sourceVersionKey,type CitationLocator} from '../../../packages/citation-engine/src/index.js';
@@ -64,7 +65,7 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
       const source=snapshot.sources.get(id);
       const url=usableUrl(source?.url)??usableUrl(source?.uri);
       return <li key={id}>
-        {url?<a href={url} target="_blank" rel="noreferrer">{sourceTitle(id)} ↗</a>:<strong>{sourceTitle(id)}</strong>}
+        {url?<SourceLink href={url}>{sourceTitle(id)} ↗</SourceLink>:<strong>{sourceTitle(id)}</strong>}
         {typeof source?.archive_id==='string'&&<p>{source.archive_id}</p>}
         {typeof source?.note==='string'&&<p>{source.note}</p>}
         <small>{withText.has(id)?'已收录正文':'未收录正文'}</small>
