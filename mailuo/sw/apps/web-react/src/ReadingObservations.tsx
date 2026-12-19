@@ -10,6 +10,8 @@ import type {ResearchContextDocument} from '../../../packages/context-engine/src
 import type {PresentationConfig} from './presentation';
 import {observationSources,recordedDate,compareNeighbors,neighbors,observedRecords,timeline,type Link,type Observation} from './reading-observations';
 import {ComparisonPicker} from './ComparisonPicker';
+import {recordBodyFields} from './RecordReading';
+import {RecordCitations,recordCitationsBySource} from './CitationEvidence';
 import './reading-observations.css';
 
 export interface ReadingObservationsProps {
@@ -136,6 +138,26 @@ function Group({title,count,expanded=true,children}:{title:string;count:number;e
   </details>;
 }
 
+function ComparisonBody({record,p}:{record:RecordEntity;p:Props}){
+  const statusField=p.presentation?.fieldRoles.evidenceStatus??'review';
+  const fields=recordBodyFields(record,p.schema.getRecordType(record.typeId),p.labelField??'name',p.dateField,
+    {field:statusField,label:evidenceStatusLabel(record.fields[statusField],p.presentation)});
+  const note=typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?record.mailuoNote:'';
+  const quotes=recordCitationsBySource(record.id,p.citations);
+  return <section className="ob-record-body" aria-label={'内容 · '+p.recordName(record.id)}>
+    <h3>{p.recordName(record.id)}</h3>
+    {fields.map(field=><div key={field.id}>
+      <h4>{field.id==='description'&&(!field.label?.trim()||['说明','简介','描述','description'].includes(field.label.trim()))?'正文':field.label?.trim()||field.id}</h4>
+      <p>{record.fields[field.id] as string}</p>
+    </div>)}
+    {note&&<div><h4>主题笔记</h4><p>{note}</p></div>}
+    {p.citations&&Array.from(quotes,([id,items])=><div key={id}>
+      <h4>{p.sourceName(id)}</h4><RecordCitations snapshot={p.citations!} items={items} title={p.sourceName(id)}/>
+    </div>)}
+    {!fields.length&&!note&&!quotes.size&&<p>暂无正文、笔记或引文</p>}
+  </section>;
+}
+
 function ObservationView(p:Props){
   const top=useRef<HTMLDivElement>(null);
   const {config,record,snapshot,recordName,mode}=p;
@@ -187,6 +209,10 @@ function ObservationView(p:Props){
       links={left} dateField={p.dateField} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
       highlight={p.onHighlight} choose={p.onCompare}/>}
     {mode==='compare'&&other&&<div className="ob-content" key={other}>
+      <div className="ob-bodies">
+        <ComparisonBody record={record} p={p}/>
+        <ComparisonBody record={records.get(other)!.record} p={p}/>
+      </div>
       <Group title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
         <Assertions links={comparison.direct} p={p}/>
       </Group>

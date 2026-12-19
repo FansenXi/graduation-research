@@ -20,13 +20,11 @@ try{
   const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'打开项目',exact:true}).click();await (await chooser).setFiles(source);
   await page.locator('.spatial-label:visible').first().waitFor();
   const badge=page.locator('.spatial-content-badge:visible').first();await badge.waitFor();
-  const badgeName=await badge.getAttribute('aria-label');assert.match(badgeName,/笔记或引文/);
+  const badgeName=await badge.getAttribute('aria-label');assert.match(badgeName,/正文、笔记或引文/);
   await badge.click();
   await page.locator('#properties-dock').waitFor({state:'visible'});
-  await page.getByText('桥西看鸟，先走西门。',{exact:false}).first().waitFor().catch(async()=>{
-    // The first visible badge can belong to another noted record.
-    await page.locator('#properties-dock .record-note').waitFor();
-  });
+  // The first visible badge can belong to a description, note or citation.
+  await page.locator('#properties-dock .record-reading').waitFor();
   const action=page.getByRole('button',{name:'读正文',exact:true});
   await action.waitFor({state:'hidden'});
   const preview=page.getByRole('button',{name:'预览',exact:true});
@@ -46,7 +44,8 @@ try{
     const box=await plain.boundingBox();assert.ok(box);
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
     await page.waitForFunction(()=>document.querySelector('.reader-details')?.getAttribute('aria-expanded')==='false');
-    await action.waitFor();await action.click();
+    const detailsAction=page.getByRole('button',{name:'查看详情',exact:true});
+    await detailsAction.waitFor();await detailsAction.click();
     await page.waitForFunction(()=>document.querySelector('.reader-details')?.getAttribute('aria-expanded')==='true');
     console.log('PASS preview: badge and selected-node action reopen details');
   }

@@ -46,7 +46,7 @@ import {ReadingConnection} from './ReadingConnection';
 import {ReadingObservations} from './ReadingObservations';
 import {openingReadingLayer} from './reading-entry';
 import {useReadingInspection} from './useReadingInspection';
-import {RecordReading,RecordSources,recordLinks} from './RecordReading';
+import {RecordReading,RecordSources,recordLinks,recordHasReadableContent} from './RecordReading';
 import {ReadingDestinations} from './ReadingDestinations';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
@@ -1542,10 +1542,12 @@ function App(){
   const workspaceCitations=useMemo(()=>snapshot?readWorkspaceCitations(ws?.exchangeState,snapshot):undefined,[ws?.exchangeState,snapshot]);
   const contentRecordIds=useMemo(()=>{
     const ids=new Set<string>();
-    for(const record of snapshot?.records.values()??[])if(typeof record.mailuoNote==='string'&&record.mailuoNote.trim())ids.add(record.id);
+    if(ws)for(const record of snapshot?.records.values()??[])if(recordHasReadableContent(record,panelData?.recordTypes.get(record.typeId),
+      ws.presentation.fieldRoles.label,ws.presentation.fieldRoles.date,undefined,
+      {field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(record.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}))ids.add(record.id);
     for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='record')ids.add(citation.target.id);
     return ids;
-  },[snapshot,workspaceCitations]);
+  },[snapshot,workspaceCitations,panelData,ws?.presentation]);
   const types=useMemo(()=>canvasSchema?.recordTypes??[],[canvasSchema]);
   const relationTypes=useMemo(()=>canvasSchema?.relationTypes??[],[canvasSchema]);
   const typeOptions=useMemo(()=>disambiguateOptions(types.map(type=>({id:type.id,label:type.label??'未命名类型',

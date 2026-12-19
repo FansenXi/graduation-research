@@ -9,7 +9,7 @@ const require=createRequire(src);
 const {createElement}=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
 const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL('.',src)),contents:
-  "export {ReadingConnection} from './ReadingConnection.tsx'; export {RecordReading} from './RecordReading.tsx';"},
+  "export {ReadingConnection} from './ReadingConnection.tsx'; export {RecordReading,recordHasReadableContent,recordBodyFields} from './RecordReading.tsx';"},
   bundle:true,platform:'node',jsx:'automatic',
   format:'cjs',packages:'external',write:false,loader:{'.css':'empty'},logLevel:'silent'});
 const component={exports:{}};
@@ -191,4 +191,25 @@ test('the reader opens only linked texts, and only an author can quote or start 
   assert.match(renderRecord({...props,citationActions:actions}),/摘引原文/);
   props.citations.sourceVersions.clear();
   assert.doesNotMatch(renderRecord({...props,citationActions:actions}),/查看原文|摘引原文/);
+});
+
+
+test('reading action reflects text, notes and citations belonging to this record',()=>{
+  const {recordHasReadableContent:has,recordBodyFields:fields}=component.exports;
+  const type={fields:[{id:'name',dataType:'string'},{id:'date',dataType:'string'},
+    {id:'description',dataType:'text'},{id:'analysis',label:'分析',dataType:'text'},
+    {id:'review',dataType:'text'},{id:'source_ids',dataType:'source-reference-list'}]};
+  const record={id:'a',fields:{name:'标题',date:'1705',description:'  ',source_ids:['s']}};
+  const cite=(id,target)=>({id,target,locator:{sourceId:'s'}});
+  const citations={citations:new Map([['other',cite('other',{kind:'record',id:'b'})],
+    ['relation',cite('relation',{kind:'relation',id:'a'})]])};
+  assert.equal(has(record,type,'name','date',citations),false);
+  record.fields.review='已确认';
+  assert.equal(has(record,type,'name','date',citations,{field:'review',label:'已确认'}),false);
+  delete record.fields.review;
+  record.fields.analysis='有正文';assert.equal(has(record,type,'name','date',citations),true);
+  assert.deepEqual(fields(record,type,'name','date').map(f=>f.id),['analysis']);
+  delete record.fields.analysis;record.mailuoNote='笔记';assert.equal(has(record,type,'name','date',citations),true);
+  delete record.mailuoNote;citations.citations.set('mine',cite('mine',{kind:'record',id:'a'}));
+  assert.equal(has(record,type,'name','date',citations),true);
 });

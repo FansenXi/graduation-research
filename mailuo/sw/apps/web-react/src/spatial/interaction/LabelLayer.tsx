@@ -153,7 +153,7 @@ export function LabelLayer(props:LabelLayerProps){
   useLayoutEffect(()=>{propsRef.current=props;});
   const elementsRef=useRef(new Map<string,LabelElement>());
   const actionRef=useRef<HTMLButtonElement>(null);
-  useLayoutEffect(()=>{props.runtime.requestFrame();},[props.runtime,props.showNodeContentAction]);
+  useLayoutEffect(()=>{props.runtime.requestFrame();},[props.runtime,props.showNodeContentAction,props.contentRecordIds]);
 
   // The first WebGL frame for this projection may also be its last. Install
   // the matching node and label inputs before it can consume the overlay.
@@ -607,8 +607,8 @@ export function LabelLayer(props:LabelLayerProps){
         el.classList.toggle('has-relation-keys',!!strip);
         if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent){
           if(badge.style.display!=='block')badge.style.display='block';badge.style.transform=`translate3d(${rect.x}px,${rect.y}px,0)`;
-          badge.setAttribute('aria-label',`读取 ${candidate.record.label} 的笔记或引文`);
-          badge.title='有笔记或引文，点击阅读';
+          badge.setAttribute('aria-label',`读取 ${candidate.record.label} 的正文、笔记或引文`);
+          badge.title='有正文、笔记或引文，点击阅读';
         }else if(badge)badge.style.display='none';
         const leader=candidate.element.leader;
         const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
@@ -700,6 +700,7 @@ export function LabelLayer(props:LabelLayerProps){
       const selectedEntry=current.selectedNodeRenderId?table.get(current.selectedNodeRenderId):undefined;
       const action=actionRef.current;
       if(action&&current.showNodeContentAction&&selectedEntry?.visible&&selectedEntry.entityId&&current.onOpenNodeContent){
+        action.textContent=current.contentRecordIds?.has(selectedEntry.entityId)?'读正文':'查看详情';
         const w=66,h=26,x=clamp(selectedEntry.x,4,Math.max(4,width-w-4));
         const locations=[{x,y:selectedEntry.y+selectedEntry.height+4},{x,y:selectedEntry.y-h-4},
           {x:selectedEntry.x+selectedEntry.width+4,y:selectedEntry.y},{x:selectedEntry.x-w-4,y:selectedEntry.y}];
@@ -775,7 +776,7 @@ export function LabelLayer(props:LabelLayerProps){
     <button ref={actionRef} type="button" data-spatial-ui className="spatial-read-action"
       onClick={event=>{event.stopPropagation();
         const entry=props.selectedNodeRenderId?props.screenPositions.current.get(props.selectedNodeRenderId):undefined;
-        if(entry?.entityId)props.onOpenNodeContent?.(entry.entityId,entry.renderId);}}>读正文</button>
+        if(entry?.entityId)props.onOpenNodeContent?.(entry.entityId,entry.renderId);}}>查看详情</button>
     {props.readingContext&&layeredReading(props.readingContext.scope)&&<>
       {props.readingContext.trailRenderIds?.map(id=><i key={id} data-reading-step={id} hidden/>)}
       {props.readingContext.nextRenderId&&props.readingContext.subjectRenderId&&

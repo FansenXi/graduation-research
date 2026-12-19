@@ -20,6 +20,19 @@ function fieldValue(field:FieldDefinition,value:unknown,recordName:(id:string)=>
   return JSON.stringify(value);
 }
 
+/** Text fields displayed as record content, in the same order as the reader. */
+export function recordBodyFields(record:RecordEntity,type:TypeDefinition|undefined,labelField:string,dateField:string,review?:{field:string;label?:string}){
+  const fields=(type?.fields??[]).filter(field=>field.id!==labelField&&field.id!==dateField&&(!review?.label||field.id!==review.field)&&
+    (field.id==='description'||field.dataType==='text')&&typeof record.fields[field.id]==='string'&&
+    (record.fields[field.id] as string).trim());
+  const first=fields.find(field=>field.id==='description')??fields[0];
+  return first?[first,...fields.filter(field=>field!==first)]:[];
+}
+export function recordHasReadableContent(record:RecordEntity,type:TypeDefinition|undefined,labelField:string,dateField:string,citations?:CitationEvidenceSnapshot,review?:{field:string;label?:string}){
+  return recordBodyFields(record,type,labelField,dateField,review).length>0||
+    typeof record.mailuoNote==='string'&&!!record.mailuoNote.trim()||recordCitationsBySource(record.id,citations).size>0;
+}
+
 /** Clamp only the introductory text. Keep every field and the complete value accessible. */
 function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
   as:'h2'|'p';value:string;label:string;lines:number;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
@@ -67,8 +80,8 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
   const date=fields.find(({field})=>field.id===dateField);
   const name=record.fields[labelField];
   const dateInTitle=date&&typeof name==='string'&&title.includes(name)&&titleContainsDate(name,date.value);
-  const summary=fields.find(({field})=>field.id!==dateField&&field.id==='description')??
-    fields.find(({field})=>field.id!==dateField&&field.dataType==='text');
+  const bodyFields=recordBodyFields(record,type,labelField,dateField,review);
+  const summary=fields.find(({field})=>field.id===bodyFields[0]?.id);
   const category=[...new Set([type?.label||'记录',layer,visibility].filter(Boolean))].join(' · ');
   const summaryHeading=useId();
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;

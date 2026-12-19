@@ -90,7 +90,7 @@ export async function run(ctx){
     await page.locator('[data-relation-trace]').waitFor({state:'hidden'});
     await settle(page);
     assert.deepEqual(await titles(page),positions);
-    const badge=button('读取 修订真相 的笔记或引文');
+    const badge=button('读取 修订真相 的正文、笔记或引文');
     const pos=await badge.boundingBox();
     const title=positions.find(p=>p.title==='修订真相');
     assert.ok(pos&&Math.abs(pos.x-title.x)<1&&Math.abs(pos.y-title.y)<1);
