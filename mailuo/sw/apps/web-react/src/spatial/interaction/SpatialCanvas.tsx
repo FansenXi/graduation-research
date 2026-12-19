@@ -31,7 +31,7 @@ import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
-import {LabelLayer,selectedTitleMargin} from './LabelLayer.js';
+import {EDIT_REVEAL_INSETS,LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
 import {relationPairs} from './relation-pairs.js';
@@ -87,6 +87,14 @@ function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number,sp
     }
   }
   rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
+}
+
+// Visit the rest of the active layer only if revealing a topic needs
+// a pan. Do not allocate a second list of projected positions.
+function* layerMarkers(scene:SpatialAdapterResult,layer:string){
+  for(const node of scene.projection.nodes){
+    if(node.kind==='record'&&node.layerId===layer)yield node.position;
+  }
 }
 
 function openWorkspace(rig:CameraRig,adapter:SpatialAdapterResult,layerId?:string|null,selected?:string|null){
@@ -1051,17 +1059,28 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // A rig can be ready while its new view is still empty. Observe settled
   // population changes separately from setup, including the first layout with
   // nonzero extent. Never reframe a click placed at a canvas coordinate.
-  const editedDisplays=useRef<{view?:string;count:number}|undefined>(undefined);
-  useEffect(()=>{
+  const editedDisplays=useRef<{view?:string;count:number;sole?:string}|undefined>(undefined);
+  useLayoutEffect(()=>{
     if(!adapter.authoredLayers||props.readingContext){editedDisplays.current=undefined;return;}
     if(props.projectionPending||!rig)return;
     const last=editedDisplays.current;
     const records=adapter.projection.nodes.filter(n=>n.kind==='record');
-    editedDisplays.current={view:props.viewScopeId,count:records.length};
+    editedDisplays.current={view:props.viewScopeId,count:records.length,sole:records.length===1?records[0]?.renderId:undefined};
     if(!last||last.view!==props.viewScopeId||last.count===records.length||!records.length||props.blankCreation||props.placement)return;
     // The caller reveals the new branch after this projection settles.
     // Fitting the whole tree first would discard the author's working zoom.
-    if(last.count<records.length&&records.some(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId))return;
+    if(last.count<records.length){
+      const created=records.find(record=>record.topic&&record.renderId===propsRef.current.selectedNodeRenderId);
+      if(created){
+        const parent=last.sole&&created.topic?.parentRenderId===last.sole&&!userInteractedRef.current&&
+          records.find(n=>n.renderId===last.sole);
+        if(parent){
+          const label=adapter.labels.get(created.renderId)?.label??'';
+          rig.frameFirstBranch(parent.position,created.position,selectedTitleMargin(label,false,rig.getVisibleViewport().width));
+        }
+        return;
+      }
+    }
     const action=contentChangeFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
       point=>rig.projectToScreen(point),rig.getVisibleViewport());
     if(action?.reveal){
@@ -1457,6 +1476,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       frameFocus(rigInstance,duration);
       return;
     }
+    if(currentAdapter.authoredLayers&&!reading)userInteractedRef.current=true;
     fitCanvas(rigInstance,currentAdapter,duration,reading?.scope==='space');
   },[navigator,suppressRemapFor,frameFocus]);
 
@@ -1718,7 +1738,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const parent=node.topic?.parentRenderId&&scene.projection.nodes.find(n=>n.renderId===node.topic?.parentRenderId);
       const label=scene.labels.get(renderId)?.label??'';
       const margin=selectedTitleMargin(label,!!node.topic&&!node.topic.parentRenderId,camera.getVisibleViewport().width);
-      camera.revealOutside(node.position,controlRects(camera.element,false),margin,parent?[parent.position]:undefined);
+      const context=parent?{...EDIT_REVEAL_INSETS,markers:layerMarkers(scene,node.layerId)}:undefined;
+      camera.revealOutside(node.position,controlRects(camera.element,false),margin,parent?[parent.position]:undefined,context);
       return true;
     },
     focus:handleFocus,

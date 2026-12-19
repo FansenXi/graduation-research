@@ -175,3 +175,61 @@ test('reserving a writing column keeps the observed width, target and zoom throu
   rig.resize(550,800);rig.rescaleAperture(1/ratio);
   assert.ok(Math.abs(rig.getState().distance-control.getState().distance)<1e-6);
 });
+
+test('the first branch sets a symmetric working scale even with a tilted camera',()=>{
+  const rig=makeRig();
+  rig.animateTo({target:[0,0,0],distance:5,yaw:.2,pitch:.23,duration:0});
+  const root=[.2,1,0],child=[2.9,1,0],before=rig.snapshot();
+  rig.frameFirstBranch(root,[-2.5,1,0],{x:96,y:66});
+  const frame=rig.snapshot();
+  assert.equal(frame.pitch,before.pitch);assert.equal(frame.yaw,before.yaw);
+  assert.equal(frame.distance,frame.fitDistance);
+  assert.ok(frame.distance>before.distance);
+  assert.ok(Math.abs(rig.projectToScreen(root).x-275)<.1);
+  for(const position of [child,[-2.5,1,0]]){
+    const p=rig.projectToScreen(position);
+    assert.ok(p.x>=95.9&&p.x<=454.1&&p.y>=66&&p.y<=734);
+  }
+});
+
+test('use the inside edge for the title when a full title margin would push visible peers outside',()=>{
+  for(const [axis,sign,obstructed] of [[0,1,false],[0,-1,false],[1,1,false],[1,-1,false],[0,1,true]]){
+    const rig=makeRig();
+    rig.restore({...rig.snapshot(),target:[0,0,0],yaw:0,pitch:0,distance:20,fitDistance:20},0);
+    const prior=rig.snapshot(),span=axis===0?550:800;
+    // The peer is closer than the new topic. Only 43px at its depth can
+    // be spent on panning. A third branch was already outside the view.
+    const at=(pixels,depth=20)=>{
+      const point=[0,0,20-depth];
+      point[axis]=sign*pixels*rig.worldPerPixel(depth);
+      return point;
+    };
+    const parent=at(0),peer=at(52-span/2,18),added=at(span/2+16),outside=at(-span);
+    const controls=obstructed?[{x:510,y:380,width:40,height:40}]:[];
+    rig.revealOutside(added,controls,{x:90,y:90},[parent],
+      {markers:[outside,parent,added,peer],peerInset:9,subjectInset:16});
+    rig.update(1/60);
+    const edge=point=>{
+      const {x,y}=rig.projectToScreen(point);
+      return Math.min(x,550-x,y,800-y);
+    };
+    const current=rig.snapshot();
+    for(const key of ['distance','fitDistance','yaw','pitch'])assert.equal(current[key],prior[key]);
+    assert.ok(edge(added)>15.9,'new marker and ring');
+    if(obstructed)assert.ok(rig.projectToScreen(added).x<494,'avoid pan under the toolbar');
+    else assert.ok(edge(peer)>8.9,'preserve the other visible marker');
+    assert.ok(edge(parent)>8.9);assert.ok(edge(outside)<0);
+  }
+});
+
+test('an impossible set of peers cannot displace the edited topic or change its scale',()=>{
+  const rig=makeRig();
+  rig.restore({...rig.snapshot(),target:[0,0,0],yaw:0,pitch:0,distance:20,fitDistance:20},0);
+  const unit=rig.worldPerPixel(),added=[460*unit,0,0],peer=[-260*unit,0,0],parent=[0,0,0];
+  rig.revealOutside(added,[],{x:85,y:30},[parent],{markers:[peer],subjectInset:16,peerInset:9});
+  rig.update(1/60);
+  assert.equal(rig.snapshot().distance,20);
+  assert.ok(rig.projectToScreen(peer).x<0);
+  assert.ok(rig.projectToScreen(parent).x>4);
+  assert.ok(Math.abs(rig.projectToScreen(added).x-465)<.01);
+});

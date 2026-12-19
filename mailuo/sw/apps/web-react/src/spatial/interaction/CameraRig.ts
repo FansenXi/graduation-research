@@ -324,11 +324,28 @@ export class CameraRig implements CameraRigLike {
     return {x:minX<=maxX?clamp(offset.x,minX,maxX):0,y:minY<=maxY?clamp(offset.y,minY,maxY):0};
   }
 
+  /** The single marker in a new map had no usable horizontal extent.
+   * Establish its first working scale around the parent, leaving the
+   * opposite side available at the same scale. */
+  frameFirstBranch(parent:Vec3,child:Vec3,margin:{x:number;y:number}):void{
+    const {width,height}=this.getVisibleViewport();
+    const basis=this.basisFor(this.goal.yaw,this.goal.pitch);
+    const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
+    const d=this.scratchVec.set(child[0]-parent[0],child[1]-parent[1],child[2]-parent[2]);
+    const unit=this.worldPerPixelFor(1,this.viewport.height);
+    const reach=(span:number,inset:number)=>Math.max(1,span/2-Math.min(span/4,inset));
+    const distance=Math.max(this.goal.distance,Math.abs(d.dot(eye))+Math.max(Math.abs(d.dot(basis.right))/reach(width,margin.x),
+      Math.abs(d.dot(basis.up))/reach(height,margin.y))/unit);
+    if(!Number.isFinite(distance)||distance>=this.camera.far)return;
+    this.restore({...this.snapshot(),target:parent,distance,fitDistance:distance},0);
+  }
+
   /** Check where a requested zoom will settle, not the previous painted frame.
    * Leave an on-screen target and the camera untouched. Otherwise pan the
    * minimum distance needed to leave room for the destination's title. */
   revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[],
-    titleMargin?:{x:number;y:number},protectedPoints?:readonly Vec3[]):void{
+    titleMargin?:{x:number;y:number},protectedPoints?:readonly Vec3[],
+    context?:{markers:Iterable<Vec3>;subjectInset:number;peerInset:number}):void{
     const goal=this.goal;
     const basis=this.basisFor(goal.yaw,goal.pitch);
     const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
@@ -352,8 +369,8 @@ export class CameraRig implements CameraRigLike {
     const limitX=titleMargin&&!occluded?safeX:Math.max(0,width/2-112);
     const limitY=titleMargin&&!occluded?safeY:Math.max(0,height/2-90);
     let dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
+    let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;
     if(protectedPoints?.length){
-      let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;
       for(const point of protectedPoints){
         const d=this.scratchVec.set(point[0]-goal.tx,point[1]-goal.ty,point[2]-goal.tz);
         const pointDepth=goal.distance-d.dot(eye);
@@ -372,6 +389,31 @@ export class CameraRig implements CameraRigLike {
       const bottom=Math.max(minY,(y-limitY)*scale),top=Math.min(maxY,(y+limitY)*scale);
       if(left<=right)dx=clamp(0,left,right);
       if(bottom<=top)dy=clamp(0,bottom,top);
+    }
+    if(context&&!occluded&&(Math.abs(dx)>1e-9||Math.abs(dy)>1e-9)&&Math.min(width,height)>context.subjectInset*2){
+      // Titles can wrap towards the interior. If possible keep the selected
+      // ring and the already visible markers, each at its own depth. When
+      // space runs out on an axis, keep the subject/parent pan for that axis.
+      const reachX=width/2-context.subjectInset,reachY=height/2-context.subjectInset;
+      const roomX=width/2-context.peerInset,roomY=height/2-context.peerInset;
+      minX=Math.max(minX,(x-reachX)*scale);maxX=Math.min(maxX,(x+reachX)*scale);
+      minY=Math.max(minY,(y-reachY)*scale);maxY=Math.min(maxY,(y+reachY)*scale);
+      for(const point of context.markers){
+        const d=this.scratchVec.set(point[0]-goal.tx,point[1]-goal.ty,point[2]-goal.tz);
+        const pointDepth=goal.distance-d.dot(eye);
+        if(pointDepth<=this.camera.near||pointDepth>=this.camera.far)continue;
+        const unit=this.worldPerPixelFor(pointDepth,this.viewport.height);
+        const px=d.dot(basis.right),py=d.dot(basis.up);
+        if(Math.abs(px)>roomX*unit||Math.abs(py)>roomY*unit)continue;
+        minX=Math.max(minX,px-roomX*unit);maxX=Math.min(maxX,px+roomX*unit);
+        minY=Math.max(minY,py-roomY*unit);maxY=Math.min(maxY,py+roomY*unit);
+        if(minX>maxX&&minY>maxY)break;
+      }
+      const nextX=minX<=maxX?clamp(dx,minX,maxX):dx,nextY=minY<=maxY?clamp(dy,minY,maxY):dy;
+      const cx=sx-nextX/scale,cy=sy+nextY/scale,inset=context.subjectInset;
+      if(!controls.some(b=>cx>=b.x-inset&&cx<=b.x+b.width+inset&&cy>=b.y-inset&&cy<=b.y+b.height+inset)){
+        dx=nextX;dy=nextY;
+      }
     }
     if(Math.abs(dx)<1e-9&&Math.abs(dy)<1e-9)return;
     this.interrupt();

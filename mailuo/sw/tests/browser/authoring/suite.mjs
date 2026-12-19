@@ -59,7 +59,7 @@ add('edit','layerlegacy','layercycle',{env:{MAILUO_LEGACY_LAYER_EDIT:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback','sessionupdates'])add('data',name);
 
 for(const width of [1440,1024]){
-  for(const name of ['cameraread','camerareturn'])add('camera',name+width,name,{width});
+  for(const name of ['cameraread','camerareturn','branchframe'])add('camera',name+width,name,{width});
   add('camera','wheel'+width,'reading',{width});
   add('camera','flat'+width,'density',{width});
   add('camera','pickcenter'+width,'pickcenter',{width});

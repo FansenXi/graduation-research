@@ -81,6 +81,9 @@ interface LabelElement {
 }
 
 const MARGIN=8;
+// Keep a whole CSS pixel inside the label culling boundary. Fractional
+// viewports and projection rounding can land a marker just outside it.
+export const EDIT_REVEAL_INSETS={peerInset:MARGIN+1,subjectInset:visualTokens.size.subjectRingPx+1};
 const TITLE_PADDING_X=5;
 const TITLE_PADDING_Y=2;
 const OVERLAP_PADDING=3;
