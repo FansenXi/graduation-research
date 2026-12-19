@@ -119,6 +119,7 @@ async function verifyNamedSnapshot(page,sourceFile){
   await page.locator('input[type=file][accept=".mlproj"]').setInputFiles({name:'已保存.mlproj',mimeType:'application/zip',buffer:sourceFile});
   await page.waitForURL(/project-session=/);
   const sourceUrl=page.url(),name='写回后的研究副本';
+  await page.getByRole('button',{name:'项目文件',exact:true}).click();
   await page.getByRole('button',{name:'版本快照',exact:true}).click();
   const menu=page.getByRole('region',{name:'版本快照'});
   await menu.getByLabel('快照名称').fill(name);
