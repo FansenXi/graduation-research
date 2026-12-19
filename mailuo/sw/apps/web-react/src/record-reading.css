@@ -96,3 +96,40 @@
 .record-identity .record-heading:has(.record-pin) {gap:5px}
 
 .record-reading .record-meta .record-write { margin-left:auto; }
+
+/* Keep the structure controls at the same height when switching topics.
+   The name can span both rows occupied by the pin and edit actions. */
+.record-reading .record-identity[data-structure] .record-heading {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:repeat(2,minmax(26px,auto));
+  align-items:center;
+  gap:4px 6px;
+}
+.record-identity[data-structure] .record-heading .record-excerpt {
+  display:flex;
+  align-items:center;
+  grid-row:1 / 3;
+  gap:3px;
+}
+.record-identity[data-structure] .record-heading .record-excerpt > div {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.record-identity[data-structure] .record-heading .record-excerpt > button {
+  flex:none;
+  display:grid;
+  place-items:center;
+  margin:0;
+  width:22px;
+}
+.record-identity[data-structure] .record-heading .record-edit { justify-content:center; }
+.record-identity[data-structure] .record-heading + .record-meta {
+  min-height:28px;
+  flex-wrap:nowrap;
+}
+.record-identity[data-structure] .record-heading + .record-meta > span {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}

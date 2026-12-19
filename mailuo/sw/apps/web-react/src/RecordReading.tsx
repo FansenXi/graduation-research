@@ -35,8 +35,8 @@ export function recordHasReadableContent(record:RecordEntity,type:TypeDefinition
 }
 
 /** Clamp only the introductory text. Keep every field and the complete value accessible. */
-function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describedBy}:{
-  as:'h2'|'p';value:string;label:string;lines:number;fitLines?:number;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
+function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describedBy,compactToggle}:{
+  as:'h2'|'p';value:string;label:string;lines:number;fitLines?:number;compactToggle?:boolean;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
 }){
   const text=useRef<HTMLDivElement>(null),id=useId();
   const [overflow,setOverflow]=useState(false),[local,setLocal]=useState(false);
@@ -56,10 +56,15 @@ function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describe
     observer.observe(node);
     return ()=>observer.disconnect();
   },[value,lines,fitLines,expanded]);
+  const toggle=(expanded?'收起':'展开')+label;
   return <div className="record-excerpt">
     <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:overflow?lines:fitLines}}><Tag>{value}</Tag></div>
     {(expanded||overflow)&&<button type="button" aria-controls={id} aria-expanded={expanded} aria-describedby={describedBy}
-      onClick={()=>(onExpand??setLocal)(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
+      onClick={()=>(onExpand??setLocal)(!expanded)} aria-label={compactToggle?toggle:undefined} title={compactToggle?toggle:undefined}>
+      {compactToggle?<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <path d={expanded?'M2 9l5-5 5 5':'M2 5l5 5 5-5'} fill="none" stroke="currentColor" strokeWidth="1.5"/>
+      </svg>:toggle}
+    </button>}
   </div>;
 }
 
@@ -94,23 +99,26 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
   const summaryHeading=useId();
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
+  const dateBadge=date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>;
+  const reviewBadge=review?.label&&<strong>{review.label}</strong>;
   const writeAction=onWrite&&<button type="button" className="record-edit record-write" disabled={onWrite.disabled} onClick={onWrite.open}>
       {typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>;
   return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
     {back&&<div className="record-history">{back}{history}</div>}
-    <div key={identity} className="record-identity">
+    <div key={identity} className="record-identity" data-structure={structure?true:undefined}>
       <div className="record-heading">
-        <Excerpt as="h2" lines={2} label="名称" value={title}/>
+        <Excerpt as="h2" lines={2} label="名称" value={title} compactToggle={!!structure}/>
         {writer&&<PinRecord {...{writer,record,title}}/>}
         {onEdit&&<button type="button" className="record-edit" aria-description="各层共享" title="各层共享" onClick={onEdit}>编辑记录</button>}
       </div>
       <div className="record-meta">
-        {date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
+        {!structure&&dateBadge}
         {location?<div className="record-location" title={category} aria-description={category}>{location}</div>:<span>{category}</span>}
         {!tools&&writeAction}
-        {review?.label&&<strong>{review.label}</strong>}
+        {!structure&&reviewBadge}
       </div>
       {structure}
+      {structure&&(dateBadge||reviewBadge)&&<div className="record-meta">{dateBadge}{reviewBadge}</div>}
       {summary&&<div className="record-lead">
         {showLabel&&<h3 id={summaryHeading}>{summaryLabel}</h3>}
         <Excerpt as="p" lines={4} fitLines={8} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}

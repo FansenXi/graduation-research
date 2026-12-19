@@ -59,4 +59,29 @@ export async function run(ctx){
     assert.equal(w.records.find(r=>r.fields.name===one).mailuoNote,note);
     assert.ok(w.records.some(r=>r.fields.name==='石桥'));
   });
+  await button('关闭项目文件').click();
+  const long='旧码头搬迁之后，沿江居民在新桥附近搭建了保存渡口记忆的社区图书馆';
+  await step('改成长标题，保留完整名称入口和原来的操作位置',async()=>{
+    await button('重命名',panel).click();
+    const d=page.getByRole('dialog',{name:'重命名节点'});
+    await d.getByRole('textbox',{name:'节点名称'}).fill(long);
+    await button('保存',d).click();
+    await heading(long).waitFor();
+    const more=button('展开名称',panel);
+    await more.waitFor();
+    await more.click();
+    const head=heading(long);
+    assert.ok(await head.evaluate(e=>e.getBoundingClientRect().height>2*parseFloat(getComputedStyle(e).lineHeight)));
+    await button('收起名称',panel).click();
+    assert.deepEqual(await positions(),initial);
+  });
+  await step('换选短标题仍在同一位置更改上级，不能误触复制',async()=>{
+    const box=await button(actions.at(-1),panel).boundingBox();
+    await select('石桥');
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    const d=page.getByRole('dialog',{name:'更改上级主题'});
+    await d.waitFor();
+    await button('取消',d).click();
+    assert.equal(await panel.getByRole('button',{name:/粘贴副本/}).count(),0);
+  });
 }
