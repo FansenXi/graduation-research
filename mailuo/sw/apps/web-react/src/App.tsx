@@ -5084,6 +5084,8 @@ function App(){
   const topicMode=mode==='explore'||(mode==='record'&&!editorDraftDirty&&!historyOutcome&&!liveInputs.current.pending(draftSession).length);
   const leaveRecordForTopic=mode==='record'?(run:()=>void)=>changeMode('explore',false,run):undefined;
   const topicTools=useTopicTools({
+    canFocusCanvas:()=>{const canvas=topicCanvas.current?.querySelector('canvas');return !!canvas&&!canvas.closest('[inert]')&&canvas.getClientRects().length>0;},
+    canvasFocusReady:spatialReady&&!spatialProjectionPending&&!projectPreparing&&!relationChoiceBusy&&!participantReview&&!canvasTypeChoice,
     activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,activeRevealId:wholeEditingLayerId,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,

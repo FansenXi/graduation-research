@@ -21,7 +21,7 @@ import './topic-tools.css';
 type Mode=BranchCopy['mode'];
 type CopyData=Pick<BranchCopy,'mode'|'displayIds'|'decisions'>;
 type PartialLink=ReturnType<typeof analyzeBranchCopy>['partial'][number];
-type TopicDialogState=({action:'child'|'sibling'|'parent';cutParentId?:string;target:AuthoredViewNodeDisplay;invalid?:boolean}|
+type TopicDialogState=({action:'child'|'sibling'|'parent';cutParentId?:string;target:AuthoredViewNodeDisplay;invalid?:boolean;completed?:boolean}|
   {action:'copy';data:CopyData;partial:PartialLink[]}) & {revision:number;scope:string};
 type OutlineDialogState={action:'outline';target?:AuthoredViewNodeDisplay;layerId:string;revision:number;scope:string;invalid?:boolean};
 type Dialog=TopicDialogState|OutlineDialogState;
@@ -49,6 +49,8 @@ interface Props {
   onCommit:(op:TopicCommand)=>Promise<number>;
   onCommitted:(op:TopicCommand,selectId:string)=>AuthoredViewNodeDisplay|undefined;
   focusCanvas:()=>void;
+  canFocusCanvas:()=>boolean;
+  canvasFocusReady:boolean;
   recovery?:{
     busy:boolean;message:string;
     run:(fail:(text:string)=>void)=>Promise<{outcome:'committed'|'not-committed';revision:number;config?:AuthoredDisplayConfig;graphEmpty?:boolean}|undefined>;
@@ -143,9 +145,9 @@ function TopicDialog({dialog,nodes,ids,activity,error,props,cancel,submit,recove
   </dialog>;
 }
 
-function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,recover,returnFocus,clearError,queue}:{
+function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,recover,returnFocus,clearError,queue,advance,finish}:{
   dialog:Extract<TopicDialogState,{target:AuthoredViewNodeDisplay}>;nodes:Map<string,AuthoredViewNodeDisplay>;activity:EditActivity;error:string;
-  props:Props;cancel:()=>void;submit:(name:string,queue:TopicDraftQueue)=>void;recover:()=>void;returnFocus:React.MutableRefObject<boolean>;clearError:()=>void;queue:TopicDraftQueue;
+  props:Props;cancel:()=>void;submit:(name:string,queue:TopicDraftQueue)=>void;recover:()=>void;returnFocus:React.MutableRefObject<boolean>;clearError:()=>void;queue:TopicDraftQueue;advance:(queue:TopicDraftQueue)=>void;finish:()=>void;
 }){
   const ref=useRef<HTMLDialogElement>(null),started=useRef<string|undefined>(undefined),cleanupPaused=useRef<boolean|undefined>(undefined);
   const owner=useEditOwner(activity),busy=!!owner;
@@ -162,10 +164,17 @@ function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,reco
   },[]);
   const first=queue.state.items[0];
   useEffect(()=>{
-    if(!first?.submitted||queue.state.paused||busy||stale||error||props.recovery||!props.enabled||started.current===first.id)return;
-    started.current=first.id;submit(first.name,queue);
-  },[first?.id,first?.name,first?.submitted,queue.state.paused,busy,stale,error,props.recovery,props.enabled,dialog.revision]);
+    const current=queue.current.current,head=current.items[0];
+    if(dialog.completed||!head?.submitted||head.id!==first?.id||head.name!==first?.name||current.paused||busy||stale||error||props.recovery||!props.enabled||started.current===head.id)return;
+    started.current=head.id;submit(head.name,queue);
+  },[first?.id,first?.name,first?.submitted,queue.state.paused,busy,stale,error,props.recovery,props.enabled,dialog.revision,dialog.completed]);
   useEffect(()=>{if(!busy&&error)started.current=undefined;},[busy,error]);
+  useEffect(()=>{
+    if(!dialog.completed)return;
+    const current=queue.current.current;
+    if(current.items.length>1){advance(queue);return;}
+    if(!current.paused&&!busy&&!stale&&props.enabled&&props.canvasFocusReady&&props.canFocusCanvas())finish();
+  },[dialog.completed,dialog.revision,queue.state.items.length,queue.state.paused,busy,stale,props.enabled,props.canvasFocusReady]);
   function confirm(event:FormEvent){
     event.preventDefault();if(busy||stale||queue.composing.current)return;
     if(props.recovery){recover();return;}
@@ -177,11 +186,12 @@ function TopicNamingDialog({dialog,nodes,activity,error,props,cancel,submit,reco
     onCancel={event=>{event.preventDefault();escape();}}>
     <form onSubmit={confirm}><h2 id="topic-heading">{dialog.action==='child'?'添加子主题':'添加同级主题'}</h2>
       {!stale&&<strong>{props.recordName(dialog.target.entityId)}</strong>}
-      <TopicDraftInputs queue={queue} onEscape={escape} firstLabel="主题名称" firstBusy={busy} firstLocked={stale||!!props.recovery} editableFirst={!!error&&!busy&&!props.recovery}/>
+      <TopicDraftInputs queue={queue} onEscape={escape} firstLabel="主题名称" firstBusy={busy||!!dialog.completed} firstLocked={stale||!!props.recovery} editableFirst={!!error&&!busy&&!props.recovery}/>
+      {dialog.completed&&!queue.state.paused&&<p role="status">主题已添加，可继续输入下一条。</p>}
       {queue.state.paused&&!stale&&<p role="status">主题草稿已保留，继续保存前请核对内容。</p>}
       {alert&&<p role="alert">{alert}</p>}
-      <footer><button type="button" disabled={busy} onClick={cancel}>{stale?'放弃未提交主题':'取消'}</button>
-        {!stale&&<button className="primary" type="submit" disabled={busy||(props.recovery?props.recovery.busy:!first?.name.trim())}
+      <footer><button type="button" disabled={busy} onClick={dialog.completed?finish:cancel}>{stale?'放弃未提交主题':dialog.completed?'完成':'取消'}</button>
+        {!stale&&!dialog.completed&&<button className="primary" type="submit" disabled={busy||(props.recovery?props.recovery.busy:!first?.name.trim())}
           aria-busy={busy||undefined}>{props.recovery?'重新读取项目':busy?'正在保存…':queue.state.paused?'继续保存':'添加'}</button>}</footer>
     </form>
   </dialog>;
@@ -235,7 +245,8 @@ export function useTopicTools(props:Props){
           queue.shift();queue.pause();
           if(selected)setPrompt({...dialog,target:selected,action:queue.current.current.items[0]!.action,revision:result.revision});
           else{setPrompt({...dialog,invalid:true});setError('主题已保存，选择已变化。请核对保留的草稿。');}
-        }else close(true);
+        }else if(queue&&selected&&dialog.action!=='copy'&&dialog.action!=='outline')setPrompt({...dialog,target:selected,revision:result.revision,completed:true});
+        else close(true);
         return;
       }
       // Keep the draft, never silently reapply it to a changed hierarchy.
@@ -328,7 +339,8 @@ export function useTopicTools(props:Props){
         queue.shift();
         if(selected)setPrompt({...dialog,target:selected,action:queue.current.current.items[0]!.action,revision:nextRevision});
         else{queue.pause();setPrompt({...dialog,invalid:true});setError('主题已保存，选择已变化。请核对保留的草稿。');}
-      }else close(true);
+      }else if(queue&&selected&&dialog&&dialog.action!=='copy'&&dialog.action!=='outline')setPrompt({...dialog,target:selected,revision:nextRevision,completed:true});
+      else close(true);
     }catch(e){
       const text=e instanceof Error?e.message:String(e);
       if(queue)queue.pause();
@@ -357,6 +369,10 @@ export function useTopicTools(props:Props){
       void commit({type:'topic.edit',viewId,displayId,action:dialog.action,name:name.trim(),
         recordId:'user:'+crypto.randomUUID(),nodeId,typeId:'record.default.'+crypto.randomUUID()},nodeId);
     }
+  }
+  function advanceCompleted(queue:TopicDraftQueue){
+    if(!dialog||dialog.action==='copy'||dialog.action==='outline'||dialog.action==='parent'||!dialog.completed||queue.current.current.items.length<2)return;
+    queue.shift();setPrompt({...dialog,action:queue.current.current.items[0]!.action,completed:false});
   }
   function submitNaming(name:string,queue:TopicDraftQueue){
     if(!dialog||dialog.action==='copy'||dialog.action==='outline'||dialog.action==='parent'||!viewId||props.recovery)return;
@@ -496,6 +512,6 @@ export function useTopicTools(props:Props){
       returnFocus={returnFocus} focusCanvas={props.focusCanvas}
       clearError={()=>setError('')} submit={submitOutline}/>:
       dialog&&(dialog.action==='child'||dialog.action==='sibling')?<TopicNamingDialog {...{dialog,props,activity,error,recover,returnFocus}} queue={draftQueue} nodes={group?.nodes??new Map()}
-        cancel={()=>close()} clearError={()=>setError('')} submit={submitNaming}/>:
+        cancel={()=>close()} clearError={()=>setError('')} submit={submitNaming} advance={advanceCompleted} finish={()=>close(true)}/>:
       dialog&&dialog.action!=='outline'&&(group||dialog.action!=='copy')&&<TopicDialog {...{dialog,props,submit,activity,error,recover}} nodes={group?.nodes??new Map()} ids={excluded??new Set()} returnFocus={returnFocus} cancel={()=>close()}/>};
 }
