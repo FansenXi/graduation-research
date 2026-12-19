@@ -93,3 +93,46 @@ test('reading layer and open docks survive a view-only camera save',()=>{
   rememberWorkCamera('other','workspace','view:layers','pyramid',camera,{...state,layerId:'missing'});
   assert.equal(readWorkLocation('other',workspace).readingState,undefined);
 });
+
+test('reading focus and bounded return frames are scoped and validated against exact appearances',()=>{
+  const {workspace,rememberWorkLocation,readWorkLocation,values}=fixture();
+  const camera={position:[0,0,10],target:[0,0,0],distance:10,yaw:0,pitch:0,zoom:.52,fitDistance:10};
+  const frame={viewId:'view:layers',displayId:'node:a:people',recordId:'person:a',layerId:'layer:people',
+    scope:'focus',hierarchy:false,details:true,expanded:false,camera,kind:'inspect',
+    focus:{displayId:'node:a:people',recordId:'person:a'},dockTab:'search'};
+  const focus={displayId:'node:a:people',recordId:'person:a'};
+  rememberWorkLocation('read',{...location,readingResume:{focus,visits:Array(40).fill(frame)}});
+  let saved=readWorkLocation('read',workspace);
+  assert.equal(saved.readingResume.visits.length,24);assert.equal(saved.readingResume.focus.displayId,focus.displayId);
+  assert.equal(saved.readingResume.visits[0].focus.displayId,focus.displayId);assert.equal(saved.readingResume.visits[0].dockTab,'search');
+  assert.equal(readWorkLocation('other',workspace),undefined);
+  assert.equal(readWorkLocation('read',{...workspace,id:'other'}),undefined);
+  const raw=JSON.parse(values.get('mailuo.work-location.v1:read'));
+  raw.readingResume.focus.recordId='person:b';raw.readingResume.visits[22].displayId='missing';
+  values.set('mailuo.work-location.v1:read',JSON.stringify(raw));
+  saved=readWorkLocation('read',workspace);
+  assert.equal(saved.readingResume.focus,undefined);assert.equal(saved.readingResume.visits.length,1);
+  raw.readingResume.visits=[frame,{viewId:'broken'},frame];
+  values.set('mailuo.work-location.v1:read',JSON.stringify(raw));
+  assert.equal(readWorkLocation('read',workspace).readingResume.visits.length,1);
+  values.set('mailuo.work-location.v1:read',' '.repeat(65537));assert.equal(readWorkLocation('read',workspace),undefined);
+});
+
+test('unavailable preference storage and malformed reading frames degrade safely',()=>{
+  const {workspace,localStorage,values,rememberWorkLocation,readWorkLocation}=fixture();
+  const malformed={...location,readingResume:{focus:{displayId:'node:a:people',recordId:'person:a'},visits:[null,{kind:'route'}]}};
+  values.set('mailuo.work-location.v1:read',JSON.stringify(malformed));
+  assert.equal(readWorkLocation('read',workspace).readingResume.visits.length,0);
+  localStorage.getItem=localStorage.setItem=()=>{throw Error('denied');};
+  assert.equal(readWorkLocation('read',workspace),undefined);
+  assert.doesNotThrow(()=>rememberWorkLocation('read',malformed));
+});
+
+test('serialized reading preference has a fixed size bound',()=>{
+  const {values,rememberWorkLocation}=fixture();
+  const camera={position:[0,0,10],target:[0,0,0],distance:10,yaw:0,pitch:0,zoom:.52,fitDistance:10};
+  const id='x'.repeat(512),frame={viewId:id,displayId:id,recordId:id,layerId:id,scope:'focus',hierarchy:true,
+    details:true,expanded:true,camera,kind:'route',direction:'enter',landingDisplayId:id,focus:{displayId:id,recordId:id}};
+  rememberWorkLocation('large',{...location,readingResume:{visits:Array(200).fill(frame)}});
+  const raw=values.get('mailuo.work-location.v1:large');assert.ok(raw.length<=65536);assert.ok(JSON.parse(raw).readingResume.visits.length<=24);
+});
