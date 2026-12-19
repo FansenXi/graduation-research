@@ -27,4 +27,5 @@ await runReader(async({page,button,point,press,down,step})=>{
   await down('sighting-select',c.sighting);
   await press('sighting-details','详情','读取回归观测');
   assert.match(await body.innerText(),/1758 年 12 月 25 日/);
+  assert.match(await body.innerText(),/约晚了一年.*没有注明.*日期/);
 });
