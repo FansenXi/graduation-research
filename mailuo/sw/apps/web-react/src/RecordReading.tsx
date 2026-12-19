@@ -63,13 +63,13 @@ function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describe
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,structure,history,back,onEdit,onWrite,expanded,onExpand}:{
+export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,structure,location,history,back,onEdit,onWrite,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;writer?:Writer;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
   expanded?:boolean;onExpand?:(open:boolean)=>void;
-  navigation?:ReactNode;tools?:ReactNode;structure?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
+  navigation?:ReactNode;tools?:ReactNode;structure?:ReactNode;location?:ReactNode;history?:ReactNode;back?:ReactNode;onEdit?:()=>void;
   onWrite?:{disabled:boolean;open:()=>void};
 }){
   const reader=useRef<HTMLElement>(null);
@@ -106,7 +106,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
       </div>
       <div className="record-meta">
         {date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
-        <span>{category}</span>
+        {location?<div className="record-location" title={category} aria-description={category}>{location}</div>:<span>{category}</span>}
         {!tools&&writeAction}
         {review?.label&&<strong>{review.label}</strong>}
       </div>

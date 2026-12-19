@@ -58,3 +58,20 @@
   color:var(--ml-text);
   border-color:var(--ml-line-strong);
 }
+
+.record-reading .record-meta .record-location { flex:1; min-width:0; }
+.topic-path,.topic-path > span { display:flex; align-items:center; min-width:0; gap:4px; }
+.topic-path span[aria-hidden] { white-space:nowrap; }
+.topic-path button {
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  font-size:12px;
+  padding:3px 2px;
+  color:var(--ml-accent);
+  border:0;
+  background:transparent;
+}
+.topic-path button:hover:not(:disabled) { text-decoration:underline; }

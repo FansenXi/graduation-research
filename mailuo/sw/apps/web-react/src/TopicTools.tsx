@@ -50,6 +50,7 @@ interface Props {
   clearCut:()=>void;
   onCommit:(op:TopicCommand)=>Promise<number>;
   onCommitted:(op:TopicCommand,selectId:string)=>AuthoredViewNodeDisplay|undefined;
+  onLocate:(node:AuthoredViewNodeDisplay)=>void;
   focusCanvas:()=>void;
   canFocusCanvas:()=>boolean;
   canvasFocusReady:boolean;
@@ -215,6 +216,29 @@ export function useTopicTools(props:Props){
   const interrupted=useRef<{dialog:Dialog;op:TopicCommand;selectId:string;queue?:TopicDraftQueue}|undefined>(undefined);
   const group=useMemo(()=>config&&selection.length?topicSelection(config,selection):undefined,[config,selection]);
   const target=group?.target;
+  // Follow occurrences in this view, never shared record IDs. Keep the
+  // root and immediate parent accessible without fitting the whole graph.
+  const trail=useMemo(()=>{
+    if(!group?.target)return [];
+    const path:AuthoredViewNodeDisplay[]=[],seen=new Set([group.target.id]);
+    let id=group.target.mailuoParentDisplayId;
+    while(id&&!seen.has(id)){
+      const node=group.nodes.get(id);
+      if(!node||node.layerId!==group.target.layerId)break;
+      seen.add(id);path.push(node);id=node.mailuoParentDisplayId;
+    }
+    return path.reverse();
+  },[group]);
+  const location=trail.length>0&&<nav aria-label="上级主题路径" className="topic-path">
+    {(trail.length>2?[trail[0]!,trail[trail.length-1]!]:trail).map((node,i)=>{
+      const name=props.recordName(node.entityId);
+      return <span key={node.id}>
+        {!!i&&<span aria-hidden="true">{trail.length>2?'› … ›':'›'}</span>}
+        <GuardedButton type="button" blockedBy={activity} disabled={!enabled}
+          title={'定位到「'+name+'」'} onClick={()=>{props.focusCanvas();props.onLocate(node);}}>{name}</GuardedButton>
+      </span>;
+    })}
+  </nav>;
   const clip=clipboard&&clipboard.scope===scope&&clipboard.revision===revision?clipboard:undefined;
   const foreign=!clip&&props.session&&portable?.sourceSession!==props.session?portable:undefined;
   const dialog=prompt&&(prompt.scope===scope||prompt.action==='child'||prompt.action==='sibling')?prompt:undefined;
@@ -510,7 +534,7 @@ export function useTopicTools(props:Props){
       open:()=>{setError('');setPrompt({action:'parent',target:source,cutParentId:target.id,revision,scope});}
     }:undefined;
   const excluded=dialog?.action==='parent'&&dialog.cutParentId?branch?.ids:group?.ids;
-  return {tools,structureActions,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,handoff,
+  return {tools,location,structureActions,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,handoff,
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
     prompt:outline?<OutlineDialog control={outline} {...{activity,error,recover,existingNames}} blocked={!enabled} stale={outlineStale}

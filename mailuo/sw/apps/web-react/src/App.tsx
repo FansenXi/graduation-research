@@ -5189,6 +5189,7 @@ function App(){
   const topicTools=useTopicTools({
     canFocusCanvas:()=>{const canvas=topicCanvas.current?.querySelector('canvas');return !!canvas&&!canvas.closest('[inert]')&&canvas.getClientRects().length>0;},
     canvasFocusReady:spatialReady&&!spatialProjectionPending&&!projectPreparing&&!relationChoiceBusy&&!participantReview&&!canvasTypeChoice,
+    onLocate:node=>selectAuthoredDisplay(node,'explore'),
     activity:branchActivity,session:projectSessionId,empty,layerId:authoringLayer?.id,activeRevealId:wholeEditingLayerId,
     scope:viewScopeId,viewId:ws?.view.id,workspace:readExchange(ws?.exchangeState) as unknown as Record<string,unknown>|undefined,
     config:authoredConfig,revision,selection:canvasSelection,
@@ -5999,7 +6000,14 @@ function App(){
           <button type="button" role="tab" aria-selected={mode==='explore'&&!layerEditorOpen} disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditor(undefined);else changeMode('explore');}}>查看</button>
           <button type="button" role="tab" aria-selected={mode!=='explore'||layerEditorOpen} disabled={savingRelation||!layerEditorOpen&&!selectedRecord&&!selectedRelation} onClick={()=>{if(layerEditorOpen)return;if(selectedRelation){showRelation(selectedRelation.id);changeMode('relation');}else editSelected();}}>编辑</button>
         </div>}
-        {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" disabled={savingRelation} onClick={()=>{if(layerEditorOpen)setLayerEditor(undefined);else changeMode('explore');}}>×</button>}
+        {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" disabled={savingRelation} onClick={event=>{
+          if(layerEditorOpen){setLayerEditor(undefined);return;}
+          const closing=event.currentTarget;
+          const returnToTopic=mode==='record'&&canvasSelection.length===1&&!restoringContext.current;
+          changeMode('explore',false,returnToTopic?()=>{
+            if(document.activeElement===closing||document.activeElement===document.body)focusTopicCanvas();
+          }:undefined);
+        }}>×</button>}
       </header>}
       {mode==='explore'&&!layerEditorOpen&&<>
       {!empty&&!selectedRecord&&!selectedRelation&&mode==='explore'&&layerWorkspaceMode==='edit'&&topicTools.pasteAction}
@@ -6099,6 +6107,7 @@ function App(){
             expanded={previewReading&&selectedNodeRenderId?expandedSummary===selectedNodeRenderId:undefined}
             onExpand={previewReading&&selectedNodeRenderId?open=>setExpandedSummary(open?selectedNodeRenderId:undefined):undefined}
             history={previewTools&&readingHistory}
+            location={showTopicActions&&!reveal&&topicTools.location}
             structure={showTopicActions&&authoredConfig&&topicTools.structureActions(
               <button type="button" className="topic-rename" aria-label="重命名" title="重命名（F2）" aria-keyshortcuts="F2"
                 disabled={!canEditCanvasSelection||canvasSelection.length!==1} onClick={openCanvasRename}>重命名 <kbd>F2</kbd></button>
