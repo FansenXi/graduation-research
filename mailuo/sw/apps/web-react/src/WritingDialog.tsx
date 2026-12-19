@@ -169,27 +169,37 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     if(dirty)setConfirm(value=>value?undefined:'close');
     else onClose();
   }
+  const saveParent=!creating&&(textDirty||fieldsDirty);
+  const draftContents=fieldsDirty?'修改':basket.length?'笔记和引文':'笔记';
+  const extractLabel=saveParent?'保存'+draftContents+'并提炼子主题':'提炼子主题';
   function changeTarget(next:boolean,discardChild=false){
-    if(next===creating||locked)return;
-    if(fieldsDirty){setError('请先保存属性。');return;}
-    if(textDirty&&!discardChild&&!(creating&&!note&&name===excerptTitle(basket[0]?.excerpt??''))){
-      if(creating)setConfirm('switch');else setError('请先保存笔记，再提炼子主题。');
+    if(next===creating||locked||composing.current)return;
+    if(next){
+      // Capture offsets from the textarea's LF-normalized value before saving.
+      const input=editor.current;
+      const idea=input?input.value.slice(input.selectionStart,input.selectionEnd):'';
+      if(saveParent)void save({idea});
+      else startChild(idea,basket[0]?.excerpt??'');
       return;
     }
-    if(!next&&record){
+    if(textDirty&&!discardChild&&(note||name!==excerptTitle(basket[0]?.excerpt??''))){
+      setConfirm('switch');return;
+    }
+    if(record){
       const old=new Set([...snapshot.citations.values()].filter(c=>c.target.kind==='record'&&c.target.id===record.id)
         .map(c=>citationLocatorKey(c.locator)));
       if(basket.some(item=>old.has(citationLocatorKey(item)))){setError('选文中包含当前主题已有的引文，请先移除重复项。');return;}
     }
-    const input=editor.current;
-    // Selection offsets refer to the textarea's LF-normalized value, even for CRLF notes.
-    const idea=next&&input?input.value.slice(input.selectionStart,input.selectionEnd):'';
-    suggestedName.current=next;
-    setMaterial(false);setShowFields(false);setSelectedNote(false);setCreating(next);setNote(next?idea:savedNote);setName(next?excerptTitle(idea||basket[0]?.excerpt||''):'');
-    setError('');setSaved(false);
-    if(next)dialog.current?.querySelector('.writing-sheet')?.scrollTo(0,0);
+    suggestedName.current=false;
+    setSelectedNote(false);setCreating(false);setNote(savedNote);setName('');setError('');setSaved(false);
   }
-  async function save(){
+  function startChild(idea:string,excerpt=''){
+    suggestedName.current=true;
+    setMaterial(false);setShowFields(false);setSelectedNote(false);setCreating(true);
+    setNote(idea);setName(excerptTitle(idea||excerpt));setError('');setSaved(false);
+    dialog.current?.querySelector('.writing-sheet')?.scrollTo(0,0);
+  }
+  async function save(extract?:{idea:string}){
     if(saving||composing.current||(!ready&&!onRecover))return;
     setSaving(true);setError('');setConfirm(undefined);
     try{
@@ -204,7 +214,11 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
         await onSave(edit,fields);
       }
       pending.current=undefined;
-      setFields({});setBasket([]);setSaved(true);
+      setFields({});setBasket([]);
+      // Only a confirmed save may switch targets. The saved citations belong
+      // to the parent. The child remains a draft until explicitly created.
+      if(extract)startChild(extract.idea);
+      else setSaved(true);
     }catch(problem){setMaterial(false);setError(problem instanceof Error?problem.message:String(problem));}
     finally{setSaving(false);}
   }
@@ -246,8 +260,8 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
         onClick={()=>setBrowse(false)}>主题资料</button>}
       {!noteOnly&&record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
         <button type="button" hidden={pinned&&!creating} disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
-        <button type="button" disabled={locked||!canCreate} aria-pressed={creating} aria-label="提炼子主题" title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
-          {selectedNote&&!creating?'从选段提炼子主题':'提炼子主题'}</button>
+        <button type="button" disabled={locked||!canCreate||saveParent&&!ready} aria-pressed={creating} aria-label={extractLabel} title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
+          {selectedNote&&!creating&&!saveParent?'从选段提炼子主题':extractLabel}</button>
       </div>}
       {!noteOnly&&!pinned&&record&&<button type="button" className="zoom-chip" disabled={locked} onClick={()=>onPlace('floating')} title="固定窗口">浮窗写作</button>}
       {!pinned&&<button type="button" className="zoom-chip" disabled={locked} onClick={close}>关闭</button>}
@@ -274,7 +288,8 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
               {destinations.map(node=><option key={node.id} value={node.id}>{recordName(node.entityId)}</option>)}
             </select></label>
           </div>}
-          <input ref={nameInput} aria-label="主题名称" placeholder={parentId?'子主题名称':'主题名称'} value={name} readOnly={locked}
+          <label className="writing-name">主题名称
+          <input ref={nameInput} aria-label="主题名称" value={name} readOnly={locked}
             onClick={event=>{
               // Offer the generated excerpt for replacement exactly once.
               // Respect a drag selection and any further caret placement.
@@ -282,7 +297,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
               if(suggestedName.current&&!event.shiftKey&&el.selectionStart===el.selectionEnd)el.select();
               suggestedName.current=false;
             }}
-            onChange={event=>{suggestedName.current=false;setName(event.target.value);setError('');}}/>
+            onChange={event=>{suggestedName.current=false;setName(event.target.value);setError('');}}/></label>
         </>}
         {creating&&record&&!!savedNote.trim()&&!note&&!name&&!basket.length&&<NoteParagraphs
           value={savedNote} disabled={locked} choose={paragraph=>{
