@@ -155,6 +155,11 @@ export async function run(ctx){
     }else if(process.env.MAILUO_REQUIRE_SHARED_CANVAS_READ==='1'){
       assert.deepEqual(linking.requests.map(r=>r.operation),['snapshot','preview-canvas-link','commit-canvas-link']);
     }
+    // A committed blank link offers a separate optional naming operation.
+    const naming=page.getByRole('dialog',{name:'命名连线'});
+    await naming.waitFor();
+    assert.deepEqual(await naming.getByRole('group',{name:'连线方向'}).locator('b').allTextContents(),manual.slice(0,2));
+    await button('暂不命名',naming).click();await naming.waitFor({state:'hidden'});
     await ready();await button('退出连线').click();await settle(page);
   });
   await step('拖动天气记录，观察手势与最终落点',async()=>{
