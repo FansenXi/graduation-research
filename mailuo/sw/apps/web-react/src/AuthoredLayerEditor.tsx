@@ -1,7 +1,7 @@
 import {EditButton} from './EditButton';
 import {useViewInputFocus} from './useViewInputFocus';
 import {ProjectEditOutcomeError,projectEditFailureMessage,type ProjectLayerRemovalSummary} from './project-service';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {authoredLayerLayoutMode,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
@@ -142,6 +142,12 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const layerRelations=draft.relationDisplays.filter(item=>item.layerId===layerId);
   const otherVisibleLayers=draft.layers.filter(item=>item.id!==layerId&&item.visible).length;
   const layerSummary=useRef<HTMLDivElement>(null);
+  const focusNewLayer=useRef<string|undefined>(undefined);
+  useLayoutEffect(()=>{
+    const requested=focusNewLayer.current;if(!requested)return;
+    focusNewLayer.current=undefined;
+    if(requested===layer?.id)layerSummary.current?.focus();
+  },[layer?.id]);
   function nodePoint(display:AuthoredViewNodeDisplay|undefined){
     if(!display)return undefined;
     const owner=draft.layers.find(item=>item.id===display.layerId);
@@ -192,7 +198,13 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     const name=newName.trim();
     if(!name||actionBusy.current)return;
     const id=newId('layer');
-    try{await perform({type:'add-layer',id,name,autoLayout:newLayerAutoLayout});setNewName('');setNewLayerAutoLayout(true);selectLayer(id);requestAnimationFrame(()=>layerSummary.current?.focus());}catch{/* Keep the input on failure. */}
+    const origin=document.activeElement;
+    try{
+      await perform({type:'add-layer',id,name,autoLayout:newLayerAutoLayout});
+      setNewName('');setNewLayerAutoLayout(true);
+      if(document.activeElement===origin||document.activeElement===document.body)focusNewLayer.current=id;
+      selectLayer(id);
+    }catch{/* Keep the input on failure. */}
   }
   async function addObject(){
     if(!layer||!snapshot.records.has(recordId))return;

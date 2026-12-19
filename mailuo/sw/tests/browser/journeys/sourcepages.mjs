@@ -29,6 +29,7 @@ export async function run(ctx){
   const saved=await download(ctx,'保存后');
   assert.deepEqual(saved.sourceVersions.at(-1).pages.map(p=>[p.label,p.text]),pages);
   await step('展开已保存的版本，核对首页页名和原句',async()=>{
+    await button('关闭项目文件').click();
     await summary.click();
     await entry.getByText(pages[0][1],{exact:true}).waitFor();
     assert.equal(await select.locator('option:checked').textContent(),pages[0][0]);
@@ -45,6 +46,7 @@ export async function run(ctx){
     await entry.getByText(pages[1][1],{exact:true}).waitFor();
     assert.ok(await button('下载副本').isEnabled(),'浏览页码不应产生编辑草稿');
     assert.deepEqual(await download(ctx,'查阅后'),saved);
+    await button('关闭项目文件').click();
   });
   await step('填写新来源再切换页码，保留未提交输入和下载保护',async()=>{
     const field=page.getByLabel('来源标题',{exact:true});
