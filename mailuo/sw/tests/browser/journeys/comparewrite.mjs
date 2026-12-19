@@ -163,8 +163,15 @@ export async function run(ctx){
   await step('并排查看回忆信与模拟材料，用鼠标和键盘各收一段原文',async()=>{
     const left=writing.getByRole('region',{name:'资料一'});
     const right=writing.getByRole('region',{name:'资料二'});
-    await button('对照资料',writing).click();
+    assert.equal(await label('资料一来源',left).inputValue(),realSource.id);
+    assert.equal(await label('资料一版本',left).inputValue(),realVersion.versionId);
+    assert.equal(await label('资料一页面',left).inputValue(),realPage.pageId);
+    await button('与项目资料对照',writing).click();
     await left.waitFor();await right.waitFor();
+    assert.equal(await label('资料一来源',left).inputValue(),realSource.id);
+    assert.equal(await label('资料一版本',left).inputValue(),realVersion.versionId);
+    assert.equal(await label('资料一页面',left).inputValue(),realPage.pageId);
+    assert.equal(await label('资料二来源',right).inputValue(),mockSource.id);
     await label('资料一来源',left).selectOption(realSource.id);
     await label('资料二来源',right).selectOption(mockSource.id);
     assert.equal(await label('资料一版本',left).inputValue(),realVersion.versionId);
