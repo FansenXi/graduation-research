@@ -51,8 +51,8 @@ export async function run(ctx){
     assert.deepEqual(await readFile(original),bytes);
   });
   await step('转到另一视图中同一记录并核对笔记',async()=>{
-    await reader.locator('summary').filter({hasText:'其他位置'}).click();
     const location=reader.getByRole('button',{name:'在「《原理》从手稿到初版」中查看 · 十月十八日的校改信'});
+    if(!await location.isVisible())await reader.locator('summary').filter({hasText:'其他位置'}).click();
     await location.click();
     await reader.getByRole('heading',{level:2,name:title}).waitFor();
     await reader.getByText(note,{exact:true}).waitFor();

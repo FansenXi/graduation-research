@@ -20,6 +20,16 @@ export async function run({page,openProject,step,button}){
     assert.ok(await location(network,'《原理》：写作与付印').isVisible());
     assert.equal(await choices.getByRole('button').count(),2);
   });
+  await step('核对从呈交到校改的经过和两封信的出处',async()=>{
+    const expand=reader.getByRole('button',{name:/展开说明/});
+    if(await expand.isVisible())await expand.click();
+    assert.match(await reader.locator('.record-identity').innerText(),/1686 年 4 月 28 日.*文森特.*呈交.*5 月 22 日.*哈雷.*印刷.*10 月 18 日.*牛顿.*第 63 图.*1687 年.*印本.*MS\/69.*手稿/s);
+    const halley=reader.getByRole('link',{name:/哈雷致牛顿，1686 年 5 月 22 日/});
+    const newton=reader.getByRole('link',{name:/牛顿致哈雷.*1686年10月18日/});
+    assert.equal(await halley.getAttribute('href'),'https://rcin.org.pl/Content/235304/6087.pdf#page=168');
+    assert.equal(await newton.getAttribute('href'),'https://www.newtonproject.ox.ac.uk/view/texts/normalized/NATP00328');
+    await halley.scrollIntoViewIfNeeded();
+  });
   await step('展开后仍能找到同一读法中的另一处显示',async()=>{
     const more=choices.locator('summary');await more.click();
     await location(network,'开卷导览').waitFor();

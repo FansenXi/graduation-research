@@ -31,13 +31,14 @@ for(const width of [1440,1024]){
 add('newton','six','workshop',{env:{AUTHOR_BASE:'newton'}});
 link('newton','newtonLinks','six','newton');
 for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
-for(const name of ['openread','canvasfocus','readnote','readnoteaccess','readnoteconflict','readnotesmall','readnotesnapshot','sourcepriority','resumetopic','comparewrite','recordquote','quoteplaces'])add('newton',name);
+for(const name of ['openread','canvasfocus','readbreadth','readrelations','readedition','sametopic','readswitch','readnote','readnoteaccess','readnoteconflict','readnotesmall','readnotesnapshot','sourcepriority','resumetopic','comparewrite','recordquote','quoteplaces'])add('newton',name);
 add('data','homehistory');
 add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研究专题'});
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
-for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
+for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','layerreuse','manualbranch','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
 for(const width of [1440,1024]){
   add('edit','sharedmarksmove'+width,'sharedmarksmove',{width});
+  for(const name of ['longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
   add('edit','shortcaption'+width,'shortcaption',{width});
   add('edit','semanticchoice'+width,'semanticchoice',{width});
 }
@@ -49,11 +50,13 @@ add('edit','layerlegacy','layercycle',{env:{MAILUO_LEGACY_LAYER_EDIT:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback','sessionupdates'])add('data',name);
 
 for(const width of [1440,1024]){
+  for(const name of ['cameraread','camerareturn'])add('camera',name+width,name,{width});
   add('camera','wheel'+width,'reading',{width});
   add('camera','flat'+width,'density',{width});
   add('camera','pickcenter'+width,'pickcenter',{width});
   add('camera','density'+width,'density',{width,env:{MAILUO_TEST_TERRACES:'1'}});
 }
+add('camera','densityclick','densityclick',{width:1024});
 for(const name of ['manageviews','typeremoval','crossviewlinks','fusionchoices','writefailures'])add('manage',name);
 
 // Assert the editing contract independently of machine speed. The reports
