@@ -1,3 +1,4 @@
+import {SelectableText} from './SelectableText';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {citationLocatorKey,listSourceVersions,type CitationLocator,type SourceVersionEntity} from '../../../packages/citation-engine/src/index.js';
 import type {CitationEvidenceSnapshot} from './CitationEvidence';
@@ -51,14 +52,6 @@ function PageReader({version,pageId,text,name,quotes,onTake,disabled,reveal}:{
   const used=!!locator&&quotes.has(citationLocatorKey(locator));
   const input=useRef<HTMLTextAreaElement>(null),mirror=useRef<HTMLDivElement>(null),mark=useRef<HTMLElement>(null);
   const pendingScroll=useRef(false);
-  // Chromium does not move the caret with arrow keys in a native readonly
-  // textarea. Keep native selection navigation and cancel all text mutations.
-  useLayoutEffect(()=>{
-    const element=input.current;if(!element)return;
-    const prevent=(event:Event)=>event.preventDefault();
-    element.addEventListener('beforeinput',prevent);
-    return ()=>element.removeEventListener('beforeinput',prevent);
-  },[reader]);
   useEffect(()=>{
     if(!reveal||reveal.locator.sourceId!==version.sourceId||reveal.locator.versionId!==version.versionId||reveal.locator.pageId!==pageId)return;
     let selection:ReaderSelection|undefined;
@@ -97,9 +90,8 @@ function PageReader({version,pageId,text,name,quotes,onTake,disabled,reveal}:{
       <div className="source-comparison__mirror" aria-hidden="true" ref={mirror}>
         {mirrorContent}{'\n'}
       </div>
-      <textarea className="source-comparison__text" aria-label={`${name}正文`} aria-readonly="true" spellCheck={false}
-        value={reader.text} ref={input} onChange={()=>{}} onPaste={event=>event.preventDefault()}
-        onCut={event=>event.preventDefault()} onDrop={event=>event.preventDefault()} onSelect={event=>selectText(event.currentTarget)}
+      <SelectableText className="source-comparison__text" aria-label={`${name}正文`}
+        value={reader.text} input={input} onSelect={event=>selectText(event.currentTarget)}
         onScroll={event=>{if(mirror.current)mirror.current.scrollTop=event.currentTarget.scrollTop;}}/>
     </div>
     <label className="source-comparison__search"><span>查找原句</span>

@@ -1,3 +1,4 @@
+import {SelectableText} from './SelectableText';
 import {SourceLink} from './SourceLink';
 import {memo,useId,type ReactNode,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
@@ -46,13 +47,32 @@ function QuoteShelf({items,snapshot,sourceTitle,onRemove,onReveal,disabled}:{
 }
 const Shelf=memo(QuoteShelf);
 
-function NoteParagraphs({value,choose,disabled}:{value:string;choose:(text:string)=>void;disabled:boolean}){
+type ParagraphAction={choose:(text:string)=>void;disabled:boolean};
+
+function NoteParagraph({text,index,choose,disabled}:ParagraphAction&{text:string;index:number}){
+  const field=useRef<HTMLTextAreaElement>(null);
+  const [partial,setPartial]=useState(false);
+  return <div className="writing-paragraph">
+    <SelectableText input={field} rows={2} disabled={disabled} value={text} aria-label={'上级笔记第 '+(index+1)+' 段'}
+      onSelect={event=>{const el=event.currentTarget;setPartial(el.selectionEnd>el.selectionStart);}}/>
+    <button type="button" disabled={disabled} onMouseDown={event=>event.preventDefault()} onClick={()=>{
+      const el=field.current;
+      if(!el)return;
+      const {selectionStart:start,selectionEnd:end}=el;
+      // A drag is selection, never an implicit request for the whole note.
+      if(end>start)choose(text.slice(start,end));
+      else if(!partial)choose(text);
+    }}>{partial?'用选文':'用整段'}</button>
+  </div>;
+}
+
+function NoteParagraphs({value,choose,disabled}:ParagraphAction&{value:string}){
   const paragraphs=useMemo(()=>value.split(/\r\n?|\n/u).filter(line=>line.trim()),[value]);
   const [limit,setLimit]=useState(8);
   return <div className="writing-paragraphs" role="group" aria-label="从上级笔记选取">
     <h3>从上级笔记选取</h3>
     {paragraphs.slice(0,limit).map((text,index)=>
-      <button type="button" key={index} title={text} disabled={disabled} onClick={()=>choose(text)}>{text}</button>)}
+      <NoteParagraph key={index} text={text} index={index} disabled={disabled} choose={choose}/>)}
     {paragraphs.length>limit&&<button type="button" onClick={()=>setLimit(limit+8)}>更多段落（剩余 {paragraphs.length-limit}）</button>}
   </div>;
 }

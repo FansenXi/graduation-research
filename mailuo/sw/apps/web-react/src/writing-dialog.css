@@ -61,8 +61,10 @@
 .writing-material small {display:block}
 .writing-paragraphs {max-height:34%;overflow:auto;overscroll-behavior:contain;flex:none}
 .writing-paragraphs h3 {font-size:12px;color:var(--ml-text-muted);margin:0 0 4px}
-.writing-paragraphs button {display:-webkit-box;width:100%;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;
-  -webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:5px 8px;line-height:1.6;margin:3px 0}
+.writing-paragraph {display:flex;align-items:flex-start;gap:6px;margin:4px 0}
+.writing-sheet .writing-paragraph textarea {field-sizing:content;min-height:2.5em;max-height:7.6em;
+  line-height:1.6;font-size:inherit;padding:5px 8px;cursor:text;white-space:pre-wrap}
+.writing-paragraph button {flex:none;padding:5px 8px;white-space:nowrap}
 
 @media(max-width:800px){
   .writing-dialog[data-note-only=true] .writing-sheet {order:-1;border-top:0;border-bottom:1px solid var(--ml-line-strong)}
