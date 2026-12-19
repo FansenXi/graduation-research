@@ -78,7 +78,7 @@ import {projectTransferLabel} from './project-copy-state';
 import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type FieldIntent,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
 import {ProjectClient,type RemoteProjectSnapshot} from './project-client';
 import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore-conflict';
-import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
+import {VisibleRelationFinder,matchingRelations,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {SPACE_ZOOM_THRESHOLD} from './spatial/interaction/space-zoom';
@@ -308,6 +308,7 @@ function App(){
   const [hierarchyPlace,setHierarchyPlace]=useState<PanelPlace>(()=>window.innerWidth>=800?'docked':'hidden');
   const [inspectorPlace,setInspectorPlace]=useState<PanelPlace>('docked');
   const editorHierarchy=hierarchyPlace!=='hidden';
+  const [relationsOnly,setRelationsOnly]=useState(false);
   const [dockTab,setDockTab]=useState<ReadingDock['dockTab']>('layers');
   const liveInputs=useRef(new LiveInputCoordinator());
   const [liveInputRevision,setLiveInputRevision]=useState(0);
@@ -538,7 +539,7 @@ function App(){
     if(hierarchyOpen&&dockTab==='search')knowledgeSearch.current?.select();
   },[hierarchyOpen,dockTab,!!previewReading]);
   function openKnowledgeSearch(){
-    rememberLookupOrigin();
+    setRelationsOnly(false);rememberLookupOrigin();
     if(hierarchyOpen&&dockTab==='search'){knowledgeSearch.current?.select();return;}
     focusSearchOnOpen.current=true;
     setDockTab('search');
@@ -1058,7 +1059,7 @@ function App(){
   const [selectedRelationRenderId,setSelectedRelationRenderId]=useState<string>();
   const [relationLineChoices,setRelationLineChoices]=useState<RelationLineHit[]>([]);
   const [relationPanelSide,setRelationPanelSide]=useState<'left'|'right'>('right');
-  const relationFinderSelection=useRef<{trigger:HTMLButtonElement;focusPending:boolean}|undefined>(undefined);
+  const relationFinderSelection=useRef<{trigger:HTMLElement;focusPending:boolean}|undefined>(undefined);
   const relationInspector=useRef<HTMLDivElement>(null);
   function clearRelationSelection(){
     latestLine.current=undefined;
@@ -1066,7 +1067,7 @@ function App(){
     setRemovingBranch(undefined);
     relationFinderSelection.current=undefined;
   }
-  function openFinderRelation(choice:VisibleRelationChoice,trigger:HTMLButtonElement){
+  function openFinderRelation(choice:VisibleRelationChoice,trigger:HTMLElement){
     relationFinderSelection.current={trigger,focusPending:true};
     setRelationPanelSide('right');
     openRelationLine(choice.relationId,choice.renderId);
@@ -3940,16 +3941,26 @@ function App(){
     const authoredBranches=new Map((projection?.edges??[]).flatMap(edge=>'branchId' in edge?[[edge.renderId,edge as ProjectedAuthoredBranch]]:[]));
     const shown=spatialControls.current?.listVisibleRelations();
     for(const edge of shown??[]){
-      if(!snapshot?.relations.has(edge.relationId))continue;
+      const entity=snapshot?.relations.get(edge.relationId);
+      if(!entity)continue;
       const branch=authoredBranches.get(edge.renderId);
-      const grouped=branch&&isGrouped(edge.relationId);
+      // Two ordinary endpoint strokes form one selectable display. Preserve
+      // independent roles in partial relations and multi-party junctions.
+      const whole=ws&&branch&&!branch.partial&&directPair(entity)?
+        JSON.stringify(['relation-display',ws.view.id,branch.displayId]):undefined;
+      const grouped=branch&&(whole||isGrouped(edge.relationId));
       const id=grouped?JSON.stringify([edge.relationId,branch.displayId]):branch?.renderId??edge.relationId;
-      if(result.has(id))continue;
+      const role=branch&&nameOfRole(edge.relationId,branch.role);
+      const existing=result.get(id);
+      if(existing){
+        if(role)existing.searchTerms+=' '+role;
+        continue;
+      }
       const relation=relationName(edge.relationId);
       const label=grouped?[details.get(edge.relationId),layerName(branch.layerId)].join(' · '):branch?[relation,branch.partial?'部分关系':undefined,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
         referenceRecordNames.get(branch.participantId)].filter(Boolean).join(' · '):details.get(edge.relationId)??relation;
-      result.set(id,{id,label,relationId:edge.relationId,renderId:branch?.renderId,
-        searchTerms:[label,details.get(edge.relationId)].filter(Boolean).join(' ')});
+      result.set(id,{id,label,relationId:edge.relationId,renderId:whole??branch?.renderId,
+        searchTerms:[label,details.get(edge.relationId),role].filter(Boolean).join(' ')});
     }
     if(ws&&authoredConfig&&authoredCanvas.scene){
       const visibleLayers=new Set(authoredCanvas.scene.projection.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.id));
@@ -4840,6 +4851,11 @@ function App(){
     const same=fields.filter(item=>(item.label?.trim()||'未命名字段')===label);
     return same.length>1?`${label}（同名字段第 ${same.findIndex(item=>item.id===field.id)+1} 项）`:label;
   }
+  const finderActive=hierarchyOpen&&dockTab==='search'&&mode==='explore'&&!layerEditorOpen&&!empty;
+  const filterRelations=finderActive&&relationsOnly;
+  useEffect(()=>{if(!finderActive)setRelationsOnly(false);},[finderActive]);
+  const relationResults=finderActive&&!spatialProjectionPending&&(filterRelations||search.trim())?
+    matchingRelations(visibleRelationChoices(),search):[];
   const {searchMatches,searchFieldHits}=useMemo(()=>searchRecords(snapshot?.records.values()??[],types,search,
     referenceRecordNames,referenceSourceNames),[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
   const {displayMatches,undisplayedMatches}=useMemo(()=>{
@@ -5667,12 +5683,40 @@ function App(){
       <div className="dock-tabs" role="tablist" aria-label="层级面板视图">
         {([['layers','图层'],['search','搜索'],['topics','专题']] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={dockTab===id} onClick={()=>setDockTab(id)}>{label}</button>)}
       </div>
-      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input ref={knowledgeSearch} aria-label="搜索知识对象" value={search} placeholder="查找对象" onClick={()=>{rememberLookupOrigin();if(search.trim())setDockTab('search');}} onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{rememberLookupOrigin();setPendingSearchEnter(undefined);setSearch(e.target.value);if(e.target.value.trim())setDockTab('search');}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
+      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
+        <input ref={knowledgeSearch} aria-label={filterRelations?'按名称查找可见关系':'搜索知识对象'}
+          type={filterRelations?'search':'text'} value={search}
+          placeholder={filterRelations?'关系、参与者或图层':'查找记录或关系'}
+          onClick={()=>{rememberLookupOrigin();if(search.trim())setDockTab('search');}}
+          onBlur={()=>setPendingSearchEnter(undefined)}
+          onChange={event=>{
+            rememberLookupOrigin();setPendingSearchEnter(undefined);setSearch(event.target.value);
+            if(event.target.value.trim())setDockTab('search');
+          }}
+          onKeyDown={event=>{
+            if(!isSubmitEnter(event,composingInput.current))return;
+            event.preventDefault();
+            if(!search.trim())return;
+            if(filterRelations||!searchMatches.length){
+              if(relationResults.length===1)openFinderRelation(relationResults[0]!,event.currentTarget);
+            }else if(searchMatches.length===1){
+              const record=searchMatches[0]!,status=searchVisibility(record);
+              if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);
+              else if(status.locatable!==false)chooseSearchResult(record);
+            }
+          }}/>
+        {finderActive&&<button type="button" className="visible-relation-toggle" aria-pressed={filterRelations}
+          aria-label={filterRelations?'关闭可见关系查找':'查找可见关系'} onClick={()=>{
+            setPendingSearchEnter(undefined);setRelationsOnly(!filterRelations);knowledgeSearch.current?.focus();
+          }}>{filterRelations?'只看可见关系 ×':'查找可见关系'}</button>}
+
 
         <div inert={spatialProjectionPending?true:undefined}>
           {canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}
           {canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}
-        </div>{search.trim()&&dockTab==='search'&&<div key={search} className="search-results" role="region" aria-label="搜索结果" tabIndex={0}>
+        </div>
+        {(search.trim()||filterRelations)&&dockTab==='search'&&<div key={search} className="search-results" tabIndex={0}>
+        {!filterRelations&&(searchMatches.length>0||!relationResults.length)&&<div role="region" aria-label="搜索结果">
         <div className="search-results-summary" role="status">{searchMatches.length?`共 ${searchMatches.length} 项`:'没有匹配的对象'}</div>
         {!!undisplayedMatches.length&&!!displayMatches.length&&<h3 className="search-section-title">当前视图中的记录 · {displayMatches.length}</h3>}
         {displayMatches.map(r=>{
@@ -5724,9 +5768,11 @@ function App(){
             </div>;
           })}
         </>}
-      </div>}
-        <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
-
+        </div>}
+        {(filterRelations||!!relationResults.length)&&!spatialProjectionPending&&
+          <VisibleRelationFinder matches={relationResults} query={search} onChoose={openFinderRelation}/>}
+        </div>}
+        <div inert={spatialProjectionPending?true:undefined}>
         {!previewReading&&layerNavigationAllowed&&canTravelLayer()&&!(selectedRecord&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal)&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
           {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
             onClick={()=>followLayerRoute(node,direction)}>

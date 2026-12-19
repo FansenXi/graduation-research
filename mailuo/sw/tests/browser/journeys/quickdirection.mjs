@@ -85,4 +85,36 @@ export async function run(ctx){
     assert.deepEqual(redo.relations,saved.relations);
     assert.deepEqual(config(redo).relationDisplays,config(saved).relationDisplays);
   });
+  const rows=page.getByRole('list',{name:'可见关系与分支'}).getByRole('button');
+  const search=page.getByRole('textbox',{name:'搜索知识对象'});
+  const info=page.getByRole('region',{name:'关系详情'});
+  await step('统一搜索找同名关系，两次连线只呈现两条结果',async()=>{
+    await page.getByRole('tab',{name:'搜索',exact:true}).click();
+    await search.fill('先于');
+    await rows.first().waitFor();
+    const names=await rows.allTextContents();
+    assert.equal(names.length,2,JSON.stringify(names));
+    for(let i=0;i<2;i++)assert.ok(names.some(n=>n.includes(phases[i])&&n.includes(phases[i+1])));
+    assert.equal(await page.getByText('没有匹配的对象',{exact:true}).isVisible(),false);
+    assert.equal(await page.getByRole('searchbox',{name:'按名称查找可见关系'}).count(),0);
+  });
+  await step('按参与者检索，记录与可见关系分别列出',async()=>{
+    await search.fill(phases[0]);
+    await page.getByRole('region',{name:'搜索结果'}).waitFor();
+    assert.equal(await rows.count(),1);
+    await button('查找可见关系').click();
+    const filter=page.getByRole('searchbox',{name:'按名称查找可见关系'});
+    assert.equal(await filter.inputValue(),phases[0]);
+    await filter.press('Enter');await info.waitFor();
+    assert.equal(await info.getByRole('region',{name:'当前关系线'}).count(),0,'a pair is selected as a whole');
+    assert.equal(await button('移除此分支',info).count(),0);
+    for(const text of phases.slice(0,2))assert.ok((await info.innerText()).includes(text));
+  });
+  await step('退出关系详情后返回搜索框，复用关键词并核对数据',async()=>{
+    await info.press('Escape');
+    await info.waitFor({state:'hidden'});
+    assert.ok(await page.getByRole('searchbox',{name:'按名称查找可见关系'}).evaluate(el=>el===document.activeElement));
+    await button('关闭可见关系查找').click();assert.equal(await search.inputValue(),phases[0]);
+    assert.deepEqual((await save('统一查找后')).relations,saved.relations);
+  });
 }

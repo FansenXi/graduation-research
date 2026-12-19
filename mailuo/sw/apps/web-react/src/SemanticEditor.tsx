@@ -86,7 +86,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     publish&&!automatic&&!quick?0:initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
   const canSwap=quick&&publish&&roles&&choice?.assignments.some(a=>a.source?.[0]===to&&a.target?.[0]===from);
-  const title=quick?'命名连线':remove?'移除语义':item?'编辑语义':'添加语义';
+  const title=quick?'命名连线':remove?'移除语义':draft.rename?'改名':draft.changeType?'更改类型':item?'编辑语义':'添加语义';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
@@ -218,6 +218,6 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
       <footer><button type="button" disabled={busy} onClick={cancel}>{draft.replacePlaceholder?'暂不命名':'取消'}</button>
         <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={!remove&&!roles} onAction={submit}>
-          {quick?'保存名称':remove?'确认移除':'保存语义'}</EditButton></footer>}
+          {quick?'保存名称':remove?'确认移除':draft.rename||draft.changeType?'保存更改':'保存语义'}</EditButton></footer>}
   </dialog>;
 }
