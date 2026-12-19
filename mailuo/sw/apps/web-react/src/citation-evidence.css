@@ -32,6 +32,9 @@
   font-size:14px;line-height:1.85;text-wrap:wrap;overscroll-behavior:contain;
 }
 .quote-composer .citation-page::selection {color:var(--ml-bg);background:var(--ml-accent)}
+.quote-excerpt {display:flex;align-items:flex-end;gap:10px}
+.quote-excerpt .field {flex:1}
+.quote-excerpt button {flex:none;min-inline-size:7em}
 .quote-composer .quote-candidates {margin:0;padding:0;list-style:none;display:grid;gap:8px}
 .quote-candidates li {display:flex;align-items:center;gap:10px;justify-content:flex-end}
 .quote-candidates button {flex:none}

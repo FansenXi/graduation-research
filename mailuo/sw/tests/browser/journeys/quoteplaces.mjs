@@ -60,7 +60,7 @@ export async function run(ctx){
     await dragText(page,dialog.locator('.citation-page'),'校稿单');
     await label('引文版本',dialog).selectOption({label:'初稿'});
     assert.equal(await label('引文摘录',dialog).inputValue(),'');
-    assert.equal(await button('引用选文',dialog).count(),0);
+    assert.ok(await button('引用选文',dialog).isDisabled());
     await label('引文页',dialog).selectOption({label:'正文页'});
     await dragText(page,dialog.locator('.citation-page'),excerpt,2);
     assert.equal(await label('引文摘录',dialog).inputValue(),excerpt);

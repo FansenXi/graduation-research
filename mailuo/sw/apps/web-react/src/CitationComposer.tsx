@@ -28,10 +28,10 @@ function QuotePage({target,snapshot,version,pageId,text,saving,onSetCitation}:Co
   const busy=useRef(false);
   const {sourceId,versionId}=version;
   const {excerpt,range}=draft;
-  const matches=useMemo(()=>range?[range]:excerpt.trim()?checkCitation(
+  const matches=useMemo(()=>!range&&excerpt.trim()?checkCitation(
     {sourceId,versionId,pageId,excerpt},{target:version}).target.candidates.ranges:[],
     [version,sourceId,versionId,pageId,excerpt,range]);
-  const context=useMemo(()=>!range&&matches.length?Array.from(text):[],[text,range,!!matches.length]);
+  const context=useMemo(()=>matches.length?Array.from(text):[],[text,!!matches.length]);
   const existing=useMemo(()=>{
     const keys=new Set<string>();
     for(const item of snapshot.citations.values()){
@@ -58,22 +58,28 @@ function QuotePage({target,snapshot,version,pageId,text,saving,onSetCitation}:Co
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
     finally{busy.current=false;}
   }
+  const direct=range&&excerpt.trim()?{sourceId,versionId,pageId,excerpt,range:{start:range.start,end:range.end}}:undefined;
+  const duplicate=direct&&existing.has(citationLocatorKey(direct));
   const body=<p className="citation-page" onMouseUp={e=>takeSelection(e.currentTarget)}
     onKeyUp={e=>takeSelection(e.currentTarget)}>{text}</p>;
   return <>
     {target.kind==='record'?body:<details><summary>查看本页正文</summary>{body}</details>}
     {onSetCitation&&<>
-      <label className="field">摘录<textarea aria-label="引文摘录" rows={2} disabled={saving}
-        placeholder="选取上方原文，或输入原句" value={excerpt} onChange={event=>update({excerpt:event.target.value})}/></label>
-      {!!excerpt.trim()&&(matches.length?<ul aria-label="可引用的段落" className="quote-candidates">
+      <div className="quote-excerpt">
+        <label className="field">摘录<textarea aria-label="引文摘录" rows={2} disabled={saving}
+          placeholder="选取上方原文，或输入原句" value={excerpt} onChange={event=>update({excerpt:event.target.value})}/></label>
+        {(direct||!excerpt.trim())&&<button type="button" className="primary" disabled={!direct||saving||duplicate}
+          onClick={()=>direct&&void submit(direct)}>{duplicate?'已引用此处':'引用选文'}</button>}
+      </div>
+      {!range&&!!excerpt.trim()&&(matches.length?<ul aria-label="可引用的段落" className="quote-candidates">
         {matches.slice(0,limit).map((match,index)=>{
           const locator={sourceId,versionId,pageId,excerpt,range:{start:match.start,end:match.end}};
           const used=existing.has(citationLocatorKey(locator));
           return <li key={match.start}>
-            {!range&&<p className="citation-snippet">{nearbyText(context,match)}</p>}
-            <button type="button" className={range?'primary':'zoom-chip'} disabled={saving||used}
-              aria-label={used?'已引用此处':range?'引用选文':'引用此处 · 候选 '+(index+1)}
-              onClick={()=>void submit(locator)}>{used?'已引用此处':range?'引用选文':'引用此处'}</button>
+            <p className="citation-snippet">{nearbyText(context,match)}</p>
+            <button type="button" className="zoom-chip" disabled={saving||used}
+              aria-label={used?'已引用此处':'引用此处 · 候选 '+(index+1)}
+              onClick={()=>void submit(locator)}>{used?'已引用此处':'引用此处'}</button>
           </li>;
         })}
         {matches.length>limit&&<li><button type="button" className="zoom-chip"

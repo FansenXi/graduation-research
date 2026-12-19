@@ -23,12 +23,22 @@ export async function run(ctx){
     assert.equal(await dialog.locator('.citation-page').count(),0);
     await dialog.getByText('这个来源暂无正文版本。').waitFor();
   });
-  await step('主动选择其他文献并摘录',async()=>{
+  const body=dialog.locator('.citation-page');let before,whileSelected;
+  await step('主动选择其他文献，记下正文的位置',async()=>{
     await dialog.getByLabel('引文来源').selectOption(other.id);
     assert.equal(await dialog.locator('.citation-page').textContent(),version.pages[0].text);
-    await dragText(page,dialog.locator('.citation-page'),version.pages[0].text);
+    before=await body.boundingBox();
+  });
+  await step('拖选原文，正文和摘录栏应留在原位',async()=>{
+    await dragText(page,body,version.pages[0].text);
+    whileSelected=await body.boundingBox();
+  });
+  await step('引用后正文仍在原位，原先的来源不受影响',async()=>{
     await button('引用选文',dialog).click();
     await dialog.getByRole('status').filter({hasText:'已引用 1 处'}).waitFor();
+    const after=await body.boundingBox();
+    console.log('page',{before,whileSelected,after});
+    assert.deepEqual(whileSelected,before);assert.deepEqual(after,before);
     await button('完成',dialog).click();
     const saved=await download(ctx,'主动选择其他来源');
     const citation=saved.citations.at(-1);
