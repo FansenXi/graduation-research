@@ -20,6 +20,6 @@ export async function run(ctx){
   }
   await step('移开后标题及编号回到初始状态',async()=>{
     assert.deepEqual(await titles(page),labels);
-    assert.equal(await page.locator('[data-relation-key]:visible').count(),9);
+    assert.equal(await page.locator('[data-link-mark]:visible').count(),9);
   });
 }

@@ -24,9 +24,12 @@ const links=[
   ['会签勘误',2,15],['补送清样',2,19],
 ];
 
-export async function readingDiagram(kind){
+export async function readingDiagram(kind,sharedAt){
   const story=kind==='novel'||kind==='stress';
-  const names=story?novel:editorial,definitions=story?judgments:links;
+  const names=story?novel:editorial;
+  // Vary only the shared source. Keep real participant IDs and display IDs
+  // aligned, including the two pairs of relations sharing both participants.
+  const definitions=story?judgments:links.map(([label,a,b])=>[label,sharedAt??a,b]);
   const record=i=>kind+':record:'+i,node=i=>kind+':node:'+i;
   const records=names.map((name,i)=>({id:record(i),typeId:'topic',schemaVersion:1,fields:{name},
     ...(story&&i%4===1?{mailuoNote:'试读笔记 · '+name+'。有关说法仍需与原稿核对。'}:{})}));
@@ -50,7 +53,7 @@ export async function readingDiagram(kind){
     relationId:relation.id,layerId:'one',branches:['source','target'].map((role,j)=>({
       id:'branch:'+i+':'+role,role,participantId:relation.roles[role][0],nodeDisplayId:node(definitions[i][j+1]),
       ...(relation.mailuoSemantics?{semanticId:'claim:'+i}:{})}))}));
-  const workspace={format:'mailuo-workspace',formatVersion:'0.5.3',id:'reading:'+kind,
+  const workspace={format:'mailuo-workspace',formatVersion:'0.5.3',id:'reading:'+kind+(sharedAt===undefined?'':':'+sharedAt),
     exchange:{format:'mailuo-exchange',version:1},
     schema:{recordTypes:[{id:'topic',version:1,label:'主题',fields:[{id:'name',dataType:'string',label:'名称'}]}],relationTypes},
     records,relations,sources:[],views:[{id:'map',label:'试读',positions:{},authoredDisplay:{

@@ -5,8 +5,8 @@ import {readingDiagram} from '../fixtures/reading-diagrams.mjs';
 import {inspectLayer} from '../authoring/geometry.mjs';
 import {settle} from '../authoring/files.mjs';
 
-export async function openDiagram(ctx,kind){
-  const {bytes,workspace}=await readingDiagram(kind),file=join(ctx.dir,kind+'.mlproj');
+export async function openDiagram(ctx,kind,sharedAt){
+  const {bytes,workspace}=await readingDiagram(kind,sharedAt),file=join(ctx.dir,kind+(sharedAt===undefined?'':'-'+sharedAt)+'.mlproj');
   await writeFile(file,bytes);
   await ctx.openProject(file);
   await ctx.page.mouse.move(5,95);
@@ -41,11 +41,11 @@ export async function assertHint(page,selector,expected){
     }else if(r.left<view.left||r.right>view.right||r.top<view.top||r.bottom>view.bottom)return ['outside canvas'];
     if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)return ['clipped'];
     return [...canvas.querySelectorAll(
-      '.spatial-label[data-visible=true],[data-authored-edge-label],[data-relation-key]')].filter(item=>{
+      '.spatial-label[data-visible=true],[data-authored-edge-label],[data-link-mark]')].filter(item=>{
         if(getComputedStyle(item).visibility==='hidden')return false;
         const b=item.getBoundingClientRect();
         return r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top;
-      }).map(item=>item.textContent||item.dataset.relationKey);
+      }).map(item=>item.textContent||item.dataset.linkMark);
   });
   assert.deepEqual(covered,[]);
 }

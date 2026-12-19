@@ -107,13 +107,21 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace,compact?:Pi
   return findTitleBox(label,space)??findTitleBox(nameOnly,space);
 }
 
-/** A non-selected topic in the edited layer may use two lines when it fits.
- * Keep a little spare width for mixed glyphs and word-breaking at line ends. */
+/** Keep an outward-facing title in the space between its marker and
+ * the canvas edge. A very small fragment is less useful than trying a
+ * different side; leave those cases to the ordinary placement search. */
+export function topicSideWidth(x:number,parentX:number,canvasWidth:number,gap:number,fontSize:number,limit:number){
+  const outward=parentX>x?x:canvasWidth-x;
+  const width=Math.floor(outward-gap-margin);
+  return Math.abs(parentX-x)>gap&&width>=fontSize*6?Math.min(width,limit):limit;
+}
+
 export function editingTopicTitleWidth(options:{authored:boolean;reading:boolean;topic:boolean;active:boolean;
-  layerId:string;currentLayerId:string|undefined;fullWidth:number;singleWidth:number;maxWidth:number;fontSize:number}):number|undefined{
+  layerId:string;currentLayerId:string|undefined;fullWidth:number;singleWidth:number;maxWidth:number;fontSize:number},
+  rows:2|3=2):number|undefined{
   const {authored,reading,topic,active,layerId,currentLayerId,fullWidth,singleWidth,maxWidth,fontSize}=options;
   if(!authored||reading||!topic||active||layerId!==currentLayerId||fullWidth<=singleWidth)return;
-  const width=Math.max(singleWidth,Math.ceil(fullWidth/2)+10+2*fontSize);
+  const width=Math.max(singleWidth,Math.ceil(fullWidth/rows)+10+2*fontSize);
   return width<=maxWidth?width:undefined;
 }
 
@@ -155,9 +163,17 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
   const pin=label.pinned;
   const pinned=pin&&sizes.find(s=>s.width===pin.width&&s.height===pin.height);
   const ordered=pinned?[pinned,...sizes.filter(s=>s!==pinned)]:sizes;
+  // Stay next to the marker before looking in a different row. Never
+  // move a short name across its neighbour just to clear a background line.
   for(const size of ordered){
-    const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,flexible:true},space);
+    const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,searchRows:false,flexible:true},space);
     if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+  }
+  if(label.searchRows){
+    for(const size of ordered){
+      const rect=findTitleBox({...label,width:size.width,height:size.height,active:false,important:false},space);
+      if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
+    }
   }
   // Only an active marker may displace a background body at extreme zoom.
   if(label.active){
@@ -298,7 +314,8 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined
   if(label.searchRows&&!overLine){
     const directions=preferred==='above'?[-1,1]:[1,-1];
     const step=Math.max(8,Math.round(w/12));
-    for(let dy=0;dy<=3*h;dy++){
+    const reach=label.important?3*h:Math.min(60,3*h);
+    for(let dy=0;dy<=reach;dy+=label.important?1:3){
       for(const sign of directions){
         const top=sign>0?y+gap+dy:y-gap-h-dy;
         if(top<margin||top>limitY)continue;
@@ -324,11 +341,11 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
     // Branch roles are placed last, after titles and semantic badges. Never
     // feed their own previous position back in as an obstacle.
     if(control.hasAttribute('data-authored-edge-label'))continue;
-    // The note button sits inside its title. Its previous frame must never
-    // drive that same title away from its own hit area.
-    if(control.classList.contains('spatial-content-badge')||!includeBadges&&control.classList.contains('semantic-badge'))continue;
+    // Ignore a note button during its own title pass. The edge overlay
+    // runs later and needs the current button's actual hit rectangle.
+    if(!includeBadges&&(control.classList.contains('semantic-badge')||control.classList.contains('spatial-content-badge')))continue;
     const rect=control.getBoundingClientRect();
-    if(rect.width&&rect.height)result.push({x:rect.x-origin.x,y:rect.y-origin.y,width:rect.width,height:rect.height});
+    if(rect.width&&rect.height)result.push({x:rect.left-origin.left,y:rect.top-origin.top,width:rect.width,height:rect.height});
   }
   return result;
 }

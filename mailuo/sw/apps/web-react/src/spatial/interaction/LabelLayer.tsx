@@ -11,9 +11,9 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
-import type {RelationPairs} from './relation-pairs.js';
+import {markHeight,type KeyStrip,type RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -34,6 +34,7 @@ export interface ScreenPositionEntry {
   kind:LabelRecord['kind'];
   /** Kept legible even outside the focus layer so cross-layer links can be completed. */
   relationEndpoint:boolean;
+  keyStrip?:KeyStrip;
 }
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
@@ -291,6 +292,8 @@ export function LabelLayer(props:LabelLayerProps){
         radius:number;
         wrapped:boolean;
         topicSizes?:TopicTitleSize[];
+        fullWidth:number;
+        outward?:'left'|'right';
         detail?:string;
         titleWidth:number;
         titleHeight:number;
@@ -451,6 +454,10 @@ export function LabelLayer(props:LabelLayerProps){
         const strip=current.pairs?.nodes.get(key);
         const reserved=note+(strip?.width??0);
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected||root?600:400)+reserved;
+        const parent=authored&&!current.readingContext&&!isSelected&&!isFocusContext&&!isRelationEndpoint&&
+          node.layerId===currentLayerId&&node.topic?.parentRenderId&&!node.topic.childCount
+          ?points.get(node.topic.parentRenderId):undefined;
+        const side=parent&&fullWidth-reserved>fontSize*6&&Math.abs(anchorX-parent.x)>fontSize?(anchorX<parent.x?'left':'right'):undefined;
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const topicWidth=editingTopicTitleWidth({authored,reading:!!current.readingContext,topic:!!node.topic,
           active:isSelected||readingTarget||isRelationEndpoint||isFocusContext,
@@ -468,13 +475,25 @@ export function LabelLayer(props:LabelLayerProps){
         const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
         const topicSizes=authored&&node.topic&&!stacked&&node.layerId===currentLayerId
           ?topicTitleSizes(fullWidth,2*TITLE_PADDING_X+reserved,fontSize,readingWidth,showDetail?14:0,topicWidth):undefined;
-        if(strip&&topicSizes)for(const size of topicSizes)
-          size.height=Math.max(size.height,strip.height+2*TITLE_PADDING_Y+(showDetail?14:0));
+        if(strip&&topicSizes){
+          // A many-row block has fewer nearby slots than a single line.
+          // Place it before its siblings, below active and selected records.
+          if(strip.height>markHeight)priority+=1;
+          for(const size of topicSizes)
+            size.height=Math.max(size.height,strip.height+2*TITLE_PADDING_Y+(showDetail?14:0));
+        }
+        if(side&&parent&&topicSizes){
+          const outer=topicSideWidth(anchorX,parent.x,width,markerLabelGap(radiusFor(node)),fontSize,readingWidth);
+          // A wider, single-line box remains available when the outside
+          // channel is too tight. Never prefer an abbreviation to a full title.
+          const rank=(size:TopicTitleSize)=>(size.truncated?2:0)+(size.width>outer?1:0);
+          topicSizes.sort((a,b)=>rank(a)-rank(b));
+        }
         candidates.push({
-          key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
+          key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,outward:side,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
           readingTarget,peer,fontSize,wrapped,titleWidth,titleHeight,width:measured,height:labelHeight,
-          radius:radiusFor(node),topicSizes,...(showDetail&&{detail}),
+          radius:radiusFor(node),topicSizes,fullWidth,...(showDetail&&{detail}),
         });
       }
       candidates.sort((left,right)=>{
@@ -536,21 +555,31 @@ export function LabelLayer(props:LabelLayerProps){
         const placement={
           pinned,stacked,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
-          preferred:candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
+          preferred:candidate.outward??candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
           gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
         const blocked=sparse||markers.collides(anchor);
-        const topicPlacement=!blocked&&candidate.topicSizes?.length?
-          placeEditingTopicTitle({...placement,important:true,searchRows:false},space,
-            candidate.topicSizes[0],candidate.topicSizes):undefined;
-        const available=blocked?undefined:candidate.topicSizes?.length?topicPlacement?.rect:placeNodeTitle(placement,space,compact);
+        let strip=current.pairs?.nodes.get(candidate.key);
+        const sizes=candidate.topicSizes;
+        const near={...placement,important:true,searchRows:!strip};
+        let topicPlacement=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
+        // Keep the title even when the complete block will not fit. The
+        // edge pass can still put numbers alongside the title or its marker.
+        if(!blocked&&sizes&&!topicPlacement&&strip){
+          const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
+          const plain=topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,
+            readingWidth,candidate.detail?14:0);
+          if(plain.length)topicPlacement=placeEditingTopicTitle({...near,searchRows:true},space,plain[0],plain);
+          strip=undefined;
+        }
+        const available=blocked?undefined:sizes?topicPlacement?.rect:placeNodeTitle(placement,space,compact);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
         const optical=reading?.scope==='overhead'&&!candidate.selected&&!reading.targetRenderIds.has(candidate.key)
           ? runtime.overheadFocus.get(layer)?.sharp??1 : 1;
         const allowed=!!available&&optical>0;
         table.set(candidate.key,{
-          renderId:candidate.key,
+          renderId:candidate.key,keyStrip:strip,
           entityId:candidate.node.entityId,
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,markerRadius:candidate.radius,
@@ -573,7 +602,6 @@ export function LabelLayer(props:LabelLayerProps){
         const badge=candidate.element.badge;
         const leftPadding=(TITLE_PADDING_X+(badge?18:0))+'px';
         if(el.style.paddingLeft!==leftPadding)el.style.paddingLeft=leftPadding;
-        const strip=current.pairs?.nodes.get(candidate.key);
         const rightPadding=(TITLE_PADDING_X+(strip?.width??0))+'px';
         if(el.style.paddingRight!==rightPadding)el.style.paddingRight=rightPadding;
         el.classList.toggle('has-relation-keys',!!strip);
@@ -609,6 +637,11 @@ export function LabelLayer(props:LabelLayerProps){
         const wrap=(topicPlacement?.wrapped??candidate.wrapped)?'normal':'nowrap';
         if(el.style.whiteSpace!==wrap)el.style.whiteSpace=wrap;
         const rows=topicPlacement?.rows;
+        // A many-row number block should not make the title appear to
+        // belong to the row above. Centre its text against the marker.
+        const spare=strip&&rows?Math.max(0,strip.height-Math.ceil(candidate.fontSize*1.3*rows)):0;
+        const topPadding=(TITLE_PADDING_Y+Math.floor(spare/2))+'px';
+        if(el.style.paddingTop!==topPadding)el.style.paddingTop=topPadding;
         const clampLines=rows&&rows>1?String(rows):'';
         if(candidate.element.text.style.webkitLineClamp!==clampLines){
           candidate.element.text.style.webkitLineClamp=clampLines;

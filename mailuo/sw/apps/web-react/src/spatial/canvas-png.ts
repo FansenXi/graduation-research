@@ -55,7 +55,14 @@ export async function captureCanvasPng(host:HTMLElement,canvas:HTMLCanvasElement
   context.drawImage(canvas,0,0);
   context.scale(output.width/width,output.height/height);
   const bounds=content&&contentBounds(content);
-  paintOverlays(context,host,bounds);
+  // A keyboard export may happen with the pointer still on a line.
+  // Paint the ordinary title and marker colours, restoring live state
+  // synchronously even if a failed capture throws before toBlob.
+  const traced=Array.from(host.querySelectorAll<HTMLElement>('[data-traced]'),
+    el=>({el,value:el.dataset.traced!}));
+  for(const {el} of traced)delete el.dataset.traced;
+  try{paintOverlays(context,host,bounds);}
+  finally{for(const {el,value} of traced)el.dataset.traced=value;}
   const result=bounds?trimCanvas(output,bounds,width,height):output;
   return new Promise((resolve,reject)=>result.toBlob(blob=>blob?resolve(blob):reject(Error('无法生成 PNG 图片')),'image/png'));
 }
@@ -191,17 +198,47 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
     box(item);
     for(const part of item.querySelectorAll<HTMLElement>('.spatial-label-text,.spatial-label-sub'))if(isVisible(part))text(part,item);
   }
-  // Draw the same numbers last, above both the title and the caption fill.
-  // A two-digit number is one centred run, even at a non-integer pixel ratio.
-  for(const item of overlay('[data-relation-key]'))if(isVisible(item)){
-    const style=getComputedStyle(item),r=rect(item);
-    box(item,style);
-    context.save();
-    context.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    context.fillStyle=style.color;
-    context.textAlign='center';context.textBaseline='middle';
-    context.fillText(item.textContent??'',r.x+r.width/2,r.y+r.height/2);
-    context.restore();
+  // Link marks use generated content, which has no DOM text node for the
+  // range-based title painter. Draw the badge and its number together.
+  for(const item of overlay('[data-authored-edge-labels] [data-link-mark]'))if(isVisible(item)){
+    const value=item.getAttribute('data-link-mark');
+    if(!value||!/^\d+$/.test(value))continue;
+    const r=rect(item);
+    let left=Math.max(0,r.x),top=Math.max(0,r.y),right=Math.min(origin.width,r.x+r.width),bottom=Math.min(origin.height,r.y+r.height);
+    for(let parent=item.parentElement;parent&&parent!==host;parent=parent.parentElement){
+      const style=getComputedStyle(parent),p=parent.getBoundingClientRect();
+      if(/^(hidden|clip|auto|scroll)$/.test(style.overflowX)){
+        left=Math.max(left,p.left-origin.left+parent.clientLeft);right=Math.min(right,p.left-origin.left+parent.clientLeft+parent.clientWidth);
+      }
+      if(/^(hidden|clip|auto|scroll)$/.test(style.overflowY)){
+        top=Math.max(top,p.top-origin.top+parent.clientTop);bottom=Math.min(bottom,p.top-origin.top+parent.clientTop+parent.clientHeight);
+      }
+    }
+    if(right<=left||bottom<=top||alpha(item)<=0)continue;
+    // Sample a caption's ordinary state so its hover and traced rules cannot
+    // leak into the generated mark's computed styles.
+    const caption=item.closest<HTMLElement>('[data-relation-caption]');
+    const sample=item.cloneNode(false) as HTMLElement;
+    let sampleParent:HTMLElement=sample;
+    if(caption){
+      sampleParent=caption.cloneNode(false) as HTMLElement;
+      sampleParent.removeAttribute('aria-pressed');sampleParent.removeAttribute('data-traced');
+      sampleParent.appendChild(sample);
+    }
+    sampleParent.setAttribute('aria-hidden','true');
+    Object.assign(sampleParent.style,{position:'fixed',left:'-10000px',top:'-10000px',transform:'none',pointerEvents:'none'});
+    (caption?.parentElement??item.parentElement)!.appendChild(sampleParent);
+    const style=getComputedStyle(sample);
+    bounds?.include(left,top,right-left,bottom-top);
+    context.save();context.globalAlpha=alpha(item);
+    context.beginPath();context.rect(left,top,right-left,bottom-top);context.clip();
+    const radius=Math.min(parseFloat(style.borderTopLeftRadius)||0,r.width/2,r.height/2);
+    context.beginPath();context.roundRect(r.x,r.y,r.width,r.height,radius);
+    context.fillStyle=style.backgroundColor;context.fill();
+    context.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.fillStyle=style.color;context.textAlign='center';context.textBaseline='middle';
+    context.fillText(value,r.x+r.width/2,r.y+r.height/2);
+    context.restore();sampleParent.remove();
   }
 }
 

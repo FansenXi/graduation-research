@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assertMarkClearance} from './linkpairs.mjs';
 import {createHash} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -71,6 +72,26 @@ export async function run({page,step,button,openProject,dir}){
     }
   });
 
+  await step('静止画面可按标记配对三条关系和共用主题',async()=>{
+    const actual=await captions.evaluateAll(labels=>{
+      const titles=new Map([...document.querySelectorAll('.spatial-label[data-visible="true"]')]
+        .map(el=>[el.dataset.renderId,el.querySelector('.spatial-label-text')?.textContent]));
+      return labels.map(label=>{
+        const key=label.querySelector('[data-link-mark]')?.dataset.linkMark;
+        const ends=[...document.querySelectorAll('[data-link-end]')].filter(el=>el.dataset.linkMark===key);
+        return {key,name:label.innerText,participants:ends.map(el=>titles.get(el.dataset.linkEnd)).sort()};
+      });
+    });
+    assert.equal(new Set(actual.map(a=>a.key)).size,3);
+    for(const [i,name] of names.entries()){
+      const link=actual.find(a=>a.name===name);
+      assert.ok(link?.key);
+      assert.deepEqual(link.participants,['中心',['甲','乙','丙'][i]].sort());
+    }
+    await assertMarkClearance(page);
+    assert.equal(await page.locator('[data-relation-endpoints]:visible').count(),0);
+  });
+
   await step('悬停标出同一条关系的两端，移开后恢复',async()=>{
     const label=captions.filter({hasText:'咨询'});
     await label.hover();
@@ -79,9 +100,33 @@ export async function run({page,step,button,openProject,dir}){
     assert.deepEqual((await tip.innerText()).split('\n').sort(),['中心','甲'].sort());
     assert.equal(await page.locator('[data-relation-trace]').getAttribute('data-relation-trace'),
       await label.getAttribute('data-relation-caption'));
+    const tipRect=await tip.boundingBox();
+    for(const box of await page.locator('.spatial-label:visible,[data-relation-caption]:visible').evaluateAll(
+      els=>els.map(el=>el.getBoundingClientRect().toJSON()))){
+      assert.ok(!overlaps(box,tipRect),'悬停提示不应遮挡标题或关系名称');
+    }
     assert.equal(await page.getByRole('region',{name:'关系详情'}).count(),0);
     await page.mouse.move(5,5);
     await tip.waitFor({state:'hidden'});
+  });
+
+  await step('沿线立即追踪，停留显示双方，移开不改变选择',async()=>{
+    const {nodes}=await page.evaluate(()=>window.__spatialDebug.diagnose());
+    const centre=nodes.find(n=>n.kind==='record'&&n.entityId==='a').screen;
+    const target=nodes.find(n=>n.kind==='record'&&n.entityId==='b').screen;
+    const host=await page.locator('[data-authored-edge-labels]').boundingBox();
+    await page.mouse.move(host.x+centre.x*.3+target.x*.7,host.y+centre.y*.3+target.y*.7);
+    const lit=captions.and(page.locator('[data-traced]'));
+    await lit.waitFor();
+    assert.equal(await lit.innerText(),'咨询');
+    assert.equal(await page.locator('.spatial-label[data-traced]').count(),2);
+    const hint=page.locator('[data-relation-endpoints]');
+    await hint.waitFor();
+    assert.deepEqual((await hint.innerText()).split('\n').sort(),['中心','甲'].sort());
+    assert.equal(await page.getByRole('region',{name:'关系详情'}).count(),0);
+    await page.mouse.move(5,5);
+    await lit.waitFor({state:'hidden'});
+    await hint.waitFor({state:'hidden'});
   });
 
   for(const name of names)await step(`点击${name}名称查看对应关系`,async()=>{

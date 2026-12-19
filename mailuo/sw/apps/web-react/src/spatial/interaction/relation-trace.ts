@@ -8,18 +8,29 @@ import type {ScreenPositionTable} from './LabelLayer.js';
 export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],positions:{current:ScreenPositionTable}){
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
-  svg.append(path);
+  const outline=document.createElementNS(ns,'path');
+  outline.setAttribute('stroke','#071118');
+  outline.setAttribute('stroke-width','5');
+  svg.append(outline,path);
   const tip=document.createElement('div');
   tip.dataset.relationEndpoints='';
   tip.setAttribute('aria-hidden','true');
   const placed=new Map<string,{element:HTMLElement;rect?:LabelRect;nodes:readonly string[]}>();
   let hovered:HTMLElement|undefined,focused:HTMLElement|undefined,branch:string|null=null;
-  let marked:HTMLElement[]=[];
+  const marked:HTMLElement[]=[];
   function clearMarks(){
     for(const item of marked)delete item.dataset.traced;
-    marked=[];
+    marked.length=0;
   }
-  function hide(){clearMarks();svg.remove();tip.remove();}
+  // Trace crossings immediately. Only a deliberate pause on the same
+  // relation opens text. Direct caption hover and keyboard focus skip it.
+  let dwell:ReturnType<typeof setTimeout>|undefined;
+  let pending:string|undefined,ready=false;
+  function cancelPreview(){
+    clearTimeout(dwell);
+    dwell=undefined;pending=undefined;ready=false;
+  }
+  function hide(){cancelPreview();clearMarks();svg.remove();tip.remove();}
   function update(){
     if(!hovered&&!focused&&!branch){hide();return;}
     const lines=geometry();
@@ -29,9 +40,9 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     const current=id&&placed.get(id);
     if(!current||!current.rect&&hit?.displayId!==id){hide();return;}
     const {element,rect,nodes}=current;
+    const trace=lines.filter(line=>line.displayId===id);
     let d='';
-    for(const line of lines){
-      if(line.displayId!==id)continue;
+    for(const line of trace){
       const {from,to}=line;
       d+='M'+from.x+' '+from.y+'L'+to.x+' '+to.y+
         'm-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0';
@@ -39,20 +50,28 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     if(!d){hide();return;}
     if(!svg.parentNode)root.prepend(svg);
     svg.dataset.relationTrace=id;
-    if(path.getAttribute('d')!==d)path.setAttribute('d',d);
+    if(path.getAttribute('d')!==d){path.setAttribute('d',d);outline.setAttribute('d',d);}
     clearMarks();
     marked.push(element);
     for(const label of root.parentElement?.querySelectorAll<HTMLElement>('.spatial-label[data-visible="true"]')??[]){
       if(nodes.includes(label.dataset.renderId!))marked.push(label);
     }
     for(const item of marked)item.dataset.traced=id;
+    if(!hovered&&hit?.displayId===id&&rect){
+      if(pending!==id){
+        cancelPreview();
+        pending=id;
+        dwell=setTimeout(()=>{ready=true;update();},260);
+      }
+      if(!ready){tip.remove();return;}
+    }else cancelPreview();
     const text=element.getAttribute('aria-description');
-    if(text&&rect)showHint(root,tip,text,rect,positions.current);
+    if(text&&rect)showHint(root,tip,text,rect,positions.current,trace);
     else if(hit&&text){
       // A completely surrounded name has no button on screen. Tracing the
       // live stroke can still identify the relationship and both people.
       const x=(hit.from.x+hit.to.x)/2,y=(hit.from.y+hit.to.y)/2;
-      showHint(root,tip,element.textContent+'\n'+text,{x,y,width:1,height:1},positions.current);
+      showHint(root,tip,element.textContent+'\n'+text,{x,y,width:1,height:1},positions.current,trace);
     }
     else tip.remove();
   }
