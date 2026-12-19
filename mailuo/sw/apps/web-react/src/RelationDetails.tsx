@@ -4,7 +4,7 @@ import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {SemanticDraft} from './SemanticEditor';
 import {existingSemantics} from '../../../packages/core-model/src/relation-semantics.js';
-import {directPair,isBlankCanvasLink} from './relation-semantic-form';
+import {directPair,isBlankCanvasLink,displayRoles,participantNames} from './relation-semantic-form';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 
 import type {GraphSnapshot,RelationEntity,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
@@ -41,7 +41,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
   recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string,role:string)=>void;onEdit?:()=>void;
 }){
   const label=describeType(relation,type);
-  const roles=Object.entries(relation.roles);
+  const roles=displayRoles(relation.roles);
   function nameOfRole(role:string){
     if(roleName)return roleName(role);
     const label=type?.roles[role]?.label;
@@ -123,7 +123,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
     const entity={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
     const label=describeType(entity,type),alias=item.fields.alias;
     const title=typeof alias==='string'&&alias&&alias!==label?label+' · '+alias:label;
-    const roles=Object.entries(item.roles).filter(([,ids])=>ids.length).map(([key,ids])=>
+    const roles=displayRoles(item.roles).filter(([,ids])=>ids.length).map(([key,ids])=>
       roleLabel(key,type?.roles[key]?.label)+' '+ids.map(recordName).join('、')).join('　');
     const review=evidenceStatusLabel(item.fields[props.presentation.evidencePolicy.relationStatusField],props.presentation);
     return {item,type,entity,title,roles,review};
@@ -141,7 +141,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
         <option value="" disabled>编辑…</option>
         {labels.map(({item,title,roles},i)=><option key={item.id} value={item.id}>{i+1}. {title} · {roles}</option>)}
       </select>,editHost)}
-    <h2>{props.displayTitle||[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
+    <h2>{props.displayTitle||participantNames(relation,recordName)}</h2>
     <header><strong>{items.length} 条语义</strong>{add}</header>
     {labels.map(({item,type,entity,title,roles,review})=>{
       const sources=new Set(item.sourceIds);

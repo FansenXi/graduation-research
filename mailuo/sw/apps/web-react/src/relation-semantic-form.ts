@@ -2,6 +2,24 @@ import type {GraphSnapshot,RelationEntity,RelationSemantic,RelationTypeDefinitio
 import {declaredSourceIds} from '../../../packages/core-model/src/source-references.ts';
 
 type Roles = RelationEntity['roles'];
+// Role maps can be serialized in either order. Only source/target pairs
+// assert a direction. A multi-party relation has no implicit first endpoint.
+function directed(roles:Roles){
+  return roles.source?.length===1&&roles.target?.length===1&&Object.keys(roles).length===2;
+}
+export function displayRoles(roles:Roles){
+  const entries=Object.entries(roles);
+  if(directed(roles)&&entries[0]?.[0]==='target')entries.reverse();
+  return entries;
+}
+export function participantNames(relation:RelationEntity,name:(id:string)=>string){
+  const items=relation.mailuoSemantics?.items;
+  const roles=items?.length?items.map(item=>item.roles):[relation.roles];
+  if(roles.length===1&&directed(roles[0]!))
+    return [name(roles[0]!.source![0]!),name(roles[0]!.target![0]!)].join(' → ');
+  return [...new Set(roles.flatMap(row=>Object.values(row).flat()))].map(name).join(' · ');
+}
+
 export function directPair(relation:RelationEntity):[string,string]|undefined {
   if(relation.mailuoRelationCompletion)return;
   const occupied=Object.values(relation.roles).filter(ids=>ids.length);

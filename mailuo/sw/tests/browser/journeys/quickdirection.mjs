@@ -94,7 +94,7 @@ export async function run(ctx){
     await rows.first().waitFor();
     const names=await rows.allTextContents();
     assert.equal(names.length,2,JSON.stringify(names));
-    for(let i=0;i<2;i++)assert.ok(names.some(n=>n.includes(phases[i])&&n.includes(phases[i+1])));
+    for(let i=0;i<2;i++)assert.ok(names.some(n=>n.includes(phases[i]+' → '+phases[i+1])));
     assert.equal(await page.getByText('没有匹配的对象',{exact:true}).isVisible(),false);
     assert.equal(await page.getByRole('searchbox',{name:'按名称查找可见关系'}).count(),0);
   });
@@ -108,7 +108,8 @@ export async function run(ctx){
     await filter.press('Enter');await info.waitFor();
     assert.equal(await info.getByRole('region',{name:'当前关系线'}).count(),0,'a pair is selected as a whole');
     assert.equal(await button('移除此分支',info).count(),0);
-    for(const text of phases.slice(0,2))assert.ok((await info.innerText()).includes(text));
+    assert.equal(await info.locator('h2').first().innerText(),phases[0]+' → '+phases[1]);
+    assert.deepEqual(await info.locator('.relation-participants dd button').allTextContents(),phases.slice(0,2));
   });
   await step('退出关系详情后返回搜索框，复用关键词并核对数据',async()=>{
     await info.press('Escape');

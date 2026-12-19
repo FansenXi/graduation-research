@@ -41,7 +41,7 @@ import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {FieldLiterature} from './FieldLiterature';
-import {directPair,samePair,isBlankCanvasLink} from './relation-semantic-form';
+import {directPair,samePair,isBlankCanvasLink,participantNames} from './relation-semantic-form';
 import {SemanticEditor,RelationChoiceDialog,type SemanticDraft} from './SemanticEditor';
 import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {ReadingConnection} from './ReadingConnection';
@@ -3923,7 +3923,7 @@ function App(){
   const relationReferences=useMemo(()=>{
     let options:ReferenceOption[]|undefined;
     return ()=>options??=disambiguateOptions(relationsList.map(relation=>({id:relation.id,
-      label:[relationName(relation.id),...new Set(Object.values(relation.roles).flat().map(id=>referenceRecordNames.get(id)??'未命名记录'))].join(' · '),
+      label:[relationName(relation.id),participantNames(relation,id=>referenceRecordNames.get(id)??'未命名记录')].filter(Boolean).join(' · '),
       context:referenceText(relation.fields.description),
     })));
   },[relationsList,referenceRecordNames,snapshot,relationTypes]);
