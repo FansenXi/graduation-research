@@ -1,4 +1,4 @@
-import {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useId, useMemo, useRef, useState} from 'react';
 import type {CameraRigLike, LabelRecord, QualityTier} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import type {NavigationSnapshot} from './navigation.js';
@@ -17,7 +17,6 @@ export interface SpatialHudReadout {
   breadcrumbLabels:string[];
   emphasizedLabels:string[];
   labels:number;
-  viewportRecordCount?:number;
   interactive:boolean;
 }
 
@@ -59,11 +58,12 @@ function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined
 
 /**
  * Keep navigation available without covering the graph with live technical readouts.
- * Publish at most once per throttle period, including the last frame before sleep.
+ * Throttle diagnostics, but always pair the visible count with the title pass.
  */
 export function SpatialHud(props:SpatialHudProps){
   const propsRef=useRef(props);
-  propsRef.current=props;
+  useLayoutEffect(()=>{propsRef.current=props;});
+  const countRef=useRef<HTMLSpanElement>(null);
   const [readout,setReadout]=useState<SpatialHudReadout>(()=>read());
   const [distanceDraft,setDistanceDraft]=useState<string>('');
   const distanceEditing=useRef(false);
@@ -114,12 +114,27 @@ export function SpatialHud(props:SpatialHudProps){
       breadcrumbLabels:navigation.breadcrumbs.slice(-4).map(id=>labelName(labels,id,recordLabel)),
       emphasizedLabels:navigation.emphasized.map(id=>labelName(labels,id,recordLabel)),
       labels:current.runtime.metrics.labels,
-      viewportRecordCount:current.runtime.viewportRecordCount,
       interactive:!!camera,
     };
   }
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    // React owns the container. Its text belongs to the same overlay pass as
+    // the projected centres. A timer for diagnostics may still hold the count
+    // from the initial, empty camera even after the titles have appeared.
+    const count=countRef.current!;
+    const runtime=props.runtime;
+    let previousTotal=-1,previousVisible=-1,previousAuthored=false;
+    function publishCount(){
+      const total=propsRef.current.visibleCount;
+      if(!runtime.adapter)return;
+      const authored=!!runtime.adapter.authoredLayers;
+      if(authored&&runtime.viewportRecordCount===undefined&&total)return;
+      const visible=authored?Math.min(runtime.viewportRecordCount??total,total):total;
+      if(total===previousTotal&&visible===previousVisible&&authored===previousAuthored)return;
+      previousTotal=total;previousVisible=visible;previousAuthored=authored;
+      count.textContent=`${visible} ${authored?'个可见节点':'个可见对象'}`+(visible<total?` / 共 ${total} 个`:'');
+    }
     const interval=Math.max(60,props.throttleMs);
     let timer:number|undefined,last=0;
     const publish=()=>{
@@ -129,9 +144,9 @@ export function SpatialHud(props:SpatialHudProps){
       setReadout(next);
       if(!distanceEditing.current)setDistanceDraft(next.distance.toFixed(2));
     };
-    // The scene may stop immediately after a change. Coalesce moving frames
-    // into a trailing read of the latest counts, without polling while idle.
-    const detach=props.runtime.overlays.register('hud',now=>{
+    // End with a trailing read of the latest diagnostics, without polling.
+    const detach=runtime.overlays.register('hud',now=>{
+      publishCount();
       if(timer===undefined)timer=window.setTimeout(publish,Math.max(0,last+interval-now));
     });
     props.runtime.requestFrame();
@@ -150,8 +165,6 @@ export function SpatialHud(props:SpatialHudProps){
   const authored=props.runtime.adapter?.authoredLayers;
   const nodes=props.runtime.projection?.nodes;
   const branchCount=useMemo(()=>nodes?.reduce((n,node)=>n+(node.topic?.parentRenderId?1:0),0)??0,[nodes]);
-  const inView=authored&&readout.viewportRecordCount!==undefined
-    ?Math.min(readout.viewportRecordCount,props.visibleCount):props.visibleCount;
   const currentLayer=props.readingLayerId
     ? props.readingLayerLabel??readout.layers.find(layer=>layer.id===props.readingLayerId)?.label??'阅读图层'
     : authored
@@ -163,10 +176,7 @@ export function SpatialHud(props:SpatialHudProps){
     : '画布诊断、相机距离与图例';
   return <footer className="status-bar canvas-status" data-spatial-ui="1" aria-label="画布状态">
     <span className="canvas-status-layer" aria-label="当前图层" title={currentLayer}>当前图层 <strong>{currentLayer}</strong></span>
-    <span className="canvas-status-count">
-      {inView} {authored?'个可见节点':'个可见对象'}
-      {inView<props.visibleCount&&` / 共 ${props.visibleCount} 个`}
-    </span>
+    <span className="canvas-status-count" ref={countRef}/>
     {authored&&branchCount>0&&<span className="canvas-status-branches">层级分支 {branchCount}</span>}
     {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title={`返回入口 · ${readout.entryLabel}`}>返回入口</button>}
     {!authored&&<button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>}

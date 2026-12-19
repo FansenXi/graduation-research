@@ -165,7 +165,7 @@ export function LabelLayer(props:LabelLayerProps){
     const renderIds=new Set<string>();
     function makeBadge(renderId:string){
       const badge=document.createElement('button');
-      badge.type='button';badge.className='spatial-content-badge';badge.dataset.spatialUi='';
+      badge.type='button';badge.className='spatial-content-badge';badge.dataset.spatialUi='';badge.title='阅读内容';
       badge.addEventListener('click',event=>{event.stopPropagation();const item=elementsRef.current.get(renderId);
         if(item?.node.entityId)propsRef.current.onOpenNodeContent?.(item.node.entityId,renderId);});
       container!.appendChild(badge);return badge;
@@ -408,7 +408,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(isSelected||isHovered)weight=1;
         else if(readingTarget)weight=Math.min(Math.max(weight,READING_TARGET_LABEL_WEIGHT),.8);
         else if(peer)weight=subject?.visible ? clamp(.68+.16*(magnification-1),.68,.84) : 1;
-        else if(stacked&&readingContextNode)weight=pyramid ? (subject?.visible ? .5 : .6) : .37;
+        else if(stacked&&readingContextNode)weight=pyramid ? (subject?.visible ? .56 : .7) : .37;
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
@@ -619,11 +619,19 @@ export function LabelLayer(props:LabelLayerProps){
         const rightPadding=(TITLE_PADDING_X+(strip?.placement==='below'?0:strip?.width??0))+'px';
         if(el.style.paddingRight!==rightPadding)el.style.paddingRight=rightPadding;
         el.classList.toggle('has-relation-keys',!!strip);
-        if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent){
+        if(badge&&candidate.node.entityId&&current.contentRecordIds?.has(candidate.node.entityId)&&current.onOpenNodeContent&&
+          (reading?.scope!=='overhead'||!!frames.get(candidate.key)?.visible)){
           if(badge.style.display!=='block')badge.style.display='block';badge.style.transform=`translate3d(${rect.x}px,${rect.y}px,0)`;
-          badge.setAttribute('aria-label',`读取 ${candidate.record.label} 的正文、笔记或引文`);
-          badge.title='有正文、笔记或引文，点击阅读';
-        }else if(badge)badge.style.display='none';
+          const label=`读取 ${candidate.record.label} 的正文、笔记或引文`;
+          if(badge.getAttribute('aria-label')!==label)badge.setAttribute('aria-label',label);
+          // Give the opening plane a distinct, directly actionable book icon.
+          const entry=!!current.readingContext&&!reading?.subjectRenderId&&layer===reading?.layerId;
+          badge.toggleAttribute('data-reading-entry',entry);
+          el.toggleAttribute('data-reading-entry',entry);
+        }else{
+          if(el.hasAttribute('data-reading-entry'))el.removeAttribute('data-reading-entry');
+          if(badge)badge.style.display='none';
+        }
         const leader=candidate.element.leader;
         const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
