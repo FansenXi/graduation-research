@@ -74,7 +74,7 @@ export async function run(ctx){
     await button('停靠右侧',b).click();
     await button('浮动窗口',b).waitFor();
     assert.equal(await note(b).inputValue(),time);
-    await button('当前选择').click();
+    await page.getByRole('button',{name:/^当前选择/}).click();
     await heading(second).waitFor();
     await note(b).waitFor({state:'hidden'});
     await button('显示锁定窗口 · '+second).click();

@@ -1,8 +1,40 @@
-import {useRef} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 import {WorkbenchMenu} from './WorkbenchMenu';
 import {useFloatingFrame} from './useFloatingFrame';
 import type {WritingWindow} from './useWritingWindows';
 import './workspace-panels.css';
+
+export function PinIcon(){
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M9 3l8 8m-7-7L6 9l-3 1 7 7 1-3 5-4M7 13l-5 5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>;
+}
+
+export function EditorShelf({windows,visible,selection,title,follow,reveal}:{
+  windows:readonly WritingWindow[];visible?:WritingWindow;selection:string;title:(item:WritingWindow)=>string;
+  follow:()=>void;reveal:(item:WritingWindow)=>void;
+}){
+  const shelf=useRef<HTMLDivElement>(null);
+  // Opening a window from the menu can select an offscreen tab. Only scroll
+  // this strip, without moving the canvas or stealing the writer's focus.
+  useLayoutEffect(()=>{
+    const strip=shelf.current,active=strip?.querySelector<HTMLButtonElement>('[aria-pressed=true]');
+    if(!strip||!active)return;
+    const row=strip.getBoundingClientRect(),tab=active.getBoundingClientRect();
+    if(tab.left<row.left)strip.scrollLeft+=tab.left-row.left;
+    else if(tab.right>row.right)strip.scrollLeft+=tab.right-row.right;
+  },[visible?.id,windows.length]);
+  return <div className="editor-shelf" role="group" aria-label="锁定窗口">
+    <button type="button" aria-pressed={!visible} onClick={follow} title={selection||undefined}>
+      当前选择{selection&&<span> · {selection}</span>}</button>
+    <div ref={shelf} className="editor-tabs">{windows.map(item=>{
+      const name=title(item);
+      return <button type="button" key={item.id} aria-pressed={item===visible}
+        aria-label={'显示锁定窗口 · '+name} title={'固定窗口 · '+name} onClick={()=>reveal(item)}>
+        <PinIcon/>{item.dirty&&<span className="pinned-modified" aria-label="未保存的修改"/>}<span>{name}</span></button>;
+    })}</div>
+  </div>;
+}
 
 export type PanelPlace='docked'|'hidden'|'floating';
 type Panel={

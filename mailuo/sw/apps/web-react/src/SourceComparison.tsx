@@ -14,7 +14,7 @@ type RevealRequest={pane:'first'|'second';locator:CitationLocator};
 const textPages=(version:SourceVersionEntity|undefined)=>version?.pages?.filter(page=>typeof page.text==='string')??[];
 const readablePages=(version:SourceVersionEntity|undefined)=>textPages(version).filter(page=>!!page.text?.trim());
 const hasText=(version:SourceVersionEntity)=>readablePages(version).length>0;
-function readableSourceIds(versions:readonly SourceVersionEntity[],sources:CitationEvidenceSnapshot['sources']){
+export function readableSourceIds(versions:readonly SourceVersionEntity[],sources:CitationEvidenceSnapshot['sources']){
   const available=new Set(versions.filter(hasText).map(version=>version.sourceId));
   return [...sources.keys()].filter(id=>available.has(id));
 }
@@ -183,7 +183,8 @@ export function StartFromSource({snapshot,sourceTitle,recent,disabled,open}:Pick
 }
 
 export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onTake,disabled,reveal,scoped}:Props){
-  const [scope,setScope]=useState<'topic'|'project'>(()=>scoped&&!initial?'topic':'project');
+  const [preference,setScope]=useState<'topic'|'project'>(()=>scoped&&!initial?'topic':'project');
+  const scope=scoped?preference:'project';
   const versions=useMemo(()=>[...snapshot.sourceVersions.values()],[snapshot.sourceVersions]);
   const sources=useMemo(()=>{
     const ids=readableSourceIds(versions,snapshot.sources);

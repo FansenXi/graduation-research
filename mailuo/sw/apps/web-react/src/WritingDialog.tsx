@@ -4,7 +4,7 @@ import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index
 import {citationLocatorKey,listSourceVersions,sourceVersionKey,type CitationLocator} from '../../../packages/citation-engine/src/index.js';
 import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import {usableUrl} from './RecordReading';
-import {SourceComparison} from './SourceComparison';
+import {readableSourceIds,SourceComparison} from './SourceComparison';
 import {pageName,versionName} from './citation-labels';
 import {excerptTitle,writingEdit,type WritingEdit,type WritingSession} from './topic-writing';
 import {useFloatingFrame} from './useFloatingFrame';
@@ -57,10 +57,11 @@ function NoteParagraphs({value,choose,disabled}:{value:string;choose:(text:strin
   </div>;
 }
 
-function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|'snapshot'|'sourceTitle'>&{open?:()=>void}){
-  const withText=useMemo(()=>new Set([...snapshot.sourceVersions.values()].filter(v=>v.pages?.some(p=>p.text?.trim())).map(v=>v.sourceId)),[snapshot.sourceVersions]);
+function TopicMaterial({session,snapshot,sourceTitle,open,withText,canReadTopic}:Pick<Props,'session'|'snapshot'|'sourceTitle'>&{
+  open?:()=>void;withText:ReadonlySet<string>;canReadTopic:boolean;
+}){
   return <section className="writing-material"  aria-label="主题资料">
-    <div><h3>主题资料</h3>{open&&<button type="button" onClick={open}>查阅原文</button>}</div>
+    <div><h3>主题资料</h3>{open&&<button type="button" onClick={open}>{canReadTopic?'查阅原文':'查看全项目'}</button>}</div>
     {session.summary&&<p>{session.summary}</p>}
     {!!session.linked?.size?<ul>{[...session.linked].map(id=>{
       const source=snapshot.sources.get(id);
@@ -71,7 +72,7 @@ function TopicMaterial({session,snapshot,sourceTitle,open}:Pick<Props,'session'|
         {typeof source?.note==='string'&&<p>{source.note}</p>}
         <small>{withText.has(id)?'已收录正文':'未收录正文'}</small>
       </li>;
-    })}</ul>:!session.summary&&<p>此主题还没有关联资料。</p>}
+    })}</ul>:!session.summary&&<p>「{session.title}」还没有关联资料。</p>}
   </section>;
 }
 
@@ -100,9 +101,11 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const [saving,setSaving]=useState(false),[saved,setSaved]=useState(false);
   const [confirm,setConfirm]=useState<'close'|'switch'|undefined>(),[error,setError]=useState('');
   const [selectedNote,setSelectedNote]=useState(false);
-  const hasText=useMemo(()=>[...snapshot.sourceVersions.values()].some(v=>v.pages?.some(p=>p.text?.trim())),[snapshot.sourceVersions]);
-  const [browse,setBrowse]=useState(()=>!noteOnly&&(!record||[...snapshot.sourceVersions.values()].some(v=>
-    session.linked?.has(v.sourceId)&&v.pages?.some(p=>p.text?.trim()))));
+  const withText=useMemo(()=>new Set(readableSourceIds([...snapshot.sourceVersions.values()],snapshot.sources)),
+    [snapshot.sourceVersions,snapshot.sources]);
+  const hasText=withText.size>0;
+  const canReadTopic=useMemo(()=>!!session.linked&&[...session.linked].some(id=>withText.has(id)),[session.linked,withText]);
+  const [browse,setBrowse]=useState(()=>!noteOnly&&(!record||canReadTopic));
   const [visited,setVisited]=useState(browse);
   const showMaterial=!!readingReference||hasText||!!session.linked?.size||!!session.summary;
   const previous=useMemo(()=>!record||creating?[]:[...snapshot.citations.values()].filter(c=>
@@ -239,7 +242,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
       </div>}
       {pinned&&material&&basket.length>0&&<button type="button" className="primary"
         onClick={()=>setMaterial(false)}>待保存引文 · {basket.length}</button>}
-      {record&&(!pinned||material)&&hasText&&browse&&(session.summary||!!session.linked?.size)&&<button className="zoom-chip" type="button"
+      {record&&(!pinned||material)&&hasText&&browse&&!noteOnly&&<button className="zoom-chip" type="button"
         onClick={()=>setBrowse(false)}>主题资料</button>}
       {!noteOnly&&record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
         <button type="button" hidden={pinned&&!creating} disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
@@ -252,10 +255,10 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     <div className="writing-layout" inert={!!confirm}>
       {showMaterial&&<div className="writing-reference">
         {visited&&hasText&&<div hidden={!browse} className="writing-reader">
-          <Comparison scoped={!!record} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
+          <Comparison scoped={!!record&&canReadTopic} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
             disabled={locked} onTake={take} reveal={reveal} sourceTitle={sourceTitle}/>
         </div>}
-        {!browse&&(readingReference??<TopicMaterial session={session} snapshot={snapshot} sourceTitle={sourceTitle}
+        {!browse&&(readingReference??<TopicMaterial canReadTopic={canReadTopic} withText={withText} session={session} snapshot={snapshot} sourceTitle={sourceTitle}
           open={!noteOnly&&hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>)}
       </div>}
       <section className="writing-sheet" aria-label="写作区">

@@ -54,7 +54,7 @@ import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
-import {WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
+import {EditorShelf,WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
 import {readWorkLocation,rememberWorkLocation,rememberWorkCamera,maxReadingVisits,type ReadingResume} from './work-location';
 import {watchEditResumeFocus} from './edit-resume-focus';
@@ -5506,12 +5506,9 @@ function App(){
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
     {topicTools.prompt}
     {editors.windows.map(renderWriter)}
-    {shelfOpen&&<div className="editor-shelf" role="group" aria-label="锁定窗口">
-      <button type="button" aria-pressed={!visibleDock} onClick={editors.showSelection}>当前选择</button>
-      {editors.shelf.map(item=><button type="button" key={item.id} aria-pressed={item===visibleDock}
-        aria-label={'显示锁定窗口 · '+editorTitle(item)} title={editorTitle(item)} onClick={()=>editors.reveal(item)}>
-        {item.dirty?'● ':''}{editorTitle(item)}</button>)}
-    </div>}
+    {shelfOpen&&<EditorShelf windows={editors.shelf} visible={visibleDock} title={editorTitle}
+      selection={canvasSelection.length>1?canvasSelection.length+' 个节点':selectedRelation?relationName(selectedRelation.id):selectedName}
+      follow={editors.showSelection} reveal={item=>editors.reveal(item)}/>}
     {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
       <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p><p>{manualLayoutPrompt.layers.join('、')}</p>
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>

@@ -61,8 +61,9 @@ export async function run(ctx){
     await page.getByRole('group',{name:'窗口布局'}).getByRole('button',{name:/湿地公园/}).click();
     assert.equal(await note(siteWindow).inputValue(),path);
     await button('资料',siteWindow).click();
-    if(await button('查阅原文',siteWindow).isVisible())await button('查阅原文',siteWindow).click();
-    if(await button('查看全项目',siteWindow).isVisible())await button('查看全项目',siteWindow).click();
+    await siteWindow.getByText('「'+site+'」还没有关联资料。',{exact:true}).waitFor();
+    await button('查看全项目',siteWindow).click();
+    await siteWindow.getByText('原文 · 全项目',{exact:true}).waitFor();
     await label('资料一查找原句',siteWindow).fill(phrase);
     await button('收下选文',siteWindow).click();
     await button('待保存引文 · 1',siteWindow).waitFor();
@@ -86,9 +87,34 @@ export async function run(ctx){
     const {start,end}=citation.locator.range;
     assert.equal([...text].slice(start,end).join(''),phrase);
   });
-  await step('关闭来源并返回首页',async()=>{
-    await button('当前选择').click();
+  await step('收起来源，保持白鹭笔记锁定，单击引用过手记的湿地公园',async()=>{
+    await page.getByRole('button',{name:/^当前选择/}).click();
     if(await button('关闭编辑面板').isVisible())await button('关闭编辑面板').click();
+    await button('收起窗口',siteWindow).click();
+    await select(bird);
+    await button('显示锁定窗口 · '+bird).click();
+    await note(birdWindow).waitFor();
+    await settle(page);await page.mouse.click(...await center(site));
+    const current=page.getByRole('button',{name:/^当前选择.*湿地公园/});
+    assert.equal(await current.getAttribute('aria-pressed'),'false');
+    assert.equal(await button('显示锁定窗口 · '+bird).getAttribute('aria-pressed'),'true');
+    assert.equal(await note(birdWindow).inputValue(),plan+' 既往观察到3只。');
+    await button('资料',birdWindow).click();
+    await birdWindow.getByText('「'+bird+'」还没有关联资料。',{exact:true}).waitFor();
+    await Promise.all([current,button('显示锁定窗口 · '+bird),button('显示锁定窗口 · '+site)].map(async control=>{
+      assert.ok(await control.evaluate(el=>{
+        const parent=el.parentElement.getBoundingClientRect(),tab=el.getBoundingClientRect();
+        return tab.x>=parent.x&&tab.right<=parent.right&&el.querySelector('span:last-child').clientWidth>0;
+      }));
+    }));
+  });
+  await step('按主题名称切回当前选择，查看引文并核对存档不变',async()=>{
+    await page.getByRole('button',{name:/^当前选择.*湿地公园/}).click();
+    await heading(site).waitFor();await panel.getByText('记录引文 · 1',{exact:true}).first().click();
+    assert.ok((await panel.innerText()).includes(phrase));
+    assert.deepEqual(await save('停靠后返回主题'),stored);
+  });
+  await step('返回首页',async()=>{
     await button('返回工作区首页').click();
     const prompt=page.getByRole('dialog',{name:'未保存的修改'});
     await prompt.or(button('新建项目')).first().waitFor();

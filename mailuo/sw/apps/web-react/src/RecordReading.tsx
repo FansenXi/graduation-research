@@ -6,6 +6,7 @@ import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '..
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
 import {RecordSourceAction,type CitationActions} from './CitationComposer';
+import {PinIcon} from './WorkspacePanels';
 import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
 type Writer={disabled:boolean;pinned:ReadonlySet<string>;open:(record:RecordEntity,title:string,pin?:boolean)=>void};
@@ -161,9 +162,7 @@ function PinRecord({record,title,writer}:{record:RecordEntity;title:string;write
   const active=writer.pinned.has(record.id),label=active?'显示固定窗口':'固定窗口';
   return <button type="button" className="record-edit record-pin" aria-label={label} title={label}
     disabled={!active&&writer.disabled} aria-pressed={active} onClick={()=>writer.open(record,title,true)}>
-    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
-      <path d="M9 3l8 8m-7-7L6 9l-3 1 7 7 1-3 5-4M7 13l-5 5" strokeLinecap="round" strokeLinejoin="round"/>
-    </svg>{label}</button>;
+    <PinIcon/>{label}</button>;
 }
 
 export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,recordName,editing=false}:{
