@@ -18,12 +18,13 @@ export async function run(ctx){
   ];
   const choose=button('选择文本文件'),save=button('确认添加资料');
   const body=page.getByLabel('正文',{exact:true}),title=page.getByLabel('来源标题',{exact:true});
-  const start=page.getByRole('region',{name:'空工作区'});
+  const start=page.getByRole('region',{name:/^(空工作区|空白画布)$/});
   const enter=button('添加资料',start),pick=start.getByLabel('提炼主题的来源'),write=button('提炼主题',start);
   await step('新建项目，先核对入口能辨认支持的文本格式',async()=>{
     if(width===1440)await page.setViewportSize({width:1280,height:800});
     await button('新建项目').click();
     await exposed(enter);assert.ok(!await write.isVisible());
+    await exposed(enter.getByText('粘贴文本',{exact:true}));
     await exposed(enter.getByText('TXT / MD',{exact:true}));
   });
   await step('在空白项目直接选择添加资料',async()=>{
@@ -43,7 +44,7 @@ export async function run(ctx){
       await exposed(save);
     });
     await step('保存「'+name+'」，从新录入的原文继续',async()=>{
-      await save.click();
+      await save.click();await start.getByRole('heading',{name:'空白画布'}).waitFor();
       const entry=page.locator('.source-entry').first();
       await entry.getByText(name,{exact:true}).waitFor();
       assert.equal(await entry.locator('.citation-page').innerText(),text);

@@ -497,7 +497,8 @@ export function useTopicTools(props:Props){
       </div>
       {editable&&<div className="topic-row">
         {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
-          title="更改上级主题">{parent?'更改上级 · '+props.recordName(parent.entityId):'设置上级'}</GuardedButton>}
+          className="topic-parent" title={parent?'更改上级 · '+props.recordName(parent.entityId):'设置上级'}>
+          {parent?<><span>更改上级</span><span> · {props.recordName(parent.entityId)}</span></>:'设置上级'}</GuardedButton>}
         {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
           aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
           onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>

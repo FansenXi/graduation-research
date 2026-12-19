@@ -3618,6 +3618,7 @@ function App(){
     return entries;
   },[mode,snapshot?.sources,newSourceOpen]);
   const empty=!!snapshot&&!snapshot.records.size;
+  const emptyTitle=snapshot?.sources.size?'空白画布':'空工作区';
   const firstNodeForm=empty&&!types.length&&!recordDraftTarget;
   function layerName(id:string){
     return authoredConfig?.layers.find(layer=>layer.id===id)?.name??id;
@@ -6075,8 +6076,8 @@ function App(){
         <div>{!deletePrompt.error&&!deletePrompt.pending&&<EditButton type="button" className="zoom-chip destructive-action" disabled={deleteBusy} onAction={()=>confirmDeletion()}>确认删除</EditButton>}{' '}
         <button type="button" className="zoom-chip" disabled={deleteBusy} onClick={()=>setDeletePrompt(undefined)}>{deletePrompt.error?'关闭':'取消'}</button></div>
       </section>}
-      {empty?<section className="empty-workspace" aria-label="空工作区">
-        <h1>空工作区</h1>
+      {empty?<section className="empty-workspace" aria-label={emptyTitle}>
+        <h1>{emptyTitle}</h1>
         <div className="empty-workspace-actions empty-workspace-create">
           <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
@@ -6089,7 +6090,7 @@ function App(){
               if(form){form.open=true;form.scrollIntoView({block:'nearest'});}
             })}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6l4 4v9H3zM9 2v4h4M6 9h4M6 12h3"/></svg>
-            添加资料 <span className="source-formats" aria-hidden="true">TXT / MD</span></button>}
+            添加资料 <span className="source-formats" aria-hidden="true"><span>粘贴文本</span> · <span>TXT / MD</span></span></button>}
           {mode==='explore'&&!projectReadOnly&&topicTools.pasteAction}
         </div>
         {extract&&workspaceCitations?.evidence&&!projectReadOnly&&(mode==='explore'||mode==='source'&&!editingSource)&&
