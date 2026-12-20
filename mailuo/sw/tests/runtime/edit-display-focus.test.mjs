@@ -4,7 +4,7 @@ import {transformWithEsbuild} from 'vite';
 
 const source=await readFile(new URL('../../apps/web-react/src/edit-display-focus.ts',import.meta.url),'utf8');
 const compiled=await transformWithEsbuild(source,'edit-display-focus.ts',{loader:'ts',format:'esm'});
-const {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
+const {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection,recordAppearances,selectedLayers}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
 const config={
   layers:[{id:'base',visible:true},{id:'people',visible:false},{id:'events',visible:false}],
   nodeDisplays:[
@@ -92,3 +92,15 @@ const indexed=new Proxy(many,{get(target,key,receiver){
 }});
 assert.deepEqual(resolveEditSelection({nodeDisplays:indexed},undefined,batch).map(d=>d.id),batch.map(n=>n.nodeDisplayId));
 assert.equal(reads,many.length);
+
+reads=0;
+assert.deepEqual([...selectedLayers({nodeDisplays:indexed},batch)],[['layer1',512],['layer3',512]]);
+assert.equal(reads,many.length);
+// Count every authored appearance, regardless of visibility, name, or view.
+{
+  const second={nodeDisplays:[{id:'a0',entityId:'a',layerId:'base'},{id:'c',entityId:'c',layerId:'base'}]};
+  assert.deepEqual([...recordAppearances([config,undefined,second])],[['a',4],['b',1],['e',2],['c',1]]);
+  const selected=['a0','a2','a1','a1','missing'].map(nodeDisplayId=>({recordId:'a',nodeDisplayId}));
+  assert.deepEqual([...selectedLayers(config,selected)],[['base',1],['people',2]]);
+  assert.equal(selectedLayers(undefined,selected).size,0);
+}

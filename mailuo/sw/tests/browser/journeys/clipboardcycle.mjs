@@ -78,7 +78,7 @@ export async function run({page,step,button,openProject,dir}){
     for(const [i,name] of people.entries()){
       await list.getByRole('button',{name:new RegExp('^'+name)}).click({modifiers:i?['Control']:[]});
     }
-    await selected.getByText('2 处显示 · 2 个共享节点',{exact:true}).waitFor();
+    await selected.getByText('2 处显示 · 2 条记录',{exact:true}).waitFor();
   }
 
   await openProject(sample);
@@ -347,7 +347,7 @@ export async function run({page,step,button,openProject,dir}){
     assert.deepEqual(await download('重做粘贴'),pasted);
   });
 
-  for(const [scope,command,confirm] of [['显示','移除选中显示','确认移除显示'],['节点','删除共享节点','确认删除节点']]){
+  for(const [scope,command,confirm] of [['显示','移除选中显示','确认移除显示'],['节点','删除选中记录','确认删除节点']]){
     let blocked=false;
     await step('预览批量'+command+'，核对影响范围',async()=>{
       await pair(reading);
@@ -359,9 +359,9 @@ export async function run({page,step,button,openProject,dir}){
         blocked=true;
       }else{
         const text=await review.innerText();
-        assert.match(text,/选择了 2 处显示、2 个不同的共享节点/);
+        assert.match(text,/选择了 2 处显示、2 条不同的记录/);
         for(const name of people)assert.ok(text.includes(name));
-        assert.match(text,scope==='显示'?/1 处无剩余分支的关系显示/:/将删除 2 个共享节点/);
+        assert.match(text,scope==='显示'?/1 处无剩余分支的关系显示/:/将删除 2 条记录/);
       }
     });
     if(blocked){

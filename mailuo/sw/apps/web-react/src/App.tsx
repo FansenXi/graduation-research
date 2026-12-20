@@ -89,7 +89,7 @@ import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from
 import {reviewAutomaticLayer} from './automatic-layer-review';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
-import {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection} from './edit-display-focus';
+import {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection,recordAppearances,selectedLayers} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasCreationSession,CanvasCreationHandoff,type HandoffHandle,type CanvasCreationHandle,type CanvasCreateDraft} from './CanvasCreationSession';
 import {LayerCopyPanel} from './LayerCopyPanel';
@@ -1404,6 +1404,8 @@ function App(){
   const [manageViews,setManageViews]=useState(false);
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const selectedViewId=queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='view'?queuedRestoreChoice.id:ws?.view.id;
+  const projectViews=readExchange(ws?.exchangeState)?.views;
+  const appearances=useMemo(()=>recordAppearances(projectViews?.map(readAuthoredDisplay)??[]),[projectViews]);
   const selectedViewIndex=availableViews.findIndex(view=>view.id===selectedViewId);
   const readerViews=useMemo(()=>previewReading&&wsSnapshot?readingViews(availableViews,wsSnapshot,selected):[],
     [!!previewReading,availableViews,wsSnapshot,selected]);
@@ -2475,6 +2477,7 @@ function App(){
       setNotice(edit.type==='source.version.upsert'?'已保存正文版本':'已保存引文');
     }finally{setSavingCitation(false);}
   }
+  const selectedAppearances=appearances.get(selected)??0;
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
   useEffect(()=>{
     if(mode!=='record'||!selectedRecord)return;
@@ -2958,7 +2961,7 @@ function App(){
       canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);clearRelationSelection();setSelectionDelete(undefined);
       setNotice(preview.mode==='display'
         ?'已从图层移除节点显示，项目保留记录和关系。可撤销。'
-        :'已从项目删除共享记录及其各处显示。可撤销。','confirmation');
+        :'已从项目删除记录及其各处显示。可撤销。','confirmation');
     }catch(error){setSelectionDelete({...preview,pending:false,error:error instanceof Error?error.message:String(error)});}
     finally{if(writing)writingWorkspace.current=false;selectionDeleteBusy.current=false;}
   }
@@ -4852,11 +4855,8 @@ function App(){
     }
     if(partial.size)return `完整 ${complete.size} · 仅部分角色 ${partial.size}`;
   },[authoringLayer,sceneGraph]);
-  const layerSelectionCounts=new Map<string,number>();
-  for(const item of canvasSelection){
-    const layer=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId)?.layerId;
-    if(layer)layerSelectionCounts.set(layer,(layerSelectionCounts.get(layer)??0)+1);
-  }
+  const layerSelectionCounts=useMemo(()=>selectedLayers(authoredConfig,canvasSelection),[authoredConfig,canvasSelection]);
+  const selectionSize=useMemo(()=>new Set(canvasSelection.map(item=>item.recordId)).size,[canvasSelection]);
   const similarDisplays=useMemo(()=>{
     if(!ws||!snapshot||!authoredConfig||canvasSelection.length!==1)return [];
     const current=authoredConfig.nodeDisplays.find(node=>node.id===canvasSelection[0]?.nodeDisplayId&&node.entityId===canvasSelection[0]?.recordId);
@@ -4867,7 +4867,15 @@ function App(){
       if(separated.some(pair=>pair.includes(current.entityId)&&pair.includes(node.entityId)))return false;
       const other=getName(snapshot.records.get(node.entityId),ws.presentation);return similarRecordNames(name,other);});
   },[ws,snapshot,authoredConfig,canvasSelection]);
-  const similarGroups=[...new Set(similarDisplays.map(node=>node.entityId))].map(id=>({id,displays:similarDisplays.filter(node=>node.entityId===id)}));
+  const similarGroups=useMemo(()=>{
+    const groups=new Map<string,typeof similarDisplays>();
+    for(const node of similarDisplays){
+      const displays=groups.get(node.entityId);
+      if(displays)displays.push(node);
+      else groups.set(node.entityId,[node]);
+    }
+    return Array.from(groups,([id,displays])=>({id,displays}));
+  },[similarDisplays]);
   const canPanelUndo=!historyOutcome&&!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!historyOutcome&&!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
@@ -5400,10 +5408,7 @@ function App(){
     if(!field||!['string','text'].includes(field.dataType)||field.validation?.choices){setNotice('当前节点的名称字段不能直接重命名，请在资料中编辑。');return;}
     const original=ownField(record.fields,fieldId);
     if(original!==undefined&&typeof original!=='string'){setNotice('当前节点的名称格式无法直接编辑，请在资料中检查。');return;}
-    let occurrences=0;
-    for(const view of readExchange(ws.exchangeState)?.views??[]){
-      for(const node of readAuthoredDisplay(view)?.nodeDisplays??[])if(node.entityId===record.id)occurrences++;
-    }
+    const occurrences=appearances.get(record.id)??0;
     setCanvasRename({session:draftSession,viewId:ws.view.id,selection,recordId:record.id,occurrences,typeId:record.typeId,field:structuredClone(field),original,initial:original??''});
   }
   async function commitCanvasRename(name:string){
@@ -6021,6 +6026,7 @@ function App(){
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
         showNodeContentAction={!detailsOpen||panelPlace==='hidden'}
         contentRecordIds={contentRecordIds}
+        recordAppearances={layerWorkspaceMode==='edit'?appearances:undefined}
         onOpenNodeContent={(id,renderId)=>{
           inspection.reset();
           selectCanvasRecord(id,renderId,false,{});
@@ -6077,9 +6083,9 @@ function App(){
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
       {selectionDelete&&<section className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览">
-        <h2>{selectionDelete.mode==='display'?'仅从图层移除':'删除共享节点'}</h2>
+        <h2>{selectionDelete.mode==='display'?'仅从图层移除':'删除选中记录'}</h2>
         <div className="graph-deletion-impact">
-          {selectionDelete.displayIds.length>1&&<p>选择了 {selectionDelete.displayIds.length} 处显示、{selectionDelete.recordIds.length} 个不同的共享节点。</p>}
+          {selectionDelete.displayIds.length>1&&<p>选择了 {selectionDelete.displayIds.length} 处显示、{selectionDelete.recordIds.length} 条不同的记录。</p>}
           {selectionDelete.pending?<p>正在准备或提交，请稍候…</p>:selectionDelete.displayPreview?<>
             <ul>{selectionDelete.displayPreview.nodes.map(node=><li key={node.id}>{referenceRecordNames.get(node.entityId)??'未命名节点'} · {layerName(node.layerId)}</li>)}</ul>
             <DisplayRemovalSummary impact={selectionDelete.displayPreview} config={authoredConfig}/>
@@ -6093,7 +6099,7 @@ function App(){
             })}</ul>}
             {!!selectionDelete.displayPreview.transitions.length&&<ul aria-label="将移除的层间对应">{selectionDelete.displayPreview.transitions.map(route=>{const label=(id:string)=>{const node=authoredConfig?.nodeDisplays.find(item=>item.id===id);return node?`${referenceRecordNames.get(node.entityId)??'未命名节点'} · ${layerName(node.layerId)}`:'找不到原显示';};return <li key={route.id}>{label(route.upperNodeDisplayId)} ↔ {label(route.lowerNodeDisplayId)}</li>;})}</ul>}
           </>:selectionDelete.sharedPreview?<>
-            <p>将删除 {selectionDelete.recordIds.length} 个共享节点及其各处显示。已有来源和未删除节点保留。</p>
+            <p>将删除 {selectionDelete.recordIds.length} 条记录及其各处显示。已有来源和未删除节点保留。</p>
             {[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions].map((item,index)=><div key={item.recordId+index}>
               <p>{referenceRecordNames.get(item.recordId)??'未命名节点'}：{item.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示；{item.relations.filter(relation=>relation.action==='delete').length} 条二元关系删除，{item.relations.filter(relation=>relation.action==='update').length} 条多角色关系更新并可能待补全。</p>
               {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
@@ -6122,7 +6128,7 @@ function App(){
             {!!deletePrompt.relationPreview.preservedSourceIds.length&&<p>保留来源：{deletePrompt.relationPreview.preservedSourceIds.map(id=>referenceSourceNames.get(id)??'未命名来源').join('、')}</p>}
             {!!deletePrompt.relationPreview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.relationPreview.missingSourceIds.join('、')}</p>}
           </>:deletePrompt.preview?<>
-            <p>删除共享节点及其相关显示。已有来源保留，删除后可以撤销。</p>
+            <p>将删除这条记录及其 {deletePrompt.preview.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示。已有来源保留，删除后可以撤销。</p>
             <p>将删除 {deletePrompt.preview.relations.filter(item=>item.action==='delete').length} 条二元关系</p>
             <ul>{deletePrompt.preview.relations.filter(item=>item.action==='delete').map(item=><li key={item.relationId}>
               {deletePrompt.relationDetails?.[item.relationId]?.label??'未命名关系'}：{item.remainingParticipants.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')||'无其他参与者'}
@@ -6316,7 +6322,7 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading writer={writer} onWrite={readerWrite} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading appearances={layerWorkspaceMode==='edit'?selectedAppearances:undefined} writer={writer} onWrite={readerWrite} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
@@ -6349,7 +6355,7 @@ function App(){
           {showTopicActions&&topicTools.tools}
           {projectReadOnly||layerWorkspaceMode==='preview'||activeRoute?null:
           canvasSelection.length>1?<>
-          <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
+          <strong>已选择 {selectionSize} 个节点</strong><span>{canvasSelection.length} 处显示 · {selectionSize} 条记录</span>
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={!!fusionSelection} onClick={()=>void (async()=>{
             const items=structuredClone(canvasSelectionRef.current),session=draftSession,viewId=ws?.view.id;
             await liveQueue.current;
@@ -6359,7 +6365,7 @@ function App(){
           })()}>比较并融合</button>}
           {displayActions}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除选中记录</button>}
       {canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen&&<details className="dock-subsection batch-position-editor" open={batchPositionOpen} onToggle={event=>setBatchPositionOpen(event.currentTarget.open)} aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         <summary>移动选中节点</summary><p>每次输入以当前的位置为起点。</p>
         {(['x','y'] as const).map(axis=>{const state=ws&&batchPositionDrafts.current.state(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,axis)),invalid=state==='failed'||state==='unknown';return <label className="field" key={axis}>{axis==='x'?'水平位移':'垂直位移'}<input type="text" inputMode="decimal" placeholder="0" value={axis==='x'?batchOffsetX:batchOffsetY} aria-invalid={invalid||undefined}
@@ -6394,7 +6400,7 @@ function App(){
           {displayActions}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
-          {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}
+          {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip similar-record" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details className="similar-record" key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip similar-record" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}
           {authoredConfig?(selectedNodeDisplay?<button type="button" className="zoom-chip" onClick={()=>{
             setPositionDisplayId(selectedNodeDisplay.nodeDisplayId);changeMode('position');
           }}>移动此节点显示</button>:<small>点选画布中要移动的节点显示。</small>):
@@ -6402,7 +6408,7 @@ function App(){
             context&&<button type="button" className="zoom-chip" onClick={()=>changeMode('context')}>专题布局</button>}
           <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
             type:'record.delete',id:selectedRecord.id,expectedRevision:selectedRecord.revision??0,
-          },selectedName||selectedRecord.id)}>删除共享记录</button>
+          },selectedName||selectedRecord.id)}>{selectedAppearances>1?'删除共享记录':'删除记录'}</button>
           </>}
         </section>}
       </>}
@@ -6624,7 +6630,7 @@ function App(){
       </div>}
       {mode==='record'&&<div className="form">
         {recordDraftTarget&&selectedNodeDisplay&&snapshot?.records.size===1&&!projectReadOnly&&topicTools.addActions(leaveRecordForTopic)}
-        {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}。名称和资料各层共享。</p>:
+        {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}{(appearances.get(recordDraftTarget.record.id)??0)>1&&' · 同步更新 '+appearances.get(recordDraftTarget.record.id)+' 处显示'}</p>:
           recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
         {editedRecord&&snapshot&&citationActions&&workspaceCitations?.evidence&&<RecordSources key={JSON.stringify([draftSession,editedRecord.id])}
           editing writer={writer} record={editedRecord} type={chosenType} snapshot={snapshot} citations={workspaceCitations.evidence}

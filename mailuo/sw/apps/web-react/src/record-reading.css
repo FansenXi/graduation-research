@@ -134,3 +134,17 @@
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+
+.record-selection-actions .similar-record {
+  display:block;
+  min-width:0;
+  max-width:100%;
+  width:100%;
+  text-align:left;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.5;
+  height:auto;
+}
+.record-selection-actions .similar-record summary { cursor:pointer; }
+.record-sharing { display:inline-flex; flex:none; align-items:center; gap:3px; color:#9fd6ea; }

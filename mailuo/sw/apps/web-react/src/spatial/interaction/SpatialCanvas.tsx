@@ -1908,6 +1908,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       labels={adapter.labels}
       showNodeContentAction={props.showNodeContentAction}
       contentRecordIds={props.contentRecordIds}
+      recordAppearances={props.recordAppearances}
       onOpenNodeContent={props.onOpenNodeContent}
       camera={rig}
       runtime={runtime}

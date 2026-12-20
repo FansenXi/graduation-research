@@ -48,6 +48,7 @@ export interface LabelLayerProps {
   pairs?:RelationPairs;
   showNodeContentAction?:boolean;
   contentRecordIds?:ReadonlySet<string>;
+  recordAppearances?:ReadonlyMap<string,number>;
   onOpenNodeContent?:(recordId:string,renderId:string)=>void;
   projection:SpatialProjection|null;
   adapter:SpatialAdapterResult|null;
@@ -73,6 +74,7 @@ interface LabelElement {
   el:HTMLDivElement;
   leader:HTMLDivElement;
   badge?:HTMLButtonElement;
+  leadingWidth:number;
   text:HTMLSpanElement;
   sub:HTMLSpanElement;
   record:LabelRecord;
@@ -164,7 +166,7 @@ export function LabelLayer(props:LabelLayerProps){
   const elementsRef=useRef(new Map<string,LabelElement>());
   const budgetRef=useRef(new Map<string,{rect:NonNullable<ReturnType<typeof reserveEditingTopicTitle>>;anchorX:number;anchorY:number;label:string;entityId?:string;layerId:string}>());
   const actionRef=useRef<HTMLButtonElement>(null);
-  useLayoutEffect(()=>{props.runtime.requestFrame();},[props.runtime,props.showNodeContentAction,props.contentRecordIds]);
+  useLayoutEffect(()=>{props.runtime.requestFrame();},[props.runtime,props.showNodeContentAction,props.contentRecordIds,props.recordAppearances]);
 
   // The first WebGL frame for this projection may also be its last. Install
   // the matching node and label inputs before it can consume the overlay.
@@ -186,12 +188,16 @@ export function LabelLayer(props:LabelLayerProps){
         const original=labels.get(node.renderId);
         if(!original)continue;
         const hasContent=!!node.entityId&&!!props.contentRecordIds?.has(node.entityId);
+        const shared=!!node.entityId&&(props.recordAppearances?.get(node.entityId)??0)>1;
+        const leadingWidth=(hasContent?18:0)+(shared?16:0);
         const record=original;
         renderIds.add(node.renderId);
         const existing=elements.get(node.renderId);
         if(existing){
           const old=existing.record;
           existing.el.dataset.content=String(hasContent);
+          existing.el.toggleAttribute('data-shared',shared);
+          existing.leadingWidth=leadingWidth;
           if(hasContent&&!existing.badge)existing.badge=makeBadge(node.renderId);
           if(!hasContent&&existing.badge){existing.badge.remove();existing.badge=undefined;}
           existing.node=node;
@@ -214,6 +220,7 @@ export function LabelLayer(props:LabelLayerProps){
         Object.assign(leader.style,{position:'absolute',height:'1px',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
         el.className='spatial-label';
         el.dataset.content=String(hasContent);
+        el.toggleAttribute('data-shared',shared);
         el.style.fontFamily=visualTokens.typography.family;
         el.dataset.renderId=node.renderId;
         el.dataset.kind=record.kind;
@@ -236,7 +243,7 @@ export function LabelLayer(props:LabelLayerProps){
         el.appendChild(sub);
         el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
         container.appendChild(leader);container.appendChild(el);
-        elements.set(node.renderId,{el,leader,badge,text,sub,record,node,widths:new Map()});
+        elements.set(node.renderId,{el,leader,badge,leadingWidth,text,sub,record,node,widths:new Map()});
       }
     }
     for(const [renderId,element] of elements){
@@ -247,7 +254,7 @@ export function LabelLayer(props:LabelLayerProps){
       elements.delete(renderId);
     }
     props.runtime.requestFrame();
-  },[props.projection,props.labels,props.contentRecordIds]);
+  },[props.projection,props.labels,props.contentRecordIds,props.recordAppearances]);
 
   // Run after the GL camera and routes. Reading mode throttles title placement;
   // editing sees each requested frame, including the final one after a drag.
@@ -481,9 +488,8 @@ export function LabelLayer(props:LabelLayerProps){
         const root=!!node.topic&&!node.topic.parentRenderId;
         const editingTopic=authored&&!current.readingContext&&!stacked&&!!node.topic&&node.layerId===currentLayerId;
         const fontSize=root?17:editingTopic?13:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
-        const note=element.badge?18:0;
         const strip=current.pairs?.nodes.get(key);
-        const reserved=note+(strip?.width??0);
+        const reserved=element.leadingWidth+(strip?.width??0);
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,(isSelected&&!editingTopic)||root?600:400)+reserved;
         const parent=authored&&!current.readingContext&&!isFocusContext&&!isRelationEndpoint&&
           node.layerId===currentLayerId&&node.topic?.parentRenderId&&!node.topic.childCount
@@ -597,7 +603,7 @@ export function LabelLayer(props:LabelLayerProps){
         for(const candidate of candidates){
           const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
           if(baseMarkers.collides(anchor)||!candidate.topicSizes?.length)continue;
-          const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0),ink=candidate.fullWidth-extra;
+          const extra=2*TITLE_PADDING_X+candidate.element.leadingWidth,ink=candidate.fullWidth-extra;
           const sizes=candidate.topicSizes.filter(size=>size.rows<=3&&(size.rows!==3||ink>=3*1.75*candidate.fontSize));
           if(!sizes.length)continue;
           const previous=candidate.previousTopic,active=candidate.selected||candidate.hovered,budget=budgetRef.current.get(candidate.key);
@@ -654,7 +660,7 @@ export function LabelLayer(props:LabelLayerProps){
         const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
         const belowSizes=()=>{
           if(!strip||!sizes||candidate.detail)return [];
-          const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
+          const extra=2*TITLE_PADDING_X+candidate.element.leadingWidth;
           return topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,readingWidth,0)
             .filter(size=>!size.truncated)
             .map(size=>({...size,width:Math.max(size.width,strip!.width+2*TITLE_PADDING_X),
@@ -695,7 +701,7 @@ export function LabelLayer(props:LabelLayerProps){
         // Keep the title even when the complete block will not fit. The
         // edge pass can still put numbers alongside the title or its marker.
         if(!blocked&&sizes&&!topicPlacement&&strip){
-          const extra=2*TITLE_PADDING_X+(candidate.element.badge?18:0);
+          const extra=2*TITLE_PADDING_X+candidate.element.leadingWidth;
           const plain=topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,
             readingWidth,candidate.detail?14:0);
           if(plain.length)topicPlacement=placeEditingTopicTitle({...near,searchRows:true},space,plain[0],plain);
@@ -732,7 +738,7 @@ export function LabelLayer(props:LabelLayerProps){
         const transform=`translate3d(${rect.x}px, ${rect.y}px, 0)`;
         if(el.style.transform!==transform)el.style.transform=transform;
         const badge=candidate.element.badge;
-        const leftPadding=(TITLE_PADDING_X+(badge?18:0))+'px';
+        const leftPadding=(TITLE_PADDING_X+candidate.element.leadingWidth)+'px';
         if(el.style.paddingLeft!==leftPadding)el.style.paddingLeft=leftPadding;
         const rightPadding=(TITLE_PADDING_X+(strip?.placement==='below'?0:strip?.width??0))+'px';
         if(el.style.paddingRight!==rightPadding)el.style.paddingRight=rightPadding;

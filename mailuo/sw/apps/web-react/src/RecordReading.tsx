@@ -69,9 +69,9 @@ function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describe
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,structure,location,history,back,onEdit,onWrite,expanded,onExpand}:{
+export function RecordReading({hidden,appearances,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,structure,location,history,back,onEdit,onWrite,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;writer?:Writer;
-  hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
+  hidden?:boolean;appearances?:number;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
   expanded?:boolean;onExpand?:(open:boolean)=>void;
@@ -100,6 +100,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
   const summaryHeading=useId();
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
+  const sharing=appearances&&appearances>1?'共享记录 · '+appearances+' 处':undefined;
   const dateBadge=date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>;
   const reviewBadge=review?.label&&<strong>{review.label}</strong>;
   const writeAction=onWrite&&<button type="button" className="record-edit record-write" disabled={onWrite.disabled} onClick={onWrite.open}>
@@ -110,11 +111,12 @@ export function RecordReading({hidden,record,type,snapshot,citations,citationAct
       <div className="record-heading">
         <Excerpt as="h2" lines={2} label="名称" value={title} compactToggle={!!structure}/>
         {writer&&<PinRecord {...{writer,record,title}}/>}
-        {onEdit&&<button type="button" className="record-edit" aria-description="各层共享" title="各层共享" onClick={onEdit}>编辑记录</button>}
+        {onEdit&&<button type="button" className="record-edit" aria-description={sharing} title={sharing} onClick={onEdit}>编辑记录</button>}
       </div>
       <div className="record-meta">
         {!structure&&dateBadge}
         {location?<div className="record-location" title={category} aria-description={category}>{location}</div>:<span>{category}</span>}
+        {sharing&&<span className="record-sharing">{sharing}</span>}
         {!tools&&writeAction}
         {!structure&&reviewBadge}
       </div>

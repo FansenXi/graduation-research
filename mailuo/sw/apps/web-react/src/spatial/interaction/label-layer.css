@@ -157,3 +157,19 @@
   color:#19160e;
   outline:1px solid #ffe5b1;
 }
+
+.record-sharing::before,
+.spatial-labels .spatial-label[data-shared]::before {
+  display:block;
+  content:"";
+  width:14px;
+  height:14px;
+  background:#9fd6ea;
+  mask:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'/%3E%3C/svg%3E");
+}
+.spatial-labels .spatial-label[data-shared]::before {
+  position:absolute;
+  left:3px;
+  top:calc(50% - 7px);
+}
+.spatial-labels .spatial-label[data-shared][data-content="true"]::before { left:21px; }

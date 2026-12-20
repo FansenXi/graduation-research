@@ -200,25 +200,30 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     records:input.records,relations:input.relations,tiers:parsed.tiers,
   });
   const labels=new Map<string,LabelRecord>();
-  const occurrences=new Map<ID,number>();
-  if(input.authoredProjection)for(const node of projection.nodes)if(node.entityId)
-    occurrences.set(node.entityId,(occurrences.get(node.entityId)??0)+1);
+  // Layer suffixes disambiguate locations. Repeating the same layer name
+  // beside every copy on a single canvas gives no location information.
+  const firstLayer=new Map<ID,ID>(),multipleLayers=new Set<ID>();
+  if(input.authoredProjection)for(const node of projection.nodes)if(node.entityId){
+    const first=firstLayer.get(node.entityId);
+    if(first===undefined)firstLayer.set(node.entityId,node.layerId);
+    else if(first!==node.layerId)multipleLayers.add(node.entityId);
+  }
   for(const node of projection.nodes){
     if(node.kind==='record'&&node.entityId){
       const record=input.records.get(node.entityId);
       const layerName=input.authoredProjection?.layers.find(layer=>layer.id===node.layerId)?.label;
-      const shared=(occurrences.get(node.entityId)??0)>1;
+      const onSeveralLayers=multipleLayers.has(node.entityId);
       const recordLabel=resolveRecordLabel(record,presentation);
       const title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
       const name=recordLabel&&recordLabel!==node.entityId?recordLabel:title||'未命名记录';
-      const subParts=[shared?undefined:layerName,formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)].filter(Boolean);
+      const subParts=[onSeveralLayers?undefined:layerName,formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)].filter(Boolean);
       const rawDate=record?.fields[presentation.fieldRoles.date];
       const dateLabel=typeof rawDate==='string'?rawDate.trim():
         typeof rawDate==='number'&&Number.isFinite(rawDate)?String(rawDate):'';
       labels.set(node.renderId,{
         renderId:node.renderId,
         entityId:node.entityId,
-        label:shared&&layerName?`${name} · ${layerName}`:name,
+        label:onSeveralLayers&&layerName?`${name} · ${layerName}`:name,
         subLabel:subParts.join(' · '),
         ...(dateLabel&&{dateLabel}),
         priority:node.priority,

@@ -24,6 +24,13 @@ export async function run(ctx){
     await button('适配视图').click();await settle(page);
     await page.mouse.click(...await center(name));await heading(name).waitFor();
   }
+  const review=page.getByRole('region',{name:'删除确认'});
+  const sharing=page.getByText('共享记录 · 2 处',{exact:true});
+  async function reviewScope(action,appearances){
+    await button(action).click();await button('确认删除',review).waitFor();
+    assert.ok((await review.innerText()).includes('这条记录及其 '+appearances+' 处显示'));
+    await button('取消',review).click();await review.waitFor({state:'hidden'});
+  }
   const root='出刊',parent='校样',leaf='查对引文',peer='送印';
   let original,duplicate;
   await step('新建项目，空白画布不允许复制或批量移除',async()=>{
@@ -61,6 +68,15 @@ export async function run(ctx){
     assert.equal(added.length,2);
     assert.ok(added.every(n=>!original.records.some(r=>r.id===n.entityId)));
     assert.ok(added.some(n=>added.some(m=>n.mailuoParentDisplayId===m.id)));
+  });
+  await step('同名副本各自独立，删除预览只影响一处，窄栏中的相似对象名称完整显示',async()=>{
+    await pick(parent);await button('删除记录').waitFor();
+    assert.equal(await page.locator('.spatial-label[data-shared]').count(),0);
+    assert.equal(await sharing.count(),0);
+    const similar=page.getByRole('button',{name:/^可能相似：校样/});
+    await similar.waitFor();
+    assert.ok(await similar.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
+    await reviewScope('删除记录',1);
   });
   await step('菜单撤销和重做只影响刚才一次粘贴',async()=>{
     for(const [name,expected] of [['撤销',original],['重做',duplicate],['撤销',original]]){
@@ -110,5 +126,18 @@ export async function run(ctx){
     const displays=config(shared).nodeDisplays.filter(n=>n.entityId===id);
     assert.equal(displays.length,2);assert.notEqual(displays[0].id,displays[1].id);
     assert.notEqual(displays[0].mailuoParentDisplayId,displays[1].mailuoParentDisplayId);
+  });
+  await step('复用同一记录的两处都有链接标记，右栏明确显示共享范围',async()=>{
+    await pick(leaf);await sharing.waitFor();
+    const links=page.locator('.spatial-label[data-shared]:visible');
+    assert.deepEqual(await links.locator('.spatial-label-text').allTextContents(),[leaf,leaf]);
+  });
+  await step('确认删除共享记录会影响两处，取消后撤销粘贴',async()=>{
+    await reviewScope('删除共享记录',2);
+    await command('撤销');await count(4);await pick(leaf);
+    await button('删除记录').waitFor();
+    assert.equal(await page.locator('.spatial-label[data-shared]').count(),0);assert.equal(await sharing.count(),0);
+    const undone=await save('撤销引用');
+    assert.equal(config(undone).nodeDisplays.length,4);assert.deepEqual(undone.records,original.records);
   });
 }

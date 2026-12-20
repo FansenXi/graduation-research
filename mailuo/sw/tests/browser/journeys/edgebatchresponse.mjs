@@ -98,7 +98,7 @@ export async function run(ctx){
     const markers=people.map(name=>scene.nodes.find(n=>n.name===name));assert.ok(markers.every(n=>n?.inside));
     const canvas=page.locator('.spatial-canvas-host canvas:visible').first();
     for(const [i,node] of markers.entries()){
-      const result=i?{kind:'text',selector:'[aria-label="选中节点操作"]',text:'2 处显示 · 2 个共享节点'}:
+      const result=i?{kind:'text',selector:'[aria-label="选中节点操作"]',text:'2 处显示 · 2 条记录'}:
         {kind:'text',selector:'[aria-label="选中节点操作"] h2',text:people[0]};
       await measure(canvas,{name:i?'画布多选第二处':'画布选中第一处',event:'click',complete:result},async()=>{
         if(i)await page.keyboard.down('Control');await page.mouse.click(node.x,node.y);if(i)await page.keyboard.up('Control');
@@ -112,7 +112,7 @@ export async function run(ctx){
     await measure(canvas,{name:'快捷键剪切标记',event:'keydown',key:'x',pendingButton:'剪切选中显示',pendingWithin:'[aria-label="选中节点操作"]',
       complete:cutResult},()=>page.keyboard.press('Control+x'));
     await button('取消剪切').click();await button('粘贴已剪切节点').waitFor({state:'hidden'});
-    await selected.getByText('2 处显示 · 2 个共享节点',{exact:true}).waitFor();
+    await selected.getByText('2 处显示 · 2 条记录',{exact:true}).waitFor();
   });
   await step('点击剪切选中显示，打开目标设置',async()=>{
     const cut=button('剪切选中显示',selected);

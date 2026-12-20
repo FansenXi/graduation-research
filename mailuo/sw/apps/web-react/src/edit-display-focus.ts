@@ -1,6 +1,28 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 
+// Only appearances sharing a record ID share edits. Count authored displays
+// in all views, including folded branches and currently hidden layers.
+export function recordAppearances(views:readonly (Pick<AuthoredDisplayConfig,'nodeDisplays'>|undefined)[]):ReadonlyMap<string,number>{
+  const counts=new Map<string,number>();
+  for(const view of views)for(const node of view?.nodeDisplays??[]){
+    counts.set(node.entityId,(counts.get(node.entityId)??0)+1);
+  }
+  return counts;
+}
+
+export function selectedLayers(config:Pick<AuthoredDisplayConfig,'nodeDisplays'>|undefined,selection:readonly CanvasSelectionItem[]){
+  const counts=new Map<string,number>();
+  if(!config||!selection.length)return counts;
+  const ids=new Set(selection.map(item=>item.nodeDisplayId));
+  for(const node of config.nodeDisplays){
+    if(!ids.delete(node.id))continue;
+    counts.set(node.layerId,(counts.get(node.layerId)??0)+1);
+    if(!ids.size)break;
+  }
+  return counts;
+}
+
 /** Use the actual layer projection, including off-screen nodes. Hidden layers,
  * collapsed topics and synthetic connectors do not become part of a bulk edit. */
 export function projectedLayerSelection(nodes:Readonly<AuthoredGraphProjection['nodes']>|undefined,layerId?:string){
