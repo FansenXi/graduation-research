@@ -24,8 +24,12 @@ export async function run({page,step,button,openProject}){
     const results=page.getByRole('region',{name:'搜索结果'});
     const first=results.getByRole('button').first();
     await first.waitFor();
-    const text=await first.innerText();
-    assert.ok(text.startsWith(label)&&text.includes(source),'完整题名应排在正文提及之前，首项为 '+text);
+    const record=results.getByRole('group',{name:label,exact:true});
+    assert.ok((await record.innerText()).startsWith(label));
+    assert.equal(await record.getByRole('button').count(),2);
+    assert.equal(await first.getAttribute('aria-label'),await record.getByRole('button').first().getAttribute('aria-label'),
+      '完整题名应排在正文提及之前');
+    assert.ok((await first.innerText()).startsWith(source));
     await first.click();
     await layer(source).waitFor();
     await heading.waitFor();
