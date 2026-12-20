@@ -404,7 +404,10 @@ export class CameraRig implements CameraRigLike {
         if(pointDepth<=this.camera.near||pointDepth>=this.camera.far)continue;
         const unit=this.worldPerPixelFor(pointDepth,this.viewport.height);
         const px=d.dot(basis.right),py=d.dot(basis.up);
-        if(Math.abs(px)>roomX*unit||Math.abs(py)>roomY*unit)continue;
+        // Test the actual aperture before reserving marker clearance.
+        // A point in the rim is visible, yet its title may already be
+        // clipped. Excluding it here prevents a small orthogonal correction.
+        if(Math.abs(px)>width/2*unit||Math.abs(py)>height/2*unit)continue;
         minX=Math.max(minX,px-roomX*unit);maxX=Math.min(maxX,px+roomX*unit);
         minY=Math.max(minY,py-roomY*unit);maxY=Math.min(maxY,py+roomY*unit);
         if(minX>maxX&&minY>maxY)break;

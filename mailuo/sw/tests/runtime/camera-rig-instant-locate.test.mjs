@@ -233,3 +233,19 @@ test('an impossible set of peers cannot displace the edited topic or change its 
   assert.ok(rig.projectToScreen(parent).x>4);
   assert.ok(Math.abs(rig.projectToScreen(added).x-465)<.01);
 });
+
+test('a branch reveal preserves peers in the outer rim on the other axis without zooming out',()=>{
+  for(const sign of [-1,1]){
+    const rig=makeRig();
+    rig.restore({...rig.snapshot(),target:[0,0,0],yaw:0,pitch:0,distance:20,fitDistance:20},0);
+    const unit=rig.worldPerPixel(20);
+    const added=[280*unit,0,0],peer=[0,sign*398*unit,0],parent=[0,0,0],outside=[0,-sign*410*unit,0];
+    rig.revealOutside(added,[],{x:70,y:30},[parent],{markers:[parent,added,peer,outside],subjectInset:16,peerInset:9});
+    rig.update(1/60);
+    const current=rig.snapshot(),{y}=rig.projectToScreen(peer);
+    assert.equal(current.distance,20);
+    assert.ok(Math.abs(400-Math.abs(400-y)-9)<.01,'pan just the missing seven pixels');
+    assert.ok(Math.abs(rig.projectToScreen(outside).y-400)>400,'do not fit offscreen branches');
+    assert.ok(Math.abs(rig.projectToScreen(added).x-480)<.01);
+  }
+});
