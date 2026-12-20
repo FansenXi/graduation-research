@@ -20,7 +20,8 @@ export async function run({page,step,button,openProject}){
     const count=shown.reduce((a,b)=>a+b,0);
     await page.getByRole('main').getByText(count+' 个可见节点',{exact:true}).waitFor({timeout:25000});
     for(const [index,name] of names.entries()){
-      const layer=button('展开「'+name+'」的内容',layers);
+      await button('展开「'+name+'」的内容',layers).waitFor();
+      const layer=button('查看「'+name+'」图层',layers);
       const expected=shown[index]===totals[index]?String(totals[index]):shown[index]+'/'+totals[index];
       await layer.getByText(expected,{exact:true}).waitFor();
       await layer.locator('svg').waitFor();

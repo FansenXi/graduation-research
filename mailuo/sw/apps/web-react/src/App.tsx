@@ -4707,16 +4707,31 @@ function App(){
   }
   function readInView(id:string,displayId?:string){
     const destination=readerViews.find(view=>view.id===id);
-    const spatial=spatialControls.current;
-    if(!previewReading||!destination||!ws||!viewScopeId||!spatial||!spatialReady||spatialProjectionPending||
-       !canTravelLayer('reading-selection')||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    if(!ws||!destination)return;
     const next=selectWorkspaceView(ws,id);
     if(next===ws)return;
     const location=displayId?destination.locations.find(item=>item.node.id===displayId):destination.locations[0];
     if(displayId&&!location)return;
     const node=location?.node;
-    const scope=workspaceViewScope(workspaceCacheKey,projectSessionId,next);
-    const layerId=node?.layerId??destination.firstLayerId;
+    openReadingLocation(next,node?.layerId??destination.firstLayerId,node,
+      node?(displayId?'layer':'focus'):destination.stack?'pyramid':'space');
+  }
+  function readLayer(layerId:string){
+    if(!ws||!authoredConfig||!previewReading)return;
+    if(previewReading.scope==='layer'&&previewReadingPlan?.layerId===layerId)return;
+    const members=authoredConfig.nodeDisplays.filter(node=>node.layerId===layerId);
+    if(!members.length)return;
+    // Carry the reader's subject only when there is a single, unambiguous
+    // occurrence. Opening a chapter is not permission to choose its first record.
+    const matches=members.filter(node=>node.entityId===readingSelectedDisplay?.entityId);
+    const node=readingSelectedDisplay?.layerId===layerId?readingSelectedDisplay:matches.length===1?matches[0]:undefined;
+    openReadingLocation(ws,layerId,node,'layer');
+  }
+  function openReadingLocation(next:Workspace,layerId:string,node:AuthoredViewNodeDisplay|undefined,reading:ReadingScope){
+    const spatial=spatialControls.current;
+    if(!previewReading||!ws||!viewScopeId||!spatial||!spatialReady||spatialProjectionPending||
+       !canTravelLayer('reading-selection')||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    const id=next.view.id,scope=workspaceViewScope(workspaceCacheKey,projectSessionId,next);
     const renderId=node&&nodeDisplayRenderId(id,node.id);
     const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
     const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera});
@@ -4731,9 +4746,10 @@ function App(){
     setEditingReveal(undefined);setRouteReveal(undefined);setFocusContextRenderIds(undefined);
     setSearch('');setDockTab('layers');setSearchPicked([]);setExpandedSummary(undefined);
     clearRelationSelection();setDeletePrompt(undefined);
-    setPreviewReading({...previewReading,viewScope:scope,layerId,
-      scope:node?(displayId?'layer':'focus'):destination.stack?'pyramid':'space'});
-    setWorkspace(next);
+    setPick(undefined);
+    inspection.reset();
+    setPreviewReading({...previewReading,viewScope:scope,layerId,scope:reading});
+    if(next!==ws)setWorkspace(next);
   }
   function changeWorkspaceView(id:string,discardDraft=false,afterLive=false){
     const restoring=restoringContext.current;
@@ -5962,7 +5978,7 @@ function App(){
           disabled={previewReading?!canTravelLayer('reading-selection')||spatialProjectionPending||!spatialReady:
             projectReadOnly||projectPreparing||!!canvasCreateDraft||(mode!=='explore'&&mode!=='record'&&mode!=='position')||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
           draftPending={editorDraftDirty||positionHistoryDraft}
-          onSelect={selectAuthoringLayer} onToggleVisibility={setLayerVisibility}
+          onSelect={selectAuthoringLayer} onReadLayer={readLayer} onToggleVisibility={setLayerVisibility}
           revealedLayerId={revealedEditingLayer??null}
           focusedDisplayIdsByLayer={scopedDisplays}
           temporaryLayers={temporaryLayers} preview={layerWorkspaceMode==='preview'} onExitTemporary={canExitTemporary?exitTemporaryLayer:undefined}

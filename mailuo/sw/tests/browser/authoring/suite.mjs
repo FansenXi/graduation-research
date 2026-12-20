@@ -42,7 +42,7 @@ for(const width of [1440,1024]){
   add('newton','pairednotes'+width,'pairednotes',{width});
 }
 add('newton','readfocusreturn','readfocusreturn',{width:1024});
-for(const width of [1024,1440])for(const name of ['searchtitles','fulltext'])add('newton',name+width,name,{width});
+for(const width of [1024,1440])for(const name of ['searchtitles','fulltext','readlayers'])add('newton',name+width,name,{width});
 for(const width of [1440,1024]){
   for(const name of ['shelftargets','shelfspace','menulayout','editmenu','pasterename','panelresume','solowriting','repeatquotes','copy'])add('basics',name+width,name,{width});
 }

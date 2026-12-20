@@ -20,6 +20,7 @@ export type AuthoringLayerListProps={
   temporaryLayers?:ReadonlySet<string>;
   focusedDisplayIdsByLayer?:ReadonlyMap<string,ReadonlySet<string>>;
   preview?:boolean;
+  onReadLayer?:(id:string)=>void;
   onExitTemporary?:(id:string)=>void;
   /** index is the requested zero-based final position in layers. */
   onReorderLayer:(id:string,index:number)=>void;
@@ -37,7 +38,7 @@ export type AuthoringLayerListProps={
 
 /** A controlled layer list. Remount it when switching to another view. */
 export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,
-  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,blockedBy,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  temporaryLayers,focusedDisplayIdsByLayer,preview,onReadLayer,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,blockedBy,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const [openMenu,setOpenMenu]=useState<string>();
@@ -95,21 +96,26 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
           </span>;
           return <li key={layer.id} className={`authoring-layer-list__item${isCurrent?' is-current':''}`}>
             <div className={preview?'authoring-layer-list__preview-row':'authoring-layer-list__row'}>
-              <button type="button" className={preview?'authoring-layer-list__preview':'authoring-layer-list__disclosure'}
-                aria-current={preview&&isCurrent?true:undefined} aria-description={preview&&contents?visibility:undefined}
+              <button type="button" className="authoring-layer-list__disclosure"
                 aria-label={contents?`${open?'收起':'展开'}「${name}」的内容`:`「${name}」没有可展开内容`}
                 aria-expanded={contents?open:undefined} disabled={!contents}
                 onClick={()=>setExpandedContents(previous=>{
                   const next=new Set(previous);if(next.has(layer.id))next.delete(layer.id);else next.add(layer.id);return next;
                 })}>
                 {contents?(open?'▾':'▸'):'·'}
-                {preview&&<>
-                  {nameRow}
-                  <span className="authoring-layer-list__shown" data-visible={!!shown} title={contents?visibility:undefined}>
-                    {eye}{contents&&(visible===nodes?nodes:`${visible}/${nodes}`)}
-                  </span>
-                </>}
               </button>
+              {preview&&<button type="button" className="authoring-layer-list__preview"
+                aria-label={`查看「${name}」图层`} aria-current={isCurrent?true:undefined}
+                aria-description={contents?visibility:undefined} disabled={disabled||!onReadLayer||!nodes}
+                onClick={()=>onReadLayer?.(layer.id)}>
+                {nameRow}
+                <span className="authoring-layer-list__shown" data-visible={!!shown} title={contents?visibility:undefined}>
+                  {contents&&(visible===nodes?nodes:`${visible}/${nodes}`)}
+                  <svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <path d="M2 8h11m-5-5 5 5-5 5"/>
+                  </svg>
+                </span>
+              </button>}
               {!preview&&<>
                 <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
                   aria-pressed={isCurrent} disabled={disabled} title={name} aria-description={contents?counts:undefined}
