@@ -11,6 +11,10 @@ type ReadingView={
   id:string;label:string;firstLayerId:string;stack:boolean;locations:ReadingLocation[];
 };
 
+export function readingViewLabel(view:ViewDefinition,index:number){
+  return (typeof view.label==='string'&&view.label.trim())||'视图 '+(index+1);
+}
+
 // Number occurrences in authored order, before ranking destinations. The same
 // location must have the same name in a shortcut and in the return menu.
 export function recordLayerLabels(config:AuthoredDisplayConfig,recordId?:string){
@@ -49,7 +53,7 @@ export function readingViews(views:readonly ViewDefinition[],graph:Pick<GraphSna
     const populated=new Set([...nodes.values()].map(n=>n.layerId));
     const first=config.layers.find(layer=>populated.has(layer.id))??config.layers[0];
     if(!first)return [];
-    const label=(typeof view.label==='string'&&view.label.trim())||`视图 ${i+1}`;
+    const label=readingViewLabel(view,i);
     const locations:ReadingLocation[]=[];
     if(recordId){
       const matches=[...nodes.values()].filter(node=>node.entityId===recordId);

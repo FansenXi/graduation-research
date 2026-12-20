@@ -102,7 +102,8 @@ import {readRecordSeparation} from '../../../packages/workspace-commands/src/rec
 import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel} from './AuthoredNodeStylePanel';
-import {indexSearchDisplays} from './search-displays';
+import {indexSearchDisplays,otherReadingTargets,allSearchTitles,groupSearchResults,type ReadingSearchTarget} from './search-displays';
+import {SearchRecordGroup,OtherReadingResult} from './SearchRecordGroup';
 import {authoredNodeHeading,authoredNodeLabel,buildAuthoredCanvasNodeStyles,resolveAuthoredNodePaint} from './authored-node-styles';
 import {searchRecords} from './search-fields';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
@@ -1975,6 +1976,12 @@ function App(){
   const searchIndex=useMemo(()=>searching&&authoredConfig&&ws?indexSearchDisplays(authoredConfig,ws.view.id,
     !!previewReading,authoredNodeStyles?.value?.styles,id=>getName(snapshot?.records.get(id),ws.presentation)):undefined,
     [searching,authoredConfig,ws?.view.id,!!previewReading,authoredNodeStyles,snapshot,ws?.presentation]);
+  const otherTargets=useMemo(()=>searching&&previewReading&&ws&&snapshot&&canvasSchema
+    ?otherReadingTargets(availableViews,ws.view.id,snapshot,canvasSchema,{
+      recordName:id=>getName(snapshot.records.get(id),ws.presentation)||'找不到原记录',
+      sourceName:id=>referenceText(snapshot.sources.get(id)?.title)||'找不到原来源',
+    }):undefined,[searching,!!previewReading,availableViews,ws?.view.id,ws?.presentation,snapshot,canvasSchema]);
+  const searchTitles=useMemo(()=>allSearchTitles(searchIndex,otherTargets),[searchIndex,otherTargets]);
   const searchSceneIds=useMemo(()=>searchIndex&&authoredCanvas.scene&&new Set(authoredCanvas.scene.graph.nodes.map(node=>node.renderId)),
     [!!searchIndex,authoredCanvas.scene?.graph]);
   const foldedDisplays=useMemo(()=>searchIndex&&authoredConfig&&revealedTopics
@@ -2034,8 +2041,9 @@ function App(){
       if(displays.length>1){
         const hits=searchDisplayHits.get(record.id);
         const ownName=referenceRecordNames.get(record.id)?.toLocaleLowerCase();
-        const destination=hits?.size===1&&!ownName?.includes(search.trim().toLocaleLowerCase())
-          ?displays.find(display=>hits.has(display.id)):undefined;
+        const matching=hits&&!ownName?.includes(search.trim().toLocaleLowerCase())
+          ?searchIndex?.byRecord.get(record.id)?.filter(item=>hits.has(item.id))??[]:[];
+        const destination=matching.length===1?matching[0]?.node:undefined;
         if(destination)chooseSearchDisplay(record,destination.id,false,afterLive,discardPosition,discardLiterature);
         else setNotice('请选择搜索结果中的具体显示。');
         return;
@@ -4736,6 +4744,15 @@ function App(){
     openReadingLocation(next,node?.layerId??destination.firstLayerId,node,
       node?(displayId?'layer':'focus'):destination.stack?'pyramid':'space');
   }
+  function readSearchTarget(target:ReadingSearchTarget){
+    if(!ws||!previewReading||!snapshot?.records.has(target.recordId)||target.viewId===ws.view.id||
+      !readerViews.some(view=>view.id===target.viewId))return;
+    const next=selectWorkspaceView(ws,target.viewId);
+    if(next.view.id!==target.viewId)return;
+    const config=readAuthoredDisplay(next.view);
+    const node=config?.nodeDisplays.find(n=>n.id===target.displayId&&n.entityId===target.recordId);
+    if(node&&config?.layers.some(layer=>layer.id===node.layerId))openReadingLocation(next,node.layerId,node,'layer',true);
+  }
   function readLayer(layerId:string){
     if(!ws||!authoredConfig||!previewReading)return;
     if(previewReading.scope==='layer'&&previewReadingPlan?.layerId===layerId)return;
@@ -4747,14 +4764,14 @@ function App(){
     const node=readingSelectedDisplay?.layerId===layerId?readingSelectedDisplay:matches.length===1?matches[0]:undefined;
     openReadingLocation(ws,layerId,node,'layer');
   }
-  function openReadingLocation(next:Workspace,layerId:string,node:AuthoredViewNodeDisplay|undefined,reading:ReadingScope){
+  function openReadingLocation(next:Workspace,layerId:string,node:AuthoredViewNodeDisplay|undefined,reading:ReadingScope,fromSearch=false){
     const spatial=spatialControls.current;
     if(!previewReading||!ws||!viewScopeId||!spatial||!spatialReady||spatialProjectionPending||
        !canTravelLayer('reading-selection')||pendingLayerFocus.current||pendingLayerReturn.current)return;
     const id=next.view.id,scope=workspaceViewScope(workspaceCacheKey,projectSessionId,next);
     const renderId=node&&nodeDisplayRenderId(id,node.id);
     const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
-    const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera});
+    const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
     rememberVisit({...frame,kind:'lookup'});
     // Commit the view, selection and reading projection together. The new scope
     // must never see a display identifier borrowed from the previous view.
@@ -4769,6 +4786,7 @@ function App(){
     setPick(undefined);
     inspection.reset();
     setPreviewReading({...previewReading,viewScope:scope,layerId,scope:reading});
+    if(fromSearch)showReadingDock('details',true);
     if(next!==ws)setWorkspace(next);
   }
   function changeWorkspaceView(id:string,discardDraft=false,afterLive=false){
@@ -4983,15 +5001,9 @@ function App(){
   const relationResults=finderActive&&!spatialProjectionPending&&(filterRelations||search.trim())?
     matchingRelations(visibleRelationChoices(),search):[];
   const {searchMatches,searchFieldHits,searchDisplayHits}=useMemo(()=>searchRecords(snapshot?.records.values()??[],types,search,
-    referenceRecordNames,referenceSourceNames,searchIndex?.byRecord),[search,snapshot,types,referenceRecordNames,referenceSourceNames,searchIndex]);
-  const {displayMatches,undisplayedMatches}=useMemo(()=>{
-    const displayMatches:RecordEntity[]=[],undisplayedMatches:RecordEntity[]=[];
-    for(const item of searchMatches){
-      if(searchIndex&&!searchIndex.byRecord.has(item.id))undisplayedMatches.push(item);
-      else displayMatches.push(item);
-    }
-    return {displayMatches,undisplayedMatches};
-  },[searchIndex,searchMatches]);
+    referenceRecordNames,referenceSourceNames,searchTitles),[search,snapshot,types,referenceRecordNames,referenceSourceNames,searchTitles]);
+  const {displayMatches,otherMatches,undisplayedMatches}=useMemo(()=>
+    groupSearchResults(searchMatches,searchIndex,otherTargets,searchDisplayHits),[searchIndex,searchMatches,otherTargets,searchDisplayHits]);
   function searchMatchDetail(record:RecordEntity,name:string){
     if(searchDisplayHits.has(record.id)||name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))return;
     return searchFieldHits.get(record.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、')??'主题笔记';
@@ -5888,7 +5900,13 @@ function App(){
             if(filterRelations||!searchMatches.length){
               if(relationResults.length===1)openFinderRelation(relationResults[0]!,event.currentTarget);
             }else if(searchMatches.length===1){
-              const record=searchMatches[0]!,status=searchVisibility(record);
+              const record=searchMatches[0]!,targets=otherMatches.get(record.id);
+              if(targets){
+                if(targets.length===1)readSearchTarget(targets[0]!);
+                else setNotice('请选择搜索结果中的具体显示。');
+                return;
+              }
+              const status=searchVisibility(record);
               if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);
               else if(status.locatable!==false)chooseSearchResult(record);
             }
@@ -5906,7 +5924,7 @@ function App(){
         {(search.trim()||filterRelations)&&dockTab==='search'&&<div key={search} className="search-results" tabIndex={0}>
         {!filterRelations&&(searchMatches.length>0||!relationResults.length)&&<div role="region" aria-label="搜索结果">
         <div className="search-results-summary" role="status">{searchMatches.length?`共 ${searchMatches.length} 条记录`:'没有匹配的对象'}</div>
-        {!!undisplayedMatches.length&&!!displayMatches.length&&<h3 className="search-section-title">当前视图中的记录 · {displayMatches.length}</h3>}
+        {!!(undisplayedMatches.length||otherMatches.size)&&!!displayMatches.length&&<h3 className="search-section-title">当前视图中的记录 · {displayMatches.length}</h3>}
         {displayMatches.map(r=>{
           const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
           const match=searchMatchDetail(r,name);
@@ -5920,9 +5938,8 @@ function App(){
           }
           const grouped=displays.length>1;
           const hits=searchDisplayHits.get(r.id);
-          return <div key={r.id} className="search-result-object" role={grouped?'group':undefined} aria-label={grouped?name:undefined}>
-            {grouped&&<div className="search-record-name"><span>{name}</span>{match&&<small>{match}</small>}</div>}
-            {displays.map(({node:display,renderId,heading,ordinal:index})=>{
+          return <SearchRecordGroup key={r.id} name={name} count={displays.length} match={match}>
+            {displays.map(({node:display,id:renderId,heading,ordinal:index})=>{
               const layer=searchIndex?.layers.get(display.layerId);
               const location=layer?.name??'图层',ordinal=index?`第 ${index} 处`:undefined;
               const parent=display.mailuoParentDisplayId&&searchIndex?.byId.get(display.mailuoParentDisplayId);
@@ -5934,7 +5951,7 @@ function App(){
                 (heading?' · '+heading:'');
               const checked=selectedCanvasRenderIds.has(renderId);
               const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId,display.id);
-              const title=heading||(grouped?location:name),hit=hits?.get(display.id);
+              const title=heading||(grouped?location:name),hit=hits?.get(renderId);
               const detail=[hit&&hit!==title?hit:null,!grouped&&heading?name:null,title!==location?location:null,
                 branch,ordinal,state,!grouped&&match].filter(Boolean).join(' · ');
               return <div className="search-result-display" key={display.id}>
@@ -5943,8 +5960,17 @@ function App(){
                 </button>
                 <label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label>
               </div>;
-            })}</div>;
+            })}</SearchRecordGroup>;
         })}
+        {!!otherMatches.size&&<>
+          <h3 className="search-section-title">其他读法 · {otherMatches.size}</h3>
+          {[...otherMatches].map(([id,targets])=>{
+            const name=referenceRecordNames.get(id)??'未命名记录',record=snapshot?.records.get(id);
+            return record&&<OtherReadingResult key={id} name={name} targets={targets} hits={searchDisplayHits.get(id)}
+              match={searchMatchDetail(record,name)} onChoose={readSearchTarget}
+              disabled={!canTravelLayer('reading-selection')||!spatialReady||spatialProjectionPending}/>;
+          })}
+        </>}
         {!!undisplayedMatches.length&&<>
           <h3 className="search-section-title">项目记录 · 本图未显示 {undisplayedMatches.length}</h3>
           {undisplayedMatches.map(r=>{

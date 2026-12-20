@@ -520,7 +520,11 @@ button.primary:only-child,
   color:var(--ml-accent);
   font-size:12px;
 }
-.search-record-name { padding:8px 8px 3px; font-weight:600; overflow-wrap:anywhere; }
+.search-record-name { padding:7px 8px; cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.search-record-name::marker { color:var(--ml-text-muted); font-size:11px; }
+.search-record-name:hover { background:var(--ml-panel-hover); }
+.search-record-name:focus-visible { outline-offset:-2px; }
+.search-location-count { font-size:11px; color:var(--ml-text-muted); font-weight:400; white-space:nowrap; }
 .search-record-name small { display:block; margin-top:2px; font-size:11px; font-weight:400; color:var(--ml-text-muted); }
 .search-result-object[role="group"] .search-result-display button { padding-left:18px; font-size:12px; }
 .search-result-display { display:flex; align-items:stretch; }
