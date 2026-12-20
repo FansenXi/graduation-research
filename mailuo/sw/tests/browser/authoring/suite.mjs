@@ -56,7 +56,7 @@ add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研�
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','layerreuse','manualbranch','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
 for(const width of [1440,1024]){
-  add('edit','sharedmarksmove'+width,'sharedmarksmove',{width});
+  for(const name of ['linkpairs','sharedmarks','sharedmarksmove'])add('edit',name+width,name,{width});
   for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','structuretools','quickdirection','writtenbranch','writerreturn','formpair','pairedmeanings','linkstability','linkintent','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
   add('edit','shortcaption'+width,'shortcaption',{width});
   add('edit','semanticchoice'+width,'semanticchoice',{width});

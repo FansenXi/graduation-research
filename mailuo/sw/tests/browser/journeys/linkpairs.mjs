@@ -1,3 +1,4 @@
+import {printedMarks} from '../authoring/printed-marks.mjs';
 import {chooseCommand} from '../authoring/menus.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -88,51 +89,7 @@ export async function assertMarkClearance(page){
 // downloaded PNG. This also catches an export cropped above the margin row.
 export async function verifyPng(page,bytes,keys){
   const colors=keys.map(key=>key.color);
-  const detected=await page.evaluate(async({data,keys})=>{
-    const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
-    const canvas=document.createElement('canvas'),width=canvas.width=image.width,height=canvas.height=image.height;
-    const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
-    const pixels=ctx.getImageData(0,0,width,height).data;
-    // The image composites each marker over the canvas or its caption.
-    // Account for the authored opacity and dark background before finding
-    // connected components. A missing, extra or unlettered block still fails.
-    const palette=new Map(keys.map(({color,opacity})=>[color,
-      color.match(/\d+/g).map(Number).map(c=>Math.round(c*opacity+20*(1-opacity)))]));
-    const samples=new Map();
-    function value(i){
-      const [r,g,b]=[pixels[4*i],pixels[4*i+1],pixels[4*i+2]];
-      const rgb=r*65536+g*256+b;
-      if(!samples.has(rgb)){
-        let match;
-        for(const [color,[x,y,z]] of palette){
-          if(Math.max(Math.abs(r-x),Math.abs(g-y),Math.abs(b-z))<=5){match=color;break;}
-        }
-        samples.set(rgb,match);
-      }
-      return samples.get(rgb);
-    }
-    const seen=new Uint8Array(width*height),found=[];
-    for(let i=0;i<seen.length;i++){
-      if(seen[i])continue;
-      const rgb=value(i);
-      if(!rgb)continue;
-      const stack=[i];seen[i]=1;
-      let count=0,left=width,right=0,top=height,bottom=0;
-      while(stack.length){
-        const p=stack.pop(),x=p%width,y=Math.floor(p/width);
-        left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);count++;
-        for(const n of [p-1,p+1,p-width,p+width])if(n>=0&&n<seen.length&&!seen[n]&&value(n)===rgb){
-          seen[n]=1;stack.push(n);
-        }
-      }
-      if(count<45)continue;
-      let dark=0;
-      for(let y=top+2;y<=bottom-2;y++)for(let x=left+2;x<=right-2;x++)
-        if(pixels[(y*width+x)*4+1]<100)dark++;
-      if(dark>=3)found.push(rgb);
-    }
-    return found;
-  },{data:bytes.toString('base64'),keys});
+  const detected=await page.evaluate(printedMarks,{data:bytes.toString('base64'),keys});
   assert.deepEqual(detected.sort(),colors.sort());
 }
 
