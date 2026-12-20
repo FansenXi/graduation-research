@@ -658,23 +658,25 @@ export function LabelLayer(props:LabelLayerProps){
         let strip=current.pairs?.nodes.get(candidate.key);
         const sizes=candidate.topicSizes;
         const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
-        const belowSizes=()=>{
-          if(!strip||!sizes||candidate.detail)return [];
+        const initialStrip=strip;
+        const belowSizes=(keys:KeyStrip)=>{
+          if(!initialStrip||!sizes||candidate.detail)return [];
           const extra=2*TITLE_PADDING_X+candidate.element.leadingWidth;
-          return topicTitleSizes(candidate.fullWidth-strip.width,extra,candidate.fontSize,readingWidth,0)
+          return topicTitleSizes(candidate.fullWidth-initialStrip.width,extra,candidate.fontSize,readingWidth,0)
             .filter(size=>!size.truncated)
-            .map(size=>({...size,width:Math.max(size.width,strip!.width+2*TITLE_PADDING_X),
-              height:size.height+strip!.height+2})).filter(size=>size.width<=readingWidth);
+            .map(size=>({...size,width:Math.max(size.width,keys.width+2*TITLE_PADDING_X),
+              height:size.height+keys.height+2})).filter(size=>size.width<=readingWidth);
         };
         // A complete title with keys below has a different height from the
         // normal candidates. Retain that exact box before searching anew.
         let topicPlacement:ReturnType<typeof placeEditingTopicTitle>;
-        if(!blocked&&strip&&pinned&&pinned===previousTopic&&previousTopic?.keyStrip?.placement==='below'&&
-          previousTopic.keyStrip.width===strip.width&&previousTopic.keyStrip.height===strip.height){
-          const size=belowSizes().find(s=>s.width===pinned.width&&s.height===pinned.height);
+        if(!blocked&&strip&&pinned&&pinned===previousTopic&&previousTopic?.keyStrip?.placement==='below'){
+          const prior=previousTopic.keyStrip;
+          const keys=[strip,...strip.alternatives??[]].find(k=>k.width===prior.width&&k.height===prior.height);
+          const size=keys&&belowSizes(keys).find(s=>s.width===pinned.width&&s.height===pinned.height);
           const retained=size&&placeEditingTopicTitle(near,space,size,[size]);
-          if(retained&&retained.rect.x===pinned.x&&retained.rect.y===pinned.y){
-            topicPlacement=retained;strip={...strip,placement:'below'};
+          if(keys&&retained&&retained.rect.x===pinned.x&&retained.rect.y===pinned.y){
+            topicPlacement=retained;strip={...keys,placement:'below'};
           }
         }
         if(!blocked&&reservation&&!space.lines.crosses(reservation.rect)&&!space.foreground?.crosses(reservation.rect))topicPlacement=reservation;
@@ -692,10 +694,11 @@ export function LabelLayer(props:LabelLayerProps){
         // Even a single key can make a short title too wide. Put it below
         // the complete title when that reserved block fits.
         if(!blocked&&strip&&sizes&&(!topicPlacement||topicPlacement.truncated)&&!candidate.detail&&!keepHoveredAbbreviation){
-          const below=belowSizes();
-          if(below.length){
+          for(const keys of [strip,...strip.alternatives??[]]){
+            const below=belowSizes(keys);
+            if(!below.length)continue;
             const alternate=placeEditingTopicTitle({...near,active:false,searchRows:true},space,below[0],below);
-            if(alternate){topicPlacement=alternate;strip={...strip,placement:'below'};}
+            if(alternate){topicPlacement=alternate;strip={...keys,placement:'below'};break;}
           }
         }
         // Keep the title even when the complete block will not fit. The

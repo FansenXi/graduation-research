@@ -8,6 +8,7 @@ export interface Pair {
 }
 export interface KeyStrip {
   placement?:'below';
+  alternatives?:readonly KeyStrip[];
   width:number;
   height:number;
   offsets:Map<number,{x:number;y:number}>;
@@ -19,7 +20,8 @@ export interface RelationPairs {
 
 const colors=['#8cd9fa','#ffbf8c','#b6e0a1','#d3bcff','#f9a9bd','#82dfcf','#f5d87f','#adcaff'];
 export const markColor=(key:number)=>colors[(key-1)%colors.length]!;
-export const markWidth=(key:number)=>Math.max(14,6+7*String(key).length);
+// Include the number sign at both endpoints and in the caption.
+export const markWidth=(key:number)=>12+7*String(key).length;
 export const markHeight=16,markGap=2;
 
 /** Number the whole active projection, not the current viewport, so clipping,
@@ -73,14 +75,28 @@ function compactStrip(list:readonly Pair[]):KeyStrip{
     }
     return {width:width+markGap,height:y+markHeight,offsets};
   };
-  let best=wrap(84);
-  if(best.height>markHeight){
-    let min=list.reduce((w,p)=>Math.max(w,p.width),0),max=best.width-markGap;
+  const preferred=wrap(84);
+  if(preferred.height===markHeight)return preferred;
+  const widest=list.reduce((w,p)=>Math.max(w,p.width),0);
+  // Width is monotone in the number of rows allowed. Keep the narrowest
+  // complete rectangle for each useful height, once per projection. Only
+  // search alternative shapes when the preferred rectangle does not fit.
+  const narrowest=(height:number,upper:number)=>{
+    let min=widest,max=upper;
     while(min<max){
-      const mid=Math.floor((min+max)/2),candidate=wrap(mid);
-      if(candidate.height>best.height)min=mid+1;
-      else{best=candidate;max=mid;}
+      const mid=Math.floor((min+max)/2);
+      if(wrap(mid).height>height)min=mid+1;else max=mid;
     }
+    return wrap(min);
+  };
+  const best:KeyStrip=narrowest(preferred.height,preferred.width-markGap);
+  const choices:KeyStrip[]=[];
+  const minHeight=wrap(220).height;
+  for(let h=minHeight;h<=Math.min(best.height+2*(markHeight+markGap),160);h+=markHeight+markGap){
+    if(h===best.height)continue;
+    const option=narrowest(h,220);
+    if(option.height===h)choices.push(option);
   }
+  best.alternatives=choices.sort((a,b)=>Math.abs(a.height-best.height)-Math.abs(b.height-best.height));
   return best;
 }

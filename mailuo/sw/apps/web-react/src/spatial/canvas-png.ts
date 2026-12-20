@@ -237,7 +237,14 @@ function paintOverlays(context:CanvasRenderingContext2D,host:HTMLElement,bounds?
     context.fillStyle=style.backgroundColor;context.fill();
     context.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     context.fillStyle=style.color;context.textAlign='center';context.textBaseline='middle';
-    context.fillText(value,r.x+r.width/2,r.y+r.height/2);
+    const digits=context.font;
+    const numberWidth=context.measureText(value).width;
+    const prefix=getComputedStyle(sample,'::before');
+    context.font=prefix.fontWeight+' '+prefix.fontSize+' '+prefix.fontFamily;
+    const prefixWidth=context.measureText('#').width;
+    context.fillText('#',r.x+(r.width-numberWidth)/2,r.y+r.height/2);
+    context.font=digits;
+    context.fillText(value,r.x+(r.width+prefixWidth)/2,r.y+r.height/2);
     context.restore();sampleParent.remove();
   }
 }

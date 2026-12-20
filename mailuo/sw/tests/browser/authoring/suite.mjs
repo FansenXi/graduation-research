@@ -77,6 +77,7 @@ for(const width of [1440,1024]){
   add('camera','density'+width,'density',{width,env:{MAILUO_TEST_TERRACES:'1'}});
 }
 add('camera','densityclick','densityclick',{width:1024});
+add('camera','densityclick1440','densityclick',{width:1440});
 for(const name of ['manageviews','typeremoval','crossviewlinks','fusionchoices','writefailures'])add('manage',name);
 
 // Assert the editing contract independently of machine speed. The reports

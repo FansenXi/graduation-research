@@ -12,7 +12,8 @@ export async function run(ctx){
     await step('选中带编号的完整标题 · '+name,async()=>{
       const peers=await titles(page);
       const before=peers.find(item=>item.title===name);
-      assert.ok(before?.complete&&before.lines>=2);
+      assert.ok(before?.complete);
+      if(page.viewportSize().width===1024)assert.ok(before.lines>=2,'窄窗口中测量折行后的标题');
       const cameraBefore=await page.evaluate(()=>window.__spatialDebug.snapshot().camera.target);
       await page.mouse.click(before.x+before.width/2,before.y+8);
       await page.waitForFunction(id=>[...document.querySelectorAll('.spatial-label')]

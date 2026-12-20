@@ -47,13 +47,18 @@ test('shared nodes wrap two-digit keys into non-overlapping rows inside the host
   const plan=relationPairs(geometry(all)),strip=plan.nodes.get('head');
   assert.equal(strip.offsets.size,14);
   assert.ok(strip.height>16&&strip.width<90);
-  const boxes=[];
-  for(const [id,offset] of strip.offsets){
-    const pair=plan.displays.get(String(id-1).padStart(2,'0'));
-    assert.ok(offset.x+pair.width<=strip.width&&offset.y+16<=strip.height);
-    if(pair.number>=10)assert.ok(pair.width>=20);
-    for(const box of boxes)assert.ok(offset.y>=box.y+16||offset.x>=box.x+box.width);
-    boxes.push({...offset,width:pair.width});
+  assert.ok(strip.alternatives.some(s=>s.width<strip.width&&s.height>strip.height));
+  assert.ok(strip.alternatives.some(s=>s.width>strip.width&&s.height<strip.height));
+  for(const shape of [strip,...strip.alternatives]){
+    assert.deepEqual([...shape.offsets.keys()],[...strip.offsets.keys()]);
+    const boxes=[];
+    for(const [id,offset] of shape.offsets){
+      const pair=plan.displays.get(String(id-1).padStart(2,'0'));
+      assert.ok(offset.x+pair.width<=shape.width&&offset.y+16<=shape.height);
+      if(pair.number>=10)assert.ok(pair.width>=20);
+      for(const box of boxes)assert.ok(offset.y>=box.y+16||offset.x>=box.x+box.width);
+      boxes.push({...offset,width:pair.width});
+    }
   }
 });
 

@@ -16,6 +16,7 @@ export async function inspectPairs(page,w){
     const captions=visible('[data-relation-caption]').map(el=>({id:el.dataset.relationCaption,name:el.textContent,
       number:el.querySelector('[data-link-mark]')?.dataset.linkMark,placement:el.dataset.placement,...rect(el)}));
     const keys=visible('[data-link-mark]').map(el=>({
+      prefix:getComputedStyle(el,'::before').content,clipped:el.scrollWidth>el.clientWidth,
       id:captions.find(c=>c.number===el.dataset.linkMark)?.id,node:el.dataset.linkEnd??'',number:el.dataset.linkMark,
       color:getComputedStyle(el).backgroundColor,
       opacity:Number(getComputedStyle(el.closest('[data-relation-caption]')??el).opacity),...rect(el)}));
@@ -40,6 +41,7 @@ export async function inspectPairs(page,w){
     assert.deepEqual(group.map(k=>k.node).sort(),['',...expected].sort());
     for(const key of group){
       assert.equal(key.number,caption.number);
+      assert.equal(key.prefix,'"#"');assert.ok(!key.clipped,'编号完整可见 '+key.number);
       assert.equal(key.color,group[0].color);
       const owner=key.node?labels.find(n=>n.id===key.node):caption;
       assert.ok(owner);

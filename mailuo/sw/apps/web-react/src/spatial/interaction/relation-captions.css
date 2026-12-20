@@ -95,7 +95,8 @@
   text-align: center;
   white-space: nowrap;
 }
-[data-link-mark]::before { content: attr(data-link-mark); }
+[data-link-mark]::before { content:"#"; font-size:9px; }
+[data-link-mark]::after { content:attr(data-link-mark); }
 [data-relation-caption] > [data-link-mark] {
   top: calc(50% - 8px);
   left: 3px;
