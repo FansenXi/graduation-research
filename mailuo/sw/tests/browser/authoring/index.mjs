@@ -41,7 +41,7 @@ const titles={
   layoutresponse:'自动排布的预览与确认',fieldsequence:'连续修改字段',
   wheel:'聚焦后连续滚动下探与返回',
   flat:'未指定层深的密集图',
-  pickcenter:'选中、居中与键盘定位',
+  pickcenter:'选中、居中与键盘定位',backtrack:'跨层阅读焦点与沿来路返回',
   density:'四层 256 个节点的取景和点选',
   manageviews:'新建、复制、改名和删除视图',typeremoval:'类型用量、删除限制与恢复',
   crossviewlinks:'跨视图迁移关联节点，核对角色和层间路线',fusionchoices:'独立选择保留的身份、字段、位置与样式',

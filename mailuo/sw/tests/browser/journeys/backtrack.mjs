@@ -145,4 +145,31 @@ export async function run({page,step,button,openProject}){
   });
   await openReader();
   await step('第一次直接选人物牛顿，有相连的上层节点也不能返回',()=>pick('r:isaac',isaac));
+
+  const event='1758 年末再次观测到彗星',edit='把 GK 改为 ½GK';
+  await step('换到彗星预言，沿向下读进入观测',async()=>{
+    await pick('guide:comet',comet,isaac);
+    await navigate(down,event,comet);
+    // Only the prediction and the observer are linked to this event
+    // on this layer. The opposite end can be on another layer.
+    const captions=page.locator('[data-relation-caption]:visible');
+    assert.deepEqual((await captions.allTextContents()).sort(),['预言与后来的观测','帕利奇再次观测'].sort());
+  });
+  await step('从人物层的哈雷打开校改事件，核对来路和下层指向同一处',async()=>{
+    await pick('r:halley',halley,event);
+    await button('前往 小事件 · '+edit).click();
+    await heading(edit).waitFor();await page.mouse.move(5,100);await settle(page);
+    for(const action of [up,down]){
+      assert.ok(await action.isEnabled());
+      assert.ok((await action.getAttribute('aria-description')).includes(halley));
+    }
+    assert.match(await up.innerText(),/返回原视点/);
+    assert.equal((await toolbar.innerText()).split(halley).length-1,1);
+    assert.ok((await down.innerText()).includes(halley));
+  });
+  await step('向下读保留校改事件，再返回两次恢复哈雷原来的来路',async()=>{
+    await navigate(down,halley,edit);
+    await up.click();await heading(edit).waitFor();await settle(page);
+    await navigate(up,halley,event);
+  });
 }
