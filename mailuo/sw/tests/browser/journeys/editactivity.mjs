@@ -117,9 +117,10 @@ export async function run(ctx){
     await button('关闭编辑面板').click();await settle(page);
   });
   await step('隐藏原图层，进入新图层建点',async()=>{
-    const toggles=page.getByRole('button',{name:/^隐藏「/});
-    const all=await toggles.all();
-    for(const toggle of all){const title=await toggle.getAttribute('aria-label');if(title!=='隐藏「现场手记」')await toggle.click();}
+    await button('隐藏「图层0」').click();
+    await button('显示「图层0」').waitFor();
+    await button('隐藏「现场手记」').waitFor();
+    await ready();
     await click('画布建点',{kind:'pressed',name:'画布建点'});await settle(page);
   });
   const canvas=page.locator('.spatial-canvas-host canvas:visible').first();
@@ -184,6 +185,8 @@ export async function run(ctx){
     const layers=config(w).layers,all=config(w).nodeDisplays;
     assert.equal(layers.length,2);assert.equal(all.length,13);
     const manualLayer=layers.find(l=>l.name==='现场手记');assert.ok(manualLayer);
+    assert.equal(layers.find(l=>l.name==='图层0')?.visible,false);
+    assert.equal(manualLayer.visible,true);
     const inLayer=all.filter(n=>n.layerId===manualLayer.id);assert.equal(inLayer.length,3);
     assert.ok(inLayer.every(n=>n.fixed&&n.position));
     const geometry=await inspectLayer(page,w,'现场手记');
