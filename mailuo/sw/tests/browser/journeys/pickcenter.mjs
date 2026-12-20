@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {decodeProject} from '../../../dist/project-files/src/index.js';
+import {titles} from './readingdensity.mjs';
 import {download} from '../authoring/files.mjs';
 
 export async function run(ctx){
@@ -18,13 +19,13 @@ export async function run(ctx){
     await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
     const result=await page.evaluate(()=>{
       const {camera,viewOffset,selectedId}=window.__spatialDebug.snapshot();
-      const {nodes,readingSubjectRenderId,readingLayerId,readingLinks}=window.__spatialDebug.diagnose();
+      const {nodes,readingSubjectRenderId,readingLayerId,readingLinks,trailRenderIds,nextRenderId}=window.__spatialDebug.diagnose();
       const rect=document.querySelector('.spatial-canvas-host').getBoundingClientRect();
       const points=nodes.filter(n=>n.kind==='record'&&n.frame?.visible).map(n=>({
         id:n.entityId,render:n.renderId,layer:n.layerId,x:n.screen.x+rect.left,y:n.screen.y+rect.top,
         error:Math.hypot(n.screen.x-viewOffset.x-viewOffset.width/2,n.screen.y-viewOffset.y-viewOffset.height/2)
       }));
-      return {camera,selectedId,readingSubjectRenderId,readingLayerId,points,next:readingLinks[0]?.toRenderId};
+      return {camera,selectedId,readingSubjectRenderId,readingLayerId,points,trailRenderIds,nextRenderId,next:readingLinks[0]?.toRenderId};
     });
     observations.push(result);
     await writeFile(join(dir,'picks.json'),JSON.stringify(observations,null,2));
@@ -89,17 +90,46 @@ export async function run(ctx){
   await step('双击引力标题，详情打开时仍按可见区域居中',async()=>{
     await pick('guide:gravity','标题',true);
   });
+  const enter=button('向下读'),back=button('沿来路返回');
+  let origin,preview;
   await step('切换俯视，点选下层预览，仅改选择',async()=>{
     await details.click();
     await button('俯视').click();
     const before=await image();
+    origin=before;
     assert.ok(before.next);
+    preview=point(before,before.next);
     const after=await pick(before.next,'标记',false);
     assert.equal(after.readingLayerId,before.readingLayerId);
+    const label=(await titles(page)).find(l=>l.id===preview.render);
+    assert.ok(label?.complete,'单击后仍能读到落点名称');
+    assert.equal(await enter.isEnabled(),true);
+    assert.ok((await enter.innerText()).includes(label.title),'向下读仍指向预览的落点');
+    assert.equal(after.nextRenderId,preview.render,'滚轮不能越过预览层');
+    assert.equal(after.next,undefined,'预览期间不画从下一层出发的线');
+  });
+  await step('从预览继续向下，再返回原位置，来路不重复',async()=>{
+    await enter.click();
+    const landing=await image();
+    assert.equal(landing.readingLayerId,preview.layer);
+    assert.equal(landing.readingSubjectRenderId,preview.render);
+    await back.click();
+    const restored=await image();
+    assert.equal(restored.readingLayerId,origin.readingLayerId);
+    assert.equal(restored.readingSubjectRenderId,origin.readingSubjectRenderId);
+    assert.deepEqual(restored.camera,origin.camera);
+    await pick(preview.render,'标记',false);
   });
   await step('双击下层标记，将对应显示移至中心',async()=>{
     const current=await image();
-    await pick(current.readingSubjectRenderId,'标记',true);
+    const centered=await pick(current.readingSubjectRenderId,'标记',true);
+    assert.equal(centered.readingLayerId,preview.layer);
+  });
+  await step('切回逐层展开，核对沿作者路线点选的来路',async()=>{
+    await button('逐层展开').click();
+    const pyramid=await image();
+    assert.equal(pyramid.trailRenderIds.at(-1),origin.readingSubjectRenderId);
+    assert.equal(pyramid.readingSubjectRenderId,preview.render);
   });
   await step('进入聚焦，单击邻居时保留当前布局，双击才居中',async()=>{
     await button('聚焦').click();

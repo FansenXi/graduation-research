@@ -404,7 +404,8 @@ export function LabelLayer(props:LabelLayerProps){
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
-        const receding=reading?.scope==='overhead'&&node.layerId!==reading.layerId&&!reading.targetRenderIds.has(key);
+        const receding=reading?.scope==='overhead'&&node.layerId!==reading.layerId&&
+          key!==reading.subjectRenderId&&!reading.targetRenderIds.has(key);
         // Fade the names already on the departing layer without opening new
         // ones or giving them an interactive hit box during the handoff.
         if(receding&&(element.el.dataset.visible!=='true'||!(runtime.overheadFocus.get(node.layerId)?.sharp)))continue;

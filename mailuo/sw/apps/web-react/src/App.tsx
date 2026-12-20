@@ -1602,6 +1602,7 @@ function App(){
   const activePick=pick&&pick.view===viewScopeId&&pick.scope===previewReading?.scope&&pick.selection===canvasSelection&&
     !pendingReadingFocus&&(!pendingLayerReturn.current||!!pick.held)?pick:undefined;
   const displayedPlan=activePick?.held??previewReadingPlan;
+  const heldPlane=activePick?.held?.scope==='overhead'?activePick.held:undefined;
   function heldReadingFocus(){
     const id=activePick?.held?.subjectDisplayId;
     const node=id&&authoredConfig?.nodeDisplays.find(n=>n.id===id);
@@ -2704,7 +2705,7 @@ function App(){
         if(pendingLayerFocus.current||pendingLayerReturn.current)return;
         const target=lead&&authoredConfig.nodeDisplays.find(node=>node.id===lead.nodeDisplayId&&node.entityId===lead.recordId);
         if(lead&&!target)return;
-        if(!inspectReadingDisplay(target,fromSearch))return;
+        if(!inspectReadingDisplay(target,fromSearch,!!options.pick))return;
       }
       if(!fromSearch&&configuredDisplay&&configuredDisplay.layerId===canvasLayerId&&leadRenderId===renderId)adoptCanvasLayer();
       if(options.pick&&leadRenderId){
@@ -3196,7 +3197,11 @@ function App(){
       (!!replace||!selectedRelation)&&(replace==='reading-selection'||!relationLineChoices.length)&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
-  const nextRoute=authoredConfig&&selectedNodeDisplay?nextReadingRoute(authoredConfig,selectedNodeDisplay.layerId,routes):undefined;
+  // A single click can inspect the exposed landing without moving the camera.
+  // Finish that step before offering any of the landing's own destinations.
+  const nextNode=heldPlane
+    ?(heldPlane.nextRenderId===selectedNodeRenderId?readingSelectedDisplay:undefined)
+    :authoredConfig&&selectedNodeDisplay&&nextReadingRoute(authoredConfig,selectedNodeDisplay.layerId,routes)?.node;
   function handleSpatialLayerZoomInput(factor:number,_anchor:{x:number;y:number},departure?:SpatialCameraSnapshot,ratio?:number){
     if(inspection.panel||!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
       pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer())return;
@@ -3206,7 +3211,7 @@ function App(){
       const direction=ratio&&ratio>=SPACE_ZOOM_THRESHOLD?'enter':ratio&&ratio<=1/SPACE_ZOOM_THRESHOLD?'exit':undefined;
       if(!direction)return;
       if(direction==='exit')returnToPreviousLayerVisit();
-      else if(nextRoute)followLayerRoute(nextRoute.node,'enter',departure?.zoom,departure);
+      else if(nextNode)followLayerRoute(nextNode,'enter',departure?.zoom,departure);
       return;
     }
     // The wheel zoom is applied to the camera first, so the post-zoom distance is the reading
@@ -3219,8 +3224,8 @@ function App(){
       ?focusReadingBand(camera.fitDistance)
       :layerReadingBand(layer?.worldExtent??0,{fitDistance:camera.fitDistance});
     const advance=advanceLayerReading({distance:camera.distance,factor,band,
-      hasEnter:!!nextRoute,hasExit:canReturn});
-    if(advance.direction==='enter'&&nextRoute)followLayerRoute(nextRoute.node,'enter',camera.zoom,departure);
+      hasEnter:!!nextNode,hasExit:canReturn});
+    if(advance.direction==='enter'&&nextNode)followLayerRoute(nextNode,'enter',camera.zoom,departure);
     if(advance.direction==='exit')returnToPreviousLayerVisit();
   }
   function routeContextIds(sourceRenderId:string|undefined){
@@ -3275,7 +3280,7 @@ function App(){
     // The reader owns one stack across views. Editor history stays view-local.
     setLayerVisits(previous=>[...(visit.reader?previous:previous.filter(item=>item.viewScope===visit.viewScope)),visit]);
   }
-  function inspectReadingDisplay(node:AuthoredViewNodeDisplay|undefined,fromSearch:boolean){
+  function inspectReadingDisplay(node:AuthoredViewNodeDisplay|undefined,fromSearch:boolean,picked:boolean){
     const spatial=spatialControls.current;
     if(!viewScopeId||previewReading?.viewScope!==viewScopeId||!canTravelLayer('reading-selection')||
       !spatialReady||!spatial||spatialProjectionPending)return false;
@@ -3284,7 +3289,9 @@ function App(){
     // canvas must never add a duplicate or a synthetic return path.
     if(readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
       const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
-      rememberVisit({...frame,kind:fromSearch?'lookup':'inspect'});
+      const step=picked&&!fromSearch&&layeredReading(previewReading.scope)&&node&&node.id===nextNode?.id;
+      rememberVisit(step?{...frame,kind:'route',direction:'enter',landingDisplayId:node.id}:
+        {...frame,kind:fromSearch?'lookup':'inspect'});
     }else{
       lookupOrigin.current=undefined;
       // Re-selecting the occurrence just cleared resumes it. Going up
@@ -3310,6 +3317,12 @@ function App(){
     // the reader left, before continuous wheel input zoomed it to the edge of the layer.
     const camera=spatial?{mode:'3d' as const,state:departure??spatial.snapshot().camera}:undefined;
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
+    if(heldPlane&&node.id===readingSelectedDisplay?.id){
+      // The pick already recorded the departure. Releasing the held plane
+      // lets the usual layer transition run without adding a second stop.
+      setPick(undefined);
+      return;
+    }
     const sourceRenderId=selectedNodeDisplay?.renderId;
     const current=visitFrame(viewScopeId,camera);
     rememberVisit({...current,kind:'route',direction,landingDisplayId:node.id});
@@ -4071,11 +4084,8 @@ function App(){
     if(panel?.kind!=='compare'||recordId===selected)return;
     inspection.open({kind:'compare',partner:{recordId,renderId}});
   }
-  const canvasContext=useMemo(()=>{
-    const live=canvasReading(readingContext,previewTarget);
-    const layerId=activePick?.held?.layerId;
-    return live&&layerId&&live.layerId!==layerId?{...live,layerId}:live;
-  },[readingContext,previewTarget,activePick]);
+  const canvasContext=useMemo(()=>canvasReading(readingContext,previewTarget,heldPlane),
+    [readingContext,previewTarget,heldPlane]);
   function inspectRoute(renderId:string,trigger?:HTMLElement){
     if(!canTravelLayer('reading-selection')||!routeOptions.some(item=>item.renderId===renderId))return;
     clearRelationSelection();
@@ -5743,7 +5753,10 @@ function App(){
   const historyCommands={undo:historyAvailable&&canPanelUndo,redo:historyAvailable&&canPanelRedo};
   const resourceDisabled=!!restoreWriting||cutPanelOpen||!!reveal||!!participantReview||canvasTypeLocked||relationChoiceBusy;
   const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
-  const nextDestination=nextRoute&&routeOptions.find(item=>item.node.id===nextRoute.node.id&&item.direction==='enter');
+  const nextDestination=nextNode&&(heldPlane?{
+    renderId:selectedNodeRenderId,context:authoringLayer?.name,prefix:'',
+    label:authoredNodeDisplayName(nextNode,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录')
+  }:routeOptions.find(item=>item.node.id===nextNode.id&&item.direction==='enter'));
   const originName=previousLayerVisit&&referenceRecordNames.get(previousLayerVisit.recordId);
   const originView=previousLayerVisit&&previousLayerVisit.viewScope!==viewScopeId?
     readerViews.find(view=>view.id===previousLayerVisit.viewId)?.label:undefined;
@@ -6260,8 +6273,8 @@ function App(){
   <ReadingStep direction="exit" destination={returnDestination} disabled={!canReturn}
     onHighlight={inspection.highlight} onTravel={returnToPreviousLayerVisit}/>
   <ReadingStep direction="enter" destination={nextDestination}
-    disabled={!nextRoute||!previewTools||!layerNavigationAllowed} onHighlight={inspection.highlight}
-    onTravel={()=>nextRoute&&followLayerRoute(nextRoute.node,'enter')}/>
+    disabled={!nextNode||!previewTools||!layerNavigationAllowed} onHighlight={inspection.highlight}
+    onTravel={()=>nextNode&&followLayerRoute(nextNode,'enter')}/>
 </div>}
 {layerWorkspaceMode!=='preview'&&<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{

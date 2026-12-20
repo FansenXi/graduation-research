@@ -156,6 +156,15 @@ test('overhead glass exposes one authored destination without changing step orde
   assert.equal(ctx.nextRenderId,id(3));
   assert.equal(ctx.upRenderId,id(0));
   const before=structuredClone(ctx);
+  const source=planPreviewReading({config,viewId:'v',selectedDisplayId:'0',scope:'overhead',routes:[route(1,'enter')]});
+  const landing=canvasReading(ctx,id(2),source);
+  assert.equal(landing.layerId,'upper');
+  assert.equal(landing.subjectRenderId,id(1));
+  assert.equal(landing.nextRenderId,id(1),'finish the selected landing before exposing the next fork');
+  assert.equal(landing.mappingRenderIds.size,0);
+  assert.equal(landing.targetRenderIds.size,0);
+  const unrelated=planPreviewReading({config,viewId:'v',selectedDisplayId:'0',scope:'overhead',routes:[]});
+  assert.equal(canvasReading(ctx,undefined,unrelated).nextRenderId,undefined,'an unmapped pick does not invent a step');
   for(const [preview,expected] of [[undefined,3],[id(2),2],['stale',3],[id(0),0]]){
     const canvas=canvasReading(ctx,preview);
     assert.deepEqual([...canvas.targetRenderIds],[id(expected)]);

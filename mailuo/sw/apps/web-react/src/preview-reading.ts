@@ -134,10 +134,14 @@ export function readingContextOf(plan:PreviewReadingPlan|undefined):ReadingConte
 /** The inspector retains all authored destinations. The up step is history.
  * Only the exposed route is a live part of the overhead canvas. An explicit
  * preview can replace it temporarily without changing travel order. */
-export function canvasReading(context:ReadingContext|undefined,preview?:string|null):ReadingContext|undefined{
+export function canvasReading(context:ReadingContext|undefined,preview?:string|null,held?:PreviewReadingPlan):ReadingContext|undefined{
   if(context?.scope!=='overhead')return context;
   const exposed=preview&&context.targetRenderIds.has(preview)?preview:context.nextRenderId;
-  const targets=new Set(exposed?[exposed]:[]);
-  return {...context,targetRenderIds:targets,mappingRenderIds:targets,
+  const targets=new Set(!held&&exposed?[exposed]:[]);
+  // The selected landing stays sharp. Its outgoing links belong to the
+  // next plane. The wheel may finish this step without drawing a self-link.
+  const landing=held?.nextRenderId===context.subjectRenderId?context.subjectRenderId:undefined;
+  return {...context,layerId:held?.layerId??context.layerId,nextRenderId:held?landing:context.nextRenderId,
+    targetRenderIds:targets,mappingRenderIds:targets,
     previousRenderId:undefined,trailRenderIds:undefined,relatedRenderIds:undefined};
 }
