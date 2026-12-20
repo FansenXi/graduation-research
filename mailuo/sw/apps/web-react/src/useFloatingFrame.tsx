@@ -64,7 +64,11 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     }
   }
 
+  // Side panels outlive the document. Their preferred frame can change while
+  // mounted when resuming another session or resetting the workspace.
+  const panelFrame=side==='editor'?undefined:initial;
   useLayoutEffect(()=>{
+    if(side!=='editor'){saved.current=panelFrame??null;arranged.current=!!panelFrame;}
     const element=ref.current;
     if(!active||!element)return;
     const keys=['position','top','right','bottom','left','width','height','maxWidth','maxHeight',
@@ -99,7 +103,7 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
       element.removeAttribute('data-dock-preview');
       Object.assign(element.style,previous);
     };
-  },[active,ref,index,side,count]);
+  },[active,ref,index,side,count,panelFrame]);
 
   function begin(event:PointerEvent<HTMLElement>,resize:boolean){
     if(!active||drag.current||!event.isPrimary||event.button!==0)return;

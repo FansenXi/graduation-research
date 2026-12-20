@@ -1933,6 +1933,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       readingSubject={props.readingContext?.subjectRenderId}/>}
 
     {showCanvas&&<SpatialHud
+      adapter={adapter} preparing={!!props.projectionPending||!rig}
       runtime={runtime}
       camera={rig}
       qualityTier={props.qualityTier}

@@ -1,6 +1,7 @@
-import {useLayoutEffect,useRef} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {WorkbenchMenu} from './WorkbenchMenu';
-import {useFloatingFrame} from './useFloatingFrame';
+import {defaultLayout,readEditorLayout,writeEditorLayout,type EditorLayout} from './pinned-window-storage';
+import {useFloatingFrame,type Frame} from './useFloatingFrame';
 import type {WritingWindow} from './useWritingWindows';
 import './workspace-panels.css';
 
@@ -37,13 +38,33 @@ export function EditorShelf({windows,visible,selection,title,follow,reveal}:{
 }
 
 export type PanelPlace='docked'|'hidden'|'floating';
+// Only explicit moves and completed drags change preferences. A modal editor,
+// reading mode or a temporarily hidden inspector never replaces the author's layout.
+export function useEditorLayout(){
+  const [state,set]=useState<{session?:string;layout:EditorLayout;changed?:boolean}>(()=>({layout:defaultLayout(window.innerWidth)}));
+  useEffect(()=>{
+    if(state.session&&state.changed)writeEditorLayout(state.session,state.layout);
+  },[state]);
+  function side(key:keyof EditorLayout){
+    function change(delta:Partial<EditorLayout[typeof key]>){
+      set(previous=>({...previous,changed:true,layout:{...previous.layout,[key]:{...previous.layout[key],...delta}}}));
+    }
+    return {...state.layout[key],move:(place:PanelPlace)=>change({place}),onFrame:(frame:Frame)=>change({frame})};
+  }
+  return {
+    hierarchy:side('hierarchy'),inspector:side('inspector'),
+    restore:(session?:string)=>set({session,layout:readEditorLayout(session,window.innerWidth)}),
+    reset:()=>set(previous=>({session:previous.session,layout:defaultLayout(window.innerWidth),changed:true})),
+  };
+}
+
 type Panel={
   name:string;side:'left'|'right';place:PanelPlace;
-  move:(place:PanelPlace)=>void;canHide:boolean;
+  move:(place:PanelPlace)=>void;canHide:boolean;frame?:Frame;onFrame:(frame:Frame)=>void;
 };
 export function useWorkspacePanel(panel:Panel,front:boolean,raise:()=>void){
   const ref=useRef<HTMLElement>(null),floating=panel.place==='floating';
-  const {handle,grip}=useFloatingFrame(ref,floating,panel.side==='left'?0:1,()=>panel.move('docked'),panel.side);
+  const {handle,grip}=useFloatingFrame(ref,floating,panel.side==='left'?0:1,()=>panel.move('docked'),panel.side,1,panel.frame,panel.onFrame);
   const dock=panel.side==='left'?'停靠左侧':'停靠右侧';
   return {
     panel:{...panel,move:(place:PanelPlace)=>{panel.move(place);if(place==='floating')raise();}},

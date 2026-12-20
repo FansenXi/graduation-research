@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useId, useMemo, useRef, useState} from 'react';
-import type {CameraRigLike, LabelRecord, QualityTier} from '../contracts.js';
+import type {CameraRigLike, LabelRecord, QualityTier, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import type {NavigationSnapshot} from './navigation.js';
 import {visualTokens} from '../visual-tokens.js';
@@ -21,6 +21,8 @@ export interface SpatialHudReadout {
 }
 
 export interface SpatialHudProps {
+  adapter:SpatialAdapterResult;
+  preparing:boolean;
   runtime:SpatialRuntime;
   camera:CameraRigLike|null;
   qualityTier:QualityTier;
@@ -161,16 +163,21 @@ export function SpatialHud(props:SpatialHudProps){
     distanceEditing.current=false;
   }
 
-  const visibleLayers=readout.layers.filter(layer=>layer.weight>.5);
-  const authored=props.runtime.adapter?.authoredLayers;
-  const nodes=props.runtime.projection?.nodes;
-  const branchCount=useMemo(()=>nodes?.reduce((n,node)=>n+(node.topic?.parentRenderId?1:0),0)??0,[nodes]);
-  const currentLayer=props.readingLayerId
-    ? props.readingLayerLabel??readout.layers.find(layer=>layer.id===props.readingLayerId)?.label??'阅读图层'
-    : authored
-      ? visibleLayers.find(layer=>layer.id===props.focusLayerId)?.label||visibleLayers.map(layer=>layer.label).join('、')||'图层已隐藏'
-      : readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
-  const hasGroups=props.runtime.projection?.nodes.some(node=>node.kind==='group')??false;
+  // The render loop starts with no layer weights, then interpolates them as
+  // focus changes. The author's visibility comes from the target projection.
+  const authored=props.adapter.authoredLayers;
+  const nodes=props.adapter.projection.nodes;
+  const branchCount=useMemo(()=>nodes.reduce((n,node)=>n+(node.topic?.parentRenderId?1:0),0),[nodes]);
+  const currentLayer=useMemo(()=>{
+    if(props.preparing)return '正在载入…';
+    const layers=props.adapter.projection.layers;
+    if(props.readingLayerId)return props.readingLayerLabel??layers.find(l=>l.id===props.readingLayerId)?.label??'阅读图层';
+    if(!authored)return layers.find(l=>l.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
+    const visible=layers.filter(layer=>layer.weightTarget>0);
+    const focus=visible.find(layer=>layer.id===props.focusLayerId);
+    return focus?.label||visible.map(layer=>layer.label||layer.id).join('、')||'图层已隐藏';
+  },[authored,props.adapter.projection.layers,props.level,props.focusLayerId,props.readingLayerId,props.readingLayerLabel,props.preparing]);
+  const hasGroups=nodes.some(node=>node.kind==='group');
   const diagnosticsTitle=props.warningCount
     ? `画布诊断 · ${props.warningCount} 项提醒：${props.warnings.join('；')}`
     : '画布诊断、相机距离与图例';

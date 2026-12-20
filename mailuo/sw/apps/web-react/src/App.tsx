@@ -55,7 +55,7 @@ import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import type {CitationActions} from './CitationComposer';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
-import {EditorShelf,WindowMenu,useWorkspacePanel,type PanelPlace} from './WorkspacePanels';
+import {EditorShelf,WindowMenu,useWorkspacePanel,useEditorLayout} from './WorkspacePanels';
 import {useWritingWindows,type WritingWindow} from './useWritingWindows';
 import {readWorkLocation,rememberWorkLocation,rememberWorkCamera,maxReadingVisits,type ReadingResume} from './work-location';
 import {watchEditResumeFocus} from './edit-resume-focus';
@@ -307,8 +307,9 @@ function App(){
   const [semanticEditHost,setSemanticEditHost]=useState<HTMLSpanElement|null>(null);
   const [checkpointHost,setCheckpointHost]=useState<HTMLSpanElement|null>(null);
   const [saveHost,setSaveHost]=useState<HTMLSpanElement|null>(null);
-  const [hierarchyPlace,setHierarchyPlace]=useState<PanelPlace>(()=>window.innerWidth>=800?'docked':'hidden');
-  const [inspectorPlace,setInspectorPlace]=useState<PanelPlace>('docked');
+  const layout=useEditorLayout();
+  const {place:hierarchyPlace,move:setHierarchyPlace}=layout.hierarchy;
+  const {place:inspectorPlace,move:setInspectorPlace}=layout.inspector;
   const editorHierarchy=hierarchyPlace!=='hidden';
   const [relationsOnly,setRelationsOnly]=useState(false);
   const [dockTab,setDockTab]=useState<ReadingDock['dockTab']>('layers');
@@ -1311,6 +1312,7 @@ function App(){
           parentId:display.id,layerId:display.layerId,record,title:getName(record,data.presentation)||'未命名记录',revision:revisionClock.current}}];
     });
     restoredPinsSession.current=snapshot.readOnly?undefined:client.sessionId;
+    layout.restore(restoredPinsSession.current);
     editors.restore(restored);
     cacheKeyRef.current=key;setWorkspaceCacheKey(key);setProjectSessionId(client.sessionId);
     setProjectReadOnly(snapshot.readOnly);
@@ -5220,17 +5222,17 @@ function App(){
     if(item.placement==='docked'&&!shelfOpen)editors.place(item.id,'floating');
     else editors.reveal(item);
   }
-  const hierarchy=useWorkspacePanel({name:'层级',side:'left',place:previewReading?'docked':hierarchyPlace,
-    move:setHierarchyPlace,canHide:true},editors.stack.at(-1)==='hierarchy',()=>editors.raise('hierarchy'));
+  const hierarchy=useWorkspacePanel({...layout.hierarchy,name:'层级',side:'left',place:previewReading?'docked':hierarchyPlace,
+    canHide:true},editors.stack.at(-1)==='hierarchy',()=>editors.raise('hierarchy'));
   const panelPlace=previewReading||replacingPanel||shelfOpen||inspecting&&inspectorPlace==='hidden'?'docked':inspectorPlace;
-  const inspector=useWorkspacePanel({name:'属性',side:'right',place:panelPlace,canHide:!inspecting,
+  const inspector=useWorkspacePanel({...layout.inspector,name:'属性',side:'right',place:panelPlace,canHide:!inspecting,
     move:place=>{
       if(place==='docked')editors.showSelection();
       else for(const window of editors.shelf)editors.place(window.id,'floating');
       setInspectorPlace(place);
     }},editors.stack.at(-1)==='inspector',()=>editors.raise('inspector'));
   function resetPanels(){
-    setHierarchyPlace(window.innerWidth>=800?'docked':'hidden');setInspectorPlace('docked');
+    layout.reset();
     for(const item of editors.pinned)editors.place(item.id,'docked');
     editors.showSelection();
   }
