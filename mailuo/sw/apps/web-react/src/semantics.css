@@ -26,6 +26,8 @@
 .semantic-dialog fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:10px; }
 .semantic-dialog .field { display:grid; min-width:0; gap:5px; }
 .semantic-dialog .field :is(input,select,textarea) { width:100%; min-height:34px; }
+.semantic-reference {display:flex;align-items:center;gap:6px;cursor:pointer;overflow-wrap:anywhere;padding-block:4px}
+.semantic-reference input {width:auto;flex:none;accent-color:var(--ml-accent)}
 .semantic-scope[open] { flex-basis:100%; }
 .semantic-scope summary::after { content:'›'; display:inline-block; font-size:16px; margin-left:6px; line-height:1; vertical-align:middle; }
 .semantic-scope[open] summary::after { transform:rotate(90deg); }

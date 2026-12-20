@@ -11,6 +11,7 @@ import {compatibleRelationTypes,deriveRelationType,reclassifySemantic} from '../
 import './semantics.css';
 
 export type SemanticDraft={
+  reference?:{layerName:string;checked:boolean};
   relation:RelationEntity;
   item?:RelationSemantic;
   seed?:RelationEntity;
@@ -33,11 +34,12 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
   previous?:ReactNode;draft:SemanticDraft;layers:string[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
   fieldInput:(field:FieldDefinition,value:string,change:(value:string)=>void)=>ReactNode;
   parseFields:(fields:FieldDefinition[],values:Record<string,string>,original?:RelationEntity['fields'])=>RelationEntity['fields'];
-  onSave:(value:RelationSemantic,publish?:RelationTypeDefinition)=>Promise<void>;onCancel:()=>void;
+  onSave:(value:RelationSemantic,publish?:RelationTypeDefinition,reference?:boolean)=>Promise<void>;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const node=dialog.current!;node.showModal();const input=node.querySelector<HTMLInputElement>(draft.rename?'[data-semantic-rename]':'[data-semantic-title]');input?.focus();if(draft.rename)input?.select();return ()=>node.close();},[]);
   const {relation,item,seed,remove}=draft;
+  const [reference,setReference]=useState(!!draft.reference?.checked);
   const pair=draft.pair??directPair(relation)!;
   const [newId]=useState(()=>'relation.'+crypto.randomUUID());
   const [titleInput,setTitleInput]=useState('');
@@ -151,7 +153,7 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
           ...(!sourceEdited&&item.sourceIds?{sourceIds:item.sourceIds}:{})};
         value=reclassifySemantic(edited,fromType,target);
         await onSave(value,target.id===newId?target:undefined);
-      }else await onSave(value,publish&&!automatic?type:undefined);
+      }else await onSave(value,publish&&!automatic?type:undefined,reference);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
@@ -178,6 +180,10 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
         <summary>同步到 {layers.length} 个图层</summary>
         <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>
       </details>}
+      {draft.reference&&<label className="semantic-reference">
+        <input type="checkbox" checked={reference} disabled={busy||discard} onChange={event=>setReference(event.target.checked)}/>
+        同时引用到「{draft.reference.layerName}」
+      </label>}
     </div>
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>

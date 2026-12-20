@@ -13,6 +13,7 @@ import {SchemaRegistry} from '../dist/schema-engine/src/index.js';
 import {WorkspaceEditor} from '../dist/command-engine/src/index.js';
 import {decodeWorkspaceV3} from '../dist/package-io/src/index.js';
 import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace} from '../dist/view-engine/src/index.js';
+import {relationDisplayBindings} from '../dist/view-engine/src/relation-display-bindings.js';
 import {synchronizeSemanticDisplay} from '../dist/view-engine/src/semantic-display.js';
 import {relationEndpointUniquenessKey} from '../dist/core-model/src/relation-semantics.js';
 import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
@@ -1506,16 +1507,16 @@ export class LocalProjectAuthority {
       const config=inspected.config,layer=config.layers.find(item=>item.id===intent.layerId);
       if(!layer||!intent.canvas&&!layer.visible)throw Error('目标图层已变化，请重新选择');
       if(intent.canvas&&(!intent.canvas.sourceDisplayId||!intent.canvas.targetDisplayId))throw Error('请选择具体端点显示');
-      const branches=Object.entries(relation.roles).flatMap(([role,ids])=>ids.map((participantId,index)=>{
-        const matches=config.nodeDisplays.filter(node=>(intent.canvas||node.layerId===intent.layerId)&&node.entityId===participantId);
-        const chosen=intent.canvas?[intent.canvas.sourceDisplayId,intent.canvas.targetDisplayId].find(id=>matches.some(node=>node.id===id)):
-          matches.length===1?matches[0].id:intent.bindings[JSON.stringify([role,index])];
-        if(!chosen||!matches.some(node=>node.id===chosen))throw Error('请选择每个参与者的具体显示');
-        return {id:`branch:${randomUUID()}`,role,participantId,nodeDisplayId:chosen};
-      }));
       if(relationEndpointUniquenessKey(relation)?.startsWith('["binary"')&&
         config.relationDisplays.some(item=>item.layerId===intent.layerId&&item.relationId===relation.id))
         throw Error('这条关系已显示在当前图层，请直接选择关系查看或添加语义。');
+      // A multi-role relation may be referenced again on the same layer,
+      // including two distinct roles for the same participant. Preserve that
+      // contract instead of imposing the display-add geometry constraint.
+      const branches=relationDisplayBindings(config,relation,intent).map(({role,participantId,nodeDisplayId})=>{
+        if(!nodeDisplayId)throw Error('请选择每个参与者的具体显示');
+        return {id:`branch:${randomUUID()}`,role,participantId,nodeDisplayId};
+      });
       const display=synchronizeSemanticDisplay({id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId:intent.layerId,branches},relation,relation);
       const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:{...config,relationDisplays:[...config.relationDisplays,display]}}]}]};
       await preparePreview(api,current,input.requestId,action);

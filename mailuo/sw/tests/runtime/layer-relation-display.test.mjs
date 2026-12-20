@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {relationDisplayBindings,referenceDisplay} from '../../dist/view-engine/src/relation-display-bindings.js';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 
 const multi=new URL('../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url);
@@ -103,4 +104,23 @@ test('ordinary relations retain independent branch removal, citations and the ot
   displays(expected).push(add([recipient]).display);
   assert.deepEqual(partial,expected);
   assert.deepEqual(await history('undo'),linked);
+});
+
+test('a repeated participant binds to the clicked appearance and never silently falls back across layers',()=>{
+  const relation={id:'r',roles:{from:['a'],to:['b']}};
+  const config={nodeDisplays:[
+    {id:'a1',layerId:'here',entityId:'a'},{id:'a2',layerId:'here',entityId:'a'},
+    {id:'b1',layerId:'here',entityId:'b'},{id:'b2',layerId:'other',entityId:'b'}
+  ]};
+  const resolve=target=>relationDisplayBindings(config,relation,{layerId:'here',bindings:{},...target});
+  const choose=(sourceDisplayId,targetDisplayId)=>resolve({canvas:{sourceDisplayId,targetDisplayId}});
+  const ends=rows=>rows.map(r=>r.nodeDisplayId);
+  const build=rows=>referenceDisplay('r','here',rows,randomUUID);
+  assert.deepEqual(ends(resolve({})),[undefined,'b1']);
+  assert.deepEqual(ends(resolve({bindings:{'["from",0]':'a1'}})),['a1','b1']);
+  assert.deepEqual(ends(choose('b1','a2')),['a2','b1']);
+  assert.deepEqual(build(choose('b1','a2')).branches.map(b=>[b.role,b.nodeDisplayId]),[['from','a2'],['to','b1']]);
+  for(const invalid of [choose('b2','a2'),choose('a2','a2'),resolve({bindings:{'["from",0]':'b1'}})]){
+    assert.throws(()=>build(invalid),/具体显示/);
+  }
 });
