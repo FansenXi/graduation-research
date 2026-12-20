@@ -3813,6 +3813,50 @@ function App(){
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`,'confirmation');
     }catch(error){setNotice(editFailureMessage(error,`图层未更新：${String(error)}`));}
   }
+  // Creating a layer and switching through the layer list share one editing
+  // context. Save the outgoing selection before changing the active layer.
+  // An additive selection or an unfinished link can intentionally span layers.
+  function applyAuthoringLayer(scope:string,config:AuthoredDisplayConfig,id:string,
+    options:{additive:boolean;selectionOnly?:boolean;created?:boolean}){
+    const created=options.created;
+    setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==scope));
+    if(!canvasLinkMode)invalidateRelationChoice();
+    const cacheKey=(layerId:string)=>JSON.stringify([scope,layerId]);
+    if(authoringLayer){
+      const key=cacheKey(authoringLayer.id);
+      layerSelectionCache.current.set(key,{
+        recordId:selected,renderId:selectedNodeRenderId,selection:structuredClone(canvasSelectionRef.current),searchPicked:[...searchPicked],
+      });
+      if(spatialControls.current&&spatialReady)
+        layerCameraCache.current.set(key,{mode:'3d',state:spatialControls.current.snapshot().camera});
+    }
+    if(created){
+      // No previous camera or selection belongs to a newly allocated layer.
+      pendingAuthoringLayerFocus.current=undefined;
+    }else{
+      const cached=layerCameraCache.current.get(cacheKey(id));
+      const plan=planAuthoringLayerFocus(config,id,latestNodeDisplay.current,!!cached);
+      pendingAuthoringLayerFocus.current={viewScope:scope,layerId:id,plan,cached};
+    }
+    setAuthoringLayerId(id);setEditingReveal(created||options.selectionOnly?undefined:{viewScope:scope,layerId:id});setRouteReveal(undefined);
+    setFocusContextRenderIds(undefined);
+    setCanvasMoveMode(false);
+    setCanvasCreateMode(false);setCanvasCreateDraft(undefined);
+    if(!options.additive&&!canvasLinkMode){
+      const restored=!created&&layerSelectionCache.current.get(cacheKey(id));
+      if(restored){
+        canvasSelectionRef.current=restored.selection;setCanvasSelection(restored.selection);
+        setSelected(restored.recordId);setSelectedNodeRenderId(restored.renderId);setSearchPicked(restored.searchPicked);
+      }else{
+        const next=created?[]:canvasSelectionRef.current.filter(item=>item.nodeDisplayId&&
+          config.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id));
+        setSearchPicked([]);
+        canvasSelectionRef.current=next;setCanvasSelection(next);
+        const lead=next.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
+      }
+      clearRelationSelection();setDeletePrompt(undefined);
+    }
+  }
   function selectAuthoringLayer(id:string,options:{additive:boolean;selectionOnly?:boolean},discardLiterature=false,afterLive=false){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     skipAuthoringFocus.current=false;
@@ -3838,38 +3882,7 @@ function App(){
         });return;
       }
     }
-    // A manual layer switch ends the current route so an earlier enter-visit cannot be replayed from
-    // the new layer; same-layer re-selection above keeps the return-path intact, and a cancelled or
-    // blocked literature-draft prompt above returns before this line invalidates it.
-    setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
-    if(!canvasLinkMode)invalidateRelationChoice();
-    if(authoringLayer)layerSelectionCache.current.set(JSON.stringify([viewScopeId,authoringLayer.id]),{
-      recordId:selected,renderId:selectedNodeRenderId,selection:structuredClone(canvasSelectionRef.current),searchPicked:[...searchPicked],
-    });
-    const camera:LayerCamera|undefined=spatialControls.current&&spatialReady
-      ?{mode:'3d',state:spatialControls.current.snapshot().camera}:undefined;
-    const cacheKey=(layerId:string)=>JSON.stringify([viewScopeId,layerId]);
-    if(camera&&authoringLayer)layerCameraCache.current.set(cacheKey(authoringLayer.id),camera);
-    const cached=layerCameraCache.current.get(cacheKey(id));
-    const plan=planAuthoringLayerFocus(authoredConfig,id,latestNodeDisplay.current,!!cached);
-    pendingAuthoringLayerFocus.current={viewScope:viewScopeId,layerId:id,plan,cached};
-    setAuthoringLayerId(id);setEditingReveal(options.selectionOnly?undefined:{viewScope:viewScopeId,layerId:id});setRouteReveal(undefined);
-    setFocusContextRenderIds(undefined);
-    setCanvasMoveMode(false);
-    setCanvasCreateMode(false);setCanvasCreateDraft(undefined);
-    if(!options.additive&&!canvasLinkMode){
-      const restored=layerSelectionCache.current.get(JSON.stringify([viewScopeId,id]));
-      if(restored){
-        canvasSelectionRef.current=restored.selection;setCanvasSelection(restored.selection);
-        setSelected(restored.recordId);setSelectedNodeRenderId(restored.renderId);setSearchPicked(restored.searchPicked);
-      }else{
-        const next=canvasSelectionRef.current.filter(item=>item.nodeDisplayId&&
-          authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id));
-        canvasSelectionRef.current=next;setCanvasSelection(next);
-        const lead=next.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
-      }
-      clearRelationSelection();setDeletePrompt(undefined);
-    }
+    applyAuthoringLayer(viewScopeId,authoredConfig,id,options);
     setNotice(`当前编辑层：${target.name}`,'confirmation');
   }
   selectAuthoringLayerRef.current=selectAuthoringLayer;
@@ -4227,9 +4240,10 @@ function App(){
           selectAuthoredDisplay(node);
         }
       }
-      if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){
-        setAuthoringLayerId(action.id);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setRouteReveal(undefined);
-        setNotice(`已新建「${action.name}」，并设为当前编辑层。`,'confirmation');
+      if(action.type==='add-layer'&&viewScopeId&&result.config.layers.some(layer=>layer.id===action.id)){
+        applyAuthoringLayer(viewScopeId,result.config,action.id,{additive:false,created:true});
+        // The new layer status already receives focus and announces the change.
+        setNotice('');
       }
       return result.config;
     }finally{release();}

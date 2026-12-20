@@ -6,12 +6,15 @@
   font-variant-numeric:tabular-nums;
 }
 .canvas-frame .canvas-status > .canvas-status-layer:first-child {
+  display:flex;
   max-width:50%;
   flex:0 1 auto;
   white-space:nowrap;
 }
+.canvas-status-layer > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.canvas-layer-size { flex:none; margin-left:4px; }
 .canvas-status-layer strong { margin-left:3px; color:var(--ml-text); font-weight:500; }
-.canvas-frame .canvas-status > .canvas-status-count:nth-child(2) { display:block; flex:none; }
+.canvas-frame .canvas-status > .canvas-status-viewport:nth-child(2) { display:block; flex:none; }
 .canvas-status button {
   min-height:24px;
   padding:2px 6px;

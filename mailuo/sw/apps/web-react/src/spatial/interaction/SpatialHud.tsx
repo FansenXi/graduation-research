@@ -167,7 +167,18 @@ export function SpatialHud(props:SpatialHudProps){
   // focus changes. The author's visibility comes from the target projection.
   const authored=props.adapter.authoredLayers;
   const nodes=props.adapter.projection.nodes;
-  const branchCount=useMemo(()=>nodes.reduce((n,node)=>n+(node.topic?.parentRenderId?1:0),0),[nodes]);
+  // The viewport includes background layers. Only the editable foreground
+  // contributes to the current layer count, including its off-screen records.
+  const split=authored&&!props.preparing&&!props.readingLayerId&&props.focusLayerId&&
+    props.adapter.projection.layers.some(l=>l.weightTarget>0&&l.id!==props.focusLayerId);
+  const {branchCount,focusCount}=useMemo(()=>{
+    let branchCount=0,focusCount=0;
+    for(const node of nodes){
+      if(node.topic?.parentRenderId)branchCount++;
+      if(node.kind==='record'&&node.layerId===props.focusLayerId)focusCount++;
+    }
+    return {branchCount,focusCount};
+  },[nodes,props.focusLayerId]);
   const currentLayer=useMemo(()=>{
     if(props.preparing)return '正在载入…';
     const layers=props.adapter.projection.layers;
@@ -182,8 +193,11 @@ export function SpatialHud(props:SpatialHudProps){
     ? `画布诊断 · ${props.warningCount} 项提醒：${props.warnings.join('；')}`
     : '画布诊断、相机距离与图例';
   return <footer className="status-bar canvas-status" data-spatial-ui="1" aria-label="画布状态">
-    <span className="canvas-status-layer" aria-label="当前图层" title={currentLayer}>当前图层 <strong>{currentLayer}</strong></span>
-    <span className="canvas-status-count" ref={countRef}/>
+    <span className="canvas-status-layer" aria-label="当前图层" title={currentLayer}>
+      <span>当前图层 <strong>{currentLayer}</strong></span>
+      {split&&<span className="canvas-layer-size"> · {focusCount} 个节点</span>}
+    </span>
+    <span className="canvas-status-viewport">{split&&'画布 '}<span className="canvas-status-count" ref={countRef}/></span>
     {authored&&branchCount>0&&<span className="canvas-status-branches">层级分支 {branchCount}</span>}
     {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title={`返回入口 · ${readout.entryLabel}`}>返回入口</button>}
     {!authored&&<button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>}
