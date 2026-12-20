@@ -175,12 +175,29 @@ export interface TopicTitleSize extends TitleSize {rows:number;truncated:boolean
 export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,maxWidth:number,detailHeight:number,
   preferredWidth?:number,text?:string):TopicTitleSize[]{
   const sizes:TopicTitleSize[]=[];
+  const ink=fullWidth-extra;
+  const cells=text&&text.length>=4&&ink<=12.5*fontSize&&ink>=text.length*fontSize&&
+    /^[\p{Unified_Ideograph}][\p{Unified_Ideograph}，、：。]+$/u.test(text)?text:undefined;
+  const punctuated=cells&&/[，、：。]/.test(cells)?cells:undefined;
   const add=(width:number,rows:number,truncated=false)=>{
     if(width>maxWidth||width<=extra||sizes.some(s=>s.width===width&&s.rows===rows))return;
+    if(rows>1&&punctuated){
+      // Line breaking carries a glyph to the next row with its closing
+      // punctuation. Check both the usual padded widths and the tight
+      // candidates, otherwise even a four-glyph label can lose its last row.
+      const columns=Math.floor((width-extra)*punctuated.length/ink);
+      let offset=0;
+      for(let row=0;row<rows&&offset<punctuated.length;row++){
+        let end=Math.min(offset+columns,punctuated.length);
+        while(end>offset&&end<punctuated.length&&/[，、：。]/.test(punctuated[end]!))end--;
+        if(end===offset)return;
+        offset=end;
+      }
+      if(offset<punctuated.length)return;
+    }
     sizes.push({width,height:Math.ceil(fontSize*1.3*rows)+4+detailHeight,rows,truncated});
   };
   if(fullWidth<=220)add(fullWidth,1);
-  const ink=fullWidth-extra;
   for(const rows of [2,3,4]){
     if(ink<rows*1.4*fontSize)break;
     if(rows===4&&(ink>8.5*fontSize||text&&/[，、：。]/.test(text)))break;
@@ -189,15 +206,14 @@ export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,ma
     if(rows===2&&preferredWidth&&preferredWidth>width)add(preferredWidth,rows);
     if(width<fullWidth)add(width,rows);
   }
-  // Whole-glyph measures also work for short CJK titles with punctuation
-  // provided none of the proposed rows starts with a closing mark.
-  if(text&&text.length>=4&&ink<=12.5*fontSize&&ink>=text.length*fontSize&&/^[\p{Unified_Ideograph}，、：。]+$/u.test(text)){
+  // A one-cell increase can keep a punctuation pair together.
+  if(cells){
     for(const rows of [2,3,4]){
-      const columns=Math.ceil(text.length/rows);
-      if(columns<2||Math.ceil(text.length/columns)!==rows)continue;
-      let valid=true;
-      for(let start=columns;start<text.length;start+=columns)if(/[，、：。]/.test(text[start]!)){valid=false;break;}
-      if(valid)add(Math.ceil(ink*columns/text.length)+extra,rows);
+      const columns=Math.ceil(cells.length/rows);
+      if(columns<2||Math.ceil(cells.length/columns)!==rows)continue;
+      add(Math.ceil(ink*columns/cells.length)+extra,rows);
+      if(punctuated&&columns+1<cells.length&&/[，、：。]/.test(cells[columns]!))
+        add(Math.ceil(ink*(columns+1)/cells.length)+extra,rows);
     }
   }
   if(fullWidth>220)add(fullWidth,1);

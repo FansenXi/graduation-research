@@ -167,10 +167,29 @@ test('only visible plane names become obstacles after the title pass',()=>{
 test('narrow labels use full ideographs while leaving punctuation and mixed names intact',()=>{
   const options=text=>topicTitleSizes(77,10,13,160,0,undefined,text);
   const regular=options(undefined);
-  assert.deepEqual(options('一、三四五'),regular);
+  // The comma belongs to the preceding ideograph. At two cells per
+  // line this fits as 一、 / 三四 / 五 or 一 / 二、 / 四五. An extra
+  // glyph after the second case requires a fourth row.
+  for(const mark of '，、：。'){
+    assert.ok(options('一'+mark+'三四五').some(s=>!s.truncated&&s.rows===3&&s.width===37));
+    assert.ok(options('一二'+mark+'四五').some(s=>!s.truncated&&s.rows===3&&s.width===37));
+    const longer=topicTitleSizes(89,10,13,160,0,undefined,'一二'+mark+'四五六');
+    assert.ok(!longer.some(s=>!s.truncated&&s.rows===3&&s.width<49));
+  }
+  assert.deepEqual(options('一，“四”'),regular);
   assert.deepEqual(options('一二 A B'),regular);
   assert.ok(options('一二三四五').some(s=>!s.truncated&&s.rows===3&&s.width>=36&&s.width<=38));
   assert.ok(!options('一二三四五').some(s=>!s.truncated&&s.rows===2&&s.width<49));
   const note=topicTitleSizes(95,28,13,160,14,undefined,'一二三四五');
   assert.ok(note.some(s=>!s.truncated&&s.rows===3&&s.width>=54&&s.width<=56&&s.height>=69));
+});
+
+test('padded widths must not clip a short word when its punctuation wraps',()=>{
+  for(const size of [13,17])for(const mark of '，、：。'){
+    const text='一二'+mark+'四';
+    const sizes=topicTitleSizes(size*4+11,10,size,160,0,undefined,text);
+    const double=sizes.filter(s=>!s.truncated&&s.rows===2);
+    assert.ok(double.length>0);
+    assert.ok(double.every(s=>s.width>=10+size*3),JSON.stringify(double));
+  }
 });
