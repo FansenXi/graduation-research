@@ -62,9 +62,10 @@ export function ReadingReturn({destination,onTravel,onCanvas}:{destination?:Step
   </button>;
 }
 
-export function ReadingStep({direction,destination,disabled,onHighlight,onTravel}:{
+export function ReadingStep({direction,destination,sharedTarget,disabled,onHighlight,onTravel}:{
   direction:'enter'|'exit';
   destination?:StepDestination;
+  sharedTarget?:boolean;
   disabled:boolean;
   onHighlight:(renderId?:string)=>void;
   onTravel:()=>void;
@@ -76,7 +77,7 @@ export function ReadingStep({direction,destination,disabled,onHighlight,onTravel
   return <button type="button" disabled={disabled} className="reading-step"
     aria-label={action} aria-description={destination?.label} title={destination?.label}
     onPointerEnter={preview} onPointerLeave={leave} onFocus={preview} onBlur={leave} onClick={onTravel}>
-    <span aria-hidden="true">{inward?'↓':'↩'}</span>{inward?action:'返回'}
-    {destination&&<Target destination={destination}/>}
+    <span aria-hidden="true">{inward?'↓':'↩'}</span>{inward?action:sharedTarget?'返回原视点':'返回'}
+    {destination&&!sharedTarget&&<Target destination={destination}/>}
   </button>;
 }

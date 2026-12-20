@@ -54,7 +54,7 @@ export interface AuthoredEdgeLabel {
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>,roleHub?:string,competing?:ReadonlyMap<string,ReadonlySet<string>>,attention?:{layerId:string;layerWeight:number;activeHubs:ReadonlySet<string>;crossLayerHubs?:ReadonlySet<string>}):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>,roleHub?:string,competing?:ReadonlyMap<string,ReadonlySet<string>>,attention?:{layerId:string;layerWeight:number;activeHubs:ReadonlySet<string>;directOnly:boolean}):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -283,7 +283,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         const baseOpacity=style.opacity*Math.max(0,Math.min(1,a.opacity,b.opacity));
         const incident=!!attention?.activeHubs.has(edge.endpointRenderIds[0]!);
         const inFocusLayer=!!attention&&a.visible&&b.visible&&'layerId' in edge&&edge.layerId===attention.layerId&&
-          (!attention.crossLayerHubs||incident||!attention.crossLayerHubs.has(edge.endpointRenderIds[0]!));
+          (!attention.directOnly||incident);
         const readableWeight=inFocusLayer?Math.min(a.weight,b.weight,attention!.layerWeight):0;
         const opacity=relationOpacity(baseOpacity,style.opacity,readableWeight,incident,false);
         if(opacity<=0)continue;

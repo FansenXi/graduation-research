@@ -6273,6 +6273,7 @@ function App(){
 </div>}
 {layeredSteps&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
   <ReadingStep direction="exit" destination={returnDestination} disabled={!canReturn}
+    sharedTarget={!!returnDestination?.renderId&&returnDestination.renderId===nextDestination?.renderId}
     onHighlight={inspection.highlight} onTravel={returnToPreviousLayerVisit}/>
   <ReadingStep direction="enter" destination={nextDestination}
     disabled={!nextNode||!previewTools||!layerNavigationAllowed} onHighlight={inspection.highlight}
