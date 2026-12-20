@@ -116,7 +116,7 @@ async function ordinary(p,file,otherProject){
   await button(p,'返回进入专题前').click();await button(dialog,'放弃并关闭').click();await ready(p);assert.deepEqual(await snapshot(p,'ordinary-return'),before);
   assert.deepEqual(await p.evaluate(()=>window.__spatialDebug.snapshot().camera),camera);
   assert.equal(await p.evaluate(()=>window.__spatialDebug.snapshot().selectedId),'person:a');
-  await button(p.getByRole('region',{name:'选中节点操作'}),'移动此节点显示').click();
+  await button(p.getByRole('region',{name:'选中节点操作'}),'调整位置').click();
   assert.equal(await p.getByLabel('横坐标',{exact:true}).inputValue(),'0');await button(p,'关闭编辑面板').click();
   await p.getByLabel('当前视图',{exact:true}).selectOption('view:other');await ready(p);
   assert.deepEqual(await snapshot(p,'ordinary-other-view'),before);assert.equal(await button(p,'返回进入专题前').count(),0);

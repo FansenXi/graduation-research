@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 
-export async function run({page,step,button,openProject}){
+export async function run({page,step,button,openProject,dir}){
   const panel=page.getByRole('region',{name:'选中节点操作'});
   const person='埃德蒙·哈雷';
   const content='这段文字只供编辑器布局测试。\n'.repeat(14)+'全文末行。';
@@ -28,7 +30,14 @@ export async function run({page,step,button,openProject}){
     await text.waitFor();
     await target.waitFor();
     start=await position(target);
+    const lines=await text.evaluate(el=>el.parentElement.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight));
+    const point=await target.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    });
+    await writeFile(join(dir,'reader.json'),JSON.stringify({firstDestinationY:start,lines,hit:point}));
     assert.ok(start<340,'首个去向离开阅读区域');
+    assert.ok(point&&Math.abs(lines-4)<.1,'四行说明与可点击的首个去向应同时可见');
     await button('展开说明',panel).waitFor();
   });
   await step('展开完整正文，检查去向跟在正文之后',async()=>{

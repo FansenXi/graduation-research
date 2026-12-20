@@ -110,8 +110,9 @@ export function RecordReading({hidden,appearances,record,type,snapshot,citations
     <div key={identity} className="record-identity" data-structure={structure?true:undefined}>
       <div className="record-heading">
         <Excerpt as="h2" lines={2} label="名称" value={title} compactToggle={!!structure}/>
+        {structure&&dateBadge}
         {writer&&<PinRecord {...{writer,record,title}}/>}
-        {onEdit&&<button type="button" className="record-edit" aria-description={sharing} title={sharing} onClick={onEdit}>编辑记录</button>}
+        {onEdit&&<button type="button" className="record-edit" aria-label="编辑记录" aria-description={sharing} title={sharing} onClick={onEdit}>{structure?'编辑':'编辑记录'}</button>}
       </div>
       <div className="record-meta">
         {!structure&&dateBadge}
@@ -124,7 +125,7 @@ export function RecordReading({hidden,appearances,record,type,snapshot,citations
         {writeAction}{tools}
       </div>}
       {structure}
-      {structure&&(dateBadge||reviewBadge)&&<div className="record-meta">{dateBadge}{reviewBadge}</div>}
+      {structure&&reviewBadge&&<div className="record-meta">{reviewBadge}</div>}
       {summary&&<div className="record-lead">
         {showLabel&&<h3 id={summaryHeading}>{summaryLabel}</h3>}
         <Excerpt as="p" lines={4} fitLines={8} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}
@@ -164,7 +165,7 @@ function PinRecord({record,title,writer}:{record:RecordEntity;title:string;write
   const active=writer.pinned.has(record.id),label=active?'显示固定窗口':'固定窗口';
   return <button type="button" className="record-edit record-pin" aria-label={label} title={label}
     disabled={!active&&writer.disabled} aria-pressed={active} onClick={()=>writer.open(record,title,true)}>
-    <PinIcon/>{label}</button>;
+    <PinIcon/><span>{label}</span></button>;
 }
 
 export function RecordSources({record,type,snapshot,citations,citationActions,writer,title,sourceName,recordName,editing=false}:{

@@ -46,7 +46,7 @@ async function run(){
         window.__spatialDebug?.diagnose()?.nodes.find(node=>node.renderId===renderId)?.frame?.weight>.99,{renderer,renderId});
       const point=await pixelAt(startingPosition);
       await page.mouse.click(point.x,point.y);
-      await control(page,'移动此节点显示').click();
+      await control(page,'调整位置').click();
       await control(page,'在画布点选新位置').click();
       await page.keyboard.press('Escape');
       await page.getByRole('status').filter({hasText:'已取消画布放置'}).waitFor();

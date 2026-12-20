@@ -119,7 +119,7 @@ export async function run(ctx){
   let intended;
   await step('重开后用坐标框移动其中一人，确认转为手动排布',async()=>{
     await page.mouse.click(...await center(a));await heading(a).waitFor();
-    await button('移动此节点显示').click();await x.waitFor();
+    await button('调整位置').click();await x.waitFor();
     const start=await x.inputValue();assert.ok(start);
     intended=Number(start)+17;
     await x.fill(String(intended));await x.press('Tab');

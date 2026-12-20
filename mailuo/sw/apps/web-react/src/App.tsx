@@ -5544,14 +5544,16 @@ function App(){
   const unsavedCount=editors.windows.filter(item=>item.dirty).length;
   const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,projectFile?.detached?'detached':!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
   const showTopicActions=!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode;
-  const displayActions=authoredConfig&&<>
+  const displayActions=authoredConfig&&<div className="display-commands">
     <button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>
     <GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip"
       disabled={!canvasEdits.cut} onClick={canvasEdits.cut}>{canvasSelection.length>1?'剪切选中显示':'剪切此显示'}</GuardedButton>
-    <GuardedButton blockedBy={branchActivity} type="button" className="zoom-chip destructive-action"
+  </div>;
+  const removeDisplay=authoredConfig&&<GuardedButton blockedBy={branchActivity} type="button" className="zoom-chip destructive-action"
       title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace"
-      disabled={!canvasEdits.remove} onClick={canvasEdits.remove}>移除选中显示</GuardedButton>
-  </>;
+      disabled={!canvasEdits.remove} onClick={canvasEdits.remove}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M5 8h6"/></svg>移除选中显示
+    </GuardedButton>;
   const previewIncludesHidden=layerWorkspaceMode==='edit'&&authoredConfig?.layers.some(layer=>!layer.visible);
   return <>{canvasRename&&<CanvasRenameDialog renderId={canvasRename.selection[0]?.renderId} occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)} onCommitted={focusTopicCanvas}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
@@ -6379,6 +6381,7 @@ function App(){
             if(!captureFusionSelection(items,session,viewId)){setNotice('请选择同一图层中两个不同对象的具体显示。');return;}
           })()}>比较并融合</button>}
           {displayActions}
+          {removeDisplay}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除选中记录</button>}
       {canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen&&<details className="dock-subsection batch-position-editor" open={batchPositionOpen} onToggle={event=>setBatchPositionOpen(event.currentTarget.open)} aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
@@ -6413,17 +6416,24 @@ function App(){
       </section>}
           </>:<>
           {displayActions}
-          {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
-            onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
+          <div className="display-commands">
+            {authoredConfig?(selectedNodeDisplay?<button type="button" className="zoom-chip" onClick={()=>{
+              setPositionDisplayId(selectedNodeDisplay.nodeDisplayId);changeMode('position');
+            }}>调整位置</button>:<small>点选画布中要移动的节点显示。</small>):
+              !semanticConfig?<button type="button" className="zoom-chip" onClick={()=>changeMode('position')}>移动节点</button>:
+              context&&<button type="button" className="zoom-chip" onClick={()=>changeMode('context')}>专题布局</button>}
+            {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
+              onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
+          </div>
+          <div className="display-commands display-removals">
+            {removeDisplay}
+            <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
+              type:'record.delete',id:selectedRecord.id,expectedRevision:selectedRecord.revision??0,
+            },selectedName||selectedRecord.id)}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2M4 4l1 10h6l1-10M7 7v4M9 7v4"/></svg>
+              {selectedAppearances>1?'删除共享记录':'删除记录'}</button>
+          </div>
           {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip similar-record" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details className="similar-record" key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip similar-record" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}
-          {authoredConfig?(selectedNodeDisplay?<button type="button" className="zoom-chip" onClick={()=>{
-            setPositionDisplayId(selectedNodeDisplay.nodeDisplayId);changeMode('position');
-          }}>移动此节点显示</button>:<small>点选画布中要移动的节点显示。</small>):
-            !semanticConfig?<button type="button" className="zoom-chip" onClick={()=>changeMode('position')}>移动节点</button>:
-            context&&<button type="button" className="zoom-chip" onClick={()=>changeMode('context')}>专题布局</button>}
-          <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
-            type:'record.delete',id:selectedRecord.id,expectedRevision:selectedRecord.revision??0,
-          },selectedName||selectedRecord.id)}>{selectedAppearances>1?'删除共享记录':'删除记录'}</button>
           </>}
         </section>}
       </>}

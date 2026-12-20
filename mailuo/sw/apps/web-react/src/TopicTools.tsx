@@ -470,27 +470,25 @@ export function useTopicTools(props:Props){
   </span>:clip&&<GuardedButton blockedBy={activity} control={pasteControl} type="button" className="topic-paste" aria-label={pasteLabel} disabled={!enabled} onClick={paste}>
     {pasteLabel}{destination} · {clip.displayIds.length}</GuardedButton>;
   const parent=target?.mailuoParentDisplayId&&group?.nodes.get(target.mailuoParentDisplayId);
-  function addActions(transition?:(run:()=>void)=>void){
+  function addActions(transition?:(run:()=>void)=>void,rename?:ReactNode){
     function add(action:'child'|'sibling'){
       if(transition)transition(()=>open(action));else open(action);
     }
     return target&&viewId&&<div className="topic-row">
       <GuardedButton blockedBy={activity} type="button" aria-label="添加子主题" disabled={!enabled} onClick={()=>add('child')}>子主题 <kbd>Tab</kbd></GuardedButton>
       <GuardedButton blockedBy={activity} type="button" aria-label="添加同级主题" disabled={!enabled} onClick={()=>add('sibling')}>同级主题 <kbd>↵</kbd></GuardedButton>
+      {rename}
     </div>;
   }
   function structureActions(rename?:ReactNode){
     const editable=group&&viewId&&target;
     return <div className="topic-actions topic-structure">
-      {editable&&addActions()}
-      <div className="topic-row">
-        {rename}
-        {editable&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>}
-      </div>
+      {editable?addActions(undefined,rename):<div className="topic-row">{rename}</div>}
       {editable&&<div className="topic-row">
+        <GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>openOutline('selection')}>添加大纲</GuardedButton>
         {(parent||group.nodes.size>group.ids.size)&&<GuardedButton blockedBy={activity} type="button" disabled={!enabled} onClick={()=>open('parent')}
-          className="topic-parent" title="更改上级主题">
-          {parent?<><span>更改上级</span><span title={props.recordName(parent.entityId)}> · {props.recordName(parent.entityId)}</span></>:'设置上级'}</GuardedButton>}
+          aria-label={parent?'更改上级 · '+props.recordName(parent.entityId):'设置上级'} title={parent?'当前上级 · '+props.recordName(parent.entityId):undefined}>
+          {parent?'更改上级':'设置上级'}</GuardedButton>}
         {group.ids.size>1&&<GuardedButton blockedBy={activity} control={target} type="button" disabled={!enabled}
           aria-label={target.mailuoCollapsed?'展开分支':'折叠分支'}
           onClick={()=>void commit({type:'topic.edit',viewId,action:'collapse',displayId:target.id,collapsed:!target.mailuoCollapsed},target.id)}>

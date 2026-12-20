@@ -120,7 +120,7 @@ async function positionScenario(browser){
     assert.equal(initial.revision,3);assert.equal(initial.past,1);assert.equal(initial.future,1);
     assert.deepEqual(initial.overview,{x:35,y:0});
     assert.equal(initial.principia,null);
-    await button(page,'移动此节点显示').click();
+    await button(page,'调整位置').click();
     const x=page.locator('label.field').filter({hasText:'横坐标'}).locator('input').first();
     const y=page.locator('label.field').filter({hasText:'纵坐标'}).locator('input').first();
     await x.waitFor();
@@ -134,7 +134,7 @@ async function positionScenario(browser){
     await button(page,'选择「《原理》：写作与付印」').click();
     await page.waitForTimeout(1500);
     await clickNode(page,'layer:principia');
-    await button(page,'移动此节点显示').click();
+    await button(page,'调整位置').click();
     await page.getByText(/自动布局/).waitFor();
     assert.equal(await x.inputValue(),'');
     assert.equal(await y.inputValue(),'');

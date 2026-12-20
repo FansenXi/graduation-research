@@ -53,10 +53,10 @@ export async function run(ctx){
   await step('展开通信图层，选择叶宁的通信显示',async()=>{
     await button('展开「通信」的内容').click();
     await button('叶宁',contents).click();
-    await button('移动此节点显示').waitFor();
+    await button('调整位置').waitFor();
   });
   await step('打开移动面板，核对通信坐标 10、20',async()=>{
-    await button('移动此节点显示').click();await place.waitFor();
+    await button('调整位置').click();await place.waitFor();
     assert.equal(Number(await x.inputValue()),10);assert.equal(Number(await y.inputValue()),20);
   });
   await step('逐项输入负数与小数，下载核对另一层的同名显示未变',async()=>{

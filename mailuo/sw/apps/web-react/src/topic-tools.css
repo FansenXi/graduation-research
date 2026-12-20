@@ -9,9 +9,6 @@
   text-overflow:ellipsis;
   white-space:nowrap;
 }
-.topic-row .topic-parent {display:flex;align-items:center;justify-content:center;min-width:0}
-.topic-parent span:first-child {flex:none}
-.topic-parent span:last-child {min-width:0;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .topic-paste {
   min-width:0;
   white-space:normal;
@@ -56,7 +53,10 @@
 .topic-dialog [data-topic-queue] label{display:grid;gap:4px;font-size:13px;color:var(--ml-text-muted)}
 .topic-dialog:has([data-topic-queue]){overflow-y:auto}
 
-.record-reading .topic-structure { margin-top:10px; }
+.record-reading .topic-structure { margin-top:6px; gap:4px; }
+.topic-structure .topic-row { gap:4px; }
+.topic-structure .topic-row button { min-height:28px; padding:3px; }
+.topic-structure .topic-row kbd { margin-left:1px; }
 .topic-structure .topic-rename:not(:disabled) {
   color:var(--ml-text);
   border-color:var(--ml-line-strong);
