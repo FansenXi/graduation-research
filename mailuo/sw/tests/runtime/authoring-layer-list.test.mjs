@@ -7,6 +7,7 @@ const compiled=await transformWithEsbuild(source,'AuthoringLayerListState.ts',{l
 const {
   describeLayerNames,
   layerAfterTemporaryExit,
+  layerHistoryNotice,
   temporaryLayerIds,
   initialLayerListState,
   observeLayerCount,
@@ -45,3 +46,12 @@ assert.equal(layerAfterTemporaryExit(layers,undefined,'missing'),'visible');
 assert.equal(layerAfterTemporaryExit(layers.map(layer=>({...layer,visible:false})),undefined,'previous'),undefined);
 assert.equal(layerAfterTemporaryExit([],undefined,undefined),undefined);
 console.log('PASS session-only layer visibility and return without changing authored flags');
+
+const listed=['top','bottom'].map(id=>({id,name:'章节',visible:true}));
+const hidden=listed.map(layer=>({...layer,visible:layer.id!=='bottom'}));
+assert.equal(layerHistoryNotice('undo',hidden,listed),'已撤销隐藏「章节 · 同名第 2 个」');
+assert.equal(layerHistoryNotice('redo',listed,hidden),'已重做隐藏「章节 · 同名第 2 个」');
+assert.equal(layerHistoryNotice('undo',listed,hidden),'已撤销显示「章节 · 同名第 2 个」');
+for(const other of [undefined,[{}],listed,listed.slice(0,1),[...hidden].reverse(),listed.map(l=>({...l,visible:false}))])
+  assert.equal(layerHistoryNotice('undo',listed,other),'已撤销');
+console.log('PASS layer visibility history receipts distinguish the authored toggle and disambiguate equal names');

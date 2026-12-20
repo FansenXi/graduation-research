@@ -41,3 +41,25 @@ export function describeLayerNameParts(layers:readonly {name:string}[]):{name:st
 export function describeLayerNames(layers:readonly {name:string}[]):string[]{
   return describeLayerNameParts(layers).map(item=>item.ordinal?`${item.name} · ${item.ordinal}`:item.name);
 }
+
+type HistoryLayer=LayerVisibility&{name:string};
+const knownLayers=(layers:unknown):layers is HistoryLayer[]=>Array.isArray(layers)&&layers.every(l=>
+  l&&typeof l.id==='string'&&typeof l.name==='string'&&typeof l.visible==='boolean');
+
+/** Only describe a single, unambiguous visibility toggle in the committed
+ * view. Temporary reveals and camera changes never enter this comparison. */
+export function layerHistoryNotice(direction:'undo'|'redo',before:unknown,after:unknown):string{
+  const verb=direction==='undo'?'已撤销':'已重做';
+  if(before===after||!knownLayers(before)||!knownLayers(after)||before.length!==after.length)return verb;
+  let changed=-1;
+  for(const [i,layer] of after.entries()){
+    const old=before[i];
+    if(old.id!==layer.id||old.name!==layer.name)return verb;
+    if(old.visible===layer.visible)continue;
+    if(changed!==-1)return verb;
+    changed=i;
+  }
+  if(changed===-1)return verb;
+  const shown=(direction==='undo'?before:after)[changed].visible;
+  return verb+(shown?'显示':'隐藏')+'「'+describeLayerNames(after)[changed]+'」';
+}

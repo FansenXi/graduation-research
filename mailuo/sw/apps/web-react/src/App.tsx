@@ -90,7 +90,7 @@ import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {reviewAutomaticLayer} from './automatic-layer-review';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
-import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
+import {layerAfterTemporaryExit,layerHistoryNotice,temporaryLayerIds} from './AuthoringLayerListState';
 import {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection,recordAppearances,selectedLayers} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasCreationSession,CanvasCreationHandoff,type HandoffHandle,type CanvasCreationHandle,type CanvasCreateDraft} from './CanvasCreationSession';
@@ -2200,7 +2200,14 @@ function App(){
       const before=comparison?await materializeWorkspace(current):undefined;
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
       const result=plannedCommit?await plannedCommit():canCommit?await projectService.edit(action,canCommit):await projectService.edit(action);
-      if(action.kind==='undo'||action.kind==='redo')historyRestores.current.add(result.workspace);
+      if(action.kind==='undo'||action.kind==='redo'){
+        historyRestores.current.add(result.workspace);
+        const next=result.workspace.view;
+        // Only read the two layer lists. Re-inspecting both complete graphs
+        // on every undo would duplicate validation and copy display data.
+        const layers=(view:ViewDefinition)=>(view[AUTHORED_DISPLAY_KEY] as Partial<AuthoredDisplayConfig>|undefined)?.layers;
+        setNotice(layerHistoryNotice(action.kind,current.view.id===next.id?layers(current.view):undefined,layers(next)),'confirmation');
+      }
       setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
       if(comparison&&before){
@@ -2510,7 +2517,7 @@ function App(){
     await commitUnifiedHistory(ws,edit==='undo'||edit==='redo'?{kind:edit}:
       {kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations:[edit]}]});
     if(mode==='position')clearEditorDraft();
-    setNotice(edit==='undo'?'已撤销':edit==='redo'?'已重做':'已保存布局','confirmation');
+    if(edit!=='undo'&&edit!=='redo')setNotice('已保存布局','confirmation');
   }
   async function commitCitation(edit:CitationEdit){
     const session=draftSession;await liveQueue.current;const current=latestWorkspace.current;
@@ -3803,7 +3810,7 @@ function App(){
           canvasSelectionRef.current=next;setCanvasSelection(next);setSelected(anchor.recordId);setSelectedNodeRenderId(renderId);latestNodeDisplay.current=node.id;
         }
       }
-      setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
+      setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`,'confirmation');
     }catch(error){setNotice(editFailureMessage(error,`图层未更新：${String(error)}`));}
   }
   function selectAuthoringLayer(id:string,options:{additive:boolean;selectionOnly?:boolean},discardLiterature=false,afterLive=false){
@@ -4222,7 +4229,7 @@ function App(){
       }
       if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){
         setAuthoringLayerId(action.id);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setRouteReveal(undefined);
-        setNotice(`已新建「${action.name}」，并设为当前编辑层。`);
+        setNotice(`已新建「${action.name}」，并设为当前编辑层。`,'confirmation');
       }
       return result.config;
     }finally{release();}
@@ -4712,7 +4719,6 @@ function App(){
       await commitUnifiedHistory(current,{kind:direction});
       const updated=latestWorkspace.current;
       if(updated&&updated.view.id!==current.view.id)enterEditorView(updated);
-      setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
     }catch(error){
       setNotice(`无法${direction==='undo'?'撤销':'重做'}：${error instanceof Error?error.message:String(error)}`);
     }
@@ -5037,7 +5043,6 @@ function App(){
     const stillReady=()=>latestWorkspace.current===ws&&!livePendingRef.current&&
       !liveInputs.current.pending(draftSession).length&&projectService.choiceCurrent(choice,true);
     await commitUnifiedHistory(ws,{kind:direction},stillReady);
-    setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
   }
   const canReturn=showLayerReturn&&canTravelLayer(previewReading?'reading-selection':undefined);
   const previewTools=singleReader&&!!authoredConfig&&!!readingSelectedDisplay&&layerWorkspaceMode==='preview'&&canTravelLayer();

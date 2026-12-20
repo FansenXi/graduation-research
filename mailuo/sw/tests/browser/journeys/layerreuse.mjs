@@ -92,6 +92,13 @@ export async function run(ctx){
     await button('撤销上一步',editor).click();await button('隐藏「调查线」').waitFor();
     await status.getByText(/2 个节点 · 1 条关系/).waitFor();
     assert.doesNotMatch(await status.innerText(),/已隐藏/);
+    await page.getByText('已撤销隐藏「调查线」',{exact:true}).waitFor();
+  });
+  await step('从工具栏重做隐藏，再用键盘撤销，反馈精确到图层',async()=>{
+    await button('重做').click();await button('显示「调查线」').waitFor();
+    await page.getByText('已重做隐藏「调查线」',{exact:true}).waitFor();
+    await page.keyboard.press('Control+z');await button('隐藏「调查线」').waitFor();
+    await page.getByText('已撤销隐藏「调查线」',{exact:true}).waitFor();
   });
   await step('下载并核对共享关系和图层显隐',async()=>{
     await button('关闭编辑面板').click();final=await download(ctx,'复用后');
