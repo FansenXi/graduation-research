@@ -68,15 +68,16 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
       if(!ready){tip.remove();return;}
     }else cancelPreview();
     const names=element.dataset.semanticNames;
+    const bundled=element.dataset.semanticCount!==undefined;
     const text=[names,element.getAttribute('aria-description')].filter(Boolean).join('\n');
-    if(names){tip.setAttribute('role','tooltip');tip.removeAttribute('aria-hidden');}
+    if(bundled){tip.setAttribute('role','tooltip');tip.removeAttribute('aria-hidden');}
     else{tip.removeAttribute('role');tip.setAttribute('aria-hidden','true');}
     if(text&&rect)showHint(root,tip,text,rect,positions.current,trace);
     else if(hit&&text){
       // A completely surrounded name has no button on screen. Tracing the
       // live stroke can still identify the relationship and both people.
       const x=(hit.from.x+hit.to.x)/2,y=(hit.from.y+hit.to.y)/2;
-      showHint(root,tip,names?text:element.textContent+'\n'+text,{x,y,width:1,height:1},positions.current,trace);
+      showHint(root,tip,bundled?text:element.textContent+'\n'+text,{x,y,width:1,height:1},positions.current,trace);
     }
     else tip.remove();
   }

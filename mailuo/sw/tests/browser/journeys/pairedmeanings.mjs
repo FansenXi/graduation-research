@@ -67,6 +67,16 @@ export async function run(ctx){
     await page.mouse.move(6,107);
     for(let i=0;i<65&&!await title.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
     assert.equal(await title.evaluate(el=>el===document.activeElement),true);
+    await settle(page);
+    const hint=page.getByRole('tooltip');
+    await hint.waitFor({timeout:2700});
+    assert.deepEqual((await hint.innerText()).split('\n'),[
+      '师生　许晖（老师） → 唐叶（学生）',
+      '合伙人　许晖（出资人） → 唐叶（设计师）',
+    ]);
+    assert.equal(await hint.innerText(),await title.getAttribute('aria-description'));
+  });
+  await step('从键盘进入关系详情，给第二条关系改名',async()=>{
     await page.keyboard.press('Enter');
     const panel=page.getByRole('region',{name:'关系详情'});
     await button('改名：合伙人',panel).click();

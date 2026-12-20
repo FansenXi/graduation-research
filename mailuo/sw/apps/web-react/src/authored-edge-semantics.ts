@@ -1,3 +1,4 @@
+import {isDirectedPair} from './relation-semantic-form.ts';
 import type {RelationEntity} from '../../../packages/core-model/src/index.js';
 import type {AuthoredSpatialEdge,SpatialEdge} from '../../../packages/spatial-engine/src/index.js';
 import type {RelationLineHit} from './network-display.js';
@@ -11,6 +12,8 @@ export interface SemanticDisplay {
   caption:string;
   /** Every assertion describes the same two records and both are drawn. */
   completePair:boolean;
+  /** One explicit direction per assertion, never a guessed arrow for the bundle. */
+  directionHint?:string;
   /** Representative render ID → all original per-role branches. The full projection stays intact. */
   segments:Map<string,AuthoredSpatialEdge[]>;
 }
@@ -42,6 +45,40 @@ function completePair(items:NonNullable<RelationEntity['mailuoSemantics']>['item
   return records.size===2;
 }
 
+type HintNames={
+  record:(id:string)=>string|undefined;
+  role?:(relationId:string,role:string,semanticId:string)=>string;
+};
+
+function semanticDirectionHint(display:SemanticDisplay,items:NonNullable<RelationEntity['mailuoSemantics']>['items'],
+  styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>,names:HintNames){
+  if(!display.completePair||display.segments.size!==2)return;
+  const visible=new Map<string,Map<string,string>>();
+  for(const branches of display.segments.values())for(const branch of branches){
+    if(!branch.semanticId||(styles.get(branch.renderId)?.opacity??0)<=0)continue;
+    const roles=visible.get(branch.semanticId)??new Map<string,string>();
+    roles.set(branch.role,branch.participantId);visible.set(branch.semanticId,roles);
+  }
+  const rows:string[]=[];
+  for(const [i,item] of items.entries()){
+    const shown=visible.get(item.id);
+    if(!isDirectedPair(item.roles)||shown?.get('source')!==item.roles.source![0]||shown?.get('target')!==item.roles.target![0])return;
+    if(i>=4)continue;
+    const actor=(role:'source'|'target')=>{
+      const id=item.roles[role]![0]!;
+      const name=names.record(id)?.trim();
+      if(!name||name===id)return;
+      const title=names.role?.(display.relationId,role,item.id)?.trim();
+      return title&&title!==(role==='source'?'起点':'终点')?name+'（'+title+'）':name;
+    };
+    const from=actor('source'),to=actor('target');
+    if(!from||!to)return;
+    rows.push(display.titles[i]+'　'+from+' → '+to);
+  }
+  if(items.length>rows.length)rows.push('+'+(items.length-rows.length));
+  return rows.join('\n');
+}
+
 export interface SemanticGeometry {
   edges:SpatialEdge[];
   displays:Map<string,SemanticDisplay>;
@@ -54,7 +91,7 @@ export interface SemanticGeometry {
  * second endpoint is a concrete node display. Never group by historical entity ID or by position.
  */
 export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>,
-  relations:readonly RelationEntity[],typeName?:(typeId:string)=>string,readingLabelField?:string):SemanticGeometry|undefined{
+  relations:readonly RelationEntity[],typeName?:(typeId:string)=>string,readingLabelField?:string,names?:HintNames):SemanticGeometry|undefined{
   const multiple=new Map(relations.filter(r=>(r.mailuoSemantics?.items.length??0)>1).map(r=>[r.id,r.mailuoSemantics!.items]));
   // An ordinary graph has nothing to compact. Resolve a binary name once
   // per relation, even when several views draw it with multiple branches.
@@ -141,6 +178,8 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
       result.bySegment.set(first.renderId,display);
       result.edges.push(first);
     }
+    const display=result.displays.get(hub);
+    if(display&&names)display.directionHint=semanticDirectionHint(display,multiple.get(display.relationId)!,styles,names);
   }
   return result;
 }

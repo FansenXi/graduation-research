@@ -149,19 +149,23 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
           const display=titles.current.semantics?.get(label.renderId);
           const names=display?.titles;
           const accessible=names?`查看 ${names.length} 条语义，${names.join(' · ')}`:label.text;
-          if(element.getAttribute('aria-label')!==accessible){
+          const ends=endpoints.get(label.displayId??'');
+          const directed=ends?.length===2?display?.directionHint:undefined;
+          // Structured rows already include their semantic names.
+          if(element.getAttribute('aria-label')!==accessible||names&&(element.dataset.semanticNames==='')!==!!directed){
             element.setAttribute('aria-label',accessible);
             if(names){
               element.dataset.semanticCount=String(names.length);
-              element.dataset.semanticNames=names.slice(0,4).join(' · ')+(names.length>4?' 等':'');
+              element.dataset.semanticNames=directed?'':names.slice(0,4).join(' · ')+(names.length>4?' 等':'');
               element.removeAttribute('title');
             }else{
               delete element.dataset.semanticCount;delete element.dataset.semanticNames;
               element.title='查看关系 · '+label.text;
             }
           }
-          element.setAttribute('aria-pressed',String(label.relationSelected));
-          const description=endpoints.get(label.displayId??'')?.map(id=>records.get(id)!.label).join('\n')??'';
+          const pressed=String(label.relationSelected);
+          if(element.getAttribute('aria-pressed')!==pressed)element.setAttribute('aria-pressed',pressed);
+          const description=directed??ends?.map(id=>records.get(id)!.label).join('\n')??'';
           if(element.getAttribute('aria-description')!==description)element.setAttribute('aria-description',description);
         }
         element.style.opacity=String(label.opacity);

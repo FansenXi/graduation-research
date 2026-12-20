@@ -112,3 +112,27 @@ test('short titles are resolved per assertion. A missing third person may never 
   teaching.roles.student.push('person:c');
   for(const display of geometry().displays.values())assert.equal(display.completePair,false);
 });
+
+test('the caption follows each directed meaning independently, even when keys or endpoints are reversed',()=>{
+  const [a,b]=['person:a','person:b'];
+  const items=[
+    {id:'letter',relationTypeId:'invite',roles:{target:[b],source:[a]},fields:{}},
+    {id:'school',relationTypeId:'report',roles:{source:[b],target:[a]},fields:{}},
+  ];
+  const source={...relation,mailuoSemantics:{...relation.mailuoSemantics,items}};
+  const branches=projection.edges.map(edge=>({...edge,role:edge.participantId===(edge.semanticId==='letter'?a:b)?'source':'target'}));
+  const styles=new Map(branches.map(edge=>[edge.renderId,{opacity:1,arrow:'none',widthPx:1}]));
+  const names={record:id=>id===a?'小鱼':'阿川',role:(_relation,role,meaning)=>meaning==='letter'?
+    (role==='source'?'邀请人':'来宾'):(role==='source'?'起点':'终点')};
+  const describe=(record=source,edges=branches)=>[...semanticGeometry(edges,styles,[record],
+    id=>id==='invite'?'邀请':'回信',undefined,names).displays.values()].map(display=>display.directionHint);
+  const expected='邀请　小鱼（邀请人） → 阿川（来宾）\n回信　阿川 → 小鱼';
+  assert.deepEqual(describe(),[expected,expected]);
+  assert.deepEqual(describe(source,[...branches].reverse()),[expected,expected]);
+  assert.deepEqual(describe(relation,projection.edges),[undefined,undefined],'custom role order has no implied arrow');
+  const partial=structuredClone(source);
+  partial.mailuoSemantics.items[1].completion={status:'incomplete'};
+  assert.deepEqual(describe(partial),[undefined,undefined]);
+  styles.get(branches[0].renderId).opacity=0;
+  assert.deepEqual(describe().filter(Boolean),[expected],'a hidden branch affects only its own layer');
+});
