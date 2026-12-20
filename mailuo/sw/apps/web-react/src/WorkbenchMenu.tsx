@@ -20,7 +20,7 @@ function itemsIn(panel:HTMLElement){
 }
 function focusEdge(panel:HTMLElement,last:boolean){
   const items=itemsIn(panel);
-  items[last?items.length-1:0]?.focus();
+  (items[last?items.length-1:0]??panel).focus({preventScroll:true});
 }
 
 function adjacent(anchor:HTMLButtonElement,key:string){
@@ -115,7 +115,7 @@ export function WorkbenchMenu({name,label,disabled,active,children}:Props){
     <button type="button" className="workbench-menu-toggle" ref={anchor} aria-expanded={visible}
       data-active={active||undefined} aria-controls={visible?id:undefined} disabled={disabled}
       onClick={event=>keys.toggle(event.detail===0)} onKeyDown={keys.onKey}>{name}</button>
-    {visible&&createPortal(<div className="workbench-menu" id={id} ref={panel} role="group"
+    {visible&&createPortal(<div className="workbench-menu" id={id} ref={panel} role="group" tabIndex={-1}
       aria-label={label??name+'菜单'} onKeyDown={keys.onKey} onClick={e=>{
         if(e.target instanceof Element&&e.target.closest('button:enabled')&&!e.defaultPrevented)setOpen(false);
       }}>{children()}</div>,document.body)}

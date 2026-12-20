@@ -1,5 +1,9 @@
 import {useEffect,useRef} from 'react';
 
+function invoke(control:HTMLButtonElement|null){
+  if(control&&!control.disabled&&!control.closest('[inert]'))control.click();
+}
+
 /** Use the visible controls so keyboard and pointer commands have identical availability. */
 export function useWorkbenchShortcuts(active:boolean) {
   const save=useRef<HTMLButtonElement>(null);
@@ -18,10 +22,10 @@ export function useWorkbenchShortcuts(active:boolean) {
       if(action!==save&&target?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return;
       if([...document.querySelectorAll('[role="dialog"]')].some(item=>item.getClientRects().length))return;
       event.preventDefault();
-      if(!action.current.disabled&&!action.current.closest('[inert]'))action.current.click();
+      invoke(action.current);
     };
     window.addEventListener('keydown',onKey);
     return ()=>window.removeEventListener('keydown',onKey);
   },[active]);
-  return {save,undo,redo};
+  return {save,undo,redo,history:(direction:'undo'|'redo')=>invoke((direction==='undo'?undo:redo).current)};
 }

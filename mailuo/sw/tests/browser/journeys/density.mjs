@@ -1,4 +1,3 @@
-import {chooseCommand} from '../authoring/menus.mjs';
 // A controlled synthetic stress case. Keep the authored grid and camera frame
 // identical across projections. This documents crowding, not human accuracy.
 import assert from 'node:assert/strict';
@@ -111,7 +110,7 @@ export async function run({page,button,step,dir,openProject}){
     const zoomCount=measurements.zoom.total;
     assert.ok(zoomCount<256);
     await page.getByText(zoomCount+' 个可见节点 / 共 256 个',{exact:true}).waitFor({timeout:5000});
-    await chooseCommand(button,'视图','隐藏层级');await sample('wider');
+    await button('窗口').click();await button('关闭',page.getByRole('group',{name:'层级面板布局'})).click();await sample('wider');
     assert.ok(measurements.wider.width>measurements.zoom.width);
   });
   const checkCamera=(a,b)=>{
@@ -120,7 +119,7 @@ export async function run({page,button,step,dir,openProject}){
   };
   await step('重新打开层级，隐藏再显示文献，核对手动镜头保持',async()=>{
     checkCamera(measurements.zoom.camera,measurements.wider.camera);
-    await chooseCommand(button,'视图','显示层级');await button('隐藏「文献」').click();
+    await button('窗口').click();await button('停靠左侧',page.getByRole('group',{name:'层级面板布局'})).click();await button('隐藏「文献」').click();
     await button('显示「文献」').waitFor();await sample('hide');
     checkCamera(measurements.zoom.camera,measurements.hide.camera);
     await button('显示「文献」').click();await button('隐藏「文献」').waitFor();

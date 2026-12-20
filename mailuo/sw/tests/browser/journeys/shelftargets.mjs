@@ -42,7 +42,7 @@ export async function run(ctx){
     if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
     await record('tools');
     const names=await work.getByRole('button').allTextContents();
-    assert.deepEqual(names,['文件','记录','关系','资料','视图','窗口']);
+    assert.deepEqual(names,['文件','编辑','记录','关系','资料','视图','窗口']);
     assert.equal(await shelf.count(),0,'lists are lazy');
   });
   await step('打开关系列表，核对条数和参与者',async()=>{

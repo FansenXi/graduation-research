@@ -1,5 +1,16 @@
-import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../../packages/core-model/src/index.js';
 import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+
+/** Use the actual layer projection, including off-screen nodes. Hidden layers,
+ * collapsed topics and synthetic connectors do not become part of a bulk edit. */
+export function projectedLayerSelection(nodes:Readonly<AuthoredGraphProjection['nodes']>|undefined,layerId?:string){
+  const selection:CanvasSelectionItem[]=[];
+  if(layerId)for(const node of nodes??[]){
+    if(node.layerId===layerId&&node.kind==='record')
+      selection.push({recordId:node.entityId,nodeDisplayId:node.nodeDisplayId,renderId:node.renderId});
+  }
+  return selection;
+}
 
 type DisplayTarget={layerId:string;nodeDisplayId:string};
 

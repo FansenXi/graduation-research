@@ -109,3 +109,11 @@
 .workbench .file-checkpoints button { width:100%; }
 .workbench .bar > .app-menus + .global-actions { padding-left:6px; border-left:1px solid var(--ml-line-strong); }
 .workbench[data-file-reader] .app-menus > button { color:var(--ml-text-muted); font-size:11px; padding-inline:4px; }
+.workbench-menu:has(.edit-menu) { width:min(294px,calc(100vw - 12px)); }
+.edit-menu { display:grid; grid-template-columns:minmax(0,1fr); gap:1px; }
+.edit-menu button { display:flex; align-items:center; justify-content:flex-start; gap:8px; }
+.edit-menu button > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.edit-menu kbd { margin-left:auto; white-space:nowrap; font:inherit; font-size:12px; }
+.edit-menu .edit-count { font-variant-numeric:tabular-nums; }
+.edit-menu button:enabled :is(kbd,.edit-detail,.edit-count) { color:var(--ml-text-muted); }
+.edit-menu hr { margin:3px 4px; border:0; border-top:1px solid var(--ml-line-strong); }

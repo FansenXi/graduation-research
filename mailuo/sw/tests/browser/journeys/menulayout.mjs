@@ -66,6 +66,7 @@ export async function run(ctx){
     await page.keyboard.press('Escape');await closed();await focused(menu('窗口'));
     await page.keyboard.press('ArrowRight');await focused(menu('项目文件'));
     await page.keyboard.press('ArrowDown');await focused(button('下载项目副本'));
+    await page.keyboard.press('ArrowRight');await unique('编辑');
     await page.keyboard.press('ArrowRight');await unique('记录');
     await page.keyboard.press('ArrowRight');await unique('关系');
     await focused(button('新建关系'));
@@ -88,6 +89,7 @@ export async function run(ctx){
   await step('跨菜单键盘切换后只留当前菜单，浏览器焦点丢失时收起',async()=>{
     await page.keyboard.press('Enter');await unique('关系');
     await page.keyboard.press('ArrowLeft');await unique('记录');
+    await page.keyboard.press('ArrowLeft');await unique('编辑');
     await page.keyboard.press('ArrowLeft');await focused(button('下载项目副本'));
     await page.keyboard.press('Escape');await closed();await focused(menu('项目文件'));
     // Playwright keeps background tabs focused unless focus emulation is
@@ -98,7 +100,7 @@ export async function run(ctx){
     try{
       await Promise.all([first,other].map(c=>c.send('Emulation.setFocusEmulationEnabled',{enabled:false})));
       await page.bringToFront();
-      for(const name of ['项目文件','记录','关系','资料','视图','窗口']){
+      for(const name of ['项目文件','编辑','记录','关系','资料','视图','窗口']){
         await menu(name).click();
         assert.equal(await menu(name).getAttribute('aria-expanded'),'true');
         const probe=await page.evaluateHandle(()=>{
@@ -122,10 +124,14 @@ export async function run(ctx){
     await menu('视图').click();await unique('视图');
   });
   await step('执行命令关闭菜单，再次显示层级，不改变项目',async()=>{
-    await button('隐藏层级').click();await closed();
+    assert.equal(await panel('视图').getByRole('button',{name:/层级/}).count(),0);
+    await button('适配视图',panel('视图')).click();await closed();
+    const hierarchy=panel('窗口').getByRole('group',{name:'层级面板布局'});
+    await menu('窗口').click();await button('关闭',hierarchy).click();await closed();
     const dock=page.getByRole('complementary',{name:'层级面板'});
     await dock.waitFor({state:'hidden'});
-    await menu('视图').click();await button('显示层级').click();await closed();
+    await menu('窗口').click();assert.equal(await button('关闭',hierarchy).getAttribute('aria-pressed'),'true');
+    await button('停靠左侧',hierarchy).click();await closed();
     await dock.waitFor();await settle(page);
     assert.deepEqual(await download(ctx,'检查后'),baseline);await button('关闭项目文件').click();
   });

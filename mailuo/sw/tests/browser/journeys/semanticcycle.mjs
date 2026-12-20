@@ -171,7 +171,7 @@ export async function run({page,step,button,openProject,dir}){
   await step('点选通信层的线段，在标题栏编辑最后一条语义',async()=>{
     await clickLine(one.workspace);
     await checkResearch(false);
-    await button('编辑').click();
+    await button('编辑',page.getByRole('complementary',{name:'属性',exact:true})).click();
     assert.equal(await reference.inputValue(),'');
     assert.equal(await edit.getByLabel('说明').inputValue(),description);
   });

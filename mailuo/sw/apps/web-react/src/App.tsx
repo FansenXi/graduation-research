@@ -89,7 +89,7 @@ import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from
 import {reviewAutomaticLayer} from './automatic-layer-review';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
-import {liveDisplaySelection,planEditDisplayFocus} from './edit-display-focus';
+import {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasCreationSession,CanvasCreationHandoff,type HandoffHandle,type CanvasCreationHandle,type CanvasCreateDraft} from './CanvasCreationSession';
 import {LayerCopyPanel} from './LayerCopyPanel';
@@ -118,7 +118,8 @@ import './workbench.css';
 import {useTopicTools} from './TopicTools';
 import {collapsedTopicDisplays} from '../../../packages/view-engine/src/topic-hierarchy.js';
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
-import {canvasEditShortcut} from './canvas-edit-shortcuts';
+import {EditMenu} from './EditMenu';
+import {canvasEditShortcut,type CanvasEdits} from './canvas-edit-shortcuts';
 import {DisplayRemovalSummary} from './DisplayRemovalSummary';
 import {CanvasRenameDialog} from './CanvasRenameDialog';
 import type {TopicDraftSnapshot} from './topic-draft-queue';
@@ -546,7 +547,7 @@ function App(){
     if(hierarchyOpen&&dockTab==='search'){knowledgeSearch.current?.select();return;}
     focusSearchOnOpen.current=true;
     setDockTab('search');
-    if(previewReading)showReadingDock('hierarchy',true);else setHierarchyPlace('docked');
+    if(previewReading)showReadingDock('hierarchy',true);else if(!editorHierarchy)setHierarchyPlace('docked');
   }
   // One edit viewpoint recorded when the preview opens; leaving the preview restores exactly it.
   const previewEditSnapshot=useRef<{viewId:string;dock:ReadingDock;authoringLayerId:string;selected:string;selectedNodeRenderId?:string;
@@ -5337,7 +5338,7 @@ function App(){
       !historyDraftBlocked&&!historyPending&&!spatialProjectionPending&&!livePending&&!pendingDraftAction&&!hasBatchPositionDraft&&
       !externalRevision&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole,
     recordMatchName:id=>getName(snapshot?.records.get(id),ws?.presentation)||'未命名记录',
-    focusCanvas:()=>{const canvas=topicCanvas.current?.querySelector('canvas');if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}},
+    focusCanvas:focusTopicCanvas,
     recordName:id=>referenceRecordNames.get(id)??'未命名记录',relationName,roleName:canvasRoleName,onNotice:setNotice,
     cutSourceId:cutMark?.session===draftSession&&cutMark.revision===revision&&cutMark.viewId===ws?.view.id&&
       cutMark.nodes.length===1?cutMark.nodes[0].id:undefined,
@@ -5374,6 +5375,39 @@ function App(){
     !fusionSelection&&!batchPositionOpen&&!selectedRelation&&!relationLineChoices.length&&!activeRoute&&!activeRelationRole&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&
     !historyOutcome&&!historyPending&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!externalRevision&&!spatialProjectionPending&&!livePending&&
     !restoreWriting&&!writingWorkspace.current&&!relationChoiceBusy&&!participantReview&&!canvasTypeLocked&&!canvasRename&&!topicTools.prompt;
+  function currentLayerSelection(){
+    return projectedLayerSelection(layerWorkspaceMode==='edit'?authoredCanvas.scene?.graph.nodes:undefined,authoringLayer?.id);
+  }
+  function fitView(){spatialControls.current?.fitMacro();}
+  function selectLayerNodes(){
+    if(!canEditCanvasSelection)return;
+    const next=currentLayerSelection();
+    if(!next.length)return;
+    // Keep the existing lead display when possible. Selection never fits the camera.
+    const index=next.findIndex(item=>item.renderId===selectedNodeRenderId);
+    if(index>=0)next.push(...next.splice(index,1));
+    const lead=next.at(-1)!;
+    ++transitionIntent.current;
+    setPick(undefined);setLinkPick(undefined);setSearchPicked([]);clearRelationSelection();
+    canvasSelectionRef.current=next;setCanvasSelection(next);
+    latestNodeDisplay.current=lead.nodeDisplayId;
+    setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
+  }
+  function topicCommand(action:(()=>void)|undefined){
+    return action&&leaveRecordForTopic?()=>leaveRecordForTopic(action):action;
+  }
+  const hasSelection=canEditCanvasSelection&&canvasSelection.length>0;
+  const canvasEdits:CanvasEdits={
+    child:topicCommand(topicTools.actions.child),
+    sibling:topicCommand(topicTools.actions.sibling),
+    duplicate:topicCommand(topicTools.actions.duplicate),
+    reference:topicCommand(topicTools.actions.reference),
+    paste:cutMark?(canEditCanvasSelection?openCutPaste:undefined):topicCommand(topicTools.actions.paste),
+    cut:hasSelection?markSelectionForCut:undefined,
+    remove:hasSelection?()=>void previewSelectionDelete('display'):undefined,
+    rename:canEditCanvasSelection&&canvasSelection.length===1?openCanvasRename:undefined,
+    selectLayer:canEditCanvasSelection&&spatialReady?selectLayerNodes:undefined,
+  };
   function openCanvasRename(){
     if(!canEditCanvasSelection||!ws||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current||canvasSelectionRef.current.length!==1)return;
     const selection=structuredClone(canvasSelectionRef.current),record=workspaceRecord(ws,selection[0]!.recordId);
@@ -5473,6 +5507,9 @@ function App(){
   }
   const layeredSteps=layeredReading(previewReadingPlan?.scope);
   const editMenuDisabled=!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation;
+  const historyAvailable=layerWorkspaceMode!=='preview'&&!restoreWriting&&!historyDraftBlocked&&!canvasCreateDraft&&
+    !projectReadOnly&&!projectPreparing&&!copyPanelOpen;
+  const historyCommands={undo:historyAvailable&&canPanelUndo,redo:historyAvailable&&canPanelRedo};
   const resourceDisabled=!!restoreWriting||cutPanelOpen||!!reveal||!!participantReview||canvasTypeLocked||relationChoiceBusy;
   const historyInBar=!!previewReadingPlan||previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
   const nextDestination=nextRoute&&routeOptions.find(item=>item.node.id===nextRoute.node.id&&item.direction==='enter');
@@ -5508,6 +5545,14 @@ function App(){
   const unsavedCount=editors.windows.filter(item=>item.dirty).length;
   const transferLabel=unsavedCount?unsavedCount+' 个窗口未保存':editorDraftDirty||livePending||layerHistoryDraft||projectNameBusy||(projectNameDraft!==undefined&&projectNameDraft.trim()!==projectFile?.name)||projectService.hasUnconfirmedEdit()?'修改待确认':projectTransferLabel(requestedCopy,projectFile?.detached?'detached':!!projectFile?.fileName,projectFile?.issue,projectService.isDirty());
   const showTopicActions=!projectReadOnly&&layerWorkspaceMode==='edit'&&!activeRoute&&!canvasLinkMode&&!canvasCreateMode&&!canvasMoveMode;
+  const displayActions=authoredConfig&&<>
+    <button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>
+    <GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip"
+      disabled={!canvasEdits.cut} onClick={canvasEdits.cut}>{canvasSelection.length>1?'剪切选中显示':'剪切此显示'}</GuardedButton>
+    <GuardedButton blockedBy={branchActivity} type="button" className="zoom-chip destructive-action"
+      title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace"
+      disabled={!canvasEdits.remove} onClick={canvasEdits.remove}>移除选中显示</GuardedButton>
+  </>;
   const previewIncludesHidden=layerWorkspaceMode==='edit'&&authoredConfig?.layers.some(layer=>!layer.visible);
   return <>{canvasRename&&<CanvasRenameDialog renderId={canvasRename.selection[0]?.renderId} occurrences={canvasRename.occurrences} initial={canvasRename.initial} onCommit={commitCanvasRename} onCancel={()=>setCanvasRename(undefined)} onCommitted={focusTopicCanvas}
     pendingOutcome={historyOutcome?.session===draftSession} onRecover={async()=>{const result=await recoverHistoryOutcome(message=>{throw Error(message);});return result?.outcome;}}/>}
@@ -5545,15 +5590,12 @@ function App(){
         [...document.querySelectorAll('[role="dialog"]')].some(dialog=>dialog.getClientRects().length>0)||
         projectReadOnly||projectPreparing||!topicMode||layerWorkspaceMode==='preview'||cutPanelOpen||
         layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal)return;
-      const editShortcut=canvasEditShortcut(event.nativeEvent);
-      if(canEditCanvasSelection&&!branchActivity.pending()&&!layerActivity.pending()&&!writingWorkspace.current&&canvasSelectionRef.current.length&&editShortcut){
-        if(editShortcut==='rename'&&canvasSelectionRef.current.length===1){event.preventDefault();openCanvasRename();return;}
-        if(editShortcut==='remove'){event.preventDefault();void previewSelectionDelete('display');return;}
-      }
-      if(topicTools.shortcut(event,leaveRecordForTopic))return;
-      if(mode!=='explore'||!(event.ctrlKey||event.metaKey))return;
-      if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
-      else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
+      const key=canvasEditShortcut(event.nativeEvent);
+      if(!key)return;
+      const command=canvasEdits[key];
+      if(!command||branchActivity.pending()||layerActivity.pending()||writingWorkspace.current)return;
+      event.preventDefault();
+      command();
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
     {topicTools.prompt}
     {editors.windows.map(renderWriter)}
@@ -5578,6 +5620,11 @@ function App(){
           ref={projectPanelAnchor} aria-label="项目文件" aria-expanded={projectPanelOpen} aria-controls="project-files"
           onClick={event=>fileKeys.toggle(event.detail===0)} onKeyDown={fileKeys.onKey}>{previewReading?'项目文件':'文件'}</GuardedButton>
         {!previewReading&&<>
+          <EditMenu commands={canvasEdits} branch={branchActivity} layer={layerActivity}
+            history={historyCommands} onHistory={shortcuts.history} focusCanvas={focusTopicCanvas}
+            copies={topicTools.copyCount} selected={canvasSelection.length}
+            pasteLabel={cutMark?'粘贴已剪切节点':topicTools.pasteLabel}
+            layerCount={()=>currentLayerSelection().length} layerName={authoringLayer?.name}/>
           <ProjectMenus mode={mode} disabled={editMenuDisabled} resourceDisabled={resourceDisabled}
             firstNode={firstNodeForm} createRecord={()=>changeMode('record',false,{select:resetRecordForm})}
             searchRecords={empty?undefined:openKnowledgeSearch} typeTarget={typeTarget} editTypes={editTypes}
@@ -5595,8 +5642,7 @@ function App(){
             ]}/>
           <WorkbenchMenu name="视图">{()=><>
             {!authoredConfig&&<button type="button" disabled={editMenuDisabled} onClick={()=>changeMode('explore')}>探索</button>}
-            <button type="button" aria-pressed={hierarchyOpen} aria-controls="structure-dock"
-              onClick={()=>setHierarchyPlace(editorHierarchy?'hidden':'docked')}>{hierarchyOpen?'隐藏层级':'显示层级'}</button>
+            <button type="button" disabled={!ws||projectPreparing||!spatialReady} onClick={fitView}>适配视图</button>
             {ws&&!projectReadOnly&&<GuardedButton blockedBy={layerActivity} type="button" aria-haspopup="dialog"
               disabled={projectPreparing||restoreWriting||historyDraftBlocked||Boolean(historyOutcome)||livePending||
                 !!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!cutMark||
@@ -5612,7 +5658,7 @@ function App(){
         </>}
       </nav>
       <nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
-        {!previewReading?.fromFile&&<><EditButton blockedBy={layerActivity} ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" key={draftSession+':undo'} onAction={()=>updateUndo('undo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</EditButton><EditButton blockedBy={layerActivity} ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" key={draftSession+':redo'} onAction={()=>updateUndo('redo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</EditButton>
+        {!previewReading?.fromFile&&<><EditButton blockedBy={layerActivity} ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" key={draftSession+':undo'} onAction={()=>updateUndo('undo')} disabled={!historyCommands.undo}><span aria-hidden="true">↶ </span>撤销</EditButton><EditButton blockedBy={layerActivity} ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" key={draftSession+':redo'} onAction={()=>updateUndo('redo')} disabled={!historyCommands.redo}><span aria-hidden="true">↷ </span>重做</EditButton>
           <LocalCheckpointMenu triggerHost={checkpointHost} key={workspaceCacheKey} service={projectService} initialCheckpoint={checkpointTarget.current?.sessionId===projectSessionId?checkpointTarget.current?.id:undefined}
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
@@ -5943,7 +5989,7 @@ function App(){
           <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
           <ReadingRange scope={previewReadingPlan.scope} total={authoredConfig.nodeDisplays.length} onChange={chooseReadingScope}/>
         </div>}
-<button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
+<button type="button" className="fit-view" disabled={!ws||projectPreparing||!spatialReady} onClick={fitView}>适配视图</button>
 {previewReadingPlan&&!layeredSteps&&canReturn&&<div className="canvas-mode-tools reading-steps">
   <ReadingReturn onCanvas destination={returnDestination} onTravel={returnToPreviousLayerVisit}/>
 </div>}
@@ -6300,7 +6346,7 @@ function App(){
             location={showTopicActions&&!reveal&&topicTools.location}
             structure={showTopicActions&&authoredConfig&&topicTools.structureActions(
               <button type="button" className="topic-rename" aria-label="重命名" title="重命名（F2）" aria-keyshortcuts="F2"
-                disabled={!canEditCanvasSelection||canvasSelection.length!==1} onClick={openCanvasRename}>重命名 <kbd>F2</kbd></button>
+                disabled={!canvasEdits.rename} onClick={canvasEdits.rename}>重命名 <kbd>F2</kbd></button>
             )}
             tools={previewTools&&<>
               <button type="button" onClick={e=>inspection.open({kind:'compare'},e.currentTarget)}>比较</button>
@@ -6327,13 +6373,9 @@ function App(){
             if(hasContextRestoreDraft(session)||hasBatchPositionDraft){setNotice('请先处理尚未生效的输入。');return;}
             if(!captureFusionSelection(items,session,viewId)){setNotice('请选择同一图层中两个不同对象的具体显示。');return;}
           })()}>比较并融合</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
-          {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切选中显示</GuardedButton>}
+          {displayActions}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销上一步</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做上一步</button>}
       {canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen&&<details className="dock-subsection batch-position-editor" open={batchPositionOpen} onToggle={event=>setBatchPositionOpen(event.currentTarget.open)} aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         <summary>移动选中节点</summary><p>每次输入以当前的位置为起点。</p>
         {(['x','y'] as const).map(axis=>{const state=ws&&batchPositionDrafts.current.state(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,axis)),invalid=state==='failed'||state==='unknown';return <label className="field" key={axis}>{axis==='x'?'水平位移':'垂直位移'}<input type="text" inputMode="decimal" placeholder="0" value={axis==='x'?batchOffsetX:batchOffsetY} aria-invalid={invalid||undefined}
@@ -6365,9 +6407,7 @@ function App(){
             onChange={value=>queueSearchBatch(selectedBatchOptions,value,['boolean','enum','record-reference','source-reference'].includes(selectedBatchOptions[0]!.field.dataType)||!!selectedBatchOptions[0]!.field.validation?.choices)}/>}</>}
       </section>}
           </>:<>
-          {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
-          {authoredConfig&&<GuardedButton control={canvasSelection} blockedBy={branchActivity} type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</GuardedButton>}
-          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" title="移除选中显示（Delete / Backspace）" aria-keyshortcuts="Delete Backspace" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
+          {displayActions}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
           {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}

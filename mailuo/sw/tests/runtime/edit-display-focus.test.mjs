@@ -4,7 +4,7 @@ import {transformWithEsbuild} from 'vite';
 
 const source=await readFile(new URL('../../apps/web-react/src/edit-display-focus.ts',import.meta.url),'utf8');
 const compiled=await transformWithEsbuild(source,'edit-display-focus.ts',{loader:'ts',format:'esm'});
-const {liveDisplaySelection,planEditDisplayFocus}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
+const {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
 const config={
   layers:[{id:'base',visible:true},{id:'people',visible:false},{id:'events',visible:false}],
   nodeDisplays:[
@@ -61,3 +61,18 @@ for(const selected of [a,{recordId:'other',nodeDisplayId:'aaa'}]){
 }
 assert.deepEqual(planEditDisplayFocus(topics,[b]).editNodeDisplayIdsByLayer.get('people'),new Set(['b']));
 assert.deepEqual(planEditDisplayFocus(topics,[],undefined,{layerId:'people',nodeDisplayId:'a1'}).editNodeDisplayIdsByLayer.get('people'),new Set(['a1']));
+
+// The current layer can contain two appearances of one record and a synthetic relation hub.
+// The folded neighbour is in the registry only. Zoom is not part of selection.
+const projection=[
+  {kind:'record',renderId:'base/a',nodeDisplayId:'a0',layerId:'base',entityId:'a'},
+  {kind:'aggregate',renderId:'r/hub',displayId:'link',layerId:'people'},
+  {kind:'record',renderId:'one',nodeDisplayId:'a1',layerId:'people',entityId:'a'},
+  {kind:'record',renderId:'two',nodeDisplayId:'a2',layerId:'people',entityId:'a'},
+];
+assert.deepEqual(projectedLayerSelection(projection,'people'),[
+  {recordId:'a',nodeDisplayId:'a1',renderId:'one'},
+  {recordId:'a',nodeDisplayId:'a2',renderId:'two'},
+]);
+assert.deepEqual(projectedLayerSelection(projection,'events'),[]);
+assert.deepEqual(projectedLayerSelection(undefined,'base'),[]);

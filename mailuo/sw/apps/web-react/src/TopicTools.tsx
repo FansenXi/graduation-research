@@ -1,7 +1,7 @@
 import {useWritingPrompt} from './useWritingPrompt';
 import {nodeDisplayRenderId} from './preview-reading';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import type {FormEvent,KeyboardEvent,ReactNode} from 'react';
+import type {FormEvent,ReactNode} from 'react';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {topicChildren} from '../../../packages/view-engine/src/topic-hierarchy.js';
@@ -451,20 +451,6 @@ export function useTopicTools(props:Props){
     window.addEventListener('keydown',onPaste);
     return ()=>window.removeEventListener('keydown',onPaste);
   });
-  function shortcut(event:KeyboardEvent,transition?:(run:()=>void)=>void){
-    if(!enabled||activity.pending()||dialog||event.shiftKey||event.altKey)return false;
-    let run:()=>void;
-    if(event.metaKey||event.ctrlKey){
-      if(event.key.toLowerCase()==='c'&&group)run=()=>copy('duplicate');
-      else if(event.key.toLowerCase()==='v'&&(clip||foreign))run=paste;
-      else return false;
-    }else if(event.key==='Tab'&&target)run=()=>open('child');
-    else if(event.key==='Enter'&&target)run=()=>open('sibling');
-    else return false;
-    event.preventDefault();
-    if(transition)transition(run);else run();
-    return true;
-  }
   const pasteLabel=clip?.mode==='reference'?'粘贴引用':'粘贴副本';
   const destination=target&&!clip?.displayIds.includes(target.id)?'到「'+props.recordName(target.entityId)+'」下':'';
   const layer=config?.layers.find(l=>l.id===props.layerId);
@@ -535,7 +521,17 @@ export function useTopicTools(props:Props){
       open:()=>{setError('');setPrompt({action:'parent',target:source,cutParentId:target.id,revision,scope});}
     }:undefined;
   const excluded=dialog?.action==='parent'&&dialog.cutParentId?branch?.ids:group?.ids;
-  return {tools,location,structureActions,addActions,pasteAction,emptyOutlineButton,shortcut,clear,moveUnder,handoff,
+  // The canvas, menu and inspector all operate on this same branch and clipboard.
+  const available=enabled&&!dialog;
+  const actions={
+    child:available&&target?()=>open('child'):undefined,
+    sibling:available&&target?()=>open('sibling'):undefined,
+    duplicate:available&&group?()=>copy('duplicate'):undefined,
+    reference:available&&group?()=>copy('reference'):undefined,
+    paste:available&&(clip||foreign)?paste:undefined,
+  };
+  return {tools,location,structureActions,addActions,pasteAction,emptyOutlineButton,actions,clear,moveUnder,handoff,
+    copyCount:group?.ids.size??0,pasteLabel:foreign?'粘贴跨项目副本':clip?pasteLabel:'粘贴',
     // A peer can undo or remove the target. The author still owns the
     // text until they close the dialog, even with no selection left.
     prompt:outline?<OutlineDialog control={outline} {...{activity,error,recover,existingNames}} blocked={!enabled} stale={outlineStale}
