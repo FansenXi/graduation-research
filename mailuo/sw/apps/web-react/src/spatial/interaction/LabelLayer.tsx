@@ -13,7 +13,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,fitEditingTopicGap,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,placeReadAction,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {TITLE_PADDING_X,TITLE_PADDING_Y,controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,fitEditingTopicGap,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,placeReadAction,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
 import {markHeight,type KeyStrip,type RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
@@ -86,8 +86,6 @@ const MARGIN=8;
 // Keep a whole CSS pixel inside the label culling boundary. Fractional
 // viewports and projection rounding can land a marker just outside it.
 export const EDIT_REVEAL_INSETS={peerInset:MARGIN+1,subjectInset:visualTokens.size.subjectRingPx+1};
-const TITLE_PADDING_X=5;
-const TITLE_PADDING_Y=2;
 const OVERLAP_PADDING=3;
 const MIN_INTERVAL_MS=16;
 const MAX_INTERVAL_MS=33;

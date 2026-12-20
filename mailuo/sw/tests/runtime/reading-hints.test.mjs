@@ -7,7 +7,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd()+'/apps/web-react/src/s
   export * from './label-placement.ts';
   export * from './label-collision.ts';
 `},bundle:true,write:false,format:'esm',platform:'node'});
-const {placeHint,topicTitleSizes,placeEditingTopicTitle,relaxEditingTopicTitle,LabelCollisionIndex,LabelLineIndex,controlRects,labelOverlaps}=
+const {titleContainsPoint,placeHint,topicTitleSizes,placeEditingTopicTitle,relaxEditingTopicTitle,LabelCollisionIndex,LabelLineIndex,controlRects,labelOverlaps}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 const anchor={x:100,y:80,width:70,height:22};
@@ -191,5 +191,17 @@ test('padded widths must not clip a short word when its punctuation wraps',()=>{
     const double=sizes.filter(s=>!s.truncated&&s.rows===2);
     assert.ok(double.length>0);
     assert.ok(double.every(s=>s.width>=10+size*3),JSON.stringify(double));
+  }
+});
+
+test('only precision placement excludes non-text padding from a title hit',()=>{
+  const box={x:230,y:160,width:72,height:24};
+  for(const point of [{x:301.9,y:172},{x:232,y:172},{x:251,y:161},{x:251,y:183}]){
+    assert.ok(titleContainsPoint(box,point));
+    assert.ok(!titleContainsPoint(box,point,true));
+  }
+  for(const point of [{x:251,y:172},{x:235,y:162},{x:297,y:182}]){
+    assert.ok(titleContainsPoint(box,point,true));
+    assert.ok(titleContainsPoint(box,point));
   }
 });

@@ -1,4 +1,6 @@
 .canvas-frame[data-creating-node="true"] canvas{cursor:crosshair}
+.canvas-frame[data-creating-node] [data-create-target="existing"] canvas{cursor:pointer}
+.canvas-frame[data-creating-node] [data-create-target="blocked"] canvas{cursor:not-allowed}
 .canvas-frame[data-creating-node="true"] .empty-workspace{pointer-events:none;opacity:.42}
 .canvas-toolbar > .canvas-create-hint{
   position:absolute;

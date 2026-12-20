@@ -17,6 +17,7 @@ function link(group,key,after,edges){
   add(group,key,'bindery',{after,file:edges==='cross'?'edges':'nodes',env:{AUTHOR_EDGES:edges}});
 }
 add('press','press','workshop');
+add('press','press1024','workshop',{width:1024});
 link('press','strands','press','strands');
 link('press','cross','strands','cross');
 add('press','proofs','proofs',{after:'cross',file:'edges'});

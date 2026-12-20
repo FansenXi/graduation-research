@@ -6,6 +6,16 @@ import type {ReadingContext} from '../contracts.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 
 type Point={x:number;y:number};
+export const TITLE_PADDING_X=5;
+export const TITLE_PADDING_Y=2;
+
+/** Normal selection uses the whole padded box. A placement crosshair can
+ * reach the empty gutter around the text, never the text or a marker. */
+export function titleContainsPoint(label:LabelRect,point:Point,placing=false){
+  const x=placing?TITLE_PADDING_X:0,y=placing?TITLE_PADDING_Y:0;
+  return point.x>=label.x+x&&point.x<=label.x+label.width-x&&
+    point.y>=label.y+y&&point.y<=label.y+label.height-y;
+}
 type Side='above'|'below'|'left'|'right';
 const sides:readonly Side[]=['above','below','left','right'];
 const margin=8;

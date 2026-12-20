@@ -48,6 +48,8 @@ export async function drawLayer(ctx,layer,previous,labels){
     await step('建点 · '+name,async()=>{
       const box=await canvas.boundingBox();
       const x=box.x+box.width*(.12+.152*(i%6)),y=box.y+box.height*(.26+.17*Math.floor(i/6));
+      await page.mouse.move(x,y);
+      assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'crosshair','the blank point must be available');
       await page.mouse.click(x,y);
       await input.fill(name);
       const submit=button('创建',page.getByRole('form',{name:'新建节点'}));
@@ -57,6 +59,19 @@ export async function drawLayer(ctx,layer,previous,labels){
       await page.getByText((i+1)+' 个可见节点',{exact:true}).first().waitFor();
       timings.push({name,submitToVisibleMs:performance.now()-start});
       clicks.push({name,x,y});
+      if(i===0){
+        // In placement mode a caption and a free spot have different
+        // pointer targets. Tapping the text must not create a duplicate.
+        const title=page.locator('.spatial-label[data-visible=true] .spatial-label-text').filter({hasText:name}).first();
+        await title.waitFor();const rect=await title.boundingBox();
+        const center=[rect.x+rect.width/2,rect.y+rect.height/2];
+        await page.mouse.move(...center);
+        assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'pointer');
+        await page.mouse.click(...center);await settle(page);
+        assert.equal(await input.count(),0);
+        await page.mouse.move(x,y);
+        assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'pointer');
+      }
     });
   }
   await writeFile(join(dir,'submit-to-visible.json'),JSON.stringify(timings,null,2));

@@ -1585,8 +1585,7 @@ button.primary:only-child,
 }
 
 .canvas-frame[data-picking-relation-role] canvas { cursor:crosshair; }
-.canvas-frame[data-placing-node] canvas,
-.canvas-frame[data-creating-node] canvas { cursor:crosshair; }
+.canvas-frame[data-placing-node] canvas { cursor:crosshair; }
 
 /* ── 工作区起始页 ──────────────────────── */
 .workspace-start {

@@ -30,6 +30,7 @@ import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
+import {titleContainsPoint} from './label-placement.js';
 import {EDIT_REVEAL_INSETS,EDIT_TOPIC_GUTTER,LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
@@ -361,11 +362,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
   const clearHover=useCallback(()=>{
     runtimeRef.current.setHoveredBranch(null);
-    if(containerRef.current){containerRef.current.style.cursor='';delete containerRef.current.dataset.nodeDraggable;}
+    if(containerRef.current){containerRef.current.style.cursor='';delete containerRef.current.dataset.nodeDraggable;delete containerRef.current.dataset.createTarget;}
     publishHover(null);
   },[publishHover]);
   useEffect(clearHover,[clearHover,props.viewScopeId,props.focusLayerId,props.readingContext?.scope,
-    props.readingContext?.subjectRenderId,adapter.editAttention?.subjectRenderId,props.suppressDoubleSelectNavigation]);
+    props.readingContext?.subjectRenderId,adapter.editAttention?.subjectRenderId,props.suppressDoubleSelectNavigation,!!props.blankCreation]);
   labelsRef.current=adapter.labels;
   const detailLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='research')?.semanticLevel??'research',[adapter]);
   const overviewLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='overview')?.semanticLevel??'overview',[adapter]);
@@ -590,7 +591,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       }
       let labelHit:string|null=null,labelPriority=-Infinity,labelBlocked=false;
       for(const label of screenPositionsRef.current.values()){
-        if(label.visible&&label.priority>labelPriority&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
+        if(label.visible&&label.priority>labelPriority&&titleContainsPoint(label,point,!!propsRef.current.blankCreation)){
           if(eligible(label.layerId,label.renderId)){
             labelHit=label.renderId;labelPriority=label.priority;
           }else labelBlocked=true;
@@ -807,7 +808,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
         const label=screenPositionsRef.current.get(hitId);
-        if(label?.visible&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height)
+        if(label?.visible&&titleContainsPoint(label,point,!!current.blankCreation))
           lastTitle={renderId:hitId,...point};
         const center=double&&hitId===lastTap&&!current.suppressDoubleSelectNavigation;
         current.onSelect(entity??null,hitId,additive,center);
@@ -912,6 +913,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     };
     // Hover and tap use one ordered hit test. A second mesh-only picker would
     // continually clear a highlighted thread or caption between pointer moves.
+    const creationLineTarget=(point:{x:number;y:number},ids:ReadonlySet<string>|undefined)=>{
+      const edges=focusEdgesAt(point,ids);
+      return edges.focused.length?'existing':edges.raw.length?'blocked':undefined;
+    };
     const hover=(event:PointerEvent)=>{
       const current=propsRef.current,adapter=adapterRef.current;
       // Keep a title available for the next pickup at release, even
@@ -928,10 +933,20 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         runtimeRef.current.setHoveredBranch(button.dataset.authoredEdgeLabel??null);
         return;
       }
-      if(!adapter||event.buttons||event.pointerType==='touch'||current.nodeDrag?.tool==='move'||current.placement||current.blankCreation||
-        current.suppressDoubleSelectNavigation||(event.target as Element).closest('[data-spatial-ui]'))return clearHover();
+      if(!adapter||event.buttons||event.pointerType==='touch'||current.nodeDrag?.tool==='move'||current.placement||
+        (current.suppressDoubleSelectNavigation&&!current.blankCreation)||(event.target as Element).closest('[data-spatial-ui]'))return clearHover();
       const rect=container.getBoundingClientRect();
       const point={x:event.clientX-rect.left,y:event.clientY-rect.top};
+      if(current.blankCreation){
+        // Mirror tap priority without publishing a hover or moving a title.
+        const hit=resolveTap(point);
+        const target=hit.renderId?'existing':hit.blocked?'blocked':creationLineTarget(point,current.relationIds);
+        if(target!==container.dataset.createTarget){
+          if(target)container.dataset.createTarget=target;
+          else delete container.dataset.createTarget;
+        }
+        return;
+      }
       const hit=resolveTap(point,true),edges=focusEdgesAt(point,current.relationIds);
       const target=threadAt(point,hit,edges);
       const node=hit.renderId&&adapter.projection.nodes.find(node=>node.renderId===hit.renderId);
