@@ -76,7 +76,7 @@ import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {ProjectExitDialog,type ProjectDestination} from './ProjectExitDialog';
 import {ProjectFileControls} from './ProjectFileControls';
 import {projectTransferLabel} from './project-copy-state';
-import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type FieldIntent,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
+import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type ProjectPositionOffsetPreview,type FieldIntent,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
 import {ProjectClient,type RemoteProjectSnapshot} from './project-client';
 import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore-conflict';
 import {VisibleRelationFinder,matchingRelations,type VisibleRelationChoice} from './VisibleRelationFinder';
@@ -121,7 +121,9 @@ import {collapsedTopicDisplays} from '../../../packages/view-engine/src/topic-hi
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
 import {EditMenu} from './EditMenu';
 import {canvasEditShortcut,type CanvasEdits} from './canvas-edit-shortcuts';
-import {DisplayRemovalSummary} from './DisplayRemovalSummary';
+import {DisplayRemovalSummary,RecordTopicImpact,RecordRelationImpact} from './DisplayRemovalSummary';
+import {outsideChildren} from './topic-impact';
+import {useCanvasDialogFocus} from './useCanvasDialogFocus';
 import {CanvasRenameDialog} from './CanvasRenameDialog';
 import type {TopicDraftSnapshot} from './topic-draft-queue';
 import {WorkbenchMenu,useMenuKeys} from './WorkbenchMenu';
@@ -288,16 +290,24 @@ function roleAction(count:number,max?:number){
   return count?'添加':'选择';
 }
 function App(){
-  const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];auto:boolean;resolve:(confirmed:boolean)=>void}>();
+  const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];auto:boolean;movement?:{count:number;children:number}}>();
   const manualLayoutPromptRef=useRef<{resolve:(confirmed:boolean)=>void}|undefined>(undefined);
-  function confirmManualLayout(layers:{id:string;name:string}[],auto=false,signal?:AbortSignal):Promise<boolean>{
+  function confirmPositionChange(plan:ProjectPositionOffsetPreview,current:Workspace){
+    if(!plan.requiresConfirmation.length)return Promise.resolve(true);
+    const config=readAuthoredDisplay(current.view);
+    const moving=new Set(plan.intent.items.map(item=>item.node.id));
+    const children=config?outsideChildren(config,moving).length:0;
+    return confirmManualLayout(plan.requiresConfirmation,false,undefined,{count:moving.size,children});
+  }
+  function confirmManualLayout(layers:{id:string;name:string}[],auto=false,signal?:AbortSignal,
+    movement?:{count:number;children:number}):Promise<boolean>{
     if(!layers.length)return Promise.resolve(true);
     if(manualLayoutPromptRef.current)return Promise.reject(Error('请先处理当前图层排布确认'));
     return new Promise(resolve=>{
       signal?.addEventListener('abort',()=>{
         if(manualLayoutPromptRef.current?.resolve===resolve)finishManualLayoutPrompt(false);
       },{once:true});
-      manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),auto,resolve});
+      manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),auto,movement});
     });
   }
   function finishManualLayoutPrompt(confirmed:boolean){const pending=manualLayoutPromptRef.current;manualLayoutPromptRef.current=undefined;setManualLayoutPrompt(undefined);pending?.resolve(confirmed);}
@@ -792,7 +802,7 @@ function App(){
         const delta={x:position.x-base.x,y:position.y-base.y};
         if(delta.x||delta.y){
           const plan=await projectService.previewPositionOffset({viewId,items:[{node,position:base}],delta,groupId:historyId},publishingInput(current,input));
-          const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
+          const accepted=await confirmPositionChange(plan,current);if(!accepted)throw Error('已取消移动');
           await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,intent,()=>projectService.commitPositionOffset(plan,accepted));captured.committed=true;
         }
       }else{
@@ -3417,7 +3427,7 @@ function App(){
     const base=authoredCanvas.scene?.positions.get(positionRenderId);if(!base)throw Error('节点的当前排布尚未计算完成');
     const delta={x:edit.x-base.x,y:edit.y-base.y};if(!delta.x&&!delta.y)return;
     const plan=await projectService.previewPositionOffset({viewId:ws.view.id,items:[{node:positionDisplay,position:base}],delta});
-    const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)return;
+    const accepted=await confirmPositionChange(plan,ws);if(!accepted)return;
     await commitUnifiedHistory(ws,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
   }
   function batchPositionDraftKey(session:string,viewId:string,selection:CanvasSelectionItem[],axis:'x'|'y'){
@@ -3483,7 +3493,7 @@ function App(){
       else{
         const items=nodes.map(node=>({node:node!,position:captured.positions!.get(node!.id)!})),delta=axis==='x'?{x:amount,y:0}:{x:0,y:amount},signature=JSON.stringify([items.map(item=>[item.node.id,item.position]),delta]);
         if(signature!==captured.signature){const plan=await projectService.previewPositionOffset({viewId:captured.viewId,items,delta,groupId:historyId},publishingInput(current,input));
-          const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
+          const accepted=await confirmPositionChange(plan,current);if(!accepted)throw Error('已取消移动');
           await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,captured,undefined,input,undefined,()=>projectService.commitPositionOffset(plan,accepted));captured.committed=true;captured.signature=signature;}
         else projectService.requireResolvedGroupForRevert(historyId);
       }
@@ -3591,7 +3601,7 @@ function App(){
       });
       const plan=await projectService.previewPositionOffset({viewId:current.view.id,items,delta});
       if(!valid())throw Error('工作区已变化，请重新移动。');
-      const accepted=await confirmManualLayout(plan.requiresConfirmation);
+      const accepted=await confirmPositionChange(plan,current);
       if(!accepted){setNotice('已取消移动');return false;}
       await commitUnifiedHistory(current,{kind:'edit',operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
       if(owns())setNotice(`已移动 ${targets.length} 个节点显示`);
@@ -5511,6 +5521,8 @@ function App(){
     const canvas=topicCanvas.current?.querySelector('canvas');
     if(canvas){canvas.tabIndex=0;canvas.focus({preventScroll:true});}
   },[topicDialogOpen,historyPending,projectPreparing,viewScopeId,mode,layerWorkspaceMode,spatialReady,spatialProjectionPending,authoredCanvas.scene,authoredCanvas.error,selectedNodeRenderId]);
+  const layoutConfirmation=useCanvasDialogFocus(!!manualLayoutPrompt);
+  const selectionConfirmation=useCanvasDialogFocus(!!selectionDelete);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
   const exportDisabled=!ws||empty||!spatialReady||spatialProjectionPending||projectPreparing;
   function exportCanvas(framing:'viewport'|'content'){
@@ -5619,8 +5631,10 @@ function App(){
     {shelfOpen&&<EditorShelf windows={editors.shelf} visible={visibleDock} title={editorTitle}
       selection={canvasSelection.length>1?canvasSelection.length+' 个节点':selectedRelation?relationName(selectedRelation.id):selectedName}
       follow={editors.showSelection} reveal={item=>editors.reveal(item)}/>}
-    {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
-      <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p><p>{manualLayoutPrompt.layers.join('、')}</p>
+    {manualLayoutPrompt&&<section ref={layoutConfirmation} tabIndex={-1} className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
+      <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p>
+      {!!manualLayoutPrompt.movement?.children&&<p>移动 {manualLayoutPrompt.movement.count} 个节点，{manualLayoutPrompt.movement.children} 个子主题留在原位。</p>}
+      <p>{manualLayoutPrompt.layers.join('、')}</p>
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
       <button type="button" onClick={()=>finishManualLayoutPrompt(true)}>{manualLayoutPrompt.auto?'启用自动排布':'移动并转为手动排布'}</button>
     </section>}
@@ -6115,13 +6129,16 @@ function App(){
         :<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:<progress aria-label="正在更新三维画布"/>}</div>)}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
-      {selectionDelete&&<section className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览">
+      {selectionDelete&&<section ref={selectionConfirmation} tabIndex={-1} className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览"
+        onKeyDown={event=>{if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!selectionDelete.pending){
+          event.stopPropagation();setSelectionDelete(undefined);
+        }}}>
         <h2>{selectionDelete.mode==='display'?'仅从图层移除':'删除选中记录'}</h2>
         <div className="graph-deletion-impact">
           {selectionDelete.displayIds.length>1&&<p>选择了 {selectionDelete.displayIds.length} 处显示、{selectionDelete.recordIds.length} 条不同的记录。</p>}
           {selectionDelete.pending?<p>正在准备或提交，请稍候…</p>:selectionDelete.displayPreview?<>
             <ul>{selectionDelete.displayPreview.nodes.map(node=><li key={node.id}>{referenceRecordNames.get(node.entityId)??'未命名节点'} · {layerName(node.layerId)}</li>)}</ul>
-            <DisplayRemovalSummary impact={selectionDelete.displayPreview} config={authoredConfig}/>
+            <DisplayRemovalSummary impact={selectionDelete.displayPreview} config={authoredConfig} names={referenceRecordNames}/>
             {!!selectionDelete.displayPreview.branches.length&&<ul>{selectionDelete.displayPreview.branches.map(({displayId,branchId,relationId,layerId})=>{
               const display=authoredConfig?.relationDisplays.find(item=>item.id===displayId&&item.relationId===relationId);
               const branch=display?.branches.find(item=>item.id===branchId);
@@ -6133,6 +6150,8 @@ function App(){
             {!!selectionDelete.displayPreview.transitions.length&&<ul aria-label="将移除的层间对应">{selectionDelete.displayPreview.transitions.map(route=>{const label=(id:string)=>{const node=authoredConfig?.nodeDisplays.find(item=>item.id===id);return node?`${referenceRecordNames.get(node.entityId)??'未命名节点'} · ${layerName(node.layerId)}`:'找不到原显示';};return <li key={route.id}>{label(route.upperNodeDisplayId)} ↔ {label(route.lowerNodeDisplayId)}</li>;})}</ul>}
           </>:selectionDelete.sharedPreview?<>
             <p>将删除 {selectionDelete.recordIds.length} 条记录及其各处显示。已有来源和未删除节点保留。</p>
+            <RecordTopicImpact views={availableViews} names={referenceRecordNames}
+              previews={[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions]}/>
             {[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions].map((item,index)=><div key={item.recordId+index}>
               <p>{referenceRecordNames.get(item.recordId)??'未命名节点'}：{item.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示；{item.relations.filter(relation=>relation.action==='delete').length} 条二元关系删除，{item.relations.filter(relation=>relation.action==='update').length} 条多角色关系更新并可能待补全。</p>
               {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
@@ -6162,18 +6181,8 @@ function App(){
             {!!deletePrompt.relationPreview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.relationPreview.missingSourceIds.join('、')}</p>}
           </>:deletePrompt.preview?<>
             <p>将删除这条记录及其 {deletePrompt.preview.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示。已有来源保留，删除后可以撤销。</p>
-            <p>将删除 {deletePrompt.preview.relations.filter(item=>item.action==='delete').length} 条二元关系</p>
-            <ul>{deletePrompt.preview.relations.filter(item=>item.action==='delete').map(item=><li key={item.relationId}>
-              {deletePrompt.relationDetails?.[item.relationId]?.label??'未命名关系'}：{item.remainingParticipants.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')||'无其他参与者'}
-            </li>)}</ul>
-            <p>将保留并更新 {deletePrompt.preview.relations.filter(item=>item.action==='update').length} 条多角色关系</p>
-            <ul>{deletePrompt.preview.relations.filter(item=>item.action==='update').map(item=>{
-              const info=deletePrompt.relationDetails?.[item.relationId];
-              return <li key={item.relationId}>{info?.label??'未命名关系'}：移除{info?.removedRoles.join('、')}；保留 {item.remainingParticipants.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')||'无其他参与者'}。
-                {!!info?.missingRoles.length&&<> {info.missingRoles.join('、')}需要补全。</>}</li>;
-            })}</ul>
-            <p>{deletePrompt.preview.relatedNodes.length} 个相关节点保留</p>
-            {!!deletePrompt.preview.relatedNodes.length&&<p>{deletePrompt.preview.relatedNodes.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')}</p>}
+            <RecordTopicImpact views={availableViews} names={referenceRecordNames} previews={[deletePrompt.preview]}/>
+            <RecordRelationImpact preview={deletePrompt.preview} details={deletePrompt.relationDetails} names={deletePrompt.names?.records}/>
             <p>受影响图层：{deletePrompt.preview.views.flatMap(view=>[...view.nodes,...view.branches].map(item=>`${view.label===view.viewId?'未命名视图':view.label} / ${item.layerName===item.layerId?'未命名图层':item.layerName}`)).filter((item,index,all)=>all.indexOf(item)===index).join('、')||'无'}</p>
             {!!deletePrompt.preview.preservedSources.length&&<p>保留来源：{deletePrompt.preview.preservedSources.map(source=>deletePrompt.names?.sources[source.id]??'找不到原来源').join('、')}</p>}
             {!!deletePrompt.preview.fieldSources.length&&<p>将移除资料与文献的关联：{deletePrompt.preview.fieldSources.map(entry=>`${panelData?.recordTypes.get(snapshot!.records.get(deletePrompt.preview!.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}；文献保留。</p>}
