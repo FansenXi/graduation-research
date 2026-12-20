@@ -1,5 +1,9 @@
 # 脉络开发状态
 
+## 2026-12-20 · 打开副本与并行写作
+
+产品代码截至 [713e4f20](https://github.com/FansenXi/graduation-research/commit/713e4f208bf197566b22276d104837e49da4eba0)。修正了跨项目沿用旧编辑图层、对照时第一份资料的选文按钮被挡、缩窗时两个自动浮窗叠放的问题。独立构建和[桌面端复验](TEST_REPORT.md)通过。这里记录开发分支，未更新固定发行版。
+
 ## 2026-12-20 · 共享关系、编辑和续读
 
 本轮产品代码截至 [9a02172a](https://github.com/FansenXi/graduation-research/commit/9a02172a8b730796339cbd0073d386320cc589b3)。[cbaf389e](https://github.com/FansenXi/graduation-research/commit/cbaf389e948364ed17278cdb321d6a4a5e346796) 只调整混合编辑的图层检查，两次构建的前端文件完全相同。原有运行版和验收标签保持不变。
