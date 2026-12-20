@@ -401,8 +401,10 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
       <OverheadPlanes planes={adapter.readingPlanes} adapter={adapter} reading={props.readingContext} runtime={runtime}/>
       <ReadingPlanes planes={props.readingContext?.scope==='overhead'?undefined:adapter.readingPlanes} current={props.readingContext?.layerId}/>
     </>}
-    <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} preparing={preparing}
-      visible={!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)}/>
+    {/* Authored maps own their depth cues. The generated outline is only
+        meaningful for the automatic semantic layout. */}
+    {(preparing||!adapter.authoredLayers)&&
+      <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} preparing={preparing}/>}
     {!preparing&&<StemField adapter={adapter} runtime={runtime} />}
     {!preparing&&!!topicLinks.length&&<TopicLinkField links={topicLinks} directions={directions} runtime={runtime} selected={props.selectedNodeRenderIds}/>}
     {preparing||adapter.authoredLayers

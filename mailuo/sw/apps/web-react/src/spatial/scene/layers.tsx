@@ -9,7 +9,6 @@ import type {SpatialLayerState,Vec3} from '../../../../../packages/spatial-engin
 import {visualTokens} from '../visual-tokens.js';
 
 interface LayerPlanesProps {
-  visible:boolean;
   preparing?:boolean;
   adapter:SpatialAdapterResult;
   layers:SpatialLayerState[];
@@ -25,7 +24,7 @@ const hexToRgb=(hex:string):[number,number,number]=>{
  * Soft, restrained stacked planes + dashed vertical anchors. This is what makes the space read as
  * three deliberate knowledge layers instead of a force-directed cloud with a random Z coordinate.
  */
-export function LayerPlanes({adapter,layers,runtime,visible,preparing}:LayerPlanesProps){
+export function LayerPlanes({adapter,layers,runtime,preparing}:LayerPlanesProps){
   // One outline material per scene, independent of layer count, visibility
   // and ordering. The geometry owns each layer's colour and opacity.
   const material=useMemo(()=>new THREE.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}),[]);
@@ -33,7 +32,7 @@ export function LayerPlanes({adapter,layers,runtime,visible,preparing}:LayerPlan
   // The hidden scene needs the same vertex layout as a real outline.
   if(preparing)return <EmptyOutline material={material}/>;
   const bounds=adapter.macroBounds;
-  if(!visible||!bounds)return null;
+  if(!bounds)return null;
   return <group renderOrder={0}>
     {layers.map(layer=><LayerOutline key={layer.id} material={material} layer={layer} bounds={bounds} runtime={runtime}/>)}
   </group>;
