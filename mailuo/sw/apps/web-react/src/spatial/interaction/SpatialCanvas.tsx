@@ -1452,7 +1452,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       errors:[...errorsRef.current,...instance.errors],
       viewOffset:rigInstance.getVisibleViewport(),
       viewOffsetPixels:rigInstance.getViewOffsetPixels(),
-      animating:rigInstance.isAnimating(),
+      // A wheel/drag can still change the next frame after a cinematic move
+      // has ended. Report settled only when the rig no longer requests frames.
+      animating:rigInstance.isMoving(),
       projectionLevel:adapterRef.current?.projection.level??null,
       viewport:{width:containerRef.current?.clientWidth??1,height:containerRef.current?.clientHeight??1},
       sceneFrameCount:instance.frames.size,
