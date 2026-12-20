@@ -1,16 +1,8 @@
 import type {LayoutLabels} from '../../../packages/spatial-engine/src/index.js';
 import {authoredRelationLabelFont,visualTokens} from './spatial/visual-tokens';
+import {textMeasurement} from './spatial/text-canvas';
 
 const MAX_LABEL_WIDTH=180;
-let canvas:HTMLCanvasElement|null=null;
-let context:CanvasRenderingContext2D|null=null;
-
-function measurable():CanvasRenderingContext2D|undefined{
-  try{
-    if(!canvas){canvas=document.createElement('canvas');context=canvas.getContext('2d');}
-    return context??undefined;
-  }catch{return undefined;}
-}
 
 /**
  * Replace the layout engine's reference widths with actual browser text metrics for the same font
@@ -18,7 +10,7 @@ function measurable():CanvasRenderingContext2D|undefined{
  * deterministic because the layout key must not depend on the current camera or selection.
  */
 export function measureAuthoredLayoutLabels(labels:LayoutLabels):LayoutLabels{
-  const ctx=measurable();
+  const ctx=textMeasurement();
   if(!ctx)return labels;
   // Both caches live for this measurement only: a later font load or font change must be measured again.
   const nodeWidths=new Map<string,number>(),edgeWidths=new Map<string,number>();

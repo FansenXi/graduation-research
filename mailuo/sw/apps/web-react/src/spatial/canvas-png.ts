@@ -1,3 +1,4 @@
+import {textCanvas} from './text-canvas.js';
 import type {ScreenPositionTable} from './interaction/LabelLayer.js';
 type ContentFrame={
   records:readonly {renderId:string;layerId:string;topic?:unknown}[];
@@ -44,7 +45,7 @@ function trimCanvas(canvas:HTMLCanvasElement,bounds:Bounds,width:number,height:n
 export async function captureCanvasPng(host:HTMLElement,canvas:HTMLCanvasElement,render:()=>void,content?:ContentFrame):Promise<Blob>{
   const width=host.clientWidth,height=host.clientHeight;
   if(!width||!height||!canvas.width||!canvas.height)throw Error('画布尚未准备好');
-  const output=document.createElement('canvas');
+  const output=textCanvas();
   output.width=canvas.width;output.height=canvas.height;
   const context=output.getContext('2d');
   if(!context)throw Error('无法创建图片');

@@ -21,7 +21,9 @@ export async function titles(page){
     range.selectNodeContents(part);
     const bounds=el.getBoundingClientRect(),viewport=el.parentElement.getBoundingClientRect();
     const lines=[...range.getClientRects()];
-    const complete=lines.length>0&&part.scrollHeight<=part.clientHeight+1&&part.scrollWidth<=part.clientWidth+1&&lines.every(r=>
+    // Plain captions ellipsize the padded container. Captions beside a
+    // relation number and wrapped captions clip the inner text element.
+    const complete=lines.length>0&&el.scrollWidth<=el.clientWidth+1&&part.scrollHeight<=part.clientHeight+1&&part.scrollWidth<=part.clientWidth+1&&lines.every(r=>
       [bounds,viewport].every(b=>r.x>=b.x-1&&r.y>=b.y-1&&r.right<=b.right+1&&r.bottom<=b.bottom+1));
     return {id:el.dataset.renderId,title:part.textContent,complete,lines:lines.length,
       x:bounds.x,y:bounds.y,width:bounds.width,height:bounds.height};

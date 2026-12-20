@@ -13,7 +13,8 @@ test('relation label DOM and canvas measurement share one exported font token',a
   const fonts=[];
   const context={measureText:text=>({width:text.length*7})};
   Object.defineProperty(context,'font',{get:()=>fonts.at(-1),set:value=>fonts.push(value)});
-  globalThis.document={createElement:()=>({getContext:()=>context})};
+  const canvas={getContext(){assert.equal(this.lang,'ko');return context;}};
+  globalThis.document={documentElement:{lang:'ko'},createElement:()=>canvas};
   try{
     const measurement=await bundle('apps/web-react/src/authored-layout-measurement.ts');
     const labels={nodes:new Map(),edges:new Map([['edge:1',{text:'师生关系',width:1,height:1}]])};

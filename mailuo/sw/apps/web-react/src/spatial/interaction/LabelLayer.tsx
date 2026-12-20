@@ -1,3 +1,4 @@
+import {textMeasurement} from '../text-canvas.js';
 import {projectTopicCurve} from '../scene/topic-curves.js';
 import {useEffect, useLayoutEffect, useRef} from 'react';
 import {canvasButtonGroup} from './canvas-button-group.js';
@@ -112,21 +113,16 @@ function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,hei
   };
 }
 
-let measureCanvas:HTMLCanvasElement|null=null;
-let measureContext:CanvasRenderingContext2D|null=null;
 function measureLabelWidth(element:LabelElement|undefined,text:string,fontSize:number,maxWidth:number,weight=400):number{
   const key=fontSize*1000+weight;
   const cached=element?.widths.get(key);
   if(cached?.text===text)return Math.min(cached.width,maxWidth);
   let width=text.length*fontSize*.62;
-  try{
-    if(!measureCanvas){measureCanvas=document.createElement('canvas');measureContext=measureCanvas.getContext('2d');}
-    const context=measureContext;
-    if(context){
-      context.font=`${weight} ${fontSize}px ${visualTokens.typography.family}`;
-      width=context.measureText(text).width;
-    }
-  }catch{/* text metrics are best effort */}
+  const context=textMeasurement();
+  if(context){
+    context.font=`${weight} ${fontSize}px ${visualTokens.typography.family}`;
+    width=context.measureText(text).width;
+  }
   width=Math.max(12,Math.ceil(width)+2*TITLE_PADDING_X+1);
   element?.widths.set(key,{text,width});
   return Math.min(width,maxWidth);
