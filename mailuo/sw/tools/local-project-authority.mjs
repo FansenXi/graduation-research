@@ -1392,7 +1392,10 @@ export class LocalProjectAuthority {
         const participants=new Set(Object.values(relation.roles).flat());
         for(const renderId of [edge.source,edge.target]){const id=recordsByRender.get(renderId);if(id&&!participants.has(id))throw Error('投影端点与关系参与者不一致');}
       }
-      const config=createInitialAuthoredLayer(view,decoded.snapshot,projection,kind=>`${kind}:${randomUUID()}`);
+      const projected=createInitialAuthoredLayer(view,decoded.snapshot,projection,kind=>`${kind}:${randomUUID()}`);
+      // An explicit layer command needs a placeholder only to carry
+      // existing displays. An empty projection has nothing to preserve.
+      const config=projected.nodeDisplays.length?projected:{...projected,layers:[]};
       const previewId=randomUUID();registerPreview(session,previewId,{kind:'initial-layer',clientId,revision:current.revision,viewId:view.id,config});
       return {previewId,revision:current.revision,config};
     });

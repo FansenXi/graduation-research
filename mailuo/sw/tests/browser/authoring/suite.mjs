@@ -60,7 +60,7 @@ for(const width of [1440,1024]){
   if(width===1024)add('edit','create1024','create',{width});
   if(width===1024)add('edit','layerreuse1024','layerreuse',{width});
   for(const name of ['linkpairs','sharedmarks','sharedmarksmove'])add('edit',name+width,name,{width});
-  for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','layerentry','relationfirst','sharedplaces','readlinkedit','storypreview','structuretools','quickdirection','writtenbranch','writerreturn','formpair','layermeaning','chapterscope','chapterform','formname','pairedmeanings','linkstability','linkintent','topicremoval','topicfit','clearbranches','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
+  for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','firstlayer','layerentry','relationfirst','sharedplaces','readlinkedit','storypreview','structuretools','quickdirection','writtenbranch','writerreturn','formpair','layermeaning','chapterscope','chapterform','formname','pairedmeanings','linkstability','linkintent','topicremoval','topicfit','clearbranches','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
   add('edit','shortcaption'+width,'shortcaption',{width});
   add('edit','semanticchoice'+width,'semanticchoice',{width});
 }

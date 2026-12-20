@@ -85,6 +85,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     inspection.status==='absent'?(initialDisplay?structuredClone(initialDisplay):initialConfig()):initialConfig();
     return {...base,layers:base.layers.map(layer=>{const value=nameDraftKey?nameDrafts?.get(nameDraftKey(layer.id)):undefined;return value===undefined?layer:{...layer,name:value};})};});
   const [layerId,setLayerId]=useState(draft.layers.some(layer=>layer.id===initialLayerId)?initialLayerId!:draft.layers[0]?.id??'');
+  // A projected layer is a creation proposal, never a live rename target.
+  // Retain its bindings and positions when the author names it.
+  const fromCanvas=inspection.status==='absent'?initialDisplay?.layers[0]:undefined;
   const [newName,setNewName]=useState('');
   const [newLayerAutoLayout,setNewLayerAutoLayout]=useState(true);
 
@@ -200,10 +203,10 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   async function addLayer(){
     const name=newName.trim();
     if(!name||actionBusy.current)return;
-    const id=newId('layer');
+    const id=fromCanvas?.id??newId('layer');
     const origin=document.activeElement;
     try{
-      await perform({type:'add-layer',id,name,autoLayout:newLayerAutoLayout});
+      await perform(fromCanvas?{type:'rename-layer',id,name}:{type:'add-layer',id,name,autoLayout:newLayerAutoLayout});
       setNewName('');setNewLayerAutoLayout(true);
       if(document.activeElement===origin||document.activeElement===document.body)focusNewLayer.current=id;
       selectLayer(id);
@@ -286,7 +289,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     finally{setBusy(false);}
   }
 
-  const hasChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(draft):!!draft.layers.length;
+  const baseline=inspection.status==='authored'?inspection.config:initialDisplay;
+  const hasChanges=baseline?JSON.stringify(baseline)!==JSON.stringify(draft):!!draft.layers.length;
   const hasOtherChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify({...draft,layers:draft.layers.map(item=>{
     const original=inspection.config.layers.find(layer=>layer.id===item.id);return original?{...item,name:original.name}:item;
   })}):hasChanges;
@@ -358,15 +362,15 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     <div className="form">
       {inspection.status==='occupied'?<p role="alert">当前视图的作者图层字段由其他扩展占用。</p>:<>
         <fieldset className="layer-editor-group" disabled={busy}>
-          <legend>图层</legend>
-          <label className="field">新图层名称<input autoFocus={focusNewLayerName} value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
-          <label><input type="checkbox" checked={newLayerAutoLayout} onChange={event=>setNewLayerAutoLayout(event.target.checked)}/>默认为节点自动选择最优位置</label>
-          <EditButton type="button" className="zoom-chip" disabled={!newName.trim()} onAction={addLayer}>添加图层</EditButton>
-          {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
+          <legend>{fromCanvas?'当前画布 · '+draft.nodeDisplays.length+' 个节点':'图层'}</legend>
+          <label className="field">新图层名称<input autoFocus={focusNewLayerName||!!fromCanvas||!draft.layers.length} value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
+          {!fromCanvas&&<label><input type="checkbox" checked={newLayerAutoLayout} onChange={event=>setNewLayerAutoLayout(event.target.checked)}/>默认为节点自动选择最优位置</label>}
+          <EditButton type="button" className="zoom-chip" disabled={!newName.trim()} onAction={addLayer}>{fromCanvas?'将画布保存为图层':'添加图层'}</EditButton>
+          {!fromCanvas&&!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
         </fieldset>
-        {layer&&<>
+        {!fromCanvas&&layer&&<>
           <div className="layer-editor-summary" ref={layerSummary} tabIndex={-1} role="status">
             <strong>{layer.name}</strong>{!layer.visible&&' · 已隐藏'} · {layerNodes.length} 个节点 · {layerRelations.length} 条关系{otherVisibleLayers>0&&` · 另有 ${otherVisibleLayers} 层可见`}
           </div>
@@ -414,43 +418,41 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             {!!relationId&&!unresolvedParticipants.length&&!hasDisplayedParticipant&&<p role="status">请至少选择一个角色的节点显示。</p>}
             <EditButton type="button" className="zoom-chip" disabled={!relationId||!!unresolvedParticipants.length||!hasDisplayedParticipant} onAction={addRelation}>添加连线</EditButton>
           </fieldset>
-        </>}
-        <fieldset className="layer-editor-group" disabled={busy}>
-          <legend>图层属性</legend>
-          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={closeRename} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
-            const name=event.target.value;
-            setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
-            renameLayer(name);
-          }}/></label>}
-          {layer&&<label><input type="checkbox" disabled={layerLayoutMode==='unknown'} checked={layerLayoutMode==='auto'} onChange={event=>{
-            void perform({type:'set-layout',id:layer.id,mode:event.target.checked?'auto':'manual'}).catch(()=>{});
-          }}/>自动排布</label>}
-          {layerLayoutMode==='unknown'&&<p role="alert">图层排布设置包含无法识别的数据。</p>}
-          {layer&&nameDraftKey&&nameDrafts?.has(nameDraftKey(layer.id))&&!outcomePending&&<p role="status">图层名称尚未生效，按回车或继续修改以应用。</p>}
-          {layer&&<div className="layer-order-controls" aria-label="图层顺序">
-            <span>第 {layerIndex+1} 层，共 {draft.layers.length} 层</span>
-            <button type="button" className="zoom-chip" disabled={layerIndex===0} onClick={()=>reorderLayer(layer.id,layerIndex-1)}>上移图层</button>
-            <button type="button" className="zoom-chip" disabled={layerIndex===draft.layers.length-1} onClick={()=>reorderLayer(layer.id,layerIndex+1)}>下移图层</button>
-            <button type="button" className="zoom-chip destructive-action" onClick={()=>{const captured=structuredClone(draft),generation=++removalGeneration.current;removalBaseline.current=captured;removalRevision.current=revisionToken;setConfirmRemoval(true);setRemovalCheck({pending:true,blockers:[]});void onPreviewRemoval(layer.id,captured).then(result=>{if(removalGeneration.current===generation)setRemovalCheck({pending:false,...result});}).catch(cause=>{if(removalGeneration.current===generation)setRemovalCheck({pending:false,blockers:[String(cause)]});});}}>删除图层</button>
-          </div>}
-          {confirmRemoval&&layer&&<section className="layer-remove-preview" aria-label="删除图层影响">
-            {removal&&<>
-            <p>移除「{layer.name}」后，当前视图将少 {removal.nodes} 个节点显示、{removal.relations} 个关系显示。其余关系显示将移除 {removal.branches} 条分支。</p>
-            {!!affectedLayers?.size&&<p>受影响的其他图层：{draft.layers.filter(item=>affectedLayers.has(item.id)).map(item=>item.name).join('、')}。</p>}
-            {!!removal.transitions&&<p>涉及此图层的 {removal.transitions} 组层间对应也会移除。</p>}
-            <p>此图层及被移除显示的局部样式会一并移除；仅匹配此层的样式规则 {removal.removedStyleRules} 条也会移除。</p>
-            <p>共享记录、关系和来源仍保留。</p>
-            </>}
-            {removalCheck.pending&&<p role="status">正在检查关联资料…</p>}
-            {removalCheck.blockers.map((blocker,index)=><p role="alert" key={index}>{blocker}</p>)}
-            <button type="button" className="zoom-chip destructive-action" disabled={!removal||removalCheck.pending||!!removalCheck.blockers.length} onClick={()=>{
-              void perform({type:'remove-layer',id:layer.id,expected:removalBaseline.current??draft,revisionToken:removalRevision.current}).then(config=>selectLayer(config.layers[Math.min(layerIndex,config.layers.length-1)]?.id??'')).catch(()=>{});
-            }}>确认移除图层</button>{' '}
-            <button type="button" className="zoom-chip" onClick={()=>{removalGeneration.current++;setConfirmRemoval(false);}}>保留图层</button>
-          </section>}
-        </fieldset>
-        <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onDraftChange={setTransitionDraft} onChange={async transitions=>{await perform({type:'transitions',before:draft.transitions??[],after:transitions});}}/>
-        {layer&&<>
+          <fieldset className="layer-editor-group" disabled={busy}>
+            <legend>图层属性</legend>
+            <label className="field">图层名称<input value={layer.name} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.layers.find(item=>item.id===layer.id):undefined;renameFocus.current={id:crypto.randomUUID(),initial:saved?.name??layer.name,composing:false};}} onBlur={closeRename} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;renameLayer(event.currentTarget.value);}} onKeyDown={event=>{const key=nameDraftKey?.(layer.id);if(key&&nameDrafts?.has(key)&&isSubmitEnter(event,!!renameFocus.current?.composing)){event.preventDefault();event.stopPropagation();renameLayer(event.currentTarget.value,true);}}} onChange={event=>{
+              const name=event.target.value;
+              setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
+              renameLayer(name);
+            }}/></label>
+            <label><input type="checkbox" disabled={layerLayoutMode==='unknown'} checked={layerLayoutMode==='auto'} onChange={event=>{
+              void perform({type:'set-layout',id:layer.id,mode:event.target.checked?'auto':'manual'}).catch(()=>{});
+            }}/>自动排布</label>
+            {layerLayoutMode==='unknown'&&<p role="alert">图层排布设置包含无法识别的数据。</p>}
+            {nameDraftKey&&nameDrafts?.has(nameDraftKey(layer.id))&&!outcomePending&&<p role="status">图层名称尚未生效，按回车或继续修改以应用。</p>}
+            <div className="layer-order-controls" aria-label="图层顺序">
+              <span>第 {layerIndex+1} 层，共 {draft.layers.length} 层</span>
+              <button type="button" className="zoom-chip" disabled={layerIndex===0} onClick={()=>reorderLayer(layer.id,layerIndex-1)}>上移图层</button>
+              <button type="button" className="zoom-chip" disabled={layerIndex===draft.layers.length-1} onClick={()=>reorderLayer(layer.id,layerIndex+1)}>下移图层</button>
+              <button type="button" className="zoom-chip destructive-action" onClick={()=>{const captured=structuredClone(draft),generation=++removalGeneration.current;removalBaseline.current=captured;removalRevision.current=revisionToken;setConfirmRemoval(true);setRemovalCheck({pending:true,blockers:[]});void onPreviewRemoval(layer.id,captured).then(result=>{if(removalGeneration.current===generation)setRemovalCheck({pending:false,...result});}).catch(cause=>{if(removalGeneration.current===generation)setRemovalCheck({pending:false,blockers:[String(cause)]});});}}>删除图层</button>
+            </div>
+            {confirmRemoval&&<section className="layer-remove-preview" aria-label="删除图层影响">
+              {removal&&<>
+              <p>移除「{layer.name}」后，当前视图将少 {removal.nodes} 个节点显示、{removal.relations} 个关系显示。其余关系显示将移除 {removal.branches} 条分支。</p>
+              {!!affectedLayers?.size&&<p>受影响的其他图层：{draft.layers.filter(item=>affectedLayers.has(item.id)).map(item=>item.name).join('、')}。</p>}
+              {!!removal.transitions&&<p>涉及此图层的 {removal.transitions} 组层间对应也会移除。</p>}
+              <p>此图层及被移除显示的局部样式会一并移除；仅匹配此层的样式规则 {removal.removedStyleRules} 条也会移除。</p>
+              <p>共享记录、关系和来源仍保留。</p>
+              </>}
+              {removalCheck.pending&&<p role="status">正在检查关联资料…</p>}
+              {removalCheck.blockers.map((blocker,index)=><p role="alert" key={index}>{blocker}</p>)}
+              <button type="button" className="zoom-chip destructive-action" disabled={!removal||removalCheck.pending||!!removalCheck.blockers.length} onClick={()=>{
+                void perform({type:'remove-layer',id:layer.id,expected:removalBaseline.current??draft,revisionToken:removalRevision.current}).then(config=>selectLayer(config.layers[Math.min(layerIndex,config.layers.length-1)]?.id??'')).catch(()=>{});
+              }}>确认移除图层</button>{' '}
+              <button type="button" className="zoom-chip" onClick={()=>{removalGeneration.current++;setConfirmRemoval(false);}}>保留图层</button>
+            </section>}
+          </fieldset>
+          <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onDraftChange={setTransitionDraft} onChange={async transitions=>{await perform({type:'transitions',before:draft.transitions??[],after:transitions});}}/>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>

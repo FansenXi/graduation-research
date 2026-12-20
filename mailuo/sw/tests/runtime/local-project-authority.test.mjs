@@ -90,6 +90,28 @@ test('layer naming keeps same-focus edits in one history group',async()=>{
   assert.deepEqual(undone.workspace,sample.workspace);
 });
 
+test('the first explicit layer on an empty canvas has no placeholder sibling and undoes to the original view',async()=>{
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-first-layer-'))),sample=await fixture();
+  sample.workspace.views=[{id:'view:plain',positions:{}}];
+  const bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));
+  const {sessionId,clientId}=await authority.open(bytes),viewId='view:plain';
+  const initial=await authority.previewInitialLayer(sessionId,clientId,{expectedRevision:0,viewId,projection:{nodes:[],edges:[]}});
+  assert.deepEqual(initial.config.layers,[]);
+  const action={type:'add-layer',id:'layer:opening',name:'第一幕',autoLayout:false};
+  const requestId=randomUUID(),intent={viewId,initialPreviewId:initial.previewId,action};
+  const plan=await authority.previewLayerAction(sessionId,clientId,{expectedRevision:0,requestId,intent});
+  const result=await authority.commitLayerAction(sessionId,clientId,{expectedRevision:0,requestId,previewId:plan.previewId,intent:plan.intent});
+  const config=result.workspace.views[0].authoredDisplay;
+  assert.deepEqual(config.layers.map(({id,name,mailuoLayoutMode,visible})=>({id,name,mailuoLayoutMode,visible})),
+    [{id:action.id,name:action.name,mailuoLayoutMode:'manual',visible:true}]);
+  assert.equal(config.layers[0].mailuoLayerDepth.depth,0);
+  assert.ok(config.layers[0].mailuoLayerSpace.scale>0);
+  assert.deepEqual(config.nodeDisplays,[]);assert.deepEqual(config.relationDisplays,[]);
+  assert.deepEqual(result.workspace.records,sample.workspace.records);
+  const undone=await authority.commit(sessionId,clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undone.workspace,sample.workspace);
+});
+
 test('a view without layers receives its initial configuration from the authority',async()=>{
   const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-initial-layer-'))),sample=await fixture();
   sample.workspace.views=[{id:'view:plain',positions:{'person:a':{x:7,y:8}}}];

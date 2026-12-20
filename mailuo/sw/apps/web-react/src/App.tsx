@@ -1160,7 +1160,10 @@ function App(){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePendingRef.current){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)changeModeRef.current?.(next,discardDraft,after,true);});return;}
     if(relationChoiceBusyRef.current)return;
-    if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelationRef.current||
+    // A clean layer inspector can give way to the record form. Do not
+    // discard a pending name or a reference that has not been placed.
+    const blockedLayer=layerEditorOpen&&(layerHistoryDraft||next!=='record');
+    if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||blockedLayer||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelationRef.current||
       layerWorkspaceMode==='preview'&&next!=='explore')return;
     invalidateRelationChoice();
     const onlyTrackedPin=modeRef.current==='context'&&!contextContentDirtyRef.current&&liveInputs.current.pending(draftSession).some(item=>item.target.kind==='context-pin'&&item.target.path[1]===(contextDraftTarget??contextId));
@@ -1185,6 +1188,7 @@ function App(){
       }
       discardEditorDraft();setPositionHistoryDraft(false);
     }
+    if(layerEditorOpen)setLayerEditor(undefined);
     if(next!=='explore')setProjectPanelOpen(false);
     setRecordCreationLayer(undefined);
     cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
@@ -6025,7 +6029,7 @@ function App(){
       {hierarchy.handle}
       <div className="dock-title">{hierarchy.panel.place!=='floating'&&<strong>层级</strong>}
         {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor({focusName:true})}>新建图层</button>
-        <button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor()}>编辑图层</button></>}
+        {(!empty||!!authoredConfig?.layers.length)&&<button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor()}>编辑图层</button>}</>}
       </div>
       <div className="dock-tabs" role="tablist" aria-label="层级面板视图">
         {([['layers','图层'],['search','搜索'],['topics','专题']] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={dockTab===id} onClick={()=>setDockTab(id)}>{label}</button>)}
@@ -6185,7 +6189,7 @@ function App(){
           onCreateRecord={createRecordOnLayer} createRecordDisabled={layerToolsDisabled||!!pendingDraftAction}
           onReorderLayer={(id,index)=>void reorderAuthoringLayer(id,index)}/>
       </div>}
-      {!authoredConfig&&<p className="dock-hint">当前视图还没有图层。</p>}
+      {!authoredConfig&&!empty&&<p className="dock-hint">当前视图还没有图层。</p>}
       {hierarchy.grip}
     </aside>
     <main ref={topicCanvas} className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||canvasTypeLocked||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
@@ -6392,7 +6396,7 @@ function App(){
       {empty?<section className="empty-workspace" aria-label={emptyTitle}>
         <h1>{emptyTitle}</h1>
         <div className="empty-workspace-actions empty-workspace-create">
-          <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>
+          <button className="primary" aria-pressed={mode==='record'} disabled={projectReadOnly||projectPreparing||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>changeMode('record',false,()=>firstNodeName.current?.focus())}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
             {types.length>0?'创建首条记录':'新建节点'}</button>
           {mode==='explore'&&!projectReadOnly&&topicTools.emptyOutlineButton}
