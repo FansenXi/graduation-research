@@ -81,5 +81,16 @@ export async function run(ctx){
       for(const parent of parents)assert.equal(nodes.filter(n=>n.mailuoParentDisplayId===parent.id).length,1);
       await button('关闭项目文件').click();
     });
+    const search=page.getByLabel('搜索知识对象');
+    await select(root);await button('复制副本').click();
+    await hold('粘贴副本',()=>button('粘贴副本').click(),async()=>{
+      await search.click();assert.ok(await search.evaluate(el=>document.activeElement===el));
+    },4,false);
+    await step('粘贴完成后保留用户主动移到搜索框的焦点',async()=>{
+      await settle(page);
+      assert.ok(await search.evaluate(el=>document.activeElement===el));
+      await page.keyboard.insertText('天气');assert.equal(await search.inputValue(),'天气');
+      assert.equal(requests.length,7);
+    });
   }finally{page.off('request',capture);await page.unrouteAll({behavior:'wait'});}
 }

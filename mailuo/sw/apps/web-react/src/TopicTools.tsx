@@ -327,7 +327,9 @@ export function useTopicTools(props:Props){
     if(!scope||!workspace||!viewId)return;
     props.clearCut();
     clear();
-    setClipboard({...data,scope,revision});close();
+    setClipboard({...data,scope,revision});close(true);
+    // Without a dialog there is no unmount handler to return keyboard control.
+    if(!dialog)props.focusCanvas();
     let message=(data.mode==='reference'?'已复制引用':'已复制副本')+' · '+data.displayIds.length+' 个节点';
     if(data.mode==='duplicate'&&props.session){
       const first=group?.nodes.get(data.displayIds[0]);
@@ -354,9 +356,13 @@ export function useTopicTools(props:Props){
       op.type!=='topic.edit'?pasteControl:op.action==='collapse'?target:dialog);
     if(!release)return;
     if(error)setError('');
+    const pasteOwner=op.type==='branch.copy'||op.type==='branch.transfer'?document.activeElement:null;
     try{
       const nextRevision=await props.onCommit(op);
       const selected=committed(op,selectId);
+      // Paste changes the selection while its button can stay mounted. Let F2,
+      // Enter and Tab act on the new selection, unless focus has moved since.
+      if(selected&&pasteOwner&&document.activeElement===pasteOwner)props.focusCanvas();
       // A paste or a newly created destination only adds occurrences and may
       // unfold ancestors. Keep exactly the IDs selected at copy time. Other
       // edits, undo and external revisions still invalidate the clipboard.
