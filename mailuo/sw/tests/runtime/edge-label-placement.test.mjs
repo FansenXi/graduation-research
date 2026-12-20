@@ -73,3 +73,19 @@ test('label clipping includes the boundary in both directions and treats a point
     assert.equal(lineIntersectsRect({from:to,to:from},box),hit);
   }
 });
+
+test('a wide name stays on a steep two-arm line when both sides remain visible',()=>{
+  const hub={x:200,y:160};
+  const request={renderId:'left',displayId:'d',relationId:'r',scope:'relation',width:94,height:22,centered:true};
+  const layout=(dx,dy,extras=[],boxes=[])=>placeEdgeLabels([request],[
+    {renderId:'left',displayId:'d',relationId:'r',from:hub,to:{x:hub.x-dx,y:hub.y+dy}},
+    {renderId:'right',displayId:'d',relationId:'r',from:hub,to:{x:hub.x+dx,y:hub.y-dy}},
+    ...extras],boxes,400,320).get('left');
+  const inline=choice=>choice&&choice.rect.x+47===hub.x&&choice.rect.y+11===hub.y;
+  for(const [dx,dy] of [[84,106],[0,120],[-112,92],[70,-122]])assert.ok(inline(layout(dx,dy)));
+  assert.ok(!inline(layout(9,10)),'do not hide both arms');
+  assert.ok(!inline(layout(105,0)),'keep already close horizontal titles off the stroke');
+  assert.ok(!inline(layout(95,114,[],[{x:150,y:145,width:20,height:26}])));
+  assert.ok(!inline(layout(95,114,[{renderId:'other',relationId:'r',displayId:'other-d',
+    from:{x:100,y:160},to:{x:300,y:160}}])),'another appearance is also an obstacle');
+});

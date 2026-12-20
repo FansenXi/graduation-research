@@ -1,5 +1,5 @@
 import {chooseCommand} from '../authoring/menus.mjs';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {config,download,settle} from '../authoring/files.mjs';
@@ -52,6 +52,8 @@ export async function scenario(ctx,share){
         others.push(distance(point,previous,next));previous=next;
       }
     }
+    await writeFile(join(ctx.dir,'distance.json'),JSON.stringify({own,nearestOther:Math.min(...others),rect,point,
+      hub:hub(display),ends:display.branches.map(b=>toScreen(b.nodeDisplayId))},null,2));
     assert.ok(own<45,`离自身连线 ${own}px`);assert.ok(others.every(d=>d+1>=own),`标题离其他分支更近: ${own} / ${Math.min(...others)}`);
   });
   if(!share)return;

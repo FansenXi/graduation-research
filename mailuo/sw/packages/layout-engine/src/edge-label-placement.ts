@@ -60,6 +60,27 @@ export function placeEdgeLabels(requests:readonly EdgeLabelRequest[],lines:reado
     const sameDisplay=request.scope==='relation'&&request.displayId?lines.filter(item=>item.displayId===request.displayId):[];
     const sources=request.scope==='relation'&&sameDisplay.length===2?[line,...sameDisplay.filter(item=>item.renderId!==line.renderId)]:[line];
     const options:{rect:LabelRect;anchor:Point;anchorLineId:string;source:'layout'|'fallback'}[]=[];
+    // A wide chip offset along the normal of a steep stroke can look
+    // disconnected, even with a small gap at the corner. Use the junction
+    // as an inline label when both opposite arms stay long enough to see
+    // and click, and it cannot conceal a different line or a marker.
+    if(request.centered&&sources.length===2){
+      const [a,b]=sources as [LabelLine,LabelLine];
+      const anchor={x:(a.from.x+b.from.x)/2,y:(a.from.y+b.from.y)/2};
+      const rect={x:anchor.x-request.width/2,y:anchor.y-request.height/2,width:request.width,height:request.height};
+      const clearArm=(arm:LabelLine)=>{
+        const dx=arm.to.x-anchor.x,dy=arm.to.y-anchor.y,length=Math.hypot(dx,dy);
+        if(!length||!lineIntersectsRect(arm,rect))return false;
+        const across=(Math.abs(dy)*rect.width+Math.abs(dx)*rect.height)/(2*length);
+        const along=(Math.abs(dx)*rect.width+Math.abs(dy)*rect.height)/(2*length);
+        return across>rect.height&&length>=along+rect.height;
+      };
+      if((a.to.x-anchor.x)*(b.to.x-anchor.x)+(a.to.y-anchor.y)*(b.to.y-anchor.y)<0&&
+        rect.x>=4&&rect.y>=4&&rect.x+rect.width<=width-4&&rect.y+rect.height<=height-4&&
+        clearArm(a)&&clearArm(b)&&!obstacles.some(box=>labelOverlaps(rect,box,2))&&
+        !lines.some(other=>other.displayId!==request.displayId&&lineIntersectsRect(other,rect)))
+        options.push({rect,anchor,anchorLineId:line.renderId,source:'fallback'});
+    }
     for(const source of sources){
       const dx=source.to.x-source.from.x,dy=source.to.y-source.from.y,length=Math.hypot(dx,dy);
       if(length<1)continue;
