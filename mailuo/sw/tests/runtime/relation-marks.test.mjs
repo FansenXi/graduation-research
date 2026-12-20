@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {relationPairs} from '../../apps/web-react/src/spatial/interaction/relation-pairs.ts';
+import {relationPairs,markWidth,markGap} from '../../apps/web-react/src/spatial/interaction/relation-pairs.ts';
 import {semanticGeometry} from '../../apps/web-react/src/authored-edge-semantics.ts';
 
 const bundle=await build({stdin:{contents:"export * from './apps/web-react/src/spatial/interaction/relation-marks.ts';export * from './apps/web-react/src/spatial/interaction/label-collision.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
@@ -66,7 +66,8 @@ test('a two-line label can stack keys when a single row would reach a neighbouri
   narrow.set('a',{...titles.get('a'),height:28,y:37});
   const occupied=room();
   occupied.add({x:0,y:30,width:54,height:44});
-  occupied.add({x:208,y:30,width:60,height:44});
+  // Right of the marker there is room for #12, but not #1 and #12 on one row.
+  occupied.add({x:185+markWidth(12)+2,y:30,width:60,height:44});
   const result=placeLinkEnds(pairs,narrow,330,200,occupied);
   const [first,second]=pairs.map(({key})=>result.get(key).find(mark=>mark.end==='a'));
   assert.equal(first.x,second.x);
@@ -76,7 +77,7 @@ test('a two-line label can stack keys when a single row would reach a neighbouri
 
 test('one display can put a key inside one title and beside the other, never singly',()=>{
   const mixed=new Map(titles);
-  const a={...titles.get('a'),keyStrip:{width:16,height:16,offsets:new Map([[1,{x:0,y:0}]])}};
+  const a={...titles.get('a'),keyStrip:{width:markWidth(1)+markGap,height:16,offsets:new Map([[1,{x:0,y:0}]])}};
   mixed.set('a',a);
   const marks=()=>placeLinkEnds([pairs[0]],mixed,330,200,room());
   const [first,other]=marks().get(1);
@@ -92,15 +93,21 @@ test('one display can put a key inside one title and beside the other, never sin
 
 test('a row of fourteen keys can sit beside a short title when the wrapped block cannot fit',()=>{
   const keys=Array.from({length:14},(_,i)=>({key:i+1,ends:['shared','other'+i]}));
-  const table=new Map(['shared',...keys.map(k=>k.ends[1])].map((id,i)=>[id,
-    {visible:true,renderId:id,x:300,y:12+i*27,width:75,height:20,anchorX:390,anchorY:22+i*27,markerRadius:8}]));
-  const occupied=new LabelCollisionIndex(2);
-  for(const item of table.values())occupied.add(item);
-  const result=placeLinkEnds(keys,table,420,420,occupied);
+  // Three pixels on either side of the row. Include the printed number sign.
+  const required=keys.reduce((n,{key})=>n+markWidth(key)+markGap,-markGap)+6;
+  const layout=x=>{
+    const table=new Map(['shared',...keys.map(k=>k.ends[1])].map((id,i)=>[id,
+      {visible:true,renderId:id,x,y:12+i*27,width:75,height:20,anchorX:x+90,anchorY:22+i*27,markerRadius:8}]));
+    const occupied=new LabelCollisionIndex(2);
+    for(const item of table.values())occupied.add(item);
+    return placeLinkEnds(keys,table,x+120,420,occupied);
+  };
+  assert.equal(layout(required-1).size,0);
+  const result=layout(required);
   assert.equal(result.size,14);
   const row=keys.map(({key})=>result.get(key).find(m=>m.end==='shared'));
   for(const [i,m] of row.entries()){
-    assert.ok(m.x>=0&&m.x+m.width<=297&&m.y===14);
+    assert.ok(m.x>=3&&m.x+m.width<=required-3&&m.y===14);
     assert.ok(row.slice(0,i).every(n=>!labelOverlaps(n,m,1)));
   }
 });
