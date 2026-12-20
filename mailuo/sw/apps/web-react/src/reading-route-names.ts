@@ -36,6 +36,7 @@ export function readingRouteNames(view:ViewDefinition,snapshot:AuthoredDisplayGr
       if(!name)continue;
       const branch=display.branches.find(b=>b.id===saved.branchId);
       if(!branch||nodes.get(branch.nodeDisplayId)?.layerId===display.layerId)continue;
+      if(display.mailuoVisibleSemanticIds&&branch.semanticId&&!display.mailuoVisibleSemanticIds.includes(branch.semanticId))continue;
       // A stale caption, a different assertion or an ambiguous second endpoint
       // must never supply a title for this pair of concrete displays.
       const assertion=branch.semanticId?relation.mailuoSemantics?.items.find(s=>s.id===branch.semanticId):relation;

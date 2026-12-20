@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}) {
   const issues=[];
-  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
+  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条判断')});
   const choice=page.getByRole('dialog',{name:'选择关系',exact:true});
   const add=page.getByRole('dialog',{name:'再加一种关系',exact:true});
   const panel=page.getByRole('region',{name:'关系详情'});
@@ -14,8 +14,8 @@ export async function run({page,step,button,openProject}) {
 
   async function inspectFourth() {
     await summary.waitFor();
-    if(!await button('编辑语义',detail).isVisible())await summary.click();
-    await button('编辑语义',detail).waitFor();
+    if(!await button('编辑判断',detail).isVisible())await summary.click();
+    await button('编辑判断',detail).waitFor();
     const text=await detail.innerText();
     assert.match(text,/撰稿人\s*叶宁/);
     assert.match(text,/校订人\s*陈冬/);
@@ -43,10 +43,10 @@ export async function run({page,step,button,openProject}) {
     assert.equal(await choice.count(),0);
     assert.equal(await button('新建独立关系',add).count(),0);
     assert.equal(await button('引用已有关系',add).count(),0);
-    assert.equal(await add.getByLabel('语义类型').inputValue(),'');
+    assert.equal(await add.getByLabel('判断类型').inputValue(),'');
     assert.equal(await button('确认添加',add).isDisabled(),true);
   });
-  const scope=add.getByText('同步到 2 个图层',{exact:true});
+  const scope=add.getByText('原有连线显示新判断 · 2 / 2',{exact:true});
   if(await scope.isVisible()){
     await step('展开同步范围，核对通信和人物两个图层',async()=>{
       await scope.click();

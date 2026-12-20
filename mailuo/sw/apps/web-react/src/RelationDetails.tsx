@@ -78,7 +78,7 @@ export function RelationDetails({headerAction,relation,type,snapshot,contexts,pr
     {typeof status==='string'&&status&&<p className="help">审核状态 · {evidenceStatusLabel(status,presentation)}</p>}
     {!!additionalFields.length&&<dl className="relation-field-values">{additionalFields.map(field=><div key={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
     <h3>来源与定位</h3>
-    {!sourceIds.size&&<p className="help">{compact?'这条语义暂无来源引用。':'这条关系暂无来源引用。'}</p>}
+    {!sourceIds.size&&<p className="help">{compact?'这条判断暂无来源引用。':'这条关系暂无来源引用。'}</p>}
     {!!sourceIds.size&&<ul>{[...sourceIds].map(id=>{
       const source=snapshot.sources.get(id);
       const url=source?.url??source?.uri;
@@ -96,8 +96,9 @@ export function RelationDetails({headerAction,relation,type,snapshot,contexts,pr
 
 type DetailsProps=Parameters<typeof RelationDetails>[0];
 
-export function SemanticDetails({types,edit,editHost,citations,citationsReliable,...props}:DetailsProps & {
+export function SemanticDetails({types,edit,editHost,citations,citationsReliable,pinned,...props}:DetailsProps & {
   editHost?:HTMLElement|null;
+  pinned?:readonly string[];
   types:RelationTypeDefinition[];
   edit?:(draft:SemanticDraft)=>void;
   citations:{sourceId:string;semanticId?:string}[];
@@ -135,10 +136,10 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
   // Context evidence with no assertion identity is shared. Never attribute it to every item.
   const shared=collectRelationEvidence({...relation,fields:{}},undefined,contexts);
   for(const citation of citations)if(!citation.semanticId||!items.some(item=>item.id===citation.semanticId))shared.sourceIds.add(citation.sourceId);
-  return <section className="semantic-list" aria-label="关系语义">
+  return <section className="semantic-list" aria-label="关系判断">
     {editHost&&writable&&createPortal(opened.length===1?
       <button type="button" className="semantic-header-action" onClick={()=>edit!({relation,item:opened[0]})}>编辑</button>:
-      <select className="semantic-header-action" aria-label="选择要编辑的语义" value="" onChange={event=>{
+      <select className="semantic-header-action" aria-label="选择要编辑的判断" value="" onChange={event=>{
         const item=items.find(option=>option.id===event.target.value);
         if(item)edit!({relation,item});
       }}>
@@ -146,7 +147,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
         {labels.map(({item,title,roles},i)=><option key={item.id} value={item.id}>{i+1}. {title} · {roles}</option>)}
       </select>,editHost)}
     {relationHeading(props.displayTitle||participantNames(relation,recordName),props.headerAction)}
-    <header><strong>{items.length} 条语义</strong>{add}</header>
+    <header><strong>{items.length} 条判断</strong>{add}</header>
     {labels.map(({item,type,entity,title,roles,review})=>{
       const sources=new Set(item.sourceIds);
       for(const citation of citations)if(citation.semanticId===item.id)sources.add(citation.sourceId);
@@ -159,12 +160,12 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
           return next;
         });
       }}>
-        <summary><span>{title}{review&&` · ${review}`}</span><small>{roles}</small></summary>
+        <summary><span>{title}{pinned&&!pinned.includes(item.id)&&<span className="semantic-omitted">本处隐藏</span>}{review&&` · ${review}`}</span><small>{roles}</small></summary>
         <RelationDetails {...props} relation={entity} contexts={[]} type={type} roleName={undefined} onEdit={undefined}
           extraSources={[...sources]} compact/>
         {writable&&<div className="semantic-actions">
-          <button onClick={()=>edit!({relation,item})}>编辑语义</button>
-          {items.length>1&&<button className="destructive-action" onClick={()=>edit!({relation,item,remove:true})}>移除语义</button>}
+          <button onClick={()=>edit!({relation,item})}>编辑判断</button>
+          {items.length>1&&<button className="destructive-action" onClick={()=>edit!({relation,item,remove:true})}>移除判断</button>}
         </div>}
       </details>{writable&&<button type="button" className="semantic-rename" aria-label={`改名：${title}`} onClick={()=>edit!({relation,item,rename:true})}>改名</button>}</div>;
     })}

@@ -22,7 +22,7 @@ export async function run({page,button,dir,openProject,step}){
   async function checkComparison(host){
     const text=await host.innerText();
     assert.doesNotMatch(text,/未命名字段|人物 · 通信 · 人物/);
-    assert.match(text,/1 条关系 · 3 项语义/);
+    assert.match(text,/1 条关系 · 3 项判断/);
     for(const [name,...labels] of [
       ['通信','发信人 A · 叶宁','收信人 陈冬','互寄讲义'],
       ['师生','老师 陈冬','学生 A · 叶宁','讲授天文学'],

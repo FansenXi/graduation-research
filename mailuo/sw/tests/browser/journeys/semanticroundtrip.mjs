@@ -116,9 +116,9 @@ export async function run({page,button,openProject,step,dir}){
   });
   await step('从原关系再加一种关系，核对两个图层',async()=>{
     await button('再加一种关系',panel).click();
-    await add.getByText('同步到 2 个图层',{exact:true}).click();
+    await add.getByText('原有连线显示新判断 · 2 / 2',{exact:true}).click();
     for(const layer of ['通信','人物'])await add.getByText('两层观察 / '+layer,{exact:true}).waitFor();
-    await choose(add.getByLabel('语义类型'),type);
+    await choose(add.getByLabel('判断类型'),type);
   });
   await step('指定陈冬撰稿、叶宁校订，填写题名、勘误数和依据',async()=>{
     await choose(add.getByLabel('角色分配'),assignment);
@@ -162,15 +162,15 @@ export async function run({page,button,openProject,step,dir}){
     await checkCustom();
   });
   await step('重新打开编辑窗，核对校订依据和数值字段回填',async()=>{
-    await button('编辑语义',custom).click();
-    const edit=dialog('编辑语义');
+    await button('编辑判断',custom).click();
+    const edit=dialog('编辑判断');
     assert.equal(await edit.getByLabel('角色分配').locator('option:checked').innerText(),assignment);
     assert.equal(await edit.getByLabel('校样题名').inputValue(),title);
     assert.equal(await edit.getByLabel('勘误处数').inputValue(),'7');
     assert.equal(await edit.getByLabel('校订依据',{exact:true}).locator('option:checked').innerText(),source);
   });
   await step('切换至人物层，再看同一条校订记录',async()=>{
-    await button('取消',dialog('编辑语义')).click();
+    await button('取消',dialog('编辑判断')).click();
     await button('选择「人物」').click();
     await badge(4).click();
     await checkCustom();

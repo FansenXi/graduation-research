@@ -5,7 +5,7 @@ import {readingMap} from './linked.mjs';
 
 // A writer adds another meaning by drawing on the new layer. Its endpoints
 // belong to that layer, even when the original pair has the opposite order.
-export async function run(ctx){
+export async function startLayerMeaning(ctx){
   const {page,step,button}=ctx;
   const {editor,nodes,status}=await startEmptyLayer(ctx);
   const {center,heading,count}=readingMap(ctx);
@@ -13,7 +13,7 @@ export async function run(ctx){
   const meaning=page.getByRole('dialog',{name:'再加一种关系'});
   const display=meaning.getByRole('checkbox',{name:'同时引用到「调查线」'});
   const captions=page.locator('[data-relation-caption]:visible');
-  let baseline,combined;
+  let baseline;
   await step('在调查线引用两个人物，暂时隐藏原图',async()=>{
     for(const [i,name] of ['林舟','顾寒'].entries()){
       await nodes.selectOption({label:name});await button('添加节点显示',editor).click();
@@ -35,6 +35,13 @@ export async function run(ctx){
     await button('再加一种关系',choice).click();await meaning.waitFor();
     await button('自定义名称',meaning).click();await meaning.getByLabel('类型名称').fill('联手破案');
   }
+  return {baseline,display,meaning,draw,captions};
+}
+
+export async function run(ctx){
+  const {page,step,button}=ctx;
+  const {baseline,display,meaning,draw,captions}=await startLayerMeaning(ctx);
+  let combined;
   await step('从顾寒向林舟再画线，补充合作关系',draw);
   await step('一次确认，当前两人之间出现合并连线',async()=>{
     await button('确认添加',meaning).click();await meaning.waitFor({state:'hidden'});await settle(page);

@@ -14,7 +14,7 @@ const source='来往书信汇编',description='陈冬提议核对逐夜观测，
 export async function run({page,step,button,openProject,dir}){
   page.setDefaultTimeout(30000);
   const {badge,panel,meaning,dialog,expand,checkTeaching}=semanticInspector(page,button);
-  const research=meaning('共同研究'),edit=dialog('编辑语义'),remove=dialog('移除语义');
+  const research=meaning('共同研究'),edit=dialog('编辑判断'),remove=dialog('移除判断');
   const roles=edit.getByLabel('角色分配'),reference=edit.getByLabel('来源',{exact:true});
   const original=await readFile(demo),other=await readFile(letter);
   const multi=join(dir,'两人三种关系.mlproj'),single=join(dir,'两层通信.mlproj');
@@ -79,13 +79,13 @@ export async function run({page,step,button,openProject,dir}){
     assert.match(text,/提议人\s*陈冬/);
     assert.match(text,/协作者\s*叶宁/);
     assert.equal(text.includes(source),withSource);
-    assert.equal(text.includes('这条语义暂无来源引用'),!withSource);
+    assert.equal(text.includes('这条判断暂无来源引用'),!withSource);
   }
   async function removeItem(label,cancel=false){
     const item=meaning(label);
     await expand(item);
-    await button('移除语义',item).click();
-    await remove.getByText('同步到 2 个图层',{exact:true}).click();
+    await button('移除判断',item).click();
+    await remove.getByText('显示此判断的连线 · 2 / 2',{exact:true}).click();
     for(const name of ['通信','人物'])await remove.getByText('两层观察 / '+name,{exact:true}).waitFor();
     assert.ok((await remove.innerText()).includes('「'+label+'」'));
     await button(cancel?'取消':'确认移除',remove).click();
@@ -96,23 +96,23 @@ export async function run({page,step,button,openProject,dir}){
   await openProject(multi);
   await step('从关系标题栏选择第三条语义，核对原说明和来源',async()=>{
     await badge(3).click();
-    const picker=page.getByLabel('选择要编辑的语义');
+    const picker=page.getByLabel('选择要编辑的判断');
     const option=picker.locator('option').filter({hasText:'共同研究'});
     await picker.selectOption({label:await option.innerText()});
-    assert.equal(await edit.getByLabel('语义名称').inputValue(),'共同研究');
+    assert.equal(await edit.getByLabel('判断名称').inputValue(),'共同研究');
     const changeType=edit.getByLabel('更改类型');
     assert.equal(await changeType.isChecked(),false);
     assert.equal(await edit.getByLabel('更改为').count(),0);
     await changeType.check();
-    assert.ok(await edit.getByLabel('语义名称').isDisabled());
+    assert.ok(await edit.getByLabel('判断名称').isDisabled());
     await edit.getByLabel('更改为').waitFor();
     await changeType.uncheck();
-    assert.ok(await edit.getByLabel('语义名称').isEnabled());
+    assert.ok(await edit.getByLabel('判断名称').isEnabled());
     assert.equal(await edit.getByLabel('更改为').count(),0);
     assert.equal(await edit.getByLabel('说明').inputValue(),'共同整理笔记');
     assert.equal(await reference.locator('option:checked').innerText(),source);
   });
-  await step('互换提议人和协作者，清空这条语义的来源，按 Esc 检查放弃提示',async()=>{
+  await step('互换提议人和协作者，清空这条判断的来源，按 Esc 检查放弃提示',async()=>{
     await roles.selectOption({label:'协作者 · 叶宁　/　提议人 · 陈冬'});
     await edit.getByLabel('说明').fill(description);
     await reference.selectOption({label:'未选择'});
@@ -154,15 +154,15 @@ export async function run({page,step,button,openProject,dir}){
     await button('选择「人物」').click();
     await badge(2).click();
     await removeItem('师生');
-    await panel.getByText('1 条语义',{exact:true}).waitFor();
+    await panel.getByText('1 条判断',{exact:true}).waitFor();
     await checkResearch(false);
-    assert.equal(await button('移除语义',panel).count(),0);
+    assert.equal(await button('移除判断',panel).count(),0);
     assert.equal(await badge(2).count(),0);
     one=await checkFile('仅余共同研究',[revised]);
   });
   for(const action of ['撤销','重做'])await step(action+'移除，逐项比对下载副本',async()=>{
     await button(action).click();
-    await panel.getByText((action==='撤销'?2:1)+' 条语义',{exact:true}).waitFor();
+    await panel.getByText((action==='撤销'?2:1)+' 条判断',{exact:true}).waitFor();
     assert.deepEqual((await download(action+'移除')).workspace,(action==='撤销'?two:one).workspace);
   });
   await step('回到首页，准备重开只剩一条语义的副本',home);

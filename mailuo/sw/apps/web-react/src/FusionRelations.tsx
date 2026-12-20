@@ -14,7 +14,7 @@ export function FusionRelations({links,types,before,after,sourceName}:Props){
   const rows=links.map(({relation,change})=>fusionMeanings(relation,types,change));
   const amount=rows.reduce((n,row)=>n+row.length,0);
   return <details className="fusion-links" open={amount<=4}>
-    <summary>{links.length} 条关系 · {amount} 项语义</summary>
+    <summary>{links.length} 条关系 · {amount} 项判断</summary>
     {links.map(({relation},index)=><div key={relation.id} className="fusion-link">
       {rows[index].map(item=><section key={item.id} aria-label={item.name}>
         <h4>{item.name}</h4>

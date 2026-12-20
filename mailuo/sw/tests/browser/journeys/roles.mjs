@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}) {
   await openProject('demo');
-  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
+  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条判断')});
   const panel=page.getByRole('region',{name:'关系详情'});
   const add=page.getByRole('dialog',{name:'再加一种关系'});
   const save=button('确认添加',add);
-  const type=add.getByLabel('语义类型');
+  const type=add.getByLabel('判断类型');
   const roles=add.getByLabel('角色分配');
 
   await step('沿已有连线从叶宁连向陈冬，核对原来的师生方向',async()=>{
@@ -56,7 +56,7 @@ export async function run({page,step,button,openProject}) {
     await panel.waitFor({state:'hidden'});await badge(4).click();
     const detail=panel.locator('details').filter({hasText:'反向授课记录'});
     await detail.locator('summary').click();
-    await button('编辑语义',detail).waitFor();
+    await button('编辑判断',detail).waitFor();
     assert.match(await detail.innerText(),/来往书信汇编/);
   });
   await step('撤销后仅保留原来的师生关系',async()=>{

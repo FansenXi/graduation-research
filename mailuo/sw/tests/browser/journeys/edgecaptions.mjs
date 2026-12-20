@@ -26,7 +26,7 @@ export async function scenario({page,step,button,openProject,dir},reuse){
     await pick('da');await button('连线').click();await pick('dc');
     const dialog=page.getByRole('dialog',{name:'命名连线'});await dialog.waitFor();
     const input=dialog.getByLabel('连线名称');assert.equal(await input.evaluate(el=>document.activeElement===el),true);
-    if(reuse){await dialog.getByText('选择已有名称').click();await dialog.getByLabel('语义类型').selectOption('relation.existing');
+    if(reuse){await dialog.getByText('选择已有名称').click();await dialog.getByLabel('判断类型').selectOption('relation.existing');
       assert.equal(await dialog.getByLabel('角色分配').inputValue(),'0');}
     else await input.fill('共同负责');
     if(!reuse)await dialog.getByText('说明与来源').click();

@@ -3,9 +3,9 @@ import {join} from 'node:path';
 
 export async function run({page,step,button,openProject,dir,width}){
   const label='副本重开核对',later='副本请求后的新输入';
-  const badge=page.getByRole('button',{name:/查看 3 条语义/});
+  const badge=page.getByRole('button',{name:/查看 3 条判断/});
   const teaching=page.getByRole('region',{name:'关系详情'}).locator('details').filter({has:page.locator('summary',{hasText:'师生'})});
-  const edit=page.getByRole('dialog',{name:'编辑语义'});
+  const edit=page.getByRole('dialog',{name:'编辑判断'});
   const guard=page.getByRole('dialog',{name:'未保存的修改'});
   const files=page.getByRole('region',{name:'项目文件'});
   const path=join(dir,'副本核对-'+width+'.mlproj');
@@ -14,8 +14,8 @@ export async function run({page,step,button,openProject,dir,width}){
     if(!pattern.test(await host.innerText()))issues.push(reason);
   };
   const editTeaching=async text=>{
-    if(!await button('编辑语义',teaching).isVisible())await teaching.locator('summary').click();
-    await button('编辑语义',teaching).click();
+    if(!await button('编辑判断',teaching).isVisible())await teaching.locator('summary').click();
+    await button('编辑判断',teaching).click();
     await edit.getByLabel('简述').fill(text);
     await button('保存更改',edit).click();
     await edit.waitFor({state:'hidden'});
@@ -88,7 +88,7 @@ export async function run({page,step,button,openProject,dir,width}){
     await button('关闭项目文件').click();
     await badge.click();
     await teaching.locator('summary').click();
-    await button('编辑语义',teaching).waitFor();
+    await button('编辑判断',teaching).waitFor();
     const text=await teaching.innerText();
     assert.ok(text.includes(label)&&!text.includes(later));
     assert.match(text,/老师\s*陈冬/);

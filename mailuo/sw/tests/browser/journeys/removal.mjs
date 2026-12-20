@@ -66,7 +66,7 @@ export async function run({page,button,step,openProject,dir}){
   let displayCopy;
   for(const {kind,action,label,confirm,dialog} of [
     {kind:'display',action:'移除选中显示',label:'叶宁在通信层的显示',confirm:'确认移除显示',dialog:selection},
-    {kind:'relation',action:'删除整条关系及所有语义',label:'两层共享的关系',confirm:'确认删除',dialog:review},
+    {kind:'relation',action:'删除整条关系及所有判断',label:'两层共享的关系',confirm:'确认删除',dialog:review},
     {kind:'record',action:'删除共享记录',label:'叶宁的共享记录',confirm:'确认删除',dialog:review},
   ]){
     let canceled='取消',blocker;

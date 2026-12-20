@@ -10,7 +10,7 @@ export async function run(ctx){
   const details=page.getByRole('region',{name:'关系详情'});
   const teaching=details.locator('details').filter({has:page.locator('summary').filter({hasText:'师生'})});
   const summary=teaching.locator('summary');
-  const editor=page.getByRole('dialog',{name:'编辑语义',exact:true});
+  const editor=page.getByRole('dialog',{name:'编辑判断',exact:true});
   const description=editor.getByLabel('简述');
   const title=n=>n?'天文学讲义第'+n+'讲':'讲授天文学';
   const trace=[];
@@ -27,11 +27,11 @@ export async function run(ctx){
     assert.deepEqual(observed,{action,value,undo,redo});
   }
   async function showTeaching(){
-    await page.getByRole('button',{name:/查看 3 条语义/}).click();
+    await page.getByRole('button',{name:/查看 3 条判断/}).click();
     await summary.click();
   }
   async function edit(value){
-    const change=button('编辑语义',teaching);
+    const change=button('编辑判断',teaching);
     if(!await change.isVisible())await summary.click();
     await change.click();
     assert.equal(await description.inputValue(),current);

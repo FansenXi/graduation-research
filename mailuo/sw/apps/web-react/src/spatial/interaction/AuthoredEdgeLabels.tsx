@@ -148,7 +148,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(interactive&&label.persistent){
           const display=titles.current.semantics?.get(label.renderId);
           const names=display?.titles;
-          const accessible=names?`查看 ${names.length} 条语义，${names.join(' · ')}`:label.text;
+          const accessible=names?`查看 ${names.length} 条判断，${names.join(' · ')}`:label.text;
           const ends=endpoints.get(label.displayId??'');
           const directed=ends?.length===2?display?.directionHint:undefined;
           // Structured rows already include their semantic names.

@@ -127,7 +127,7 @@ async function connectPair(page) {
   await capture(page,'03-link');
 }
 async function fillTeaching(add,alias) {
-  await add.getByLabel('语义类型').selectOption('fixture.teaching');
+  await add.getByLabel('判断类型').selectOption('fixture.teaching');
   const reversed=add.getByLabel('角色分配').locator('option').filter({hasText:/老师 · 陈冬/});
   await add.getByLabel('角色分配').selectOption(await reversed.getAttribute('value'));
   await add.getByLabel('简述').fill(alias);
@@ -156,8 +156,8 @@ try{
   await importFixture(page);
   const panel=await inspect(page);
   await button(panel,'改名').click();
-  const legacyRename=page.getByRole('dialog',{name:'编辑语义'});
-  assert.equal(await legacyRename.getByLabel('语义名称').inputValue(),'通信');
+  const legacyRename=page.getByRole('dialog',{name:'编辑判断'});
+  assert.equal(await legacyRename.getByLabel('判断名称').inputValue(),'通信');
   await button(legacyRename,'取消').click();await legacyRename.waitFor({state:'hidden'});
   await button(panel,'再加一种关系').click();
   const add=page.getByRole('dialog',{name:'再加一种关系'});
@@ -176,8 +176,8 @@ try{
   await capture(page,'02-summary');
   await snapshot(page,'初次授课');
 
-  await button(teaching,'编辑语义').click();
-  const edit=page.getByRole('dialog',{name:'编辑语义'});
+  await button(teaching,'编辑判断').click();
+  const edit=page.getByRole('dialog',{name:'编辑判断'});
   await edit.getByLabel('简述').fill('再次授课');
   await save(edit);
   await snapshot(page,'再次授课');
@@ -192,7 +192,7 @@ try{
   await badge.click();
   const reopened=await teachingDetails(panel);
   await reopened.locator('summary',{hasText:'再次授课'}).waitFor();
-  await button(reopened,'移除语义').click();
+  await button(reopened,'移除判断').click();
   await button(page,'确认移除').click();
   await reopened.waitFor({state:'hidden'});
   await snapshot(page);

@@ -1,3 +1,4 @@
+import {visibleSemantics} from '../../../packages/core-model/src/relation-semantics.ts';
 import {isDirectedPair} from './relation-semantic-form.ts';
 import type {RelationEntity} from '../../../packages/core-model/src/index.js';
 import type {AuthoredSpatialEdge,SpatialEdge} from '../../../packages/spatial-engine/src/index.js';
@@ -146,6 +147,7 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
     groups.set(hub,members);
   }
   for(const [hub,endpoints] of groups){
+    let items:ReturnType<typeof visibleSemantics>|undefined;
     for(const branches of endpoints.values()){
       // Stable representative even after semantic reordering; hidden styles cannot win.
       branches.sort((a,b)=>a.renderId<b.renderId?-1:a.renderId>b.renderId?1:0);
@@ -154,7 +156,8 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
       if(!first)continue;
       let display=result.displays.get(hub);
       if(!display){
-        const items=multiple.get(first.relationId)!;
+        items=visibleSemantics(multiple.get(first.relationId)!,first.visibleSemanticIds);
+        if(!items.length)continue;
         const titles=items.map(item=>{
           const specific=readingLabelField&&item.fields[readingLabelField];
           return (typeof specific==='string'&&specific.trim())||typeName?.(item.relationTypeId)?.trim()||item.relationTypeId;
@@ -179,7 +182,7 @@ export function semanticGeometry(edges:readonly SpatialEdge[],styles:ReadonlyMap
       result.edges.push(first);
     }
     const display=result.displays.get(hub);
-    if(display&&names)display.directionHint=semanticDirectionHint(display,multiple.get(display.relationId)!,styles,names);
+    if(display&&names&&items)display.directionHint=semanticDirectionHint(display,items,styles,names);
   }
   return result;
 }

@@ -14,7 +14,7 @@ export async function run(ctx){
       const panel=page.getByRole('region',{name:'关系详情'});await panel.waitFor();
       await button('再加一种关系',panel).click();
       const dialog=page.getByRole('dialog',{name:'再加一种关系'});await dialog.waitFor();
-      const type=dialog.getByLabel('语义类型');
+      const type=dialog.getByLabel('判断类型');
       assert.equal(await type.inputValue(),'');
       assert.equal(await type.locator('option:checked').innerText(),'选择已有名称');
       assert.ok(await button('确认添加',dialog).isDisabled());

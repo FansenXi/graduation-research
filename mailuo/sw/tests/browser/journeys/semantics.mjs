@@ -7,7 +7,7 @@ import {semanticInspector} from './semantic-inspector.mjs';
 
 export async function run({page,step,button,openProject,dir,width}) {
   const {badge,panel,meaning,teaching,dialog,expand,checkTeaching}=semanticInspector(page,button);
-  const edit=dialog('编辑语义');
+  const edit=dialog('编辑判断');
   const revised='共同研读天文书信';
   const copy=join(dir,'语义编辑副本-'+width+'.mlproj');
   await openProject('demo');
@@ -38,7 +38,7 @@ export async function run({page,step,button,openProject,dir,width}) {
   });
   await step('尝试编辑并取消，检查放弃提示',async()=>{
     await expand(teaching);
-    await button('编辑语义',teaching).click();
+    await button('编辑判断',teaching).click();
     await edit.getByLabel('简述').fill('待放弃的草稿');
     await button('取消',edit).click();
     await button('放弃更改',edit).waitFor();
@@ -50,7 +50,7 @@ export async function run({page,step,button,openProject,dir,width}) {
     assert.ok(!(await panel.innerText()).includes('待放弃的草稿'));
   });
   await step('交换老师和学生，修改师生简述',async()=>{
-    await button('编辑语义',teaching).click();
+    await button('编辑判断',teaching).click();
     await edit.getByLabel('角色分配').selectOption({label:'老师 · 叶宁　/　学生 · 陈冬'});
     await edit.getByLabel('简述').fill(revised);
   });
@@ -61,11 +61,11 @@ export async function run({page,step,button,openProject,dir,width}) {
     await badge(3).waitFor();
   });
   await step('打开移除确认，核对影响范围',async()=>{
-    await button('移除语义',teaching).click();
-    await dialog('移除语义').getByText(/所有引用这条关系的图层/).waitFor();
+    await button('移除判断',teaching).click();
+    await dialog('移除判断').getByText(/所有引用这条关系的图层/).waitFor();
   });
   await step('仅移除师生，保留通信和共同研究',async()=>{
-    await button('确认移除',dialog('移除语义')).click();
+    await button('确认移除',dialog('移除判断')).click();
     await badge(2).waitFor();
     await teaching.waitFor({state:'hidden'});
     await meaning('通信').locator('summary').waitFor();
@@ -103,8 +103,8 @@ export async function run({page,step,button,openProject,dir,width}) {
   await step('移除最早的通信语义，核对剩余两种语义',async()=>{
     const communication=meaning('通信');
     await expand(communication);
-    await button('移除语义',communication).click();
-    await button('确认移除',dialog('移除语义')).click();
+    await button('移除判断',communication).click();
+    await button('确认移除',dialog('移除判断')).click();
     await badge(2).waitFor();
     await communication.waitFor({state:'hidden'});
     await checkTeaching(revised,'叶宁','陈冬');

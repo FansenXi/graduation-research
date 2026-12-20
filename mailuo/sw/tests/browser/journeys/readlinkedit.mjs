@@ -48,8 +48,8 @@ export async function run(ctx){
   await step('在该处核对共享范围并改名，退出临时显示，回原层复核',async()=>{
     await panel.getByRole('button',{name:/^改名/}).click();
     const modal=page.getByRole('dialog',{name:'改名'});
-    await modal.getByLabel('语义名称').fill('仍有隔阂');
-    assert.match(await modal.innerText(),/2 个图层/);
+    await modal.getByLabel('判断名称').fill('仍有隔阂');
+    assert.match(await modal.innerText(),/显示此判断的连线 · 2 \/ 2/);
     await button('保存更改',modal).click();await modal.waitFor({state:'hidden'});await settle(page);
     await button('退出临时显示「调查线」').click();await panel.waitFor({state:'hidden'});
     await button('选择「图层0」').click();await settle(page);

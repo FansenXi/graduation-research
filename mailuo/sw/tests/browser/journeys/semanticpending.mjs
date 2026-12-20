@@ -6,13 +6,13 @@ import {semanticInspector} from './semantic-inspector.mjs';
 export async function run(ctx){
   const {page,step,button,openProject}=ctx;
   const {badge,meaning,dialog,expand}=semanticInspector(page,button);
-  const edit=dialog('编辑语义'),research=meaning('共同研究'),field=edit.getByLabel('说明');
+  const edit=dialog('编辑判断'),research=meaning('共同研究'),field=edit.getByLabel('说明');
   const commit=button('保存更改',edit);
   const save=async name=>{const value=await download(ctx,name);return value;};
   await openProject('demo');
   let before,original,bounds;
   await step('打开两层共享的关系，修改一条语义的说明',async()=>{
-    before=await save('语义原稿');await badge(3).click();await expand(research);await button('编辑语义',research).click();
+    before=await save('语义原稿');await badge(3).click();await expand(research);await button('编辑判断',research).click();
     original=await field.inputValue();await field.click();await page.keyboard.press('End');await page.keyboard.press('A');
     assert.equal(await field.inputValue(),original+'A');
   });

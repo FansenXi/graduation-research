@@ -71,7 +71,7 @@ export async function compareInProject({page,step,button,openProject,dir},exampl
   }else{
     await step('返回编辑，保留多语义关系',async()=>{
       await button('返回编辑').click();await wait();
-      await page.getByRole('button',{name:/查看 3 条语义/}).waitFor();
+      await page.getByRole('button',{name:/查看 3 条判断/}).waitFor();
     });
   }
   assert.equal(await hash(file),input);assert.equal(await hash(copy),input);

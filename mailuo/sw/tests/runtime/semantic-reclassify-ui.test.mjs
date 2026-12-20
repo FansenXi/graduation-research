@@ -50,7 +50,7 @@ test('changing a semantic type preserves the draft, direction and sources',async
 
 test('new name creates a compatible type and cancel protects the draft',async t=>{
   const page=await mount(t);
-  await page.getByLabel('更改类型').check();await page.getByLabel('更改为').selectOption({label:'＋ 新建同结构类型'});await page.getByLabel('新类型名称（仅用于此语义）').fill('新关系');
+  await page.getByLabel('更改类型').check();await page.getByLabel('更改为').selectOption({label:'＋ 新建同结构类型'});await page.getByLabel('新类型名称（仅用于此判断）').fill('新关系');
   await page.getByRole('button',{name:'取消'}).click();assert.equal(await page.getByText('放弃未保存的更改？').count(),1);
   await page.getByRole('button',{name:'继续编辑'}).click();
   await page.getByLabel('来源',{exact:true}).fill('');
@@ -76,7 +76,7 @@ test('ordinary editing keeps the original type',async t=>{
 
 test('renaming a semantic publishes a compatible type and preserves identity and sources',async t=>{
   const page=await mount(t);
-  await page.getByLabel('语义名称').fill('新的名称');
+  await page.getByLabel('判断名称').fill('新的名称');
   await page.getByRole('button',{name:'取消'}).click();
   assert.equal(await page.getByText('放弃未保存的更改？').count(),1);
   await page.getByRole('button',{name:'继续编辑'}).click();
@@ -88,11 +88,11 @@ test('renaming a semantic publishes a compatible type and preserves identity and
 
 test('renaming reuses a compatible same-name type and reports incompatible conflicts',async t=>{
   const page=await mount(t);
-  await page.getByLabel('语义名称').fill('不兼容');
+  await page.getByLabel('判断名称').fill('不兼容');
   await page.getByRole('button',{name:'保存更改'}).click();
   await page.getByRole('alert').filter({hasText:'已有同名关系类型'}).waitFor();
   assert.equal(await page.evaluate(()=>window.saved),undefined);
-  await page.getByLabel('语义名称').fill('兼容类型');
+  await page.getByLabel('判断名称').fill('兼容类型');
   await page.getByRole('button',{name:'保存更改'}).click();await page.waitForFunction(()=>window.saved);
   const {value,publish}=await page.evaluate(()=>window.saved);
   assert.equal(value.relationTypeId,'new');assert.equal(value.schemaVersion,2);assert.equal(publish,undefined);
@@ -101,11 +101,11 @@ test('renaming reuses a compatible same-name type and reports incompatible confl
 
 test('switching to type selection does not silently discard a changed name',async t=>{
   const page=await mount(t);
-  await page.getByLabel('语义名称').fill('新名称');
+  await page.getByLabel('判断名称').fill('新名称');
   await page.getByLabel('更改类型').check();await page.getByLabel('更改为').selectOption('new');
   await page.getByRole('button',{name:'保存更改'}).click();
   await page.getByRole('alert').filter({hasText:'请取消更改类型以保存名称'}).waitFor();
   assert.equal(await page.evaluate(()=>window.saved),undefined);
   await page.getByLabel('更改类型').uncheck();
-  assert.equal(await page.getByLabel('语义名称').inputValue(),'新名称');
+  assert.equal(await page.getByLabel('判断名称').inputValue(),'新名称');
 });

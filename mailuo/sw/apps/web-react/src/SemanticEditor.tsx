@@ -8,6 +8,7 @@ import {automaticNameReuse,carryNameFields} from './semantic-name-reuse';
 import {createEditActivity} from './edit-activity';
 import {EditButton,useEditPending} from './EditButton';
 import {compatibleRelationTypes,deriveRelationType,reclassifySemantic} from '../../../packages/workspace-commands/src/relation-reclassification.js';
+import {appearanceKey,type SemanticLocation,type VisibilityChoice} from './semantic-visibility';
 import './semantics.css';
 
 export type SemanticDraft={
@@ -31,15 +32,26 @@ export function RelationChoiceDialog({title,children}:{title:string;children:Rea
 }
 
 export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldInput,parseFields,onSave,onCancel}:{
-  previous?:ReactNode;draft:SemanticDraft;layers:string[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
+  previous?:ReactNode;draft:SemanticDraft;layers:SemanticLocation[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
   fieldInput:(field:FieldDefinition,value:string,change:(value:string)=>void)=>ReactNode;
   parseFields:(fields:FieldDefinition[],values:Record<string,string>,original?:RelationEntity['fields'])=>RelationEntity['fields'];
-  onSave:(value:RelationSemantic,publish?:RelationTypeDefinition,reference?:boolean)=>Promise<void>;onCancel:()=>void;
+  onSave:(value:RelationSemantic,publish?:RelationTypeDefinition,reference?:boolean,visibility?:VisibilityChoice)=>Promise<void>;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const node=dialog.current!;node.showModal();const input=node.querySelector<HTMLInputElement>(draft.rename?'[data-semantic-rename]':'[data-semantic-title]');input?.focus();if(draft.rename)input?.select();return ()=>node.close();},[]);
   const {relation,item,seed,remove}=draft;
   const [reference,setReference]=useState(!!draft.reference?.checked);
+  const [onlyAdded,setOnlyAdded]=useState(false);
+  const [toggled,setToggled]=useState(()=>new Set<string>());
+  const shown=({display}:SemanticLocation)=>!display.mailuoVisibleSemanticIds;
+  const includesItem=({display}:SemanticLocation)=>!item||!display.mailuoVisibleSemanticIds||display.mailuoVisibleSemanticIds.includes(item.id);
+  const locked=remove&&item?layers.filter(location=>includesItem(location)&&location.display.mailuoVisibleSemanticIds?.length===1):[];
+  const includesNew=(location:SemanticLocation)=>shown(location)!==toggled.has(appearanceKey(location));
+  function toggle(location:SemanticLocation){
+    const next=new Set(toggled),key=appearanceKey(location);
+    if(next.has(key))next.delete(key);else next.add(key);
+    setToggled(next);setError('');
+  }
   const pair=draft.pair??directPair(relation)!;
   const [newId]=useState(()=>'relation.'+crypto.randomUUID());
   const [titleInput,setTitleInput]=useState('');
@@ -89,12 +101,12 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
     initialRoleIndex(choice?.assignments??[],original?.roles));
   const roles=choice?.assignments[index];
   const canSwap=publish&&roles&&choice?.assignments.some(a=>a.source?.[0]===to&&a.target?.[0]===from);
-  const title=quick?'命名连线':remove?'移除语义':draft.rename?'改名':draft.changeType?'更改类型':item?'编辑语义':'再加一种关系';
+  const title=quick?'命名连线':remove?'移除判断':draft.rename?'改名':draft.changeType?'更改类型':item?'编辑判断':'再加一种关系';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(swapped||typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
+    if(!discard&&(toggled.size||reference!==!!draft.reference?.checked||reference&&onlyAdded||swapped||typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
@@ -126,7 +138,7 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
     if(reclassify&&nameChanged){setError('请取消更改类型以保存名称，或先恢复名称后重新选择类型。');return;}
     const release=activity.acquire();if(!release)return;
     try{
-      if(remove&&item){await onSave(item);return;}
+      if(remove&&item){if(!locked.length)await onSave(item);return;}
       if(!type||!roles)throw Error('请选择符合这两个节点类型的角色组合。');
       const defaults=Object.fromEntries(type.fields.filter(field=>field.defaultValue!==undefined).map(field=>[field.id,field.defaultValue]));
       const fields=parseFields(type.fields,inputs[typeId]??{},original?.fields??defaults);
@@ -135,9 +147,9 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
       let value=semanticValue(type,roles,fields,item);
       if(draft.replacePlaceholder)value.id=`legacy-relation:${relation.id}`;
       if(reclassify&&item){
-        if(!fromType)throw Error('找不到当前语义类型。');
+        if(!fromType)throw Error('找不到当前判断类型。');
         const target=replacement===newId?deriveRelationType(types,fromType.id,newId,replacementName):compatibleTypes.find(candidate=>candidate.id===replacement);
-        if(!target)throw Error('请选择新的语义类型。');
+        if(!target)throw Error('请选择新的判断类型。');
         const sourceEdited=type.fields.some(field=>sourceReferenceKind(field)&&Object.hasOwn(inputs[typeId]??{},field.id));
         const edited={...value,
           roles:Object.hasOwn(directions,typeId)?roles:item.roles,
@@ -153,12 +165,13 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
           ...(!sourceEdited&&item.sourceIds?{sourceIds:item.sourceIds}:{})};
         value=reclassifySemantic(edited,fromType,target);
         await onSave(value,target.id===newId?target:undefined);
-      }else await onSave(value,publish&&!automatic?type:undefined,reference);
+      }else await onSave(value,publish&&!automatic?type:undefined,reference,
+        !item&&!quick?{toggled,onlyAdded:reference&&onlyAdded}:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
   }
-  const names=!item&&<select aria-label="语义类型" value={!quick&&publish?'':typeId}
+  const names=!item&&<select aria-label="判断类型" value={!quick&&publish?'':typeId}
     onChange={e=>selectType(e.target.value)}>
     {!quick&&<option value="" disabled>选择已有名称</option>}
     {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
@@ -176,19 +189,34 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
         <span aria-live="polite"><small>{end.trim()||'终点'}</small><b>{name(to)}</b></span>
         <button type="button" disabled={busy||discard} aria-label="交换起点和终点" onClick={()=>{setSwapped(previous=>!previous);setError('');}}>交换</button>
       </div>:<span>{name(pair[0])}　◇　{name(pair[1])}</span>}
-      {layers.length>0&&<details className="semantic-scope">
-        <summary>同步到 {layers.length} 个图层</summary>
-        <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>
-      </details>}
-      {draft.reference&&<label className="semantic-reference">
-        <input type="checkbox" checked={reference} disabled={busy||discard} onChange={event=>setReference(event.target.checked)}/>
-        同时引用到「{draft.reference.layerName}」
-      </label>}
+      {layers.length>0&&(item||quick?<details className="semantic-scope">
+        <summary>显示此判断的连线 · {layers.filter(includesItem).length} / {layers.length}</summary>
+        <ul>{layers.map(location=><li key={appearanceKey(location)}><span>{location.name}</span>
+          {!includesItem(location)&&' · 本处隐藏'}</li>)}</ul>
+      </details>:<details className="semantic-scope scope-existing" open={!!draft.reference&&layers.length<=2||undefined}>
+        <summary>原有连线显示新判断 · {layers.filter(includesNew).length} / {layers.length}</summary>
+        {layers.map(location=><label key={appearanceKey(location)} className="semantic-reference">
+          <input type="checkbox" checked={includesNew(location)} disabled={busy||discard} onChange={()=>toggle(location)}/>
+          <span>{location.name}</span>{(!shown(location)||!includesNew(location))&&<small>仅所选</small>}
+        </label>)}
+      </details>)}
+      {draft.reference&&<div className="appearance-new">
+        <label className="semantic-reference">
+          <input type="checkbox" checked={reference} disabled={busy||discard} onChange={event=>setReference(event.target.checked)}/>
+          同时引用到「{draft.reference.layerName}」
+        </label>
+        {reference&&<select aria-label="新连线显示的判断" value={onlyAdded?'new':'all'} disabled={busy||discard}
+          onChange={event=>setOnlyAdded(event.target.value==='new')}>
+          <option value="all">全部判断</option>
+          <option value="new">仅本次判断</option>
+        </select>}
+      </div>}
     </div>
-    {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
+    {remove&&locked.length>0?<p role="alert">「{locked.map(location=>location.name).join('」「')}」只显示这一条判断。请先给连线选择其他判断，或移除该处连线。</p>:
+    remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他判断与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
         {item&&fromType&&<section className="semantic-type">
-          <label className="field">语义名称<input data-semantic-rename value={semanticName} disabled={reclassify} onChange={e=>{setSemanticName(e.target.value);setError('');}} /></label>
+          <label className="field">判断名称<input data-semantic-rename value={semanticName} disabled={reclassify} onChange={e=>{setSemanticName(e.target.value);setError('');}} /></label>
           <label hidden={draft.rename}><input type="checkbox" checked={reclassify} onChange={e=>{setReclassify(e.target.checked);setError('');}}/> 更改类型</label>
           {reclassify&&<>
             <label className="field">更改为<select value={replacement} onChange={e=>{setReplacement(e.target.value);setError('');}}>
@@ -196,7 +224,7 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
               {replacementOptions.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
               <option value={newId}>＋ 新建同结构类型</option>
             </select></label>
-            {replacement===newId&&<label className="field">新类型名称（仅用于此语义）<input value={replacementName} onChange={e=>{setReplacementName(e.target.value);setError('');}} /></label>}
+            {replacement===newId&&<label className="field">新类型名称（仅用于此判断）<input value={replacementName} onChange={e=>{setReplacementName(e.target.value);setError('');}} /></label>}
           </>}
         </section>}
         {!item&&(quick?<details><summary>选择已有名称</summary>{names}</details>:
@@ -227,10 +255,11 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
       </fieldset>}
     </div>
     {/* Keep the retry button under the pointer while the previous error clears. */}
+    {!remove&&!item&&!quick&&!reference&&layers.length>0&&!layers.some(includesNew)&&<p role="status">新判断只保存在关系中，当前没有连线显示它。</p>}
     {(typeError||error)&&<p role="alert" style={busy?{visibility:'hidden'}:undefined}>{typeError||error}</p>}
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
       <footer><button type="button" disabled={busy} onClick={cancel}>{draft.replacePlaceholder?'暂不命名':'取消'}</button>
-        <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={!remove&&!roles} onAction={submit}>
+        <EditButton className={remove?'destructive-action':'primary'} blockedBy={activity} disabled={locked.length>0||!remove&&!roles} onAction={submit}>
           {quick?'保存名称':remove?'确认移除':item||draft.rename||draft.changeType?'保存更改':'确认添加'}</EditButton></footer>}
   </dialog>;
 }

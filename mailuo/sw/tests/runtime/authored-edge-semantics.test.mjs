@@ -136,3 +136,26 @@ test('the caption follows each directed meaning independently, even when keys or
   styles.get(branches[0].renderId).opacity=0;
   assert.deepEqual(describe().filter(Boolean),[expected],'a hidden branch affects only its own layer');
 });
+
+test('a chapter selection masks hidden branches, label text and hits without changing stored bindings',async()=>{
+  const local=structuredClone(view);
+  const [first,second]=local.authoredDisplay.relationDisplays;
+  first.mailuoVisibleSemanticIds=['letter'];second.mailuoVisibleSemanticIds=['school'];
+  const before=structuredClone(local);
+  const result=composePreparedAuthoredSpatial(await prepareAuthoredSpatial({view:local,snapshot}));
+  assert.equal(result.projection.edges.length,4);
+  const styles=new Map(result.projection.edges.map(edge=>[edge.renderId,{widthPx:2,color:'#dddddd',opacity:1,
+    pattern:'solid',arrow:'none',roleLabel:edge.role}]));
+  const geometry=semanticGeometry(result.projection.edges,styles,[relation],t=>t==='teaching'?'师生':'通信');
+  assert.equal(geometry.displays.size,2);
+  for(const appearance of geometry.displays.values()){
+    const letters=appearance.layerId===first.layerId;
+    assert.equal(appearance.caption,letters?'通信':'师生');
+    assert.equal(appearance.segments.size,2);
+    assert.equal(appearance.completePair,true);
+    for(const segments of appearance.segments.values()){
+      assert.equal(segments.length,1);assert.equal(segments[0].semanticId,letters?'letter':'school');
+    }
+  }
+  assert.deepEqual(local,before);
+});

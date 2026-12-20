@@ -29,7 +29,7 @@ export async function run(ctx){
     await settle(page);
     assert.equal(await title.count(),1);
     assert.equal(await title.textContent(),label);
-    assert.equal(await page.getByRole('button',{name:/查看 2 条语义/}).count(),label==='师生'?0:1);
+    assert.equal(await page.getByRole('button',{name:/查看 2 条判断/}).count(),label==='师生'?0:1);
     assert.equal(await page.locator('[data-link-end]:visible').count(),2);
   }
   await step('从空项目建立两个人物',async()=>{
@@ -50,7 +50,7 @@ export async function run(ctx){
   await step('反向再连同一对人，直接看到原角色，仍未选择新类型',async()=>{
     await connect(b,a);await adding.waitFor();
     assert.match(await adding.innerText(),/老师\s*许晖/);
-    assert.equal(await adding.getByLabel('语义类型').inputValue(),'');
+    assert.equal(await adding.getByLabel('判断类型').inputValue(),'');
     assert.ok(await button('确认添加',adding).isDisabled());
     assert.equal(await page.getByRole('dialog',{name:'选择关系'}).count(),0);
   });
@@ -82,7 +82,7 @@ export async function run(ctx){
     await button('改名：合伙人',panel).click();
     const rename=page.getByRole('dialog',{name:'改名'});
     assert.equal(await rename.getByLabel('更改类型').isVisible(),false);
-    await rename.getByLabel('语义名称').fill('秘密合伙人');
+    await rename.getByLabel('判断名称').fill('秘密合伙人');
     await button('保存更改',rename).click();await rename.waitFor({state:'hidden'});
     await check('师生 · 秘密合伙人');
   });

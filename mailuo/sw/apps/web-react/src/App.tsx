@@ -45,6 +45,8 @@ import {FieldLiterature} from './FieldLiterature';
 import {referenceDisplay,relationDisplayBindings} from '../../../packages/view-engine/src/relation-display-bindings.js';
 import {directPair,samePair,isBlankCanvasLink,participantNames} from './relation-semantic-form';
 import {SemanticEditor,RelationChoiceDialog,type SemanticDraft} from './SemanticEditor';
+import {DisplaySemantics} from './DisplaySemantics';
+import {changedAppearances,relationAtDisplay,scopeEdit,type SemanticLocation,type VisibilityChoice} from './semantic-visibility';
 import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {ReadingConnection} from './ReadingConnection';
 import {ComparisonBodies,ReadingObservations} from './ReadingObservations';
@@ -2741,18 +2743,18 @@ function App(){
   const referenceBindings=relationChoice&&referenceCandidate&&authoredConfig?
     relationDisplayBindings(authoredConfig,referenceCandidate,relationChoice):[];
   const referenceUnready=referenceBindings.filter(binding=>!binding.nodeDisplayId);
-  function relationLayers(relationId:string){
-    // Deduplicate actual view/layer identities, even when two layers share a label.
-    return (ws?.viewEditors??[]).flatMap(editor=>{
+  function relationLocations(relationId:string):SemanticLocation[]{
+    const rows=(ws?.viewEditors??[]).flatMap(editor=>{
       const inspected=inspectAuthoredDisplay(editor.view);
       if(inspected.status!=='authored')return [];
       const {layers,relationDisplays}=inspected.config;
-      const layerIds=new Set(relationDisplays.filter(item=>item.relationId===relationId).map(item=>item.layerId));
-      return [...layerIds].map(id=>{
-        const layer=layers.find(item=>item.id===id);
-        return `${editor.view.label||'未命名视图'} / ${layer?.name??'未命名图层'}`;
+      return relationDisplays.filter(item=>item.relationId===relationId).map(display=>{
+        const layer=layers.find(item=>item.id===display.layerId);
+        return {id:JSON.stringify([editor.view.id,display.id]),viewId:editor.view.id,display,
+          label:`${editor.view.label||'未命名视图'} / ${layer?.name??'未命名图层'}`};
       });
     });
+    return disambiguateOptions(rows).map(({viewId,display,label})=>({viewId,display,name:label}));
   }
   function matchingDisplays(choice:RelationChoiceState,relation:RelationEntity){
     const canvas=choice.canvas;
@@ -2781,7 +2783,7 @@ function App(){
     }
     setSemanticDraft(undefined);
   }
-  async function saveSemantic(value:RelationSemantic,publish?:RelationTypeDefinition,reference=false){
+  async function saveSemantic(value:RelationSemantic,publish?:RelationTypeDefinition,reference=false,visibility?:VisibilityChoice){
     if(!semanticDraft||projectReadOnly||layerWorkspaceMode!=='edit')throw Error('请切换到编辑模式。');
     const {workspace:current,relation,choice,remove,item}=semanticDraft;
     if(choice)await checkRelationChoice(choice);
@@ -2791,11 +2793,15 @@ function App(){
     const operation=remove?{type:'relation.semantic.remove',...target,semanticId:value.id}:
       {type:'relation.semantic.upsert',...target,value};
     const operations:unknown[]=publish?[{type:'schema.relation.publish',value:publish},operation]:[operation];
+    if(visibility?.toggled.size){
+      operations.push(...changedAppearances(relation,relationLocations(relation.id),value.id,visibility));
+    }
     let addedDisplayId:string|undefined;
     if(reference){
       if(!choice||!semanticDraft.reference||!authoredConfig)throw Error('目标图层已变化，请重新选择。');
       const display=referenceDisplay(relation.id,choice.layerId,relationDisplayBindings(authoredConfig,relation,choice),()=>crypto.randomUUID());
-      operations.push({type:'view.edit',viewId:current.view.id,operations:[display]});
+      const appearance=visibility?.onlyAdded?{...display,semanticIds:[value.id]}:display;
+      operations.push({type:'view.edit',viewId:current.view.id,operations:[appearance]});
       addedDisplayId=display.id;
     }
     await commitUnifiedHistory(current,{kind:'edit',operations},guard);
@@ -2810,7 +2816,7 @@ function App(){
       const displayId=addedDisplayId??(occurrences.length===1?occurrences[0]!.id:undefined);
       openRelationLine(relation.id,displayId?JSON.stringify(['relation-display',current.view.id,displayId]):undefined);
     }
-    setNotice((remove?'已移除这条语义':item?'已更新这条语义':addedDisplayId&&choice?'已添加语义并引用到「'+layerName(choice.layerId)+'」':'已在原关系上添加语义')+'，可撤销。','confirmation');
+    setNotice((remove?'已移除这条判断':item?'已更新这条判断':addedDisplayId&&choice?'已添加判断并引用到「'+layerName(choice.layerId)+'」':'已在原关系上添加判断')+'，可撤销。','confirmation');
   }
   async function checkRelationChoice(choice:RelationChoiceState){
     const current=latestWorkspace.current;
@@ -3700,6 +3706,20 @@ function App(){
   const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
     display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
   const inspectedDisplay=activeLine??selectedWholeDisplay;
+  const appearance=selectedWholeDisplay??(activeLine&&authoredConfig?.relationDisplays.find(item=>
+    item.id===activeLine.displayId&&item.relationId===selectedRelationId));
+  const pinned=appearance?.mailuoVisibleSemanticIds;
+  const onCanvas=selectedRelation&&pinned?relationAtDisplay(selectedRelation,pinned):selectedRelation;
+  async function saveAppearance(ids:readonly string[]|null){
+    if(!ws||!appearance||projectReadOnly||layerWorkspaceMode!=='edit')throw Error('请在画布上重新选择这处连线。');
+    const current=ws;
+    await commitUnifiedHistory(current,{kind:'edit',operations:[
+      {type:'view.edit',viewId:current.view.id,operations:[scopeEdit(appearance,ids)]},
+    ]},()=>latestWorkspace.current===current);
+    // The segment originally picked may now be hidden. Keep the inspector
+    // attached to the stable appearance, not an omitted role branch.
+    openRelationLine(appearance.relationId,JSON.stringify(['relation-display',current.view.id,appearance.id]));
+  }
   const readingRelation:PreviewRelationTarget|undefined=previewReading&&selectedRelation&&selectedRelationRenderId&&
     inspectedDisplay?.relationId===selectedRelation.id
     ?{relationId:selectedRelation.id,renderId:selectedRelationRenderId,layerId:inspectedDisplay.layerId}:undefined;
@@ -3712,17 +3732,17 @@ function App(){
   // A view may name the same relation differently on different displays.
   // Resolve against the selected display, including the legacy canvas path.
   const readingCaption=useMemo(()=>{
-    if(!previewReading||!lineStyleTarget||!selectedRelation||!ws||!snapshot)return;
+    if(!previewReading||!lineStyleTarget||!selectedRelation||!onCanvas||!ws||!snapshot)return;
     const styles=canvasRegistry?.styles??prepareAuthoredStyles(ws.view,snapshot);
     if(styles.status==='ready'){
       const paint=styles.edgePaint?styles.edgePaint(lineStyleTarget):edgePaintOf(styles.resolveEdge(lineStyleTarget));
       if(paint?.name?.trim())return paint.name.trim();
     }
-    const item=selectedRelation.mailuoSemantics?.items;
+    const item=onCanvas?.mailuoSemantics?.items;
     if(item&&item.length!==1)return;
     const name=(item?.[0]??selectedRelation).fields[ws.presentation.fieldRoles.label];
     return typeof name==='string'?name.trim():undefined;
-  },[!!previewReading,lineStyleTarget?.displayId,lineStyleTarget?.branchId,selectedRelation,canvasRegistry?.styles,ws?.view,ws?.presentation,snapshot]);
+  },[!!previewReading,lineStyleTarget?.displayId,lineStyleTarget?.branchId,selectedRelation,pinned,canvasRegistry?.styles,ws?.view,ws?.presentation,snapshot]);
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
   if(lineStyleTarget)latestLine.current=lineStyleTarget;
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
@@ -3927,8 +3947,10 @@ function App(){
     finally{release();}
   }
   function isGrouped(id:string){return (snapshot?.relations.get(id)?.mailuoSemantics?.items.length??0)>1;}
-  function relationName(id:string){
-    const relation=snapshot?.relations.get(id);
+  function relationName(id:string,scope?:readonly string[]){
+    const source=snapshot?.relations.get(id);
+    const relation=source&&scope?relationAtDisplay(source,scope):source;
+    if(scope&&!relation)return '找不到选定的判断';
     if(relation?.mailuoSemantics&&isGrouped(id))return relation.mailuoSemantics.items.map(item=>
       relationTypes.find(type=>type.id===item.relationTypeId)?.label||item.relationTypeId).join('、');
     return typeof relation?.fields.alias==='string'
@@ -4101,16 +4123,21 @@ function App(){
     }
     return {type,rows,evidence};
   }
-  function relationDetails(relation:RelationEntity,editHost?:HTMLSpanElement|null){
+  function relationDetails(owner:RelationEntity,editHost?:HTMLSpanElement|null){
     if(!ws||!snapshot)return null;
     const canEdit=!projectReadOnly&&!reveal&&layerWorkspaceMode==='edit'&&!stylePanelOpen&&!nodeStyleOpen&&!savingRelation;
+    const local=mode==='explore'&&owner===selectedRelation;
+    const visible=local&&!canEdit?pinned:undefined;
+    if(visible&&!onCanvas)return <p role="status">找不到这处连线选定的判断。</p>;
+    const relation=visible&&onCanvas?onCanvas:owner;
     const citations=[...(workspaceCitations?.evidence?.citations.values()??[])].flatMap(c=>
-      c.target.kind==='relation'&&c.target.id===relation.id?[{sourceId:c.locator.sourceId,
+      c.target.kind==='relation'&&c.target.id===relation.id&&
+        (!visible||!('semanticId' in c.target)||typeof c.target.semanticId!=='string'||visible.includes(c.target.semanticId))?[{sourceId:c.locator.sourceId,
         semanticId:'semanticId' in c.target&&typeof c.target.semanticId==='string'?c.target.semanticId:undefined}]:[]);
-    const transfer=readingRelation&&relation===selectedRelation&&canTravelLayer('relation')&&!projectReadOnly
+    const transfer=readingRelation&&local&&canTravelLayer('relation')&&!projectReadOnly
       ?<button type="button" className="zoom-chip" title={'在「'+layerName(readingRelation.layerId)+'」编辑关系'}
         onClick={()=>transferReadingRelation(readingRelation)}>转到编辑</button>:undefined;
-    return <SemanticDetails headerAction={transfer} displayTitle={relation===selectedRelation?readingCaption:undefined} editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
+    return <SemanticDetails pinned={local&&canEdit?pinned:undefined} headerAction={transfer} displayTitle={local?readingCaption:undefined} editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
       types={relationTypes} snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation} citations={citations} citationsReliable={!!workspaceCitations?.evidence&&!workspaceCitations?.error}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
       roleName={role=>canvasRoleName(relation.id,role)} onFocus={previewReading?readParticipant:focusContextRecord}
@@ -4131,7 +4158,7 @@ function App(){
   },[relationsList,referenceRecordNames,snapshot,relationTypes]);
   const relationChoices=relationLineChoices.map(line=>{
     const branch=authoredBranchFor(line.renderId);
-    const relation=relationName(line.relationId);
+    const relation=relationName(line.relationId,branch?.visibleSemanticIds);
     const label=branch?[relation,layerName(branch.layerId),...isGrouped(line.relationId)?[]:[nameOfRole(line.relationId,branch.role)]].join(' · '):relation;
     return {id:line.renderId,line,branch,label,context:branch?referenceRecordNames.get(branch.participantId):
       relationReferences().find(option=>option.id===line.relationId)?.label};
@@ -4152,17 +4179,20 @@ function App(){
         JSON.stringify(['relation-display',ws.view.id,branch.displayId]):undefined;
       const grouped=branch&&(whole||isGrouped(edge.relationId));
       const id=grouped?JSON.stringify([edge.relationId,branch.displayId]):branch?.renderId??edge.relationId;
-      const role=branch&&nameOfRole(edge.relationId,branch.role);
+      const role=branch&&canvasRoleName(edge.relationId,branch.role,branch.semanticId);
       const existing=result.get(id);
       if(existing){
         if(role)existing.searchTerms+=' '+role;
         continue;
       }
-      const relation=relationName(edge.relationId);
-      const label=grouped?[details.get(edge.relationId),layerName(branch.layerId)].join(' · '):branch?[relation,branch.partial?'部分关系':undefined,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
+      const relation=relationName(edge.relationId,branch?.visibleSemanticIds);
+      const local=branch?.visibleSemanticIds&&relationAtDisplay(entity,branch.visibleSemanticIds);
+      const description=local?[relation,participantNames(local,id=>referenceRecordNames.get(id)??'未命名记录')].join(' · '):
+        branch?.visibleSemanticIds?relation:details.get(edge.relationId);
+      const label=grouped?[description,layerName(branch.layerId)].join(' · '):branch?[relation,branch.partial?'部分关系':undefined,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
         referenceRecordNames.get(branch.participantId)].filter(Boolean).join(' · '):details.get(edge.relationId)??relation;
       result.set(id,{id,label,relationId:edge.relationId,renderId:whole??branch?.renderId,
-        searchTerms:[label,details.get(edge.relationId),role].filter(Boolean).join(' ')});
+        searchTerms:[label,description,role].filter(Boolean).join(' ')});
     }
     if(ws&&authoredConfig&&authoredCanvas.scene){
       const visibleLayers=new Set(authoredCanvas.scene.projection.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.id));
@@ -4170,9 +4200,9 @@ function App(){
       for(const display of authoredConfig.relationDisplays){
         if(!visibleLayers.has(display.layerId)||represented.has(display.id)||!snapshot?.relations.has(display.relationId))continue;
         const entity=snapshot.relations.get(display.relationId)!,hasParticipants=Object.values(entity.roles).some(ids=>ids.length>0);
-        const id=JSON.stringify(['relation-display',ws.view.id,display.id]),relation=relationName(display.relationId);
+        const id=JSON.stringify(['relation-display',ws.view.id,display.id]),relation=relationName(display.relationId,display.mailuoVisibleSemanticIds);
         const label=[relation,hasParticipants?'部分关系':'无参与者',layerName(display.layerId),'无可见分支'].join(' · ');
-        result.set(id,{id,label,relationId:display.relationId,renderId:id,searchTerms:[label,details.get(display.relationId)].filter(Boolean).join(' ')});
+        result.set(id,{id,label,relationId:display.relationId,renderId:id,searchTerms:[label,display.mailuoVisibleSemanticIds?undefined:details.get(display.relationId)].filter(Boolean).join(' ')});
       }
     }
     return disambiguateOptions([...result.values()]);
@@ -5759,7 +5789,7 @@ function App(){
     {topicTools.prompt}
     {editors.windows.map(renderWriter)}
     {shelfOpen&&<EditorShelf windows={editors.shelf} visible={visibleDock} title={editorTitle}
-      selection={canvasSelection.length>1?canvasSelection.length+' 个节点':selectedRelation?relationName(selectedRelation.id):selectedName}
+      selection={canvasSelection.length>1?canvasSelection.length+' 个节点':selectedRelation?relationName(selectedRelation.id,pinned):selectedName}
       follow={editors.showSelection} reveal={item=>editors.reveal(item)}/>}
     {manualLayoutPrompt&&<section ref={layoutConfirmation} tabIndex={-1} className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
       <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p>
@@ -5924,7 +5954,7 @@ function App(){
       <button type="button" disabled={canvasTypeBusy} onClick={()=>{setCanvasTypeChoice(undefined);setCanvasLinkReveal(undefined);}}>取消</button>{' '}
       <button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome} onClick={()=>resetCanvasLink(true)}>退出连线</button></footer>
     </RelationChoiceDialog>}
-    {semanticDraft&&snapshot&&<SemanticEditor layers={relationLayers(semanticDraft.relation.id)} draft={semanticDraft} types={relationTypes} snapshot={snapshot}
+    {semanticDraft&&snapshot&&<SemanticEditor layers={relationLocations(semanticDraft.relation.id)} draft={semanticDraft} types={relationTypes} snapshot={snapshot}
       name={id=>referenceRecordNames.get(id)??'未命名节点'} parseFields={applyFieldDraft}
       fieldInput={(field,value,onChange)=><FieldInput idPrefix="semantic-" field={field} references={referencesFor(field)} value={value} onChange={onChange}/>}
       previous={semanticDraft.direct?candidateMeanings(semanticDraft.relation):undefined}
@@ -5935,10 +5965,10 @@ function App(){
       {relationChoice.candidates.map(candidate=>{
         const type=relationTypes.find(t=>t.id===candidate.typeId),count=candidate.mailuoSemantics?.items.length??1;
         const name=relationName(candidate.id);
-        const layers=relationLayers(candidate.id);
+        const layers=relationLocations(candidate.id).map(item=>item.name);
         return <div className="semantic-candidate" key={candidate.id}>
           <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,bindings:{},error:undefined})}/>
-            {count>1?`${count} 条语义`:[...new Set([name,type?.label].filter(Boolean))].join(' · ')}</label>
+            {count>1?`${count} 条判断`:[...new Set([name,type?.label].filter(Boolean))].join(' · ')}</label>
           {candidateMeanings(candidate,false)}
           {!!layers.length&&<p>已有图层：{layers.join('、')}</p>}
           {relationChoice.selected===candidate.id&&!relationChoice.canvas&&referenceBindings.map(({role,participantId:id,key,matches})=>{
@@ -6403,7 +6433,7 @@ function App(){
       {!previewReading&&!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
           <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?(typeTarget==='record'?'记录类型':'关系类型'):mode==='record'?(recordDraftTarget?'编辑记录':firstNodeForm?'新建节点':'新建记录'):mode==='relation'?(editingRelation?'编辑关系':'建立关系'):mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
-          {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
+          {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id,pinned)} · 关系</span>}
           {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {panelData?.recordTypes.get(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
         </div>
@@ -6464,6 +6494,9 @@ function App(){
           <p role="status">{Object.values(selectedRelation.roles).some(ids=>ids.length>0)?'部分关系：当前没有可见分支。':'当前关系没有参与者和可见分支。'}{Object.entries(selectedRelation.roles).flatMap(([role,ids])=>ids.map(id=>`${nameOfRole(selectedRelation.id,role)}：${referenceRecordNames.get(id)??'找不到原记录'}`)).join('、')}。可在图层编辑器管理此处显示，或引用已有关系。</p>
           <dl><div><dt>图层</dt><dd>{layerName(selectedWholeDisplay.layerId)}</dd></div><div><dt>显示 ID</dt><dd>{selectedWholeDisplay.id}</dd></div></dl>
         </section>}
+        {appearance&&(directPair(selectedRelation)||isGrouped(selectedRelation.id))&&!projectReadOnly&&!reveal&&layerWorkspaceMode==='edit'&&!stylePanelOpen&&!nodeStyleOpen&&!savingRelation&&
+          <DisplaySemantics key={JSON.stringify([viewScopeId,appearance.id])} display={appearance} layerName={layerName(appearance.layerId)}
+            relation={selectedRelation} types={relationTypes} name={id=>referenceRecordNames.get(id)??'未命名节点'} save={saveAppearance}/>}
         {relationDetails(selectedRelation,semanticEditHost)}
         {!projectReadOnly&&!reveal&&layerWorkspaceMode!=='preview'&&<div className="relation-edit-actions">
           {lineStyleTarget&&!isGrouped(selectedRelation.id)&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen||mode!=='explore'||layerEditorOpen}
@@ -6471,7 +6504,7 @@ function App(){
           {activeLine&&!isGrouped(selectedRelation.id)&&<button type="button" className="zoom-chip" onClick={()=>setRemovingBranch(activeLine.renderId)}>移除此分支</button>}
           <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
             type:'relation.delete',id:selectedRelation.id,expectedRevision:selectedRelation.revision??0,
-          },relationName(selectedRelation.id))}>{isGrouped(selectedRelation.id)?'删除整条关系及所有语义':'删除共享关系'}</button>
+          },relationName(selectedRelation.id))}>{isGrouped(selectedRelation.id)?'删除整条关系及所有判断':'删除共享关系'}</button>
           {activeLine&&removingBranch===activeLine.renderId&&<section className="layer-remove-preview" aria-label="移除分支影响">
             <p>将移除「{layerName(activeLine.layerId)}」中的「{nameOfRole(selectedRelation.id,activeLine.role)}」分支。共享关系和出处保留。</p>
             <button type="button" className="zoom-chip destructive-action" onClick={()=>void removeSelectedBranch()}>确认移除分支</button>{' '}

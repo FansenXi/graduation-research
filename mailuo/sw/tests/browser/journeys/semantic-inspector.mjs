@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
 export function semanticInspector(page,button) {
-  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
+  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条判断')});
   const panel=page.getByRole('region',{name:'关系详情'});
   const meaning=name=>panel.locator('details').filter({has:page.locator('summary',{hasText:name})});
   const teaching=meaning('师生');
   const dialog=name=>page.getByRole('dialog',{name,exact:true});
   async function expand(item) {
-    if(!await button('编辑语义',item).isVisible())await item.locator('summary').click();
-    await button('编辑语义',item).waitFor();
+    if(!await button('编辑判断',item).isVisible())await item.locator('summary').click();
+    await button('编辑判断',item).waitFor();
   }
   async function checkTeaching(alias,teacher,student) {
     await expand(teaching);

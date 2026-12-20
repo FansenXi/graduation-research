@@ -119,3 +119,18 @@ test('a destination can expose a shared judgment without turning it into another
     assert.equal(readingEvidenceName({...source,snapshot:{...snapshot,relations}},origin,route),undefined);
   }
 });
+
+test('a saved cross-layer caption cannot reveal a judgment hidden on this display',()=>{
+  const v=structuredClone(view);
+  const display=v.authoredDisplay.relationDisplays.find(d=>d.id==='local:relation-display:prediction-halley');
+  const relation=structuredClone(snapshot.relations.get(display.relationId));
+  const first={id:'earlier',relationTypeId:relation.typeId,schemaVersion:relation.schemaVersion,fields:relation.fields,roles:relation.roles};
+  relation.mailuoSemantics={format:'mailuo-relation-semantics',version:1,sourceRelationIds:[relation.id],items:[
+    first,{...first,id:'later',fields:{name:'another name'}}]};
+  const graph={...snapshot,records:snapshot.records,relations:new Map(snapshot.relations).set(relation.id,relation)};
+  for(const b of display.branches)b.semanticId=first.id;
+  display.mailuoVisibleSemanticIds=[first.id];
+  assert.equal(readingRouteNames(v,graph,'name')(prediction,link),'哈雷提出预言');
+  display.mailuoVisibleSemanticIds=['later'];
+  assert.equal(readingRouteNames(v,graph,'name')(prediction,link),undefined);
+});

@@ -74,7 +74,7 @@ try{
   page=await context.newPage();page.setDefaultTimeout(12000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await open(input);baseline=await snapshot();let panel=await inspect();
   await panel.getByRole('button',{name:'改名：通信'}).click();
-  let edit=page.getByRole('dialog',{name:'改名'});const name=edit.getByLabel('语义名称');assert.equal(await name.inputValue(),'通信');assert.equal(await name.evaluate(el=>document.activeElement===el),true);
+  let edit=page.getByRole('dialog',{name:'改名'});const name=edit.getByLabel('判断名称');assert.equal(await name.inputValue(),'通信');assert.equal(await name.evaluate(el=>document.activeElement===el),true);
   await name.fill('共同整理');await button(edit,'取消').click();await button(edit,'继续编辑').click();assert.equal(await name.inputValue(),'共同整理');
   await button(edit,'保存更改').dblclick();await edit.waitFor({state:'hidden'});await panel.getByText('共同整理',{exact:true}).waitFor();
   await page.locator('[data-relation-caption]').filter({hasText:'共同整理'}).first().waitFor();
@@ -82,9 +82,9 @@ try{
   await button(page,'撤销').click();await page.locator('.toast',{hasText:'已撤销'}).waitFor();verify(await snapshot(),'通信');
   await button(page,'重做').click();await page.locator('.toast',{hasText:'已重做'}).waitFor();const renamedBytes=await download();verify((await decodeProject(renamedBytes)).workspace,'共同整理');
   await open(renamedBytes);panel=await inspect();await panel.getByText('共同整理',{exact:true}).waitFor();
-  await button(panel,'再加一种关系').click();const add=page.getByRole('dialog',{name:'再加一种关系'});await add.getByLabel('语义类型').selectOption('fixture.other');await add.getByLabel('角色分配').selectOption('0');await button(add,'确认添加').click();await add.waitFor({state:'hidden'});
+  await button(panel,'再加一种关系').click();const add=page.getByRole('dialog',{name:'再加一种关系'});await add.getByLabel('判断类型').selectOption('fixture.other');await add.getByLabel('角色分配').selectOption('0');await button(add,'确认添加').click();await add.waitFor({state:'hidden'});
   const multiBefore=await snapshot();
-  const second=panel.getByRole('button',{name:'改名：其他语义'});assert.equal(await second.isVisible(),true);await second.click();edit=page.getByRole('dialog',{name:'改名'});await edit.getByLabel('语义名称').fill('通信');await button(edit,'保存更改').click();await edit.waitFor({state:'hidden'});
+  const second=panel.getByRole('button',{name:'改名：其他语义'});assert.equal(await second.isVisible(),true);await second.click();edit=page.getByRole('dialog',{name:'改名'});await edit.getByLabel('判断名称').fill('通信');await button(edit,'保存更改').click();await edit.waitFor({state:'hidden'});
   const w=await snapshot();verify(w,'共同整理',false);const secondBefore=multiBefore.relations.find(r=>r.id==='relation:letter').mailuoSemantics.items[1];
   const secondAfter=w.relations.find(r=>r.id==='relation:letter').mailuoSemantics.items[1];
   assert.equal(secondAfter.relationTypeId,base.id);assert.deepEqual({...secondAfter,relationTypeId:secondBefore.relationTypeId,schemaVersion:secondBefore.schemaVersion},secondBefore);
