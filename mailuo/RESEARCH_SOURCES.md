@@ -1,5 +1,19 @@
 # 研究资料
 
+## 2026-12-20 · 分章关系与观察依据
+
+创作任务中，两名独立模拟作者分别希望在不同章节显示同一对人物的不同关系。一个人发现新增内容会同步到前章后，把判断改写成了事件。项目方随后确认，每处连线自行选择显示的判断，默认显示全部，固定选择后新增判断不自动加入。该决定见[共享关系与显示范围](DECISIONS.md)。这是产品需求与模拟操作记录，不能用来推断真实作者遇到这一困难的比例。
+
+- [用户操作规范](docs/编辑器功能与交互规范.md)列出复用人物、画线、固定判断和恢复跟随的操作。
+- [模型与显示测试](sw/tests/runtime/semantic-workspace.test.mjs)验证判断身份、旧项目映射、删除保护、多角色以及不同图中的同名显示。[重建测试](sw/tests/runtime/relation-rebuild.test.mjs)用不同种子核对选择和幂等性。
+- [双章创作](sw/tests/browser/journeys/chapterscope.mjs)和[表单连线](sw/tests/browser/journeys/chapterform.mjs)分别从画布和表单确认角色、位置和读者边界。[共享记录位置](sw/tests/browser/journeys/sharedplaces.mjs)检查临时显示、折叠和文件内容。
+- [光学通信](sw/tests/browser/journeys/opticalreading.mjs)复查四方关系搜索、来源、比较和续读。[撤销与删除](sw/tests/browser/journeys/topicremoval.mjs)在浏览器延后真实服务响应，检查取消、焦点和迟到结果。
+- [牛顿案例](案例项目/牛顿时代的科学协作/README.md)用于检查资料回访、比较和笔记归属。核对的是项目中呈现的材料以及引用路径，史实和原始文献仍以各条来源记录为准。
+- [阅读来路](sw/tests/browser/journeys/backtrack.mjs)分别从校改进入人物和沿来路返回，检查相同落点的历史区别及焦点周围的标题。[多层阅读](sw/tests/browser/journeys/readlayers.mjs)核对多方关系交点、材料和返回。[时间列表](sw/tests/browser/journeys/observations.mjs)核对日期、范围和关系名称。
+- [选择与跨层取景](sw/tests/browser/journeys/pickcenter.mjs)核对标记位置、标题可见性、落点和来路。[提炼上级](sw/tests/browser/journeys/extractparent.mjs)验证默认上级、清空与改选。[标题覆盖检查](sw/tests/browser/journeys/topicfit.mjs)按实际文字和容器核对可读性。
+
+测试方法及版本见[测试报告](TEST_REPORT.md)。
+
 ## 2026-12-19 · 命令组织和分类阅读材料
 
 ### 编辑器参照
