@@ -39,6 +39,18 @@ export async function run(ctx){
     assert.ok(await button('停靠左侧',layer).isVisible());
     assert.ok(await button('停靠右侧',properties).isVisible());
   });
+  await step('移动层级浮窗，关闭后从窗口菜单恢复到同一位置',async()=>{
+    const handle=await box(layer.locator('.floating-frame-handle'));
+    await move(handle.x+45,handle.y+12,handle.x+101,handle.y+50);
+    await settle(page);
+    const moved=await box(layer);assert.ok(moved.x>handle.x+42);
+    await button('关闭层级面板').click();await layer.waitFor({state:'hidden'});
+    await button('窗口').click();await button('浮动',role('层级面板布局')).click();
+    await layer.waitFor();await settle(page);
+    const reopened=await box(layer);
+    for(const key of ['x','y','width','height'])assert.ok(Math.abs(moved[key]-reopened[key])<2,key);
+    assert.ok(await button('停靠左侧',layer).isVisible());
+  });
   await step('关闭左右面板后恢复默认布局，下载内容不变',async()=>{
     await button('关闭属性面板').click();await button('关闭层级面板').click();
     await properties.waitFor({state:'hidden'});await layer.waitFor({state:'hidden'});

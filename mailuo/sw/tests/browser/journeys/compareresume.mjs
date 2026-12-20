@@ -58,6 +58,13 @@ export async function run(ctx){
     await button('下载副本').waitFor({timeout:30000});
     await header.or(partner).first().waitFor({timeout:30000});await settle(page);};
   await step('从首页找到刚才的本机稿件',home);
+  await step('另建一个项目，不应带入先前的比较对象或笔记归属',async()=>{
+    await button('新建项目').click();await button('从大纲建图').waitFor();
+    assert.equal(await compare.count(),0);
+    assert.equal(await header.count(),0);
+    assert.notEqual(new URL(page.url()).searchParams.get('project-session'),id);
+    await home();
+  });
   await step('继续阅读，两份材料、展开项和滚动位置都还在',async()=>{
     await reopen();
     assert.ok(await partner.isVisible(),'应继续比较两条记录');
