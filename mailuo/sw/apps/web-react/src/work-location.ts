@@ -81,7 +81,9 @@ function boundedResume(value:ReadingResume):ReadingResume{
   const focus=value.focus&&shortId(value.focus.displayId)&&shortId(value.focus.recordId)?
     {displayId:value.focus.displayId,recordId:value.focus.recordId}:undefined;
   const visits:ReadingVisit[]=[];
-  for(const v of Array.isArray(value.visits)?value.visits.slice(-maxReadingVisits):[]){
+  const source=Array.isArray(value.visits)?value.visits:[];
+  for(let i=Math.max(0,source.length-maxReadingVisits);i<source.length;i++){
+    const v=source[i];
     // A view or layer can be opened without choosing any record.
     const overview=v?.kind==='lookup'&&v.displayId===undefined&&v.recordId==='';
     if(!v||!shortId(v.viewId)||!shortId(v.layerId)||(!overview&&(!shortId(v.displayId)||!shortId(v.recordId)))||

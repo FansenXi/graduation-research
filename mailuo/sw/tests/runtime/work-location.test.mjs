@@ -156,6 +156,21 @@ test('reading focus and bounded return frames are scoped and validated against e
   values.set('mailuo.work-location.v1:read',' '.repeat(65537));assert.equal(readWorkLocation('read',workspace),undefined);
 });
 
+test('short and long reading trails retain their ordered return frames without mutating the session trail',()=>{
+  const {values,rememberWorkLocation}=fixture();
+  const camera={position:[0,0,10],target:[0,0,0],distance:10,yaw:0,pitch:0,zoom:.52,fitDistance:10};
+  const frame={viewId:'view:layers',displayId:'node:a:people',recordId:'person:a',layerId:'layer:people',
+    scope:'focus',hierarchy:false,details:true,expanded:false,camera,kind:'inspect'};
+  for(const length of [0,3,24,40]){
+    const trail=Array.from({length},(_,i)=>({...frame,focus:{displayId:`display:${i}`,recordId:'person:a'}}));
+    const before=structuredClone(trail);
+    rememberWorkLocation('ordered',{...location,readingResume:{visits:trail}});
+    const saved=JSON.parse(values.get('mailuo.work-location.v1:ordered')).readingResume.visits;
+    assert.deepEqual(saved.map(v=>v.focus.displayId),trail.slice(-24).map(v=>v.focus.displayId));
+    assert.deepEqual(trail,before);
+  }
+});
+
 test('unavailable preference storage and malformed reading frames degrade safely',()=>{
   const {workspace,localStorage,values,rememberWorkLocation,readWorkLocation}=fixture();
   const malformed={...location,readingResume:{focus:{displayId:'node:a:people',recordId:'person:a'},visits:[null,{kind:'route'}]}};

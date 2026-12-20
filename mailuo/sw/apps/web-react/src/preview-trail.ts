@@ -1,3 +1,4 @@
+import {reverseVisits,type VisitStack} from './visit-stack.js';
 import type {AuthoredDisplayConfig} from '../../../packages/core-model/src/index.js';
 import {authoredLayerDestinations} from '../../../packages/view-engine/src/authored-display.js';
 import {nodeDisplayRenderId,type PreviewReadingPlan,type ReadingContext} from './preview-reading.js';
@@ -10,7 +11,7 @@ type Visit={viewScope:string;sourceDisplayId?:string}&(
  * ending at the selected display. A lookup, free jump or same-layer substitution
  * breaks that suffix, even if two records happen to have a historical relation. */
 export function withReadingTrail(context:ReadingContext,plan:PreviewReadingPlan,
-  config:AuthoredDisplayConfig,viewId:string,viewScope:string,visits:readonly Visit[]):ReadingContext{
+  config:AuthoredDisplayConfig,viewId:string,viewScope:string,visits:readonly Visit[]|VisitStack<Visit>):ReadingContext{
   if(context.scope!=='pyramid'||!plan.subjectDisplayId||!visits.length)return context;
   const lower=new Map<string,Set<string>>();
   const destinations=(id:string)=>{
@@ -25,8 +26,9 @@ export function withReadingTrail(context:ReadingContext,plan:PreviewReadingPlan,
   // Check both ends against the current view. Neither a stale visit nor a
   // duplicated transition can create a segment. Reuse these sets at forks.
   const reversed=[plan.subjectDisplayId];
-  for(let i=visits.length-1;i>=0;i--){
-    const step=visits[i],target=reversed.at(-1)!;
+  const steps=Array.isArray(visits)?[...visits].reverse():reverseVisits(visits as VisitStack<Visit>);
+  for(const step of steps){
+    const target=reversed.at(-1)!;
     if(step.kind!=='route'||step.viewScope!==viewScope||step.landingDisplayId!==target||!step.sourceDisplayId)break;
     const source=step.sourceDisplayId;
     if(step.direction==='enter'?!destinations(source).has(target):!destinations(target).has(source))break;

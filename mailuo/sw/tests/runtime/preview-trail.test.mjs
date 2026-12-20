@@ -8,8 +8,9 @@ import {authoredLayerDestinations} from '../../dist/view-engine/src/index.js';
 const bundle=await build({stdin:{contents:`
   export * from './apps/web-react/src/preview-reading.ts';
   export * from './apps/web-react/src/preview-trail.ts';
+  export * from './apps/web-react/src/visit-stack.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {nodeDisplayRenderId,readingContextOf,planPreviewReading,withReadingTrail}=
+const {nodeDisplayRenderId,readingContextOf,planPreviewReading,withReadingTrail,visitsFrom}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const file=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
 const {workspace,manifest}=await decodeProject(await readFile(file));
@@ -37,6 +38,7 @@ function read(selectedDisplayId,visits,config=original,scope='pyramid'){
 
 test('two topics meet at Newton with the same default step and different shared works',()=>{
   const optics=read(newton,walk);
+  assert.deepEqual(read(newton,visitsFrom(walk)),optics);
   const motion=read(newton,[route(gravity,newton)]);
   assert.deepEqual(optics.trailRenderIds,[light,prism].map(render));
   assert.deepEqual([...optics.relatedRenderIds],[render(letter)]);

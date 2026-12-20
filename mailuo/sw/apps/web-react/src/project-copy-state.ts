@@ -76,18 +76,30 @@ export function copyChangeLabel(copy:ProjectCopyState){
   return copy.visibilityOnly?'仅图层显隐有改动':'请求下载后有改动';
 }
 
-export function projectTransferLabel(copy:ProjectCopyState|undefined,hasSource:boolean|'detached',issue?:FileWriteIssue,sourceDirty=true,visibilityOnly=false){
+export function projectSaveAction(binding:{canSave:boolean}|undefined):'write'|'download'{
+  return binding?.canSave?'write':'download';
+}
+
+export function projectTransferLabel(copy:ProjectCopyState|undefined,hasSource:boolean|'detached',issue?:FileWriteIssue,sourceDirty=true,visibilityOnly=false,canSave=true){
   if(copy?.status==='pending')return '修改待确认';
   if(issue){
     const source=issue==='unknown'?'写回结果待核对':issue==='missing'?'找不到原文件':'原文件已变更';
-    return copy?.status==='current'?'已请求副本 · '+source:copy?.status==='changed'?'副本后有改动 · '+source:source;
+    const status=copy?.status==='current'?'已请求副本 · '+source:copy?.status==='changed'?'副本后有改动 · '+source:source;
+    return canSave?status:status+' · 可下载副本';
   }
   if(hasSource==='detached'){
     const local=copy?.status==='current'?'已请求副本':copy?.status==='changed'?'副本请求后有改动':'已存本机';
-    return local+' · 原文件未连接';
+    return local+' · 原文件未连接'+(canSave?'':' · 可下载副本');
   }
-  if(copy?.status==='changed')return copy.visibilityOnly?'已存本机 · 仅图层显隐与副本不同':'已存本机 · 副本请求后有改动';
-  const source=sourceDirty?(visibilityOnly?visibilityWriteback:'原文件未写回'):'原文件已同步';
+  if(copy?.status==='changed'){
+    const status=copy.visibilityOnly?'已存本机 · 仅图层显隐与副本不同':'已存本机 · 副本请求后有改动';
+    return canSave?status:status+' · 可下载副本';
+  }
+  if(!canSave){
+    const source=hasSource?(sourceDirty?(visibilityOnly?' · 仅图层显隐与原文件不同':' · 与原文件不同'):' · 与原文件内容相同'):'';
+    return (copy?.status==='current'?'已请求副本':'已存本机')+source+' · 可下载副本';
+  }
+  const source=sourceDirty?(visibilityOnly?visibilityWriteback:'原文件未写回'):'与原文件内容相同';
   if(copy?.status==='current')return hasSource?'已存本机 · 已请求副本 · '+source:'已存本机 · 已请求当前副本';
   return hasSource?'已存本机 · '+source:'已存本机 · 可从首页继续';
 }

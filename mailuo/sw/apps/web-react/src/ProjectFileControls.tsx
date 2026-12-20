@@ -5,7 +5,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react'
 import {ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import type {ProjectChoice,ProjectService} from './project-service.js';
-import {projectTransferLabel,visibilityWriteback,copyChangeLabel,type FileWriteIssue} from './project-copy-state';
+import {projectTransferLabel,projectSaveAction,visibilityWriteback,copyChangeLabel,type FileWriteIssue} from './project-copy-state';
 import './project-file-controls.css';
 
 export interface ProjectFileControlsProps {
@@ -32,7 +32,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[pickerFailed,setPickerFailed]=useState(false);
   const input=useRef<HTMLInputElement>(null),busyRef=useRef(false),choice=useRef<ProjectChoice|undefined>(undefined);
   const model=service.view(),binding=service.fileState(),active=service.isActive(),dirty=service.isDirty();
-  const copy=service.requestedCopy();
+  const copy=service.requestedCopy(),saveAction=projectSaveAction(binding);
   const warn=useRef(shouldWarnBeforeUnload);warn.current=shouldWarnBeforeUnload;
   useLayoutEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
   useEffect(()=>{setNotice('');setError('');setSwitchRequest(undefined);setPickerFailed(false);},[binding?.sessionId]);
@@ -88,8 +88,8 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
   function quickSave(){
     // A copy already updates the toolbar. Show file controls only for the
     // backup, a pre-existing source conflict or an export problem.
-    if(binding?.canSave||binding?.issue)onShowFiles?.();
-    if(binding?.canSave)void saveCurrent();else void downloadCurrent(true);
+    if(saveAction==='write'||binding?.issue)onShowFiles?.();
+    if(saveAction==='write')void saveCurrent();else void downloadCurrent(true);
   }
   async function downloadCurrent(quick=false){
     if(!active||!binding||model.pendingDraft||!begin())return;
@@ -115,11 +115,11 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
   const fileName=active?binding?.fileName:undefined;
   const issue=active?binding?.issue:undefined;
   const downloadOnly=!!fileName&&!issue&&!binding?.canSave&&!binding?.readOnly;
-  const sourceStatus=binding?.readOnly?'只读':issue==='unknown'?'待核对':dirty?(binding?.visibilityOnly?visibilityWriteback:'未写回'):binding?.written?'已写回':'已打开';
+  const sourceStatus=issue==='changed'?'已变更':issue==='missing'?'找不到':issue==='unknown'?'待核对':binding?.readOnly?'只读':saveAction==='download'?(dirty?(binding?.visibilityOnly?'仅图层显隐与当前内容不同':'与当前内容不同'):'内容相同'):dirty?(binding?.visibilityOnly?visibilityWriteback:'未写回'):binding?.written?'已写回':'已打开';
   const canRefresh=canWrite&&!refreshDisabled&&!switchRequest;
   const openProject=<button type="button" disabled={disabled||busy} onClick={()=>requestOpen()}>打开项目</button>;
   return <section className="project-file-controls" aria-label="项目文件">
-    {saveHost&&createPortal(<button type="button" ref={saveRef} title={binding?.canSave?'写回原文件（Ctrl / ⌘ + S）':'下载项目副本（Ctrl / ⌘ + S）'} aria-keyshortcuts="Control+S Meta+S" disabled={!canWrite} onClick={quickSave}>{binding?.canSave?'写回原文件':'下载副本'}</button>,saveHost)}
+    {saveHost&&createPortal(<button type="button" ref={saveRef} title={saveAction==='write'?'写回原文件（Ctrl / ⌘ + S）':'下载项目副本（Ctrl / ⌘ + S）'} aria-keyshortcuts="Control+S Meta+S" disabled={!canWrite} onClick={quickSave}>{saveAction==='write'?'写回原文件':'下载副本'}</button>,saveHost)}
     {/* Stable commands precede the variable-length filename, session and backup state. */}
     <div className="project-file-actions">
       <button type="button" disabled={!canWrite} onClick={()=>void downloadCurrent()}>下载项目副本</button>
@@ -147,7 +147,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
       {switchRequest.kind==='source'
         ?<><p>从磁盘打开「{fileName}」？当前修改保留在原会话，可从首页的项目会话直接打开。</p>
           <button type="button" disabled={!canWrite} onClick={()=>void reopen(switchRequest.expected)}>在新会话中打开</button></>
-        :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,binding?.detached?'detached':!!fileName,issue,dirty,binding?.visibilityOnly)}</p>
+        :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,binding?.detached?'detached':!!fileName,issue,dirty,binding?.visibilityOnly,saveAction==='write')}</p>
           {binding?.canSave&&!model.pendingDraft&&<button type="button" disabled={!canWrite} onClick={()=>void saveCurrent()}>写回当前文件</button>}
           <button type="button" disabled={!canWrite} onClick={()=>pickProject(switchRequest.fallback)}>切换并打开</button></>}
       <button type="button" disabled={busy} onClick={()=>setSwitchRequest(undefined)}>取消</button>

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {trackFileChanges,trackFileContents,trackProjectCopy,projectTransferLabel} from '../../apps/web-react/src/project-copy-state.ts';
+import {trackFileChanges,trackFileContents,trackProjectCopy,projectTransferLabel,projectSaveAction} from '../../apps/web-react/src/project-copy-state.ts';
 
 test('a copy request follows the exported workspace through edits, undo and redo',()=>{
   const original={nodes:[{id:'a'},{id:'b'}],references:[{source:'s1'}]};
@@ -114,4 +114,24 @@ test('file and download compare their own baselines and never hide a conflict, d
   assert.match(projectTransferLabel(fresh(current,false),true,undefined,true,true),/已请求副本 · 仅图层显隐未写回/);
   assert.equal(copy(original,false).status,'current');
   assert.equal(fresh(original,false).visibilityOnly,true);
+});
+
+
+test('save target and status use the same file capability and preserve unresolved conditions',()=>{
+  assert.equal(projectSaveAction({canSave:true}),'write');
+  assert.equal(projectSaveAction({canSave:false}),'download');
+  assert.equal(projectSaveAction(undefined),'download');
+  assert.equal(projectTransferLabel(undefined,true,undefined,false,false,false),'已存本机 · 与原文件内容相同 · 可下载副本');
+  assert.equal(projectTransferLabel(undefined,true,undefined,true,true,false),'已存本机 · 仅图层显隐与原文件不同 · 可下载副本');
+  assert.equal(projectTransferLabel(undefined,true,undefined,false,false,true),'已存本机 · 与原文件内容相同');
+  assert.match(projectTransferLabel(undefined,true,undefined,true,false,true),/原文件未写回/);
+  assert.match(projectTransferLabel(undefined,'detached',undefined,true,false,false),/原文件未连接 · 可下载副本/);
+  for(const issue of ['changed','missing','unknown']){
+    const label=projectTransferLabel(undefined,true,issue,true,false,false);
+    assert.match(label,/可下载副本/);
+    assert.doesNotMatch(label,/已写回|内容相同/);
+  }
+  const copy=trackProjectCopy('副本', {a:1});
+  assert.match(projectTransferLabel(copy({a:1},false),true,undefined,false,false,false),/已请求副本/);
+  assert.equal(projectTransferLabel(copy({a:1},true),true,undefined,false,false,false),'修改待确认');
 });
