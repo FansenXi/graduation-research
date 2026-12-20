@@ -163,3 +163,14 @@ test('only visible plane names become obstacles after the title pass',()=>{
   first.style.visibility='hidden';second.style.visibility='visible';
   assert.deepEqual(controlRects(root,true),[{x:45,y:90,width:48,height:20}]);
 });
+
+test('narrow labels use full ideographs while leaving punctuation and mixed names intact',()=>{
+  const options=text=>topicTitleSizes(77,10,13,160,0,undefined,text);
+  const regular=options(undefined);
+  assert.deepEqual(options('一、三四五'),regular);
+  assert.deepEqual(options('一二 A B'),regular);
+  assert.ok(options('一二三四五').some(s=>!s.truncated&&s.rows===3&&s.width>=36&&s.width<=38));
+  assert.ok(!options('一二三四五').some(s=>!s.truncated&&s.rows===2&&s.width<49));
+  const note=topicTitleSizes(95,28,13,160,14,undefined,'一二三四五');
+  assert.ok(note.some(s=>!s.truncated&&s.rows===3&&s.width>=54&&s.width<=56&&s.height>=69));
+});

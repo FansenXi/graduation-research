@@ -9,6 +9,7 @@ type Point={x:number;y:number};
 type Side='above'|'below'|'left'|'right';
 const sides:readonly Side[]=['above','below','left','right'];
 const margin=8;
+const markerClearance=4;
 const rowSize=48;
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(n,max));
 
@@ -166,7 +167,7 @@ export interface TopicTitleSize extends TitleSize {rows:number;truncated:boolean
 /** Keep note and padding space out of the text measure. Even a title shorter
  * than the usual single-line limit may fit in a narrow gap on two lines. */
 export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,maxWidth:number,detailHeight:number,
-  preferredWidth?:number):TopicTitleSize[]{
+  preferredWidth?:number,text?:string):TopicTitleSize[]{
   const sizes:TopicTitleSize[]=[];
   const add=(width:number,rows:number,truncated=false)=>{
     if(width>maxWidth||width<=extra||sizes.some(s=>s.width===width&&s.rows===rows))return;
@@ -181,6 +182,16 @@ export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,ma
     const width=Math.ceil(ink/rows+fontSize*(ink<6*fontSize||rows===4 ? .65 : 1.5))+extra;
     if(rows===2&&preferredWidth&&preferredWidth>width)add(preferredWidth,rows);
     if(width<fullWidth)add(width,rows);
+  }
+  // A run of full-width ideographs can break at every character. Reserve a
+  // whole number of measured glyphs instead of the punctuation allowance.
+  // Only offer these narrower boxes after all regular complete shapes.
+  if(text&&text.length>=4&&ink<6*fontSize&&ink>=text.length*fontSize&&/^\p{Unified_Ideograph}+$/u.test(text)){
+    for(const rows of [2,3]){
+      const columns=Math.ceil(text.length/rows);
+      if(Math.ceil(text.length/columns)!==rows)continue;
+      add(Math.ceil(ink*columns/text.length)+extra,rows);
+    }
   }
   if(fullWidth>220)add(fullWidth,1);
   for(const width of [Math.min(190,maxWidth),144,112,88,68,52]){
@@ -290,7 +301,7 @@ export function relaxEditingTopicTitle(label:LabelPlacement,space:LabelSpace,siz
 
 /** Leave room for the hover ring before the pointer arrives. */
 export function markerLabelGap(radius:number){
-  return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+4);
+  return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+markerClearance);
 }
 
 // Move the visible caption with the held point. Selection can enlarge
@@ -421,6 +432,21 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):La
       }
     }
     if(label.boundedSearch&&avoidLines&&overLine){
+      // A marker near the canvas edge can have room for a complete caption
+      // and its ring, but not all of the preferred air between them. Spend
+      // only that air. The actual ring, other labels and lines stay reserved.
+      const minimum=gap-markerClearance;
+      const flush=(x+gap>limitX&&x+minimum<=limitX&&tryBox(limitX,centeredY))||
+        (x-gap-w<edge&&x-minimum-w>=edge&&tryBox(edge,centeredY))||
+        (y+gap>limitY&&y+minimum<=limitY&&tryBox(centeredX,limitY))||
+        (y-gap-h<edge&&y-minimum-h>=edge&&tryBox(centeredX,edge));
+      if(flush)return flush;
+      // Sliding a short name along the row is cheaper and closer to the
+      // marker than moving it to another row or wrapping it.
+      for(let offset=8;offset<w/2;offset+=8)for(const dx of [-offset,offset]){
+        const box=tryBox(centeredX+dx,y-h-gap)??tryBox(centeredX+dx,y+gap);
+        if(box)return box;
+      }
       // A steep fan can slice through the middle of a title even though
       // the same row is clear a little farther along. Keep the leader short.
       for(let d=gap+4;d<=gap+Math.min(48,w/2);d+=4){

@@ -511,7 +511,11 @@ export function LabelLayer(props:LabelLayerProps){
         const measured=showDetail?Math.max(titleWidth,Math.min(truncation,detailWidth)):titleWidth;
         const labelHeight=titleHeight+(showDetail?(pyramid?16:14):0);
         const topicSizes=authored&&node.topic&&!stacked&&node.layerId===currentLayerId
-          ?topicTitleSizes(fullWidth,2*TITLE_PADDING_X+reserved,fontSize,readingWidth,showDetail?14:0,topicWidth):undefined;
+          ?topicTitleSizes(fullWidth,2*TITLE_PADDING_X+reserved,fontSize,readingWidth,showDetail?14:0,topicWidth,
+            editingTopic?record.label:undefined):undefined;
+        // The compact and wrapped candidates replace the measured box. Keep
+        // the full folded count on its own line even for a one-glyph title.
+        if(showDetail&&topicSizes)for(const size of topicSizes)size.width=Math.max(size.width,detailWidth);
         if(strip&&topicSizes){
           // A many-row block has fewer nearby slots than a single line.
           // Place it before its siblings, below active and selected records.
