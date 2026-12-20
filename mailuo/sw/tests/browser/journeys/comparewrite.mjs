@@ -238,4 +238,33 @@ export async function run(ctx){
     await continueWriting();
     assert.deepEqual(await readFile(file),bytes);
   });
+  const panel=page.getByRole('region',{name:'锁定编辑 · '+topicTitle,exact:true});
+  async function takeFrom(name){
+    const pane=panel.getByRole('region',{name,exact:true});
+    for(const field of ['来源','版本','页面']){
+      const pick=label(name+field,pane);
+      assert.equal(await pick.getAttribute('title'),await pick.locator('option:checked').innerText());
+    }
+    const text=await label(name+'正文',pane).inputValue();
+    await label(name+'查找原句',pane).fill(Array.from(text.trim()).slice(0,3).join(''));
+    const take=button('收下选文',pane);
+    const area=await pane.boundingBox(),target=await take.boundingBox();
+    assert.ok(area&&target&&target.y+target.height<=area.y+area.height+1,name+'的操作应在本栏内');
+    await take.click();
+    await pane.getByText('已收下',{exact:true}).waitFor();
+  }
+  await step('将双资料对照切到浮窗，收下第一份的原文',async()=>{
+    await button('继续写作',reader).click();
+    await button('对照资料',writing).click();
+    await button('浮窗写作',writing).click();
+    await button('资料',panel).click();
+    await takeFrom('资料一');
+    await button('待保存引文 · 1',panel).waitFor();
+  });
+  await step('停靠到右侧，滚到第二份资料，收下另一条原文',async()=>{
+    await button('停靠右侧',panel).click();
+    await takeFrom('资料二');
+    await button('待保存引文 · 2',panel).click();
+    assert.equal(await label('主题笔记',panel).inputValue(),topicNote);
+  });
 }

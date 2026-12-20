@@ -121,15 +121,17 @@ function SourcePane({name,choice,versions,sources,sourceTitle,quotes,onTake,disa
   return <section className="source-comparison__pane" aria-label={name}>
     <h4>{name}</h4>
     <div className="source-comparison__location">
-      <label>来源<select aria-label={`${name}来源`} value={sourceId} disabled={disabled}
+      <label>来源<select aria-label={`${name}来源`} value={sourceId} title={sourceTitle(sourceId)||'未命名来源'} disabled={disabled}
         onChange={event=>change({sourceId:event.target.value})}>
         {sources.map(id=><option value={id} key={id}>{sourceTitle(id)||'未命名来源'}</option>)}
       </select></label>
-      <label>版本<select aria-label={`${name}版本`} value={version?.versionId??''} disabled={disabled||!resolved.versions.length}
+      <label>版本<select aria-label={`${name}版本`} value={version?.versionId??''} title={versionName(resolved.versions,version?.versionId)}
+        disabled={disabled||!resolved.versions.length}
         onChange={event=>change({sourceId,versionId:event.target.value})}>
         {resolved.versions.map(item=><option value={item.versionId} key={item.versionId}>{versionName(resolved.versions,item.versionId)}</option>)}
       </select></label>
-      <label>页面<select aria-label={`${name}页面`} value={page?.pageId??''} disabled={disabled||!pages.length}
+      <label>页面<select aria-label={`${name}页面`} value={page?.pageId??''} title={page?pageName(version,page.pageId):'无正文'}
+        disabled={disabled||!pages.length}
         onChange={event=>change({sourceId,versionId:version?.versionId,pageId:event.target.value})}>
         {pages.length?pages.map(item=><option value={item.pageId} key={item.pageId}>{pageName(version,item.pageId)}</option>):<option value="">无正文</option>}
       </select></label>
