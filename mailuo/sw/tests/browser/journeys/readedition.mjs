@@ -17,6 +17,8 @@ export async function run({page,openProject,step,button}){
     await reader.getByRole('heading',{name:record,exact:true}).waitFor();
     await settle(page);
     await manuscript.waitFor();
+    assert.ok((await manuscript.innerText()).startsWith('皇家学会决定印刷'),'入口应先标出实际会到达的图层');
+    assert.equal(await manuscript.locator('small').textContent(),book);
     assert.ok(await location(network,'《原理》：写作与付印').isVisible());
     assert.equal(await choices.getByRole('button').count(),2);
   });

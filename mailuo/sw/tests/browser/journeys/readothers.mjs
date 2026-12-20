@@ -35,10 +35,14 @@ export async function run(ctx){
     await heading(event).waitFor({timeout:5000});
     assert.equal(await view.getAttribute('title'),initial);
     assert.match(await reader.innerText(),/12 月 25 日/);
+    assert.equal(await input.inputValue(),'1758');
+    assert.equal(await page.getByRole('tab',{name:'搜索',exact:true}).getAttribute('aria-selected'),'true');
+    await results.getByRole('button',{name:new RegExp('^'+event)}).waitFor();
   });
   await step('返回上一视点，回到原来的预言',async()=>{
     await back.click();await heading(prediction).waitFor();await settle(page);
     assert.equal(await view.getAttribute('title'),network);
+    assert.equal(await input.inputValue(),prediction);
   });
   await step('输入唯一观测题名，按回车打开，再返回',async()=>{
     await find(event);await input.press('Enter');await heading(event).waitFor({timeout:5000});
@@ -59,6 +63,7 @@ export async function run(ctx){
     assert.equal(await target.count(),1);assert.match(await target.innerText(),/《原理》如何成书/);
     await input.press('Enter');await heading(alias).waitFor({timeout:5000});
     assert.equal(await view.getAttribute('title'),paper);
+    assert.equal(await input.inputValue(),alias);
     await settle(page);assert.deepEqual(await download(ctx,'查找后'),original);
   });
 }

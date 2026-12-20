@@ -10,7 +10,7 @@ export function ReadingLocations({locations,onTravel}:{
     <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
       <path d="M2 6 10 2 18 6 10 10Z M2 10 10 14 18 10 M2 14 10 18 18 14"/>
     </svg>
-    <span>{item.viewLabel}<small>{item.layerLabel}</small></span><span aria-hidden="true">→</span>
+    <span>{item.layerLabel}<small>{item.viewLabel}</small></span><span aria-hidden="true">→</span>
   </button>;
   return <div className="reading-locations" role="group" aria-label="其他视图中的同一记录">
     {primary.map(link)}

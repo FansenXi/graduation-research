@@ -4932,7 +4932,10 @@ function App(){
     setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);
     setAuthoringLayerId(layerId);
     setEditingReveal(undefined);setRouteReveal(undefined);setFocusContextRenderIds(undefined);
-    setSearch('');setDockTab('layers');setSearchPicked([]);setExpandedSummary(undefined);
+    // A result can move between views. Continue the same search in the
+    // destination, while the return frame owns the previous dock and query.
+    if(!fromSearch){setSearch('');setDockTab('layers');}
+    setSearchPicked([]);setExpandedSummary(undefined);
     clearRelationSelection();setDeletePrompt(undefined);
     setPick(undefined);
     inspection.reset();
@@ -6100,19 +6103,25 @@ function App(){
               const location=layer?.name??'图层',ordinal=index?`第 ${index} 处`:undefined;
               const parent=display.mailuoParentDisplayId&&searchIndex?.byId.get(display.mailuoParentDisplayId);
               const branch=parent&&referenceRecordNames.get(parent.entityId);
-              const state=layer?.visible?foldedDisplays?.has(display.id)?'已折叠':undefined:
-                temporaryLayers.has(display.layerId)?temporaryLabel:'已隐藏';
+              const temporary=temporaryLayers.has(display.layerId)&&searchSceneIds?.has(renderId);
+              const hidden=!!layer&&!layer.visible&&!temporary;
+              const folded=!!foldedDisplays?.has(display.id)&&!searchSceneIds?.has(renderId);
+              const state=hidden?'已隐藏':folded?'已折叠':temporary?temporaryLabel:undefined;
               const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
               const label=(!grouped&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`)+
                 (heading?' · '+heading:'');
               const checked=selectedCanvasRenderIds.has(renderId);
               const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId,display.id);
               const title=heading||(grouped?location:name),hit=hits?.get(renderId);
+              const reveal=available&&(hidden||folded);
               const detail=[hit&&hit!==title?hit:null,!grouped&&heading?name:null,title!==location?location:null,
-                branch,ordinal,state,!grouped&&match].filter(Boolean).join(' · ');
+                branch,ordinal,!reveal&&state,!grouped&&match].filter(Boolean).join(' · ');
               return <div className="search-result-display" key={display.id}>
-                <button type="button" aria-label={label} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
-                  <span>{title}</span>{detail&&<small>{detail}</small>}
+                <button type="button" aria-label={label} aria-description={reveal?'临时查看':undefined} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
+                  <span>{title}</span>
+                  {(detail||reveal)&&<small>{detail}{reveal&&<span className="search-result-reveal">
+                    {detail&&' · '}临时查看 <span aria-hidden="true">›</span>
+                  </span>}</small>}
                 </button>
                 <label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label>
               </div>;

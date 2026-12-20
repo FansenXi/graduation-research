@@ -501,7 +501,7 @@ button.primary:only-child,
 }
 .search-results button:hover:not(:disabled) { background:var(--ml-panel-hover); }
 .search-results button:focus-visible { outline-offset:-2px; }
-.search-results button span,
+.search-results button > span,
 .search-results button small { display:block; }
 .search-results button small { margin-top:3px; font-size:11px; color:var(--ml-text-muted); }
 .search-section-title {
@@ -530,6 +530,7 @@ button.primary:only-child,
 .search-result-display { display:flex; align-items:stretch; }
 .search-result-display:has(button[aria-pressed="true"]) { background:var(--ml-accent-bg); }
 .search-result-display button { flex:1; min-width:0; }
+.search-result-display .search-result-reveal { color:var(--ml-accent); white-space:nowrap; }
 .search-result-display label { display:grid; place-items:center; width:30px; cursor:pointer; }
 .search-result-display input[type="checkbox"] { width:auto; margin:0; }
 .search-results[hidden] { display:none !important; }

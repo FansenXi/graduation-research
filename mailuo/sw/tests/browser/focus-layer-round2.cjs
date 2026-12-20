@@ -141,7 +141,8 @@ async function main(){
       await searchInput.fill('沃利斯');
       const hiddenResult=page.locator('[role=region][aria-label=搜索结果] button').filter({hasText:'沃利斯'}).first();
       await hiddenResult.waitFor();
-      assert.ok((await hiddenResult.innerText()).includes('已隐藏'),'the Wallis display is on the hidden principia layer');
+      assert.match(await hiddenResult.getAttribute('aria-label'),/已隐藏/);
+      assert.match(await hiddenResult.innerText(),/临时查看/);
       const layerBeforeSearch=Object.fromEntries((await page.evaluate(()=>window.__spatialDebug.diagnose())).layerWeights);
       await hiddenResult.click();
       await page.waitForTimeout(600);

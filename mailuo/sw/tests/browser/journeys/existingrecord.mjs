@@ -90,7 +90,9 @@ export async function run(context){
   await step('通过搜索查找隐藏图层中的埃德蒙·哈雷',async()=>{
     const search=page.getByLabel('搜索知识对象');
     await search.click();await search.fill(halley);
-    await page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^埃德蒙·哈雷/}).first().click();
+    const result=page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^埃德蒙·哈雷/}).first();
+    assert.match(await result.innerText(),/临时查看/);
+    await result.click();
     await heading(halley).waitFor();await count(4);
   });
   await step('只改人物说明，核对生卒年仍为 1656–1742',async()=>{
