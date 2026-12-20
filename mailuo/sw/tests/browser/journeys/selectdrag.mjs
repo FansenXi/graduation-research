@@ -32,10 +32,11 @@ export async function run(ctx){
     assert.ok(node.inside);
     const [x,y]=title?await center(topic):[node.x,node.y];
     await page.mouse.move(x,y);
-    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'move');
+    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'pointer');
     await page.mouse.down();
     await page.mouse.move(x+42,y+32,{steps:12});
     await settle(page);
+    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'grabbing');
     assert.equal(await prompt.isVisible(),false,'松手前仅预览');
     checkOffset(before,await scene(),42,32);
     await page.mouse.up();

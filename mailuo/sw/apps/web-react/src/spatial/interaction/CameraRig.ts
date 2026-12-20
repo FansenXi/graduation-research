@@ -353,7 +353,13 @@ export class CameraRig implements CameraRigLike {
     const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
     const d=this.scratchVec.set(child[0]-parent[0],child[1]-parent[1],child[2]-parent[2]);
     const unit=this.worldPerPixelFor(1,this.viewport.height);
-    const reach=(span:number,inset:number)=>Math.max(1,span/2-Math.min(span/4,inset));
+    // At the first split, leave space for the next generation on both
+    // sides. A small aperture still needs at least a label between levels.
+    // Subsequent additions pan only, and a hand-set camera skips this step.
+    const reach=(span:number,inset:number)=>{
+      const available=Math.max(1,span/2-Math.min(span/4,inset));
+      return Math.min(available,Math.max(available/2,2*inset));
+    };
     const distance=Math.max(this.goal.distance,Math.abs(d.dot(eye))+Math.max(Math.abs(d.dot(basis.right))/reach(width,margin.x),
       Math.abs(d.dot(basis.up))/reach(height,margin.y))/unit);
     if(!Number.isFinite(distance)||distance>=this.camera.far)return;

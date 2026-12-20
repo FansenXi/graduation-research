@@ -96,6 +96,10 @@
   white-space: nowrap;
 }
 [data-link-mark]::before { content:"#"; font-size:9px; }
+[data-authored-edge-labels] button[data-relation-caption]:has(> [data-link-mark]) {
+  color:#eef9ff;
+  border-color:var(--link-color,#7494a6);
+}
 [data-link-mark]::after { content:attr(data-link-mark); }
 [data-relation-caption] > [data-link-mark] {
   top: calc(50% - 8px);

@@ -28,7 +28,7 @@ export async function run(ctx){
   await step('选择模式下单击、双击与空白平移',async()=>{
     assert.equal(await button('选择').getAttribute('aria-pressed'),'true');
     let a=await point(ids[0]);await page.mouse.move(a.x,a.y);
-    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'move');
+    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'pointer');
     await page.mouse.click(a.x,a.y);
     await page.getByRole('region',{name:'选中节点操作'}).getByRole('heading',{name:'叶宁',exact:true}).waitFor();
     const before=await camera();
@@ -109,7 +109,7 @@ export async function run(ctx){
   });
   await step('自动排布时拖动节点等待确认，取消后仍可从空白处平移',async()=>{
     await settle(page);const a=await point(ids[0]);await page.mouse.move(a.x,a.y);
-    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'move');
+    assert.equal(await canvas.evaluate(el=>getComputedStyle(el).cursor),'pointer');
     const before=await camera();await drag(a,55,35);
     const dialog=page.getByRole('dialog',{name:'切换为手动排布'});
     await dialog.waitFor({timeout:30000});

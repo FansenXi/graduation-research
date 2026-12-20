@@ -17,8 +17,12 @@ export function markCaption(element:HTMLElement,key:number|undefined){
   previous?.remove();
   if(key){
     element.style.setProperty('--link-inset',markWidth(key)+8+'px');
+    element.style.setProperty('--link-color',markColor(key));
     element.prepend(makeMark(key));
-  }else element.style.removeProperty('--link-inset');
+  }else{
+    element.style.removeProperty('--link-inset');
+    element.style.removeProperty('--link-color');
+  }
 }
 
 /** Reuse nodes across camera ticks. A missing caption clears both marks

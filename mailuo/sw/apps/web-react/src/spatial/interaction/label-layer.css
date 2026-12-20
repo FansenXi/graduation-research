@@ -139,12 +139,15 @@
 .spatial-labels .spatial-label[data-reading-entry] {
   color:#fff1d6;
 }
-.spatial-labels .spatial-content-badge[data-reading-entry] {
+.spatial-labels .spatial-content-badge[data-reading-entry] { width:42px; }
+.spatial-labels .spatial-content-badge[data-reading-entry],
+.spatial-labels .spatial-content-badge[data-reading-selected] {
   background:#edca87;
   color:#292318;
 }
 .spatial-labels .spatial-content-badge[data-reading-entry]::before {
-  content:"读";
+  content:"读正文";
+  width:auto;
   font-size:12px;
   font-weight:600;
   line-height:16px;

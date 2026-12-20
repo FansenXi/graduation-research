@@ -189,7 +189,8 @@ export function LabelLayer(props:LabelLayerProps){
         if(!original)continue;
         const hasContent=!!node.entityId&&!!props.contentRecordIds?.has(node.entityId);
         const shared=!!node.entityId&&(props.recordAppearances?.get(node.entityId)??0)>1;
-        const leadingWidth=(hasContent?18:0)+(shared?16:0);
+        const entry=props.readingContext&&!props.readingContext.subjectRenderId&&node.layerId===props.readingContext.layerId;
+        const leadingWidth=(hasContent?(entry?40:18):0)+(shared?16:0);
         const record=original;
         renderIds.add(node.renderId);
         const existing=elements.get(node.renderId);
@@ -254,7 +255,8 @@ export function LabelLayer(props:LabelLayerProps){
       elements.delete(renderId);
     }
     props.runtime.requestFrame();
-  },[props.projection,props.labels,props.contentRecordIds,props.recordAppearances]);
+  },[props.projection,props.labels,props.contentRecordIds,props.recordAppearances,
+    props.readingContext?.layerId,props.readingContext?.subjectRenderId]);
 
   // Run after the GL camera and routes. Reading mode throttles title placement;
   // editing sees each requested frame, including the final one after a drag.
@@ -532,7 +534,9 @@ export function LabelLayer(props:LabelLayerProps){
           const outer=topicSideWidth(anchorX,parent.x,width,markerLabelGap(radiusFor(node)),fontSize,readingWidth);
           // A wider, single-line box remains available when the outside
           // channel is too tight. Never prefer an abbreviation to a full title.
-          const rank=(size:TopicTitleSize)=>(size.truncated?2:0)+(size.width>outer?1:0);
+          // A full title above or below its anchor is preferable to a
+          // three-row sliver at the outside edge, even when that sliver fits.
+          const rank=(size:TopicTitleSize)=>size.truncated?10:(size.rows-1)*2+Number(size.width>outer);
           topicSizes.sort((a,b)=>rank(a)-rank(b));
         }
         candidates.push({
@@ -672,9 +676,10 @@ export function LabelLayer(props:LabelLayerProps){
         const blocked=sparse||markers.collides(anchor);
         let strip=current.pairs?.nodes.get(candidate.key);
         const sizes=budgetMode&&!reservation&&!candidate.selected?candidate.topicSizes?.filter(size=>size.rows>=3):candidate.topicSizes;
-        const rootTitle=candidate.editingTopic&&!candidate.node.topic?.parentRenderId&&!strip;
+        const preferRow=candidate.editingTopic&&!strip&&(!candidate.node.topic?.parentRenderId||
+          !!candidate.relaxedVertical&&candidate.selected);
         const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,
-          boundedSearch:!!reservation,preferSingleRow:rootTitle,preferComplete:candidate.editingTopic&&candidate.selected};
+          boundedSearch:!!reservation,preferSingleRow:preferRow,preferComplete:candidate.editingTopic&&candidate.selected};
         const initialStrip=strip;
         const belowSizes=(keys:KeyStrip)=>{
           if(!initialStrip||!sizes||candidate.detail)return [];
@@ -696,7 +701,7 @@ export function LabelLayer(props:LabelLayerProps){
             topicPlacement=retained;strip={...keys,placement:'below'};
           }
         }
-        if(!blocked&&reservation&&(!rootTitle||reservation.rows===1)&&!space.lines.crosses(reservation.rect)&&!space.foreground?.crosses(reservation.rect))topicPlacement=reservation;
+        if(!blocked&&reservation&&(!preferRow||reservation.rows===1)&&!space.lines.crosses(reservation.rect)&&!space.foreground?.crosses(reservation.rect))topicPlacement=reservation;
         topicPlacement??=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
         if(candidate.editingTopic&&candidate.relaxedVertical&&!strip&&sizes&&topicPlacement){
           topicPlacement=relaxEditingTopicTitle(near,space,sizes,topicPlacement,candidate.relaxedVertical);
@@ -774,8 +779,9 @@ export function LabelLayer(props:LabelLayerProps){
           const label=`读取 ${candidate.record.label} 的正文、笔记或引文`;
           if(badge.getAttribute('aria-label')!==label)badge.setAttribute('aria-label',label);
           // Give the opening plane a distinct, directly actionable book icon.
-          const entry=!!current.readingContext&&(!reading?.subjectRenderId&&layer===reading?.layerId||candidate.selected&&!!current.showNodeContentAction);
+          const entry=!!current.readingContext&&!reading?.subjectRenderId&&layer===reading?.layerId;
           badge.toggleAttribute('data-reading-entry',entry);
+          badge.toggleAttribute('data-reading-selected',!entry&&candidate.selected&&!!current.showNodeContentAction);
           el.toggleAttribute('data-reading-entry',entry);
         }else{
           if(el.hasAttribute('data-reading-entry'))el.removeAttribute('data-reading-entry');

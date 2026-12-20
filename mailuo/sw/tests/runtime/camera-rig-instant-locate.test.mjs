@@ -190,6 +190,21 @@ test('reserving a writing column keeps the observed width, target and zoom throu
   assert.ok(Math.abs(rig.getState().distance-control.getState().distance)<1e-6);
 });
 
+test('the first working scale leaves space for the next level on both sides of an untouched view',()=>{
+  const rig=makeRig();
+  rig.resize(900,600);
+  rig.animateTo({target:[0,0,0],distance:5,yaw:0,pitch:0,duration:0});
+  rig.frameFirstBranch([0,0,0],[3,0,0],{x:78,y:44});
+  const frame=rig.snapshot();
+  for(const level of [-2,-1,0,1,2]){
+    const marker=rig.projectToScreen([3*level,0,0]);
+    assert.ok(marker.x>=77.9&&marker.x<=822.1);
+  }
+  assert.ok(rig.projectToScreen([3,0,0]).x-450>=156);
+  rig.revealOutside([6,0,0],[],{x:78,y:44},[[3,0,0]]);
+  assert.deepEqual(rig.snapshot(),frame);
+});
+
 test('the first branch sets a symmetric working scale even with a tilted camera',()=>{
   const rig=makeRig();
   rig.animateTo({target:[0,0,0],distance:5,yaw:.2,pitch:.23,duration:0});

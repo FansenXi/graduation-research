@@ -11,7 +11,7 @@
   box-shadow:0 6px 20px #0008;
 }
 .topic-dialog[data-at-topic]::backdrop,
-.canvas-rename-backdrop:has([data-at-topic]) { background:#03080d16; }
+.canvas-rename-backdrop:has([data-at-topic]) { background:#03080d52; }
 .topic-dialog[data-at-topic][data-quick],
 .canvas-rename-dialog[data-at-topic][data-quick] { padding:8px; }
 .topic-dialog[data-at-topic][data-quick] form,
@@ -22,7 +22,7 @@
 }
 .topic-dialog[data-at-topic][data-quick] h2,
 .canvas-rename-dialog[data-at-topic][data-quick] > label {
-  color:var(--ml-text-muted);
+  color:var(--ml-text);
   font-size:12px;
   white-space:nowrap;
   font-weight:500;
@@ -41,3 +41,9 @@
 .canvas-rename-dialog[data-at-topic][data-quick] button { padding-inline:8px;min-inline-size:0;white-space:nowrap; }
 /* Keep both actions still when the same submission changes to 正在保存…. */
 .topic-dialog[data-at-topic][data-quick] button[type=submit] { min-inline-size:calc(5em + 18px); }
+
+:is(.topic-dialog,.canvas-rename-dialog)[data-at-topic] input[type=text]:focus {
+  outline:2px solid var(--ml-accent);
+  outline-offset:1px;
+  background:var(--ml-panel-raised);
+}
