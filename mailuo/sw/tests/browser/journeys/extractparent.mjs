@@ -31,9 +31,7 @@ export async function run(ctx){
    assert.equal(await title.inputValue(),child);
  });
 
- await step('点击上级，核对候选',async()=>{
-   await parent.click();
-   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ await step('提炼时沿用当前选中的主题作为上级',async()=>{
    assert.equal(await parent.locator('option:checked').innerText(),root);
    await button('创建子主题',writing).waitFor();
    await writing.locator('footer').getByText('上级 · '+root,{exact:true}).waitFor();
@@ -41,7 +39,9 @@ export async function run(ctx){
  await step('切回无上级，提交按钮恢复为创建主题，再明确选中上级',async()=>{
    await parent.press('Home');await button('创建主题',writing).waitFor();
    assert.equal(await parent.inputValue(),'');
-   await parent.press('End');await button('创建子主题',writing).waitFor();
+   await parent.click();
+   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+   await button('创建子主题',writing).waitFor();
    assert.equal(await parent.locator('option:checked').innerText(),root);
  });
  await step('保存后按显示检查层级关系和引文',async()=>{

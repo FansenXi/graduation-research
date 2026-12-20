@@ -5416,8 +5416,10 @@ function App(){
     disabled:!!writingBlocked,
     open(initial:SourcePage,selection?:CitationLocator){
       if(writingBlocked||writingWorkspace.current)return;
-      editors.open({scope:viewScopeId,viewId:ws.view.id,revision,initial,selection,
-        layerId:authoringLayer?.id??'layer:'+crypto.randomUUID()});
+      const layerId=authoringLayer?.id??'layer:'+crypto.randomUUID();
+      const parentId=canvasSelection.length===1&&selectedNodeDisplay?.layerId===layerId
+        ?selectedNodeDisplay.nodeDisplayId:undefined;
+      editors.open({scope:viewScopeId,viewId:ws.view.id,revision,initial,selection,layerId,parentId});
     },
   }:undefined;
   function finishWriting(id:string,writing:WritingSession,edit:WritingEdit){
