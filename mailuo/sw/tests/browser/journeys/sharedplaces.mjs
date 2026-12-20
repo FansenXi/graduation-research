@@ -6,7 +6,7 @@ import {startEmptyLayer} from './layerreuse.mjs';
 
 export async function run(ctx){
   const {page,step,button}=ctx;
-  const {editor,nodes,status}=await startEmptyLayer(ctx);
+  const {editor,nodes,status,relations}=await startEmptyLayer(ctx);
   const shared=count=>button('共享记录 · '+count+' 处');
   const list=page.getByRole('group',{name:'共享记录的位置'});
   const current=page.getByRole('combobox',{name:'当前视图'});
@@ -18,11 +18,22 @@ export async function run(ctx){
     const result=await inspectLayer(page,project,layer);
     const node=result.nodes.find(n=>n.name==='林舟');
     assert.ok(node?.inside,'林舟应出现在'+layer+'可视范围内');
+    if(layer==='调查线'){
+      assert.deepEqual(result.missing,[],'不能只显示林舟的分支而丢失对方');
+      assert.ok(result.nodes.some(n=>n.name==='顾寒'&&n.visible));
+      assert.equal(result.relations.length,1);
+      assert.equal(result.relations[0].hits,2,'目标层的两端应保持连接');
+    }
     return node;
   }
-  await step('在调查线引用林舟，隐藏调查线，再从原层点选林舟',async()=>{
+  await step('调查线引用两人和他们的关系，隐藏调查线，再从原层点选林舟',async()=>{
     await nodes.selectOption({label:'林舟'});await button('添加节点',editor).click();
     await status.getByText(/1 个节点/).waitFor();
+    await nodes.selectOption({label:'顾寒'});await button('添加节点',editor).click();
+    await status.getByText(/2 个节点/).waitFor();
+    const option=relations.locator('option').filter({hasText:'互不信任'}).first();
+    await relations.selectOption(await option.getAttribute('value'));
+    await button('添加连线',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
     await button('关闭编辑面板').click();await button('隐藏「调查线」').click();
     await button('显示「调查线」').waitFor();await button('选择「图层0」').click();
     original=await download(ctx,'定位前');await button('适配视图').click();
@@ -40,10 +51,13 @@ export async function run(ctx){
     await page.keyboard.press('Enter');await list.waitFor();
     assert.equal(await list.locator('button:enabled:focus').count(),1);
   });
-  await step('点隐藏位置，核对临时显示和同一条记录，回原处后检查文件',async()=>{
+  await step('从共享位置进入隐藏的调查线，核对两个人物和关系同时可见',async()=>{
     await page.keyboard.press('Enter');await currentLayer('调查线');
     await button('退出临时显示「调查线」').waitFor({timeout:3400});
-    await find(original,'调查线');await shared(2).click();
+    await find(original,'调查线');
+  });
+  await step('从同一条记录回到原处，核对文件未改写',async()=>{
+    await shared(2).click();
     assert.match(await list.locator('[aria-current=location]').innerText(),/调查线/);
     await list.getByRole('button',{name:/图层0/}).click();await currentLayer('图层0');
     await button('显示「调查线」').waitFor({timeout:3400});await find(original,'图层0');

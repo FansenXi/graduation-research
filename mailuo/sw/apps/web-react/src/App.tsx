@@ -3362,23 +3362,28 @@ function App(){
     if(node)setAuthoringLayerId(node.layerId);
     if(center&&renderId)setPick({view:scope,selection,intent:{renderId,center:true}});
   }
-  // Like locating a search result, changing occurrence is not a relationship
-  // or a reading path. Reveal only this selection, never write layer/fold flags.
+  // An explicit location promises the context in that layer. Use the same
+  // temporary whole-layer reveal as a layer click, with the chosen occurrence
+  // as the only selection. No layer visibility or fold changes are persisted.
   function locateSharedRecord(viewId:string,displayId:string){
     if(!ws||ws!==latestWorkspace.current||!canTravelLayer()||layerWorkspaceMode!=='edit'||
       selected!==selectedRecordRef.current||relationChoiceBusyRef.current||restoringContext.current)return;
     const next=selectWorkspaceView(ws,viewId);
-    const node=next.view.id===viewId&&readAuthoredDisplay(next.view)?.nodeDisplays.find(
-      n=>n.id===displayId&&n.entityId===selected);
-    if(!node)return;
+    const config=next.view.id===viewId?readAuthoredDisplay(next.view):undefined;
+    const node=config?.nodeDisplays.find(n=>n.id===displayId&&n.entityId===selected);
+    const layer=node&&config?.layers.find(l=>l.id===node.layerId);
+    if(!node||!layer)return;
     ++transitionIntent.current;
     pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;pendingAuthoringLayerFocus.current=undefined;
     lookupOrigin.current=undefined;setPendingSearchEnter(undefined);
-    setFocusContextRenderIds(undefined);setEditingReveal(undefined);setRouteReveal(undefined);
+    setFocusContextRenderIds(undefined);setRouteReveal(undefined);
     if(next!==ws){
       enterEditorView(next);
       setLayerVisits([]);
     }else if(node.layerId!==authoringLayer?.id)focusLayerForTarget(node.layerId);
+    setEditingReveal(layer.visible?undefined:{
+      viewScope:workspaceViewScope(workspaceCacheKey,projectSessionId,next),layerId:layer.id,
+    });
     setSearchPicked([]);
     selectEditingDisplay(next,node,true);
   }
