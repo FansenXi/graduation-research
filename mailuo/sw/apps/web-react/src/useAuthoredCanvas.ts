@@ -10,6 +10,7 @@ import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
 import {readExchange,type Workspace} from './workspace.js';
 import {CanvasLayoutChannel,canvasLayoutTask,type PreparedLayout} from './canvas-layout-channel.js';
+import {retainArrangement,rememberArrangement,type PlacedCanvas} from './canvas-arrangement.js';
 import {planCanvas,type CanvasPlan} from './visibility-plan.js';
 import type {EditorPanelData} from './editor-panel-data.js';
 
@@ -127,7 +128,7 @@ function previewOrder(plan:CanvasPlan['plan']){
  * the same graph, display identities and style inputs in this view. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,
   data:EditorPanelData|undefined,selectedId:string,revealLayerId?:string,layers?:ReadonlySet<string>,
-  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,usePreviewOrder=false){
+  nodes?:DisplayScope,relations?:ReadonlySet<string>,revealed?:ReadonlySet<string>,usePreviewOrder=false,localSession?:string){
   const {selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds,revealedNodeDisplayIds}=projectionScope(layers,nodes,relations,revealed);
   const [layout,setLayout]=useState<VersionedLayout>();
   const channel=useRef<CanvasLayoutChannel|undefined>(undefined);
@@ -138,7 +139,7 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     return ()=>{channel.current=undefined;owner.close();};
   },[scope]);
   const [failure,setFailure]=useState<{token:object;message:string}>();
-  const committed=useRef<(CanvasPlan&{placed:ReusableAuthoredLayout['layout']})|undefined>(undefined);
+  const committed=useRef<PlacedCanvas|undefined>(undefined);
   const preview=useRef<{scope:string;token:object;prepared:PreparedLayout}|undefined>(undefined);
   const request=useMemo(()=>{
     if(!scope||!workspace||!data)return;
@@ -147,18 +148,21 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
       if(next){
         const pending=preview.current;
         const prepared=pending?.scope===scope&&pending.prepared.key===next.plan.base.layoutKey?pending.prepared:undefined;
-        return {next,plan:next.plan,token:{},prepared};
+        const last=committed.current;
+        const same=last?.scope===scope&&last.plan.base.layoutKey===next.plan.base.layoutKey;
+        const retained=same?last.retained?last.placed:undefined:retainArrangement(next,last,localSession);
+        return {next,plan:next.plan,token:{},prepared,retained};
       }
     }catch(error){return {error:String(error)};}
-  },[scope,workspace,revision,data,workspace?.view,workspace?.presentation]);
+  },[scope,workspace,revision,data,workspace?.view,workspace?.presentation,localSession]);
   const plan=request?.plan;
   const previous=layout?.scope===scope?layout?.value:undefined;
   // A local layout finishes in the render that publishes the edit and
   // never goes through setLayout. Keep its geometry with the committed
   // plan so toggling visibility does not lay out hidden layers again.
   const last=committed.current;
-  const cached=plan&&last?.scope===scope&&last?.plan.base.layoutKey===plan.base.layoutKey?last.placed:
-    plan&&previous?.layoutKey===plan.base.layoutKey?previous.layout:request?.prepared?.layout;
+  const cached=request?.retained??(plan&&last?.scope===scope&&last?.plan.base.layoutKey===plan.base.layoutKey?last.placed:
+    plan&&previous?.layoutKey===plan.base.layoutKey?previous.layout:request?.prepared?.layout);
   // A completely local placement can be published with the edited data.
   // Keep expensive or solver-dependent layout outside the render phase.
   const immediate=useMemo(()=>{
@@ -177,8 +181,11 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   // Never publish speculative inputs or a stale async result to a new render.
   useLayoutEffect(()=>{
     if(preview.current?.token!==request?.token)preview.current=undefined;
-    committed.current=placed&&request?.next?{...request.next,placed}:undefined;
+    committed.current=placed&&request?.next?{...request.next,placed,retained:!!request.retained}:undefined;
   },[placed,request]);
+  function saveArrangement(){
+    if(localSession&&committed.current?.scope===scope)rememberArrangement(localSession,committed.current);
+  }
   function prepareAutomatic(layerId:string){
     const source=committed.current,owner=channel.current;
     if(!owner||!window.requestIdleCallback||!source||!scope||source.scope!==scope||source.plan!==request?.plan)return;
@@ -228,5 +235,5 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
   const scene=useMemo(()=>unselectedScene&&selectedId?selectAuthoredSpatial(unselectedScene,{selectedId}):unselectedScene,
     [unselectedScene,selectedId]);
   const error=request?.error??immediate?.error??(failure&&failure.token===request?.token?failure.message:undefined);
-  return {scene,error,registry:plan?.registry,readingOrderOnly:!!order,refreshing:!scene&&!error&&!!previous,prepareAutomatic};
+  return {scene,error,registry:plan?.registry,readingOrderOnly:!!order,refreshing:!scene&&!error&&!!previous,prepareAutomatic,saveArrangement};
 }

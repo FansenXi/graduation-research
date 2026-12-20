@@ -1627,7 +1627,8 @@ function App(){
   },[authoredConfig,canvasSelection,pendingReadingFocus?.nodeDisplayId]);
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics,
-    layerWorkspaceMode==='preview'&&scopedReading(displayedPlan?.scope)&&!!displayedPlan?.subjectRenderId);
+    layerWorkspaceMode==='preview'&&scopedReading(displayedPlan?.scope)&&!!displayedPlan?.subjectRenderId,
+    !projectReadOnly&&workspaceCacheKey==='remote:'+projectSessionId?projectSessionId:undefined);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   const projectRevision=projectService.historyState()?.revision;
@@ -1733,6 +1734,7 @@ function App(){
       reveal||historyOutcome||spatialProjectionPending||pendingWorkCamera.current||!spatialReady)return;
     const camera=spatialControls.current?.snapshot().camera;
     if(!camera)return;
+    versionedCanvas.saveArrangement();
     const readingState=previewReading?{layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true}:undefined;
     if(rememberedDisplayId&&canvasSelection.length===1&&!canvasLinkMode)
       rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
