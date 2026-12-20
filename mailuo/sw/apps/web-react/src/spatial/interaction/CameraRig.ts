@@ -307,9 +307,23 @@ export class CameraRig implements CameraRigLike {
    * possible. An offset of one pixel at the subject translates a neighbour by distance/depth.
    */
   readingOffset(primary:Vec3,neighbours:readonly Vec3[],requested:number,offset={x:0,y:0}):{x:number;y:number}{
+    return this.neighbourOffset(primary,neighbours,requested,offset,false);
+  }
+
+  /** Keep the working scale and angle on a shared location jump. Prioritise
+   * connected points, then include markers that fit on both axes. */
+  focusOccurrence(primary:Vec3,peers:Iterable<Vec3>,duration:number):void{
+    const pose=this.current;
+    const offset=this.neighbourOffset(primary,peers,pose.distance,{x:0,y:0},true);
+    const [tx,ty,tz]=this.focusTarget(primary,pose.distance,offset,pose);
+    this.startAnimation({...pose,tx,ty,tz},duration,this.currentExtraZoom);
+  }
+
+  private neighbourOffset(primary:Vec3,neighbours:Iterable<Vec3>,requested:number,offset:{x:number;y:number},prioritise:boolean){
     const {width,height}=this.getVisibleViewport();
     const distance=this.desiredFocusDistance(requested);
-    const basis=this.basisFor(this.goal.yaw,this.goal.pitch);
+    const pose=prioritise?this.current:this.goal;
+    const basis=this.basisFor(pose.yaw,pose.pitch);
     const eye=new Vector3().crossVectors(basis.right,basis.up);
     const scale=this.worldPerPixelFor(distance,this.viewport.height);
     const allowedX=Math.max(0,width/2-Math.min(112,width*.28));
@@ -321,6 +335,7 @@ export class CameraRig implements CameraRigLike {
       if(depth<=this.camera.near)continue;
       const dx=delta.dot(basis.right)/scale,dy=-delta.dot(basis.up)/scale;
       const spanX=allowedX*depth/distance,spanY=allowedY*depth/distance;
+      if(prioritise&&(depth>=this.camera.far||-spanX-dx>maxX||spanX-dx<minX||-spanY-dy>maxY||spanY-dy<minY))continue;
       minX=Math.max(minX,-spanX-dx); maxX=Math.min(maxX,spanX-dx);
       minY=Math.max(minY,-spanY-dy); maxY=Math.min(maxY,spanY-dy);
     }
@@ -445,19 +460,19 @@ export class CameraRig implements CameraRigLike {
   focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
     let desired=this.desiredFocusDistance(options?.distance);
     if(options?.frame&&options.frame.length>0)desired=this.framedDistance(position,options.frame,desired,options.offset,options.margin);
-    let tx=position[0],ty=position[1],tz=position[2];
-    if(options?.offset){
-      const scale=this.worldPerPixelFor(desired,this.viewport.height);
-      const basis=this.basisFor(this.goal.yaw,this.goal.pitch);
-      // Positive x pushes the focused node to the right of screen centre, positive y pushes it down.
-      tx-=basis.right.x*options.offset.x*scale;
-      ty-=basis.right.y*options.offset.x*scale;
-      tz-=basis.right.z*options.offset.x*scale;
-      tx+=basis.up.x*options.offset.y*scale;
-      ty+=basis.up.y*options.offset.y*scale;
-      tz+=basis.up.z*options.offset.y*scale;
-    }
-    this.animateTo({target:[tx,ty,tz],distance:desired,duration:options?.duration??this.motion.focusMs});
+    const target=options?.offset?this.focusTarget(position,desired,options.offset,this.goal):position;
+    this.animateTo({target,distance:desired,duration:options?.duration??this.motion.focusMs});
+  }
+
+  private focusTarget(position:Vec3,distance:number,offset:{x:number;y:number},pose:OrbitState):Vec3{
+    const scale=this.worldPerPixelFor(distance,this.viewport.height);
+    const {right,up}=this.basisFor(pose.yaw,pose.pitch);
+    // Moving the target left and up puts the subject right and down.
+    return [
+      position[0]-right.x*offset.x*scale+up.x*offset.y*scale,
+      position[1]-right.y*offset.x*scale+up.y*offset.y*scale,
+      position[2]-right.z*offset.x*scale+up.z*offset.y*scale,
+    ];
   }
 
   zoomToSemantic(zoom:number,duration?:number):void{
@@ -912,11 +927,11 @@ export class CameraRig implements CameraRigLike {
     state.tz=finite(state.tz,0);
   }
 
-  private startAnimation(to:OrbitState,durationMs:number|undefined):void{
+  private startAnimation(to:OrbitState,durationMs:number|undefined,extraZoom=1):void{
     this.inputMagnification=false;
     this.clampState(to);
-    this.currentExtraZoom=1;
-    this.goalExtraZoom=1;
+    this.currentExtraZoom=extraZoom;
+    this.goalExtraZoom=extraZoom;
     const milliseconds=this.reducedMotion?0:Math.max(0,finite(durationMs??this.motion.focusMs,0));
     if(milliseconds<=0){
       this.animation=null;

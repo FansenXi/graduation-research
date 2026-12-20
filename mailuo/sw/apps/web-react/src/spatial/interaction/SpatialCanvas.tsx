@@ -99,6 +99,20 @@ function* layerMarkers(scene:SpatialAdapterResult,layer:string){
   }
 }
 
+// Direct participants and neighbouring topics take priority over unrelated
+// markers. Only use occurrences that made it into this layer's projection.
+function* occurrencePeers(scene:SpatialAdapterResult,layer:string,subject:string){
+  const attention=scene.editAttention;
+  const local=attention?.subjectRenderId===subject?attention.localRenderIds:undefined;
+  for(const linked of [true,false]){
+    if(linked&&!local)continue;
+    for(const node of scene.projection.nodes){
+      if(node.kind==='record'&&node.layerId===layer&&node.renderId!==subject&&
+        !!local?.has(node.renderId)===linked)yield node.position;
+    }
+  }
+}
+
 function openWorkspace(rig:CameraRig,adapter:SpatialAdapterResult,layerId?:string|null,selected?:string|null){
   const stack=fitCanvas(rig,adapter,0);
   if(!adapter.authoredLayers)return;
@@ -1213,6 +1227,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     lastCentered.current=pick;
     userInteractedRef.current=true;
     manualCameraAtRef.current=performance.now();
+    if(pick.frameLayer&&!readingScope){
+      rig.focusOccurrence(node.position,occurrencePeers(adapter,node.layerId,node.renderId),motionRef.current.focusMs);
+      return;
+    }
     const camera=rig.snapshot();
     const depth=readingScope==='overhead'?node.position[2]:camera.readingDepth;
     rig.restore({...camera,target:node.position,readingDepth:depth},motionRef.current.focusMs);

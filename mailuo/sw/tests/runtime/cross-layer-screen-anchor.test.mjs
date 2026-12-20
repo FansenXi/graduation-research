@@ -94,3 +94,31 @@ test('focusNode offset with explicit distance respects the distance clamp',async
   rig.focusNode([0,0,0],{distance:300,offset:{x:20,y:20},duration:0});
   assert.ok(Math.abs(rig.getState().distance-210)<1,`distance=${rig.getState().distance}`);
 });
+
+test('shared location frames a companion and nearby clues without fitting a distant branch or changing zoom',async()=>{
+  const {CameraRig}=await loadModule(base+'interaction/CameraRig.ts');
+  const rig=new CameraRig({dom:{},width:564,height:724,fov:40,near:.1,far:600,motion:MOTION,reducedMotion:false});
+  const subject=[0,0,0],partner=[0,2,0],clue=[1.5,2,0],distant=[0,-80,0];
+  rig.restore({...rig.snapshot(),target:subject,fitDistance:3.8,distance:5,pitch:.14,yaw:0,extraZoom:1.4},0);
+  const before=rig.snapshot();
+  assert.ok(rig.projectToScreen(partner).y<0,JSON.stringify([before,rig.projectToScreen(partner)]));
+  rig.focusOccurrence(subject,[partner,clue],0);
+  const local=rig.snapshot();
+  rig.restore(before,0);
+  rig.focusOccurrence(subject,[partner,clue,distant],200);
+  for(let i=0;i<12;i++){
+    rig.update(.03);
+    assert.equal(rig.snapshot().extraZoom,before.extraZoom);
+  }
+  assert.deepEqual(rig.snapshot().target,local.target);
+  for(const point of [subject,partner,clue]){
+    const p=rig.projectToScreen(point);
+    assert.ok(p.visible&&p.x>108&&p.x<456&&p.y>100&&p.y<624,JSON.stringify(p));
+  }
+  assert.ok(rig.projectToScreen(distant).y>724);
+  for(const key of ['distance','pitch','yaw','extraZoom'])assert.equal(rig.snapshot()[key],before[key]);
+  rig.focusOccurrence(subject,[],0);
+  assert.deepEqual(rig.snapshot().target,subject);
+  rig.focusOccurrence(subject,[[.2,.3,0]],0);
+  assert.deepEqual(rig.snapshot().target,subject);
+});

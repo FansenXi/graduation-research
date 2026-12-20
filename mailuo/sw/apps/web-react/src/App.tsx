@@ -3351,7 +3351,7 @@ function App(){
     setPick(undefined);
     setPreviewReading({...previewReading,scope});
   }
-  function selectEditingDisplay(target:Workspace,node:AuthoredViewNodeDisplay|undefined,center=false){
+  function selectEditingDisplay(target:Workspace,node:AuthoredViewNodeDisplay|undefined,locate=false){
     const scope=workspaceViewScope(workspaceCacheKey,projectSessionId,target);
     const renderId=node&&nodeDisplayRenderId(target.view.id,node.id);
     const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
@@ -3360,7 +3360,7 @@ function App(){
     latestNodeDisplay.current=node?.id;
     setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);
     if(node)setAuthoringLayerId(node.layerId);
-    if(center&&renderId)setPick({view:scope,selection,intent:{renderId,center:true}});
+    if(locate&&renderId)setPick({view:scope,selection,intent:{renderId,center:true,frameLayer:true}});
   }
   // An explicit location promises the context in that layer. Use the same
   // temporary whole-layer reveal as a layer click, with the chosen occurrence

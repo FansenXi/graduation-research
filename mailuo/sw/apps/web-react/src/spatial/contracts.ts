@@ -317,6 +317,8 @@ export interface CanvasNodeDrag {
 export interface DisplayPick {
   renderId:string;
   center:boolean;
+  /** A jump between shared occurrences should keep the destination's neighbours in view. */
+  frameLayer?:true;
   /** One-hop focus view holds the displayed neighbourhood during a selection. */
   layout?:ReadingContext;
 }
