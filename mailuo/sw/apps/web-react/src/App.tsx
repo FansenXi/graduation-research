@@ -5700,6 +5700,7 @@ function App(){
       <header className="popup-head"><strong>项目文件</strong><button type="button" className="popup-close" aria-label="关闭项目文件" onClick={()=>setProjectPanelOpen(false)}>×</button></header>
       {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls blockedBy={layerActivity} open={projectPanelOpen} service={projectService} onRefreshSession={refreshProjectFromService}
+        onHome={()=>{setProjectPanelOpen(false);requestNavigation('home');}}
         refreshDisabled={editors.dirty||writingWorkspace.current||historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty} saveRef={shortcuts.save} saveHost={saveHost} onQuickSave={()=>setProjectPanelOpen(true)}
         onFileChange={refreshFileState} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={!!historyOutcome||restoreWriting||projectPreparing||projectNameDraft!==undefined||projectNameBusy||!!canvasCreateDraft||livePending||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       {previewReading&&<button type="button" disabled={exportDisabled} onClick={()=>exportCanvas('viewport')}>导出画布 PNG</button>}
@@ -5708,7 +5709,6 @@ function App(){
           onClick={()=>{setProjectPanelOpen(false);requestNavigation('new');}}>新建工作区</button>
         <span className="file-checkpoints" ref={setCheckpointHost}/>
       </div>}
-      <button type="button" onClick={()=>{setProjectPanelOpen(false);requestNavigation('home');}}>返回首页 · 最近项目</button>
       <details className="more-files"><summary>其他文件操作</summary>
       {<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
       </details>

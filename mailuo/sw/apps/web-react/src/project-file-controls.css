@@ -38,3 +38,6 @@
 .workbench .project-file-panel .project-file-controls button:disabled { color:var(--ml-text-muted); }
 
 .project-file-versions .project-save-mode { display:block; color:var(--ml-accent); }
+
+.workbench .project-file-panel .project-file-controls .project-file-actions > :only-child { grid-column:1/-1; }
+.workbench .project-file-panel .project-file-versions > div { grid-template-columns:4.5em minmax(0,1fr) auto; }

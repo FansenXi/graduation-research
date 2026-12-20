@@ -59,8 +59,19 @@ export async function run(ctx){
     await button('继续写作',reader).click();assert.equal(await body.inputValue(),note);
     await button('关闭',writing).click();
   });
-  await step('返回首页并重新打开同一本机会话',async()=>{
-    await button('返回工作区首页').click();
+  const home=button('返回首页 · 最近项目'),positions=[];
+  async function recordTarget(){
+    const rect=await home.boundingBox();assert.ok(rect);
+    const local=await page.locator('#project-files').boundingBox();
+    positions.push({left:rect.x-local.x,top:rect.y-local.y,width:rect.width,height:rect.height});
+    await writeFile(join(dir,'file-menu.json'),JSON.stringify(positions,null,2));
+  }
+  await step('查看原文件、本机笔记和下载副本，记录最近项目入口的位置',async()=>{
+    await button('项目文件').click();await home.waitFor();await recordTarget();
+    await page.getByRole('status',{name:'文件状态'}).getByText('未写回',{exact:true}).waitFor();
+  });
+  await step('从文件菜单返回首页并重新打开同一本机会话',async()=>{
+    await home.click();
     const leave=button('返回首页');await leave.or(button('新建项目')).first().waitFor();
     if(await leave.isVisible())await leave.click();
     await page.locator('.project-row__open[href*="'+session+'"]').click();
@@ -77,5 +88,15 @@ export async function run(ctx){
     await status.getByText('未连接',{exact:true}).waitFor();
     assert.equal(await button('写回原文件').count(),0);
     assert.equal(await button('下载项目副本').isEnabled(),true);
+    await recordTarget();assert.deepEqual(positions[1],positions[0],'文件状态行数改变不应挪动最近项目入口');
+  });
+  await step('沿用第一次点过的位置返回首页，不能误触导出画布',async()=>{
+    const box=await page.locator('#project-files').boundingBox();
+    const {left,top,width,height}=positions[0];
+    const x=box.x+left+width/2,y=box.y+top+height/2;
+    assert.ok(await home.evaluate((button,{x,y})=>button.contains(document.elementFromPoint(x,y)),{x,y}));
+    await page.mouse.click(x,y);
+    const leave=button('返回首页');await leave.or(button('新建项目')).first().waitFor();
+    if(await leave.isVisible())await leave.click();await button('新建项目').waitFor();
   });
 }
