@@ -94,7 +94,7 @@ export async function run({page,step,button,openProject,dir}){
     await page.getByText('已更新工作区',{exact:true}).waitFor();
     await button('关闭编辑面板').click();
     await page.getByLabel('搜索知识对象').fill(query);
-    await page.getByText('共 2 项',{exact:true}).waitFor();
+    await page.getByText('共 2 条记录',{exact:true}).waitFor();
   });
   await step('只勾选通信层的两处显示，查看批量字段范围',async()=>{
     const results=page.getByRole('region',{name:'搜索结果',exact:true});

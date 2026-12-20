@@ -113,3 +113,12 @@ export function authoredNodeLabel(style:AuthoredCanvasNodeStyle,stage:AuthoredLa
   const content=value?(prependName?`${name} · ${value}`:value):name;
   return [content,layerName].filter(Boolean).join(' · ');
 }
+
+/** The reading panel prints the date separately. Keep every other configured
+ * heading intact in both the search destination and the panel itself. */
+export function authoredNodeHeading(style:AuthoredCanvasNodeStyle|undefined,name:string,reading:boolean){
+  if(!style)return name;
+  const fields=style.stages.selected.label?.fields,roles=style.fieldRoles??DEFAULT_FIELD_ROLES;
+  return reading&&fields?.length===2&&fields[0].fieldId===roles.label&&fields[0].value===name&&
+    fields[1].fieldId===roles.date&&!fields[1].fallbackUsed?name:authoredNodeLabel(style,'selected',name);
+}

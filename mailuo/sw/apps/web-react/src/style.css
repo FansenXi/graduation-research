@@ -520,6 +520,9 @@ button.primary:only-child,
   color:var(--ml-accent);
   font-size:12px;
 }
+.search-record-name { padding:8px 8px 3px; font-weight:600; overflow-wrap:anywhere; }
+.search-record-name small { display:block; margin-top:2px; font-size:11px; font-weight:400; color:var(--ml-text-muted); }
+.search-result-object[role="group"] .search-result-display button { padding-left:18px; font-size:12px; }
 .search-result-display { display:flex; align-items:stretch; }
 .search-result-display:has(button[aria-pressed="true"]) { background:var(--ml-accent-bg); }
 .search-result-display button { flex:1; min-width:0; }

@@ -35,7 +35,7 @@ export async function run(ctx){
   await step('保存待核状态并打开搜索结果',async()=>{
     beforeBatch=await save('批量编辑前');
     const search=page.getByLabel('搜索知识对象');await search.click();await page.keyboard.insertText('通信稿');
-    await page.getByText('共 2 项',{exact:true}).waitFor();assert.equal(await results.getByRole('checkbox').count(),4);
+    await page.getByText('共 2 条记录',{exact:true}).waitFor();assert.equal(await results.getByRole('checkbox').count(),4);
   });
   for(const name of people)await step('多选通信层中的'+name,async()=>{
     const choice=results.getByRole('checkbox',{name:new RegExp('^多选 '+name+' · 通信')});

@@ -101,7 +101,8 @@ import {readRecordSeparation} from '../../../packages/workspace-commands/src/rec
 import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel} from './AuthoredNodeStylePanel';
-import {authoredNodeLabel,buildAuthoredCanvasNodeStyles,resolveAuthoredNodePaint} from './authored-node-styles';
+import {indexSearchDisplays} from './search-displays';
+import {authoredNodeHeading,authoredNodeLabel,buildAuthoredCanvasNodeStyles,resolveAuthoredNodePaint} from './authored-node-styles';
 import {searchRecords} from './search-fields';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
 import {sharedDirectHit,type RelationLineHit} from './network-display';
@@ -1949,21 +1950,16 @@ function App(){
   // In focused reading the projection is only a window on the authored view.
   // A search target outside it becomes the subject of the next projection.
   const searching=!!search.trim();
-  const searchIndex=useMemo(()=>{
-    if(!searching||!authoredConfig)return;
-    const nodes=authoredConfig.nodeDisplays;
-    const byRecord=new Map<string,AuthoredViewNodeDisplay[]>();
-    for(const node of nodes){
-      const group=byRecord.get(node.entityId);
-      if(group)group.push(node);else byRecord.set(node.entityId,[node]);
-    }
-    return {byRecord,byId:new Map(nodes.map(node=>[node.id,node]))};
-  },[searching,authoredConfig]);
+  const searchIndex=useMemo(()=>searching&&authoredConfig&&ws?indexSearchDisplays(authoredConfig,ws.view.id,
+    !!previewReading,authoredNodeStyles?.value?.styles,id=>getName(snapshot?.records.get(id),ws.presentation)):undefined,
+    [searching,authoredConfig,ws?.view.id,!!previewReading,authoredNodeStyles,snapshot,ws?.presentation]);
+  const searchSceneIds=useMemo(()=>searchIndex&&authoredCanvas.scene&&new Set(authoredCanvas.scene.graph.nodes.map(node=>node.renderId)),
+    [!!searchIndex,authoredCanvas.scene?.graph]);
   const foldedDisplays=useMemo(()=>searchIndex&&authoredConfig&&revealedTopics
     ?collapsedTopicDisplays(authoredConfig.nodeDisplays,revealedTopics):undefined,[authoredConfig,revealedTopics,searchIndex]);
   function canLocateDisplay(layerVisible:boolean,renderId:string,displayId:string){
     return !layerVisible||scopedReading(previewReadingPlan?.scope)||!!foldedDisplays?.has(displayId)||
-      !!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId);
+      (searchSceneIds?.has(renderId)??!!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId));
   }
   function searchVisibility(record:RecordEntity):{visible:boolean;label:string;layerId?:string;locatable?:boolean}{
     const graphVisible=!!projection?.nodes.some(node=>node.entityId===record.id&&node.kind==='record');
@@ -2013,7 +2009,15 @@ function App(){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(authoredConfig){
       const displays=authoredConfig.nodeDisplays.filter(node=>node.entityId===record.id);
-      if(displays.length>1){setNotice('请选择搜索结果中的具体显示。');return;}
+      if(displays.length>1){
+        const hits=searchDisplayHits.get(record.id);
+        const ownName=referenceRecordNames.get(record.id)?.toLocaleLowerCase();
+        const destination=hits?.size===1&&!ownName?.includes(search.trim().toLocaleLowerCase())
+          ?displays.find(display=>hits.has(display.id)):undefined;
+        if(destination)chooseSearchDisplay(record,destination.id,false,afterLive,discardPosition,discardLiterature);
+        else setNotice('请选择搜索结果中的具体显示。');
+        return;
+      }
       if(displays.length===1){chooseSearchDisplay(record,displays[0]!.id,false,afterLive,discardPosition,discardLiterature);return;}
     }
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,query=search,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current,latest=workspaceRecord(current,record.id);if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&current?.view.id===viewId&&currentSearch.current===query&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode&&latest)chooseSearchResultRef.current?.(latest,discardPosition,true,discardLiterature);});return;}
@@ -3375,12 +3379,7 @@ function App(){
   else if(!nodeStyleOpen)latestNodeDisplay.current=undefined;
   const selectionStyle=selectedStyleNode?authoredNodeStyles?.value?.styles.get(selectedStyleNode.renderId):undefined;
   const selectionTitle=selectionStyle?authoredNodeLabel(selectionStyle,'selected',selectedName):selectedName;
-  // The reader already prints the date in its metadata. Keep author-defined
-  // headings intact except for the exact name + date field combination.
-  const headingFields=selectionStyle?.stages.selected.label?.fields;
-  const readingTitle=previewReading&&ws&&headingFields?.length===2&&
-    headingFields[0].fieldId===ws.presentation.fieldRoles.label&&headingFields[0].value===selectedName&&
-    headingFields[1].fieldId===ws.presentation.fieldRoles.date&&!headingFields[1].fallbackUsed?selectedName:selectionTitle;
+  const readingTitle=previewReading?authoredNodeHeading(selectionStyle,selectedName,true):selectionTitle;
   const positionDisplay=positionDisplayId?authoredConfig?.nodeDisplays.find(node=>node.id===positionDisplayId&&node.entityId===selected):undefined;
   const positionRenderId=positionDisplay?authoredSelection.find(node=>node.nodeDisplayId===positionDisplay.id)?.renderId:undefined;
   const positionLayer=positionDisplay&&authoredConfig?.layers.find(layer=>layer.id===positionDisplay.layerId);
@@ -4938,8 +4937,8 @@ function App(){
   useEffect(()=>{if(!finderActive)setRelationsOnly(false);},[finderActive]);
   const relationResults=finderActive&&!spatialProjectionPending&&(filterRelations||search.trim())?
     matchingRelations(visibleRelationChoices(),search):[];
-  const {searchMatches,searchFieldHits}=useMemo(()=>searchRecords(snapshot?.records.values()??[],types,search,
-    referenceRecordNames,referenceSourceNames),[search,snapshot,types,referenceRecordNames,referenceSourceNames]);
+  const {searchMatches,searchFieldHits,searchDisplayHits}=useMemo(()=>searchRecords(snapshot?.records.values()??[],types,search,
+    referenceRecordNames,referenceSourceNames,searchIndex?.byRecord),[search,snapshot,types,referenceRecordNames,referenceSourceNames,searchIndex]);
   const {displayMatches,undisplayedMatches}=useMemo(()=>{
     const displayMatches:RecordEntity[]=[],undisplayedMatches:RecordEntity[]=[];
     for(const item of searchMatches){
@@ -4949,7 +4948,7 @@ function App(){
     return {displayMatches,undisplayedMatches};
   },[searchIndex,searchMatches]);
   function searchMatchDetail(record:RecordEntity,name:string){
-    if(name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))return;
+    if(searchDisplayHits.has(record.id)||name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))return;
     return searchFieldHits.get(record.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、')??'主题笔记';
   }
   const batchOptions:SearchBatchOption[]=[];
@@ -5854,7 +5853,7 @@ function App(){
         </div>
         {(search.trim()||filterRelations)&&dockTab==='search'&&<div key={search} className="search-results" tabIndex={0}>
         {!filterRelations&&(searchMatches.length>0||!relationResults.length)&&<div role="region" aria-label="搜索结果">
-        <div className="search-results-summary" role="status">{searchMatches.length?`共 ${searchMatches.length} 项`:'没有匹配的对象'}</div>
+        <div className="search-results-summary" role="status">{searchMatches.length?`共 ${searchMatches.length} 条记录`:'没有匹配的对象'}</div>
         {!!undisplayedMatches.length&&!!displayMatches.length&&<h3 className="search-section-title">当前视图中的记录 · {displayMatches.length}</h3>}
         {displayMatches.map(r=>{
           const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
@@ -5867,27 +5866,32 @@ function App(){
               <span>{name}</span><small id={descriptionId}>{[visibility.label,match].filter(Boolean).join(' · ')}</small>
             </button>;
           }
-          return <div key={r.id} className="search-result-object">{displays.map(display=>{
-            const renderId=JSON.stringify(['node-display',ws!.view.id,display.id]);
-            const layer=authoredConfig?.layers.find(item=>item.id===display.layerId);
-            const siblings=displays.filter(item=>item.layerId===display.layerId);
-            const location=layer?.name??'图层';
-            const ordinal=siblings.length>1?`第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:undefined;
-            const parent=display.mailuoParentDisplayId&&searchIndex?.byId.get(display.mailuoParentDisplayId);
-            const branch=parent&&referenceRecordNames.get(parent.entityId);
-            const state=layer?.visible?foldedDisplays?.has(display.id)?'已折叠':undefined:
-              temporaryLayers.has(display.layerId)?temporaryLabel:'已隐藏';
-            const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
-            const label=displays.length===1&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`;
-            const checked=canvasSelection.some(item=>item.renderId===renderId);
-            const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId,display.id);
-            return <div className="search-result-display" key={display.id}>
-              <button type="button" aria-label={label} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
-                <span>{name}</span><small>{[location,branch,ordinal,state,match].filter(Boolean).join(' · ')}</small>
-              </button>
-              <label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label>
-            </div>;
-          })}</div>;
+          const grouped=displays.length>1;
+          const hits=searchDisplayHits.get(r.id);
+          return <div key={r.id} className="search-result-object" role={grouped?'group':undefined} aria-label={grouped?name:undefined}>
+            {grouped&&<div className="search-record-name"><span>{name}</span>{match&&<small>{match}</small>}</div>}
+            {displays.map(({node:display,renderId,heading,ordinal:index})=>{
+              const layer=searchIndex?.layers.get(display.layerId);
+              const location=layer?.name??'图层',ordinal=index?`第 ${index} 处`:undefined;
+              const parent=display.mailuoParentDisplayId&&searchIndex?.byId.get(display.mailuoParentDisplayId);
+              const branch=parent&&referenceRecordNames.get(parent.entityId);
+              const state=layer?.visible?foldedDisplays?.has(display.id)?'已折叠':undefined:
+                temporaryLayers.has(display.layerId)?temporaryLabel:'已隐藏';
+              const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
+              const label=(!grouped&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`)+
+                (heading?' · '+heading:'');
+              const checked=selectedCanvasRenderIds.has(renderId);
+              const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId,display.id);
+              const title=heading||(grouped?location:name),hit=hits?.get(display.id);
+              const detail=[hit&&hit!==title?hit:null,!grouped&&heading?name:null,title!==location?location:null,
+                branch,ordinal,state,!grouped&&match].filter(Boolean).join(' · ');
+              return <div className="search-result-display" key={display.id}>
+                <button type="button" aria-label={label} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
+                  <span>{title}</span>{detail&&<small>{detail}</small>}
+                </button>
+                <label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label>
+              </div>;
+            })}</div>;
         })}
         {!!undisplayedMatches.length&&<>
           <h3 className="search-section-title">项目记录 · 本图未显示 {undisplayedMatches.length}</h3>

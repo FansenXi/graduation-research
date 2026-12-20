@@ -25,3 +25,16 @@ test('exact, initial and internal title hits precede body, note and reference ma
   assert.equal(searchFieldHits.get('h')[0].displayValue,'Oak');
   assert.equal(searchRecords(records,types,' ',titles,new Map()).searchMatches.length,0);
 });
+
+test('active-view headings rank as names and stay attached to their own displays',()=>{
+  const records=['mention','other','story'].map(id=>({id,typeId:'record',fields:{}}));
+  records[0].mailuoNote='open';
+  const names=new Map([['story','Diary'],['mention','Notes'],['other','Opening']]);
+  const aliases=new Map([['story',[{id:'a',titles:['Diary · Open','Open']},{id:'b',titles:['open']},{id:'c',titles:['Closed']}]]]);
+  const result=searchRecords(records,[],' Open ',names,new Map(),aliases);
+  assert.deepEqual(result.searchMatches.map(r=>r.id),['story','other','mention']);
+  assert.deepEqual([...result.searchDisplayHits.get('story')],[['a','Open'],['b','open']]);
+  assert.equal(result.searchFieldHits.size,0);
+  assert.equal(searchRecords(records,[],'Diary',names,new Map(),aliases).searchDisplayHits.size,0);
+  assert.deepEqual(searchRecords(records,[],'Closed',names,new Map()).searchMatches,[]);
+});
