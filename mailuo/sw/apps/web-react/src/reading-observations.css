@@ -31,7 +31,7 @@
 }
 .reading-observations .ob-controls b { font-size:15px; font-weight:600; }
 .reading-observations .ob-filters { display:flex; gap:6px; }
-.reading-observations .ob-filters select:first-child { flex:0 0 82px; }
+.reading-observations .ob-filters select:first-child { flex:0 0 10em; }
 .reading-observations select {
   min-width:0;
   width:100%;

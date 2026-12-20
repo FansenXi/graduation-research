@@ -129,9 +129,7 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
   const status=evidenceStatusLabel(record.fields[p.presentation?.fieldRoles.evidenceStatus??'review'],p.presentation);
   const evidence=!!(links.length||attributions.length);
   const compare=p.mode==='compare'&&evidence;
-  const caption=links.length&&p.mode==='compare'?
-    [...new Set(links.map(link=>linkName(link.assertion,p)))].join(' · '):
-    links.length?'关联'+(attributions.length?'与来源':''):'来源';
+  const caption=links.length?[...new Set(links.map(link=>linkName(link.assertion,p)))].join(' · '):'来源';
   const target=(id:string,title:string,compact=false)=><button type="button" key={id} aria-label={'定位 '+title}
     className={compact?'ob-locate':undefined}
     onPointerMove={event=>!event.buttons&&event.pointerType!=='touch'&&p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
@@ -237,7 +235,7 @@ function ObservationView(p:Props){
         <span>{recordName(other)}</span><small>更换</small>
       </button>:<div className="ob-filters">
         <select aria-label="时间范围" value={all?'all':'related'} onChange={e=>{p.onHighlight();setAll(e.target.value==='all');}}>
-          <option value="related">关联记录</option><option value="all">整张图</option>
+          <option value="related">本条及直接关联</option><option value="all">整张图</option>
         </select>
         {config.layers.length>1&&<select aria-label="筛选图层" value={layer} onChange={e=>{p.onHighlight();setLayer(e.target.value);}}>
           <option value="">全部图层</option>

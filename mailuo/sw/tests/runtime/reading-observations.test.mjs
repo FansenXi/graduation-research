@@ -99,6 +99,8 @@ test('Expanded evidence shows explanations before one bibliography, preserving e
     citations:{citations:new Map([['c',{target:{kind:'relation',id:'r',semanticId:'second'},locator:{sourceId:'observation'}}]])},
   };
   const html=require('react-dom/server').renderToStaticMarkup(require('react').createElement(module.exports.ReadingObservations,props));
+  assert.match(html,/>本条及直接关联<\/option>/);
+  assert.match(html,/<summary>载于 · 对照<\/summary>/);
   assert.match(html,/记载了预测.*再次观测.*同名来源/);
   assert.deepEqual(Array.from(html.matchAll(/href="https:\/\/example.org\/(\w+)"/g),m=>m[1]),sourceIds);
   const plain=html.replace(/<[^>]+>/g,'');

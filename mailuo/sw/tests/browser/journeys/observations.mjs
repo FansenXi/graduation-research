@@ -80,7 +80,7 @@ export async function run(context){
     await checkMap();
   });
   await step('回到哈雷关联记录，悬停五月来信',async()=>{
-    await time.getByLabel('时间范围').selectOption({label:'关联记录'});
+    await time.getByLabel('时间范围').selectOption({label:'本条及直接关联'});
     await locate(time,letter).hover();
     await fullTitle(letter,'hovered');
     await checkMap();
