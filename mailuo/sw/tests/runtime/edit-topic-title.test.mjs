@@ -77,3 +77,18 @@ test('an old caption cannot point through a different marker when reserving or r
     assert.ok(!s.bodies.collides(placed.rect));
   }
 });
+
+test('a short root uses the next clear row before wrapping, unless its pointer target is pinned',()=>{
+  const space=room(),row={width:82,height:22,rows:1,truncated:false};
+  const sizes=[row,{width:46,height:42,rows:2,truncated:false}];
+  space.occupied.add({x:0,y:108,width:210,height:100});
+  space.occupied.add({x:270,y:108,width:255,height:100});
+  const near={...label,active:false,boundedSearch:true,important:false};
+  const wrapped=placeEditingTopicTitle(near,space,row,sizes);
+  assert.equal(wrapped?.rows,2);
+  const root={...near,preferSingleRow:true};
+  const placed=placeEditingTopicTitle(root,space,row,sizes);
+  assert.equal(placed?.rows,1);
+  assert.ok(!space.occupied.collides(placed.rect));
+  assert.deepEqual(placeEditingTopicTitle({...root,pinned:wrapped.rect},space,row,sizes),wrapped);
+});

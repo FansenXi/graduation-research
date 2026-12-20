@@ -664,7 +664,9 @@ export function LabelLayer(props:LabelLayerProps){
         const blocked=sparse||markers.collides(anchor);
         let strip=current.pairs?.nodes.get(candidate.key);
         const sizes=budgetMode&&!reservation?candidate.topicSizes?.filter(size=>size.rows>=3):candidate.topicSizes;
-        const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
+        const rootTitle=candidate.editingTopic&&!candidate.node.topic?.parentRenderId&&!strip;
+        const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,
+          boundedSearch:!!reservation,preferSingleRow:rootTitle};
         const initialStrip=strip;
         const belowSizes=(keys:KeyStrip)=>{
           if(!initialStrip||!sizes||candidate.detail)return [];
@@ -686,7 +688,7 @@ export function LabelLayer(props:LabelLayerProps){
             topicPlacement=retained;strip={...keys,placement:'below'};
           }
         }
-        if(!blocked&&reservation&&!space.lines.crosses(reservation.rect)&&!space.foreground?.crosses(reservation.rect))topicPlacement=reservation;
+        if(!blocked&&reservation&&(!rootTitle||reservation.rows===1)&&!space.lines.crosses(reservation.rect)&&!space.foreground?.crosses(reservation.rect))topicPlacement=reservation;
         topicPlacement??=!blocked&&sizes?.length?placeEditingTopicTitle(near,space,sizes[0],sizes):undefined;
         if(candidate.editingTopic&&candidate.relaxedVertical&&!strip&&sizes&&topicPlacement){
           topicPlacement=relaxEditingTopicTitle(near,space,sizes,topicPlacement,candidate.relaxedVertical);

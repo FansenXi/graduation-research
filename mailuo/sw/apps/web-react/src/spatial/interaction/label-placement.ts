@@ -68,6 +68,8 @@ interface LabelPlacement {
   avoidLeaderBodies?:boolean;
   /** Bound relocation work after an existing title budget has been reserved. */
   boundedSearch?:boolean;
+  /** Try a clear row for a primary title before splitting it into a column. */
+  preferSingleRow?:boolean;
 }
 
 export interface LabelSpace {
@@ -230,6 +232,13 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
       if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
     }
   };
+  if(label.preferSingleRow){
+    const single=complete.find(size=>size.rows===1);
+    if(single){
+      const rect=findTitleBox({...label,...single,active:false,important:false,searchRows:true},space,true);
+      if(rect)return {rect,wrapped:false,rows:1,truncated:false};
+    }
+  }
   const nearComplete=place(complete,false,true);
   if(nearComplete)return nearComplete;
   // If a line is the only obstacle to a nearby complete title, look for a

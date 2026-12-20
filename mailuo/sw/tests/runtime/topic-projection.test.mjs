@@ -276,3 +276,22 @@ test('structural edits preserve first-level sides and sibling order across reope
   const sameSide=inserted.filter(n=>n.mailuoParentDisplayId==='root'&&n.mailuoTopicSide==='right').map(n=>after.get(n.id).y);
   for(let i=1;i<sameSide.length;i++)assert.ok(sameSide[i]>sameSide[i-1]);
 });
+
+test('a wide tree spreads leaf rows in proportion to the two arms independently of another tree',()=>{
+  const nodes=[item('root')];
+  for(const arm of ['r','l']){
+    nodes.push(item(arm,'root'),item(arm+'group',arm));
+    for(let i=0;i<9;i++)nodes.push(item(arm+i,arm+'group'));
+  }
+  const first=layoutTopicForest(nodes);
+  const span=first.get('r8').y-first.get('r0').y;
+  const width=first.get('r0').x-first.get('l0').x;
+  assert.ok(span>8*78&&span<=8*150);
+  assert.ok(Math.abs(width-span)<=8,'allow a rounded row height');
+  assert.equal(first.get('r0').y,first.get('l0').y);
+  assert.equal(first.get('root').y,0);
+  nodes[1].mailuoCollapsed=true;
+  const both=layoutTopicForest([...nodes,item('other'),item('child','other')]);
+  for(const [id,position] of first)assert.deepEqual(both.get(id),position);
+  assert.ok(both.get('other').y>first.get('r8').y);
+});
