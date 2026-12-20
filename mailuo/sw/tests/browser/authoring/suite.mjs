@@ -59,7 +59,7 @@ for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','la
 for(const width of [1440,1024]){
   if(width===1024)add('edit','create1024','create',{width});
   for(const name of ['linkpairs','sharedmarks','sharedmarksmove'])add('edit',name+width,name,{width});
-  for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','relationfirst','structuretools','quickdirection','writtenbranch','writerreturn','formpair','pairedmeanings','linkstability','linkintent','topicremoval','clearbranches','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
+  for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','relationfirst','storypreview','structuretools','quickdirection','writtenbranch','writerreturn','formpair','pairedmeanings','linkstability','linkintent','topicremoval','clearbranches','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
   add('edit','shortcaption'+width,'shortcaption',{width});
   add('edit','semanticchoice'+width,'semanticchoice',{width});
 }

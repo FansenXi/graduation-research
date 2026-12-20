@@ -1,5 +1,7 @@
+import {titleCellWidth,titleLineHeight} from '../pyramid.js';
 import {titleContainsDate} from '../../title-date.js';
 import type {CameraStateSnapshot,LabelRecord} from '../contracts.js';
+export {titleCellWidth};
 
 /** Compare free magnification with this layer's resting camera. Travelling
  * down the stack alone should not reveal all the detail of a close-up. */
@@ -10,9 +12,9 @@ export function readingMagnification(stopDistance:number,camera:Pick<CameraState
 /** A local patch has twice as much room for type when both axes grow by
  * sqrt(2). This allowance is for landmarks. The trail and routes always
  * enter the collision pass, regardless of how much width remains. */
-export function titleAllowance(width:number,peer:boolean,magnification:number){
+export function titleAllowance(width:number,peer:boolean,magnification:number,topicCapacity=0){
   const areaGain=magnification*magnification;
-  return width*(peer ? .9 : .42)*areaGain;
+  return (peer?Math.max(width*.9,topicCapacity):width*.42)*areaGain;
 }
 
 /** Preserve dates as written, including uncertain dates and date ranges.
@@ -26,8 +28,6 @@ export function readingDate(record:Pick<LabelRecord,'label'|'dateLabel'>,magnifi
 /** Measure neighbour distance in caption-sized cells. A perspective plane
  * compresses several rows into the width of a single short title. Using
  * square pixels alone can hide both siblings in the reader's own row. */
-export const titleCellWidth=96;
 export function peerDistance(dx:number,dy:number){
-  const rowHeight=24;
-  return Math.hypot(dx,dy*titleCellWidth/rowHeight);
+  return Math.hypot(dx,dy*titleCellWidth/titleLineHeight);
 }

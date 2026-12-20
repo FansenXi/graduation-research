@@ -3,6 +3,11 @@ import type {SpatialNode,Vec3} from '../../../../packages/spatial-engine/src/ind
 export const READING_DISTANCE=14;
 export const READING_PITCH=-.4;
 const DESCENT_ANGLE=.42;
+// A title cell combines a one-line name and breathing room for its marker.
+// Use the same units for the plane footprint and its label collision pass.
+export const titleCellWidth=96;
+export const titleLineHeight=24;
+const cellHeight=2*titleLineHeight;
 export interface ReadingViewport {
   /** Full height determines the vertical field of view. Width and height exclude covered UI. */
   canvasHeight:number;
@@ -15,6 +20,8 @@ export interface ReadingPlane {
   count:number;
   /** Expanded terraces use the same lens at every stop and travel between bands. */
   terraceTarget?:Vec3;
+  /** Resting width for captions on a structured layer (CSS pixels). */
+  topicTitleCapacity?:number;
   /** An axial camera centred on this deck. Ordinary terraces use stopAt. */
   overhead?:{depth:number;distance:number;pitch:number};
   /** Back left, back right, front right, front left. */
@@ -159,7 +166,11 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
     const slot=(bottom-top)*frontWidths[i]/weight;
     // The front and back edges include margins. Budget a marker and a
     // second marker of breathing room in both axes, using usable area.
-    if(items.length*20**2>width*frontWidths[i]*.82*slot*.64)
+    const area=width*frontWidths[i]*.82*slot*.64;
+    // Keep enough room for the outline, not just the dots. Shape and density
+    // belong to the authored layer, independent of selection and text zoom.
+    const topicArea=items.some(node=>node.topic)?items.length*titleCellWidth*cellHeight:0;
+    if(Math.max(items.length*20**2,topicArea)>area)
       return expandedTerraces(bands,view,focal);
     const middle=y+slot*.47;
     y+=slot;
@@ -176,7 +187,7 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
       return world(halfWidth*u*distance/focal,((height/2-middle)*z-fall*(1-relief)*distance*v)/focal,
         READING_DISTANCE-z);
     };
-    planes.push({id,count:items.length,corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]});
+    planes.push({id,count:items.length,...(topicArea&&{topicTitleCapacity:area/cellHeight}),corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]});
     const widthNeeded=placeOnPlane(items,point,stops,focal,positions,.82+.09*progress,.8,{spreadColumn:true});
     if(widthNeeded>1)return expandedTerraces(bands,view,focal);
   }
@@ -192,20 +203,30 @@ function expandedTerraces(bands:[string,SpatialNode[]][],view:ReadingViewport,fo
   const positions=new Map<string,Vec3>();
   const {width,height}=view;
   const unit=READING_DISTANCE/focal;
+  const outline=bands.some(([,items])=>items.some(node=>node.topic));
+  const topWidth=outline ? .7 : .58;
   let bottom=0;
   for(const [i,[id,items]] of bands.entries()){
     const progress=i/Math.max(1,bands.length-1);
     const rows=Math.ceil(Math.sqrt(items.length));
     // Reserve a little of the next layer beyond the front edge. Very large
     // layers are allowed to extend beyond both sides of the aperture.
-    const h=Math.max(height*.26,rows*34);
-    const w=Math.max(width*(.58+.32*progress),rows*38);
+    const w=Math.max(width*(topWidth+(.9-topWidth)*progress),rows*38);
+    const columns=Math.max(1,Math.floor(w*.85/titleCellWidth));
+    const captionRows=Math.max(rows,Math.ceil(items.length/columns));
+    // Leave room above, across and below each row in a tree. Keep a
+    // visible sliver of the next layer even for a deep or very wide tree.
+    const topicHeight=items.some(n=>n.topic)?Math.min(height*.68,captionRows*(3*titleLineHeight+8)):0;
+    const h=Math.max(height*.26,rows*34,topicHeight);
     const centre=bottom+h/2;
     bottom+=h+Math.max(58,height*.10);
-    const aim=i===0?Math.max(centre,height*.5-66):centre;
+    // Reserve the wrapped reading toolbar and one title above the first row.
+    const inset=66+(topicHeight?titleLineHeight:0);
+    const aim=i===0?Math.max(centre,height*.5-inset):centre;
     const terraceTarget=world(0,-aim*unit,0);
     const point=(u:number,v:number):Vec3=>world(w/2*u*unit,-(centre+h/2*v)*unit,.85*v);
     const plane:ReadingPlane={id,count:items.length,terraceTarget,
+      ...(topicHeight&&{topicTitleCapacity:w*.85*h*.8/cellHeight}),
       corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
     planes.push(plane);
     const stop=readingStop([plane],id);

@@ -117,3 +117,24 @@ test('vertical stacks use available terrace width without reversing the authored
     }
   }
 });
+
+test('an outline gets room for branches above a sparse layer without moving when a different title is picked',()=>{
+  const levels=[{id:'upper'},{id:'lower'}];
+  const make=(layerId,count)=>Array.from({length:count},(_,i)=>({
+    kind:'record',layerId,renderId:layerId+i,position:[i%3,-Math.floor(i/3),0]}));
+  const upper=make('upper',18),lower=make('lower',3);
+  const plain=pyramidLayout([...upper,...lower],levels,viewport,40);
+  const records=[...upper.map((n,i)=>({...n,topic:i%3?{parentRenderId:'upper'+(i-i%3),childCount:0}:{childCount:2}})),...lower];
+  const input=structuredClone(records);
+  const {positions,planes}=pyramidLayout(records,levels,viewport,40);
+  assert.deepEqual(records,input);
+  const span=points=>Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0]));
+  assert.ok(span(planes[0].corners)>span(plain.planes[0].corners));
+  assert.ok(span(planes[1].corners)>span(planes[0].corners));
+  assert.ok(planes[0].topicTitleCapacity>viewport.width);
+  assert.equal(planes[1].topicTitleCapacity,undefined);
+  for(const index of [1,10,18]){
+    const selected=records.map((n,i)=>({...n,state:i===index?'selected':'default',priority:i===index?100:10}));
+    assert.deepEqual(pyramidLayout(selected,levels,viewport,40),{positions,planes});
+  }
+});

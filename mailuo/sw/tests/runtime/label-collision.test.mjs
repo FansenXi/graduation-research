@@ -212,6 +212,9 @@ test('free zoom reveals more titles on both a distant plane and the selected pla
     assert.ok(count(closer)>count(close));
   }
   assert.ok(titleAllowance(920,true,resting)>titleAllowance(920,false,resting));
+  // Room created for the active outline must not flood the layers behind it.
+  assert.ok(titleAllowance(920,true,resting,2100)>titleAllowance(920,true,resting));
+  assert.equal(titleAllowance(920,false,resting,2100),titleAllowance(920,false,resting));
 });
 
 test('a close reading shows the original date of the subject first, then nearby materials, without duplicating years',()=>{

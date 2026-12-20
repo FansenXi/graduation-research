@@ -632,13 +632,14 @@ export function LabelLayer(props:LabelLayerProps){
       // get a placement attempt and only successful placements use space. The
       // remaining width admits landmarks without filling every distant plane.
       const remaining=pyramid?new Map<string,number>():undefined;
+      const topicCapacity=pyramid?planes?.find(plane=>plane.id===currentLayerId)?.topicTitleCapacity:undefined;
       for(const candidate of candidates){
         const reservation=reservations.get(candidate.key);
         if(reservation)occupied.remove(reservation.rect);
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
         const layer=candidate.node.layerId;
-        const allowance=remaining?.get(layer)??titleAllowance(width,candidate.peer,magnification);
+        const allowance=remaining?.get(layer)??titleAllowance(width,candidate.peer,magnification,topicCapacity);
         const sparse=pyramid&&allowance<=0&&!active&&!candidate.relationEndpoint&&!candidate.readingTarget&&
           !candidate.emphasized&&!(candidate.peer&&overview);
         const important=active||candidate.relationEndpoint||candidate.readingTarget||candidate.peer||!stacked&&overview;
