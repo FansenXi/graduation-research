@@ -1,5 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/authored-display.js';
+import {collapsedTopicDisplays} from '../../../packages/view-engine/src/topic-hierarchy.js';
+import {inspectAuthoredDisplay,readAuthoredDisplay} from '../../../packages/view-engine/src/authored-display.js';
 import {describeLayerNames} from './AuthoringLayerListState';
 import {hasReadingStack} from './preview-reading';
 
@@ -31,6 +32,24 @@ export function recordLayerLabels(config:AuthoredDisplayConfig,recordId?:string)
     const ordinal=displayId&&layer.order.get(displayId);
     return ordinal&&layer.order.size>1?layer.name+' · 第 '+ordinal+' 处':layer.name;
   };
+}
+
+/** A shared record can also be placed on hidden layers and under collapsed topics.
+ * List those exact occurrences in authored order, without ranking by relationships. */
+export function recordPlaces(views:readonly ViewDefinition[],recordId:string){
+  return views.flatMap((view,i)=>{
+    const config=readAuthoredDisplay(view);
+    if(!config)return [];
+    const nodes=config.nodeDisplays.filter(node=>node.entityId===recordId);
+    if(!nodes.length)return [];
+    const layerLabel=recordLayerLabels(config,recordId),viewLabel=readingViewLabel(view,i);
+    const visible=new Map(config.layers.map(layer=>[layer.id,layer.visible]));
+    const folded=config.nodeDisplays.some(node=>node.mailuoCollapsed)?collapsedTopicDisplays(config.nodeDisplays):undefined;
+    return nodes.map(node=>({
+      viewId:view.id,displayId:node.id,viewLabel,layerLabel:layerLabel(node.layerId,node.id),
+      hidden:!visible.get(node.layerId),folded:!!folded?.has(node.id),
+    }));
+  });
 }
 
 export function readingLayerLabel(view:ViewDefinition,layerId:string,displayId?:string):string{

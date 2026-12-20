@@ -134,9 +134,23 @@ export async function run(ctx){
     const links=page.locator('.spatial-label[data-shared]:visible');
     assert.deepEqual(await links.locator('.spatial-label-text').allTextContents(),[leaf,leaf]);
   });
+  await step('同一层的共享位置按显示区分，点另一处会选中对应分支',async()=>{
+    const before=await save('同层定位前');
+    const places=page.getByRole('group',{name:'共享记录的位置'});
+    await sharing.click();await places.waitFor();
+    const target=places.locator('button:enabled'),current=places.locator('[aria-current=location]');
+    const ordinal=Number(/第 (\d+) 处/.exec(await target.innerText())?.[1]);
+    assert.ok(ordinal===1||ordinal===2);assert.match(await current.innerText(),new RegExp('第 '+(3-ordinal)+' 处'));
+    await target.click();await places.waitFor({state:'hidden'});await settle(page);
+    const record=before.records.find(r=>r.fields.name===leaf);
+    const node=config(before).nodeDisplays.filter(n=>n.entityId===record.id)[ordinal-1];
+    const picked=page.locator('.spatial-label[data-selected=true][data-shared]:visible');
+    assert.equal(await picked.getAttribute('data-render-id'),JSON.stringify(['node-display',before.views[0].id,node.id]));
+    assert.deepEqual(await save('同层定位后'),before);
+  });
   await step('确认删除共享记录会影响两处，取消后撤销粘贴',async()=>{
     await reviewScope('删除共享记录',2);
-    await command('撤销');await count(4);await pick(leaf);
+    await command('撤销');await viewportCount(page,4);await pick(leaf);
     await button('删除记录').waitFor();
     assert.equal(await page.locator('.spatial-label[data-shared]').count(),0);assert.equal(await sharing.count(),0);
     const undone=await save('撤销引用');

@@ -3317,6 +3317,37 @@ function App(){
     setPick(undefined);
     setPreviewReading({...previewReading,scope});
   }
+  function selectEditingDisplay(target:Workspace,node:AuthoredViewNodeDisplay|undefined,center=false){
+    const scope=workspaceViewScope(workspaceCacheKey,projectSessionId,target);
+    const renderId=node&&nodeDisplayRenderId(target.view.id,node.id);
+    const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
+    canvasSelectionScope.current=scope;
+    canvasSelectionRef.current=selection;setCanvasSelection(selection);
+    latestNodeDisplay.current=node?.id;
+    setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);
+    if(node)setAuthoringLayerId(node.layerId);
+    if(center&&renderId)setPick({view:scope,selection,intent:{renderId,center:true}});
+  }
+  // Like locating a search result, changing occurrence is not a relationship
+  // or a reading path. Reveal only this selection, never write layer/fold flags.
+  function locateSharedRecord(viewId:string,displayId:string){
+    if(!ws||ws!==latestWorkspace.current||!canTravelLayer()||layerWorkspaceMode!=='edit'||
+      selected!==selectedRecordRef.current||relationChoiceBusyRef.current||restoringContext.current)return;
+    const next=selectWorkspaceView(ws,viewId);
+    const node=next.view.id===viewId&&readAuthoredDisplay(next.view)?.nodeDisplays.find(
+      n=>n.id===displayId&&n.entityId===selected);
+    if(!node)return;
+    ++transitionIntent.current;
+    pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;pendingAuthoringLayerFocus.current=undefined;
+    lookupOrigin.current=undefined;setPendingSearchEnter(undefined);
+    setFocusContextRenderIds(undefined);setEditingReveal(undefined);setRouteReveal(undefined);
+    if(next!==ws){
+      enterEditorView(next);
+      setLayerVisits([]);
+    }else if(node.layerId!==authoringLayer?.id)focusLayerForTarget(node.layerId);
+    setSearchPicked([]);
+    selectEditingDisplay(next,node,true);
+  }
   function setPreviewMode(enter:boolean,requestedScope?:ReadingScope,target?:PreviewEditTarget){
     if(!viewScopeId||cutPanelOpen)return;
     setPick(undefined);
@@ -3349,14 +3380,10 @@ function App(){
       // Transfer only the chosen object. A line never implies a choice of
       // participant, and revealing a hidden authoring layer is temporary.
       const node='node' in target?target.node:undefined;
-      const renderId=node&&nodeDisplayRenderId(ws.view.id,node.id);
-      const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
-      setAuthoringLayerId('node' in target?target.node.layerId:target.layerId);
-      setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);
-      latestNodeDisplay.current=node?.id;
-      canvasSelectionRef.current=selection;setCanvasSelection(selection);
+      selectEditingDisplay(ws,node);
       setSearchPicked([]);setSearch('');setDockTab('layers');
       if('relationId' in target){
+        setAuthoringLayerId(target.layerId);
         if(authoredConfig?.layers.some(layer=>layer.id===target.layerId&&!layer.visible))
           setEditingReveal({viewScope:viewScopeId,layerId:target.layerId});
         setRelationSelection({id:target.relationId,renderId:target.renderId,subject:''});
@@ -6434,7 +6461,9 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading appearances={layerWorkspaceMode==='edit'?selectedAppearances:undefined} writer={writer} onWrite={readerWrite} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading shared={layerWorkspaceMode==='edit'&&selectedAppearances>1?
+            {count:selectedAppearances,viewId:ws.view.id,views:availableViews,locate:canTravelLayer()?locateSharedRecord:undefined}:undefined}
+            writer={writer} onWrite={readerWrite} citations={workspaceCitations?.evidence} citationActions={citationActions} hidden={!!activeRoute||!!observation} record={selectedRecord} type={panelData!.recordTypes.get(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={readingTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}

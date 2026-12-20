@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 import {decodeProject} from '../../dist/project-files/src/index.js';
 
 const result=await build({entryPoints:['apps/web-react/src/reading-views.ts'],platform:'node',format:'esm',bundle:true,write:false});
-const {readingViews,otherLocations,groupReadingLocations,readingLayerLabel}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+const {recordPlaces,readingViews,otherLocations,groupReadingLocations,readingLayerLabel}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 const input=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
 const {workspace,manifest}=await decodeProject(await readFile(input));
 const keyed=items=>new Map(items.map(item=>[item.id,item]));
@@ -91,4 +91,21 @@ test('every view supplies one direct destination; disclosure is only for repeate
   assert.equal(edition.primary[1].viewId,'view:principia-reading');
   assert.equal(edition.others.length,1);
   assert.equal(edition.others[0].viewId,'view:network');
+});
+
+test('shared occurrences include hidden and folded locations, with numbering local to each layer and view',()=>{
+  const view=structuredClone(network),config=view.authoredDisplay;
+  const node=config.nodeDisplays.find(n=>n.entityId===letter),layer=config.layers.find(l=>l.id===node.layerId);
+  layer.visible=false;
+  const parent={...node,id:'parent',entityId:'another-record',mailuoCollapsed:true};
+  const child={...node,id:'another-place',mailuoParentDisplayId:parent.id};
+  config.nodeDisplays.push(parent,child);
+  const copy={...structuredClone(view),id:'copy',label:'副本'};
+  const items=recordPlaces([view,copy],letter);
+  assert.equal(items.length,2*config.nodeDisplays.filter(n=>n.entityId===letter).length);
+  const matches=items.filter(item=>item.displayId===child.id);
+  assert.deepEqual(matches.map(item=>item.viewId),[view.id,copy.id]);
+  assert.ok(matches.every(p=>p.hidden&&p.folded&&p.layerLabel.endsWith('第 2 处')));
+  assert.ok(items.filter(item=>item.displayId===node.id).every(p=>p.hidden&&!p.folded&&p.layerLabel.endsWith('第 1 处')));
+  assert.deepEqual(recordPlaces([view],'absent'),[]);
 });
