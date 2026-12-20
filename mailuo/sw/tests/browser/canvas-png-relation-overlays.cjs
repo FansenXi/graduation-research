@@ -50,7 +50,8 @@ const {chromium}=require('playwright-core');
       body{margin:0} #host{position:relative;width:400px;height:250px} canvas,[data-authored-edge-labels]{position:absolute;inset:0}
       [data-relation-caption]{position:absolute;left:30px;top:30px;width:60px;height:40px;overflow:hidden;border:0;background:transparent;color:#123456}
       [data-link-mark]{position:absolute;width:20px;height:20px;border-radius:5px;background:#dd2200;color:#ffffff;font: bold 14px sans-serif}
-      [data-link-mark]::before{content:attr(data-link-mark)}
+      [data-link-mark]::before{content:"#";font-size:9px}
+      [data-link-mark]::after{content:attr(data-link-mark)}
       [data-relation-caption] [data-link-mark]{left:50px;top:10px}
       [data-relation-caption][data-traced] [data-link-mark]{background:#00ff00;color:#000000}
       #direct{left:150px;top:30px} #hidden{left:210px;top:30px;display:none}
@@ -63,7 +64,7 @@ const {chromium}=require('playwright-core');
     const marks=await page.evaluate(async()=>{
       const host=document.querySelector('#host'),canvas=host.querySelector('canvas');
       const calls=[];const fillText=CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText=function(value,x,y,...rest){calls.push({value,x,y,alpha:this.globalAlpha,color:this.fillStyle,align:this.textAlign,baseline:this.textBaseline});return fillText.call(this,value,x,y,...rest);};
+      CanvasRenderingContext2D.prototype.fillText=function(value,x,y,...rest){calls.push({value,x,y,width:this.measureText(value).width,alpha:this.globalAlpha,color:this.fillStyle,align:this.textAlign,baseline:this.textBaseline});return fillText.call(this,value,x,y,...rest);};
       const blob=await pngExport.captureCanvasPng(host,canvas,()=>{}),bitmap=await createImageBitmap(blob);
       const labels=new Map([['node',{visible:true,anchorX:300,anchorY:180,markerRadius:3,x:285,y:175,width:30,height:20}]]);
       const cropped=await createImageBitmap(await pngExport.captureCanvasPng(host,canvas,()=>{},
@@ -74,8 +75,14 @@ const {chromium}=require('playwright-core');
       return {calls,croppedWidth:cropped.width,inside:pixel(84,45),outside:pixel(92,45),direct:pixel(153,34),hidden:pixel(213,34),transparent:pixel(243,34)};
     });
     const nested=marks.calls.find(call=>call.value==='1'),direct=marks.calls.find(call=>call.value==='12');
-    assert.deepEqual([nested.x,nested.y,nested.alpha,nested.color,nested.align,nested.baseline],[90,50,.5,'#ffffff','center','middle']);
-    assert.deepEqual([direct.x,direct.y,direct.color],[160,40,'#ffffff']);
+    for(const [digits,cx,cy,alpha] of [[nested,90,50,.5],[direct,160,40,1]]){
+      const prefix=marks.calls.find(c=>c.value==='#'&&c.y===cy);
+      assert.ok(prefix,'the number must keep its prefix in PNG');
+      for(const part of [prefix,digits])
+        assert.deepEqual([part.y,part.alpha,part.color,part.align,part.baseline],[cy,alpha,'#ffffff','center','middle']);
+      assert.equal(prefix.x+prefix.width/2,digits.x-digits.width/2,'prefix meets digits');
+      assert.equal((prefix.x-prefix.width/2+digits.x+digits.width/2)/2,cx,'center the full number');
+    }
     assert.ok(marks.calls.some(call=>call.value==='标'),'caption title remains painted');
     assert.ok(!marks.calls.some(call=>call.value==='3'||call.value==='4'),'hidden and transparent marks are omitted');
     assert.ok(marks.inside[0]>180&&marks.inside[3]>=125&&marks.inside[3]<=130,'clipped mark retains background and ancestor opacity');
