@@ -549,6 +549,9 @@ button.primary:only-child,
   border-radius:var(--ml-radius);
 }
 .canvas-relation-inspector .form { gap:8px; padding:0; }
+.relation-heading { display:flex; gap:6px; align-items:flex-start; margin-right:22px; }
+.canvas-relation-inspector .relation-heading h2 { flex:1; min-width:0; margin:2px 0; }
+.relation-heading .zoom-chip { flex:none; margin:0; color:var(--ml-text); }
 .canvas-relation-inspector h2 {
   margin:0 24px 2px 0;
   font-size:13px;

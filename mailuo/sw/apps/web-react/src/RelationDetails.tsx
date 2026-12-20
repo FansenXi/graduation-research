@@ -1,6 +1,6 @@
 import {SourceLink} from './SourceLink';
 import {evidenceStatusLabel} from './evidence-status';
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import type {SemanticDraft} from './SemanticEditor';
 import {existingSemantics} from '../../../packages/core-model/src/relation-semantics.js';
@@ -35,8 +35,12 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
   return {sourceIds,locators};
 }
 
-export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit,extraSources,compact,displayTitle}:{
-  displayTitle?:string;extraSources?:string[];compact?:boolean;relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
+function relationHeading(title:string,action?:ReactNode){
+  return action?<div className="relation-heading"><h2>{title}</h2>{action}</div>:<h2>{title}</h2>;
+}
+
+export function RelationDetails({headerAction,relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit,extraSources,compact,displayTitle}:{
+  headerAction?:ReactNode;displayTitle?:string;extraSources?:string[];compact?:boolean;relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
   contexts:ResearchContextDocument[];presentation:PresentationConfig;
   recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string,role:string)=>void;onEdit?:()=>void;
 }){
@@ -64,7 +68,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     return [];
   });
   return <section className="form relation-details" aria-label="选中关系">
-    {!compact&&<h2>{displayTitle||label}</h2>}
+    {!compact&&relationHeading(displayTitle||label,headerAction)}
     <dl className="relation-participants">
       {!compact&&displayTitle&&displayTitle!==label&&<div><dt>类型</dt><dd>{label}</dd></div>}
       {roles.map(([role,ids])=><div key={role}><dt>{nameOfRole(role)}</dt>
@@ -141,7 +145,7 @@ export function SemanticDetails({types,edit,editHost,citations,citationsReliable
         <option value="" disabled>编辑…</option>
         {labels.map(({item,title,roles},i)=><option key={item.id} value={item.id}>{i+1}. {title} · {roles}</option>)}
       </select>,editHost)}
-    <h2>{props.displayTitle||participantNames(relation,recordName)}</h2>
+    {relationHeading(props.displayTitle||participantNames(relation,recordName),props.headerAction)}
     <header><strong>{items.length} 条语义</strong>{add}</header>
     {labels.map(({item,type,entity,title,roles,review})=>{
       const sources=new Set(item.sourceIds);

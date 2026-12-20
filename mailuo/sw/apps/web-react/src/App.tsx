@@ -135,6 +135,8 @@ import {useDismissiblePopup} from './use-dismissible-popup';
 
 // Selecting another project resource can replace an unapplied draft even
 // when both resources use the same editor. Keep that intent through retries.
+type PreviewRelationTarget={relationId:string;renderId:string;layerId:string};
+type PreviewEditTarget={node:AuthoredViewNodeDisplay}|PreviewRelationTarget;
 type ModeContinuation=(()=>void)|{select:()=>void};
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context'|'position';
 function relationFailureMessage(error:unknown,editing:boolean):string{
@@ -1074,15 +1076,18 @@ function App(){
   }
   const [savingRelation,setSavingRelation]=useState(false);
   const savingRelationRef=useRef(false);
-  const [selectedRelationId,setSelectedRelationId]=useState('');
-  const [selectedRelationRenderId,setSelectedRelationRenderId]=useState<string>();
+  // A relation inspection belongs to a specific occurrence and selection.
+  // Moving to a different record must not dismiss a new inspection opened in
+  // that same transition (in particular, transferring from reading to edit).
+  const [relationSelection,setRelationSelection]=useState<{id:string;renderId?:string;subject:string}>();
+  const selectedRelationId=relationSelection?.id??'',selectedRelationRenderId=relationSelection?.renderId;
   const [relationLineChoices,setRelationLineChoices]=useState<RelationLineHit[]>([]);
   const [relationPanelSide,setRelationPanelSide]=useState<'left'|'right'>('right');
   const relationFinderSelection=useRef<{trigger:HTMLElement;focusPending:boolean}|undefined>(undefined);
   const relationInspector=useRef<HTMLDivElement>(null);
   function clearRelationSelection(){
     latestLine.current=undefined;
-    setSelectedRelationId('');setSelectedRelationRenderId(undefined);setRelationLineChoices([]);
+    setRelationSelection(undefined);setRelationLineChoices([]);
     setRemovingBranch(undefined);
     relationFinderSelection.current=undefined;
   }
@@ -1107,8 +1112,7 @@ function App(){
     const branch=renderId?authoredBranchFor(renderId):undefined;
     latestLine.current=branch?{displayId:branch.displayId,branchId:branch.branchId}:undefined;
     setDeletePrompt(undefined);
-    setSelectedRelationId(id);
-    setSelectedRelationRenderId(renderId);
+    setRelationSelection(id?{id,renderId,subject:selected}:undefined);
     setRelationLineChoices([]);
   }
   function authoredBranchFor(renderId:string):ProjectedAuthoredBranch|undefined{
@@ -1717,7 +1721,7 @@ function App(){
     // Only a change of record or mode dismisses the current relation.
     // In the common case of moving from one node to another there is no
     // relation selection to publish and no reason for a second render.
-    if(layerWorkspaceMode==='edit'&&(selectedRelationId||selectedRelationRenderId||relationLineChoices.length||
+    if(layerWorkspaceMode==='edit'&&relationSelection?.subject!==selected&&(selectedRelationId||relationLineChoices.length||
       removingBranch||latestLine.current||relationFinderSelection.current))clearRelationSelection();
   },[selected,layerWorkspaceMode]);
   const [contextId,setContextId]=useState('');
@@ -3308,7 +3312,7 @@ function App(){
     setPick(undefined);
     setPreviewReading({...previewReading,scope});
   }
-  function setPreviewMode(enter:boolean,requestedScope?:ReadingScope,target?:AuthoredViewNodeDisplay){
+  function setPreviewMode(enter:boolean,requestedScope?:ReadingScope,target?:PreviewEditTarget){
     if(!viewScopeId||cutPanelOpen)return;
     setPick(undefined);
     lookupOrigin.current=undefined;
@@ -3337,13 +3341,23 @@ function App(){
     setPreviewReading(undefined);
     setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setFocusContextRenderIds(undefined);
     if(target&&ws){
-      // The edit projection reveals this exact display temporarily, preserving saved layer visibility.
-      const renderId=nodeDisplayRenderId(ws.view.id,target.id);
-      const selection=[{recordId:target.entityId,nodeDisplayId:target.id,renderId}];
-      setAuthoringLayerId(target.layerId);
-      setSelected(target.entityId);setSelectedNodeRenderId(renderId);
+      // Transfer only the chosen object. A line never implies a choice of
+      // participant, and revealing a hidden authoring layer is temporary.
+      const node='node' in target?target.node:undefined;
+      const renderId=node&&nodeDisplayRenderId(ws.view.id,node.id);
+      const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
+      setAuthoringLayerId('node' in target?target.node.layerId:target.layerId);
+      setSelected(node?.entityId??'');setSelectedNodeRenderId(renderId);
+      latestNodeDisplay.current=node?.id;
       canvasSelectionRef.current=selection;setCanvasSelection(selection);
       setSearchPicked([]);setSearch('');setDockTab('layers');
+      if('relationId' in target){
+        if(authoredConfig?.layers.some(layer=>layer.id===target.layerId&&!layer.visible))
+          setEditingReveal({viewScope:viewScopeId,layerId:target.layerId});
+        setRelationSelection({id:target.relationId,renderId:target.renderId,subject:''});
+        if(inspectorPlace==='hidden')setInspectorPlace('docked');
+        editors.showSelection();
+      }
     }else if(snapshot){
       // Returning from an author preview restores the original editing view.
       if(ws&&snapshot.viewId!==ws.view.id){
@@ -3634,6 +3648,14 @@ function App(){
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
   const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
     display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
+  const inspectedDisplay=activeLine??selectedWholeDisplay;
+  const readingRelation:PreviewRelationTarget|undefined=previewReading&&selectedRelation&&selectedRelationRenderId&&
+    inspectedDisplay?.relationId===selectedRelation.id
+    ?{relationId:selectedRelation.id,renderId:selectedRelationRenderId,layerId:inspectedDisplay.layerId}:undefined;
+  function transferReadingRelation(target:PreviewRelationTarget){
+    if(!previewReading||projectReadOnly||pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer('relation'))return;
+    changeMode('explore',false,()=>setPreviewMode(false,undefined,target));
+  }
   const lineStyleTarget=activeLine?{displayId:activeLine.displayId,branchId:activeLine.branchId}:
     selectedWholeDisplay?.branches.length?{displayId:selectedWholeDisplay.id}:undefined;
   // A view may name the same relation differently on different displays.
@@ -4021,7 +4043,10 @@ function App(){
     const citations=[...(workspaceCitations?.evidence?.citations.values()??[])].flatMap(c=>
       c.target.kind==='relation'&&c.target.id===relation.id?[{sourceId:c.locator.sourceId,
         semanticId:'semanticId' in c.target&&typeof c.target.semanticId==='string'?c.target.semanticId:undefined}]:[]);
-    return <SemanticDetails displayTitle={relation===selectedRelation?readingCaption:undefined} editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
+    const transfer=readingRelation&&relation===selectedRelation&&canTravelLayer('relation')&&!projectReadOnly
+      ?<button type="button" className="zoom-chip" title={'在「'+layerName(readingRelation.layerId)+'」编辑关系'}
+        onClick={()=>transferReadingRelation(readingRelation)}>转到编辑</button>:undefined;
+    return <SemanticDetails headerAction={transfer} displayTitle={relation===selectedRelation?readingCaption:undefined} editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
       types={relationTypes} snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation} citations={citations} citationsReliable={!!workspaceCitations?.evidence&&!workspaceCitations?.error}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
       roleName={role=>canvasRoleName(relation.id,role)} onFocus={previewReading?readParticipant:focusContextRecord}
@@ -4531,7 +4556,7 @@ function App(){
            draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){
           setNotice('记录已变化，请重新选择。');return;
         }
-        setPreviewMode(false,undefined,readingSelectedDisplay);
+        setPreviewMode(false,undefined,{node:readingSelectedDisplay});
       }
       setRecordDraftTarget({session:draftSession,record,values:loaded});setTypeId(record.typeId);setValues(loaded);clearEditorDraft();setMode('record');
     });
@@ -5117,7 +5142,10 @@ function App(){
           const renderId=JSON.stringify(['node-display',viewId,node.id]),selection=[{recordId:node.entityId,nodeDisplayId:node.id,renderId}];canvasSelectionRef.current=selection;setCanvasSelection(selection);setSelected(node.entityId);setSelectedNodeRenderId(renderId);latestNodeDisplay.current=node.id;setRequestedStyle({kind:'node',scope:target.scope,ruleId:target.ruleId,nonce:crypto.randomUUID()});setNodeStyleOpen(true);setMode('explore');}
         else{const line=display.config.relationDisplays.find(value=>value.id===anchor.displayId);if(!line||anchor.branchId&&!line.branches.some(value=>value.id===anchor.branchId))throw Error('原关系显示或分支已不存在。');
           if(target.scope==='node-display')throw Error('原关系样式范围已变化。');
-          latestLine.current={displayId:line.id,branchId:anchor.branchId};setSelectedRelationId(line.relationId);setSelectedRelationRenderId(anchor.branchId?JSON.stringify(['relation-branch',viewId,line.id,anchor.branchId]):JSON.stringify(['relation-display',viewId,line.id]));setRequestedStyle({kind:'edge',scope:target.scope,ruleId:target.ruleId,nonce:crypto.randomUUID()});setStylePanelOpen(true);setMode('explore');}
+          latestLine.current={displayId:line.id,branchId:anchor.branchId};const renderId=anchor.branchId?
+            JSON.stringify(['relation-branch',viewId,line.id,anchor.branchId]):JSON.stringify(['relation-display',viewId,line.id]);
+          setRelationSelection({id:line.relationId,renderId,subject:selected});
+          setRequestedStyle({kind:'edge',scope:target.scope,ruleId:target.ruleId,nonce:crypto.randomUUID()});setStylePanelOpen(true);setMode('explore');}
       }catch(error){setNotice(`${error instanceof Error?error.message:String(error)} 请保留输入。`);}return;
     }
     if(['position','layer','batch-position','batch-field'].includes(input.target.kind)){
@@ -5742,7 +5770,7 @@ function App(){
         aria-label={previewIncludesHidden?'预览':undefined} aria-description={previewIncludesHidden?'全部图层，包括编辑时隐藏的图层':undefined}
         aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
         onClick={()=>changeMode('explore',false,()=>setPreviewMode(layerWorkspaceMode!=='preview',undefined,
-          previewReading?.fromFile?readingSelectedDisplay:undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':previewIncludesHidden?'预览全部图层':'预览'}</button>}
+          previewReading?.fromFile?readingRelation??(readingSelectedDisplay?{node:readingSelectedDisplay}:undefined):undefined))}>{previewReading?.fromFile?'进入编辑':layerWorkspaceMode==='preview'?'返回编辑':previewIncludesHidden?'预览全部图层':'预览'}</button>}
 
       {previewReading&&authoredConfig&&<button type="button" title="导出画布 PNG" disabled={exportDisabled}
         onClick={()=>exportCanvas('content')}>导出图片</button>}
