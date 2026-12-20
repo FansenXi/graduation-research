@@ -55,9 +55,10 @@ add('basics','topicbranch');
 add('data','homehistory');
 add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研究专题'});
 add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
-for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','layerreuse','manualbranch','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
+for(const name of ['create','semantics','semanticcycle','semanticroundtrip','layercycle','layerreuse','manualbranch','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut','directselect'])add('edit',name);
 for(const width of [1440,1024]){
   if(width===1024)add('edit','create1024','create',{width});
+  if(width===1024)add('edit','layerreuse1024','layerreuse',{width});
   for(const name of ['linkpairs','sharedmarks','sharedmarksmove'])add('edit',name+width,name,{width});
   for(const name of ['sourceentry','topicpath','extractparent','visiblelayer','relationfirst','sharedplaces','readlinkedit','storypreview','structuretools','quickdirection','writtenbranch','writerreturn','formpair','pairedmeanings','linkstability','linkintent','topicremoval','clearbranches','longtitlesparse','relationcontrast'])add('edit',name+width,name,{width});
   add('edit','shortcaption'+width,'shortcaption',{width});

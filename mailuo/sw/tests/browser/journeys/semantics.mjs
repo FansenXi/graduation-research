@@ -77,12 +77,13 @@ export async function run({page,step,button,openProject,dir,width}) {
     await badge(3).waitFor();
     await checkTeaching(revised,'叶宁','陈冬');
   });
-  await step('通过项目文件菜单下载修改后的项目副本',async()=>{
+  await step('从工具栏下载修改后的项目副本',async()=>{
     const downloading=page.waitForEvent('download');
     await button('下载副本').click();
     await (await downloading).saveAs(copy);
   });
   await step('选择打开项目，核对未保存的修改提示',async()=>{
+    await button('项目文件').click();
     await button('打开项目').click();
     await dialog('未保存的修改').waitFor();
   });
