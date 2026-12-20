@@ -4,6 +4,7 @@ import {DEFAULT_FIELD_ROLES,hasAuthoredNodePaint,prepareAuthoredStyles,resolvePr
   type AuthoredNodePaintStage,type FieldRoles,type NodeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
 import type {AuthoredRenderRegistry} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
+import {withLayerName} from './presentation.js';
 import {titleContainsDate} from './title-date.js';
 
 export type ResolvedNodeStyle=Extract<NodeStyleResolution,{status:'resolved'}>;
@@ -111,7 +112,7 @@ export function authoredNodeLabel(style:AuthoredCanvasNodeStyle,stage:AuthoredLa
       value=fields.map(field=>field.value).join(separatorOf(resolution));
   }
   const content=value?(prependName?`${name} · ${value}`:value):name;
-  return [content,layerName].filter(Boolean).join(' · ');
+  return withLayerName(content,layerName,name);
 }
 
 /** The reading panel prints the date separately. Keep every other configured

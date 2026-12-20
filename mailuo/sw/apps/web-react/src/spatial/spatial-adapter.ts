@@ -9,7 +9,7 @@ import {
 } from '../../../../packages/presentation-engine/src/index.js';
 import type {LabelRecord, SpatialAdapterResult} from './contracts.js';
 import {focusedLayerWeight,visibleFocusLayer} from './focus-layer.js';
-import {formatYearLabel} from '../presentation.js';
+import {formatYearLabel,withLayerName} from '../presentation.js';
 
 interface ParsedView {
   spatial:SpatialConfig;
@@ -199,6 +199,7 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   const labels=new Map<string,LabelRecord>();
   // Layer suffixes disambiguate locations. Repeating the same layer name
   // beside every copy on a single canvas gives no location information.
+  const layerNames=new Map(input.authoredProjection?.layers.map(layer=>[layer.id,layer.label]));
   const firstLayer=new Map<ID,ID>(),multipleLayers=new Set<ID>();
   if(input.authoredProjection)for(const node of projection.nodes)if(node.entityId){
     const first=firstLayer.get(node.entityId);
@@ -208,7 +209,7 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   for(const node of projection.nodes){
     if(node.kind==='record'&&node.entityId){
       const record=input.records.get(node.entityId);
-      const layerName=input.authoredProjection?.layers.find(layer=>layer.id===node.layerId)?.label;
+      const layerName=layerNames.get(node.layerId);
       const onSeveralLayers=multipleLayers.has(node.entityId);
       const recordLabel=resolveRecordLabel(record,presentation);
       const title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
@@ -220,7 +221,8 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
       labels.set(node.renderId,{
         renderId:node.renderId,
         entityId:node.entityId,
-        label:onSeveralLayers&&layerName?`${name} · ${layerName}`:name,
+        label:onSeveralLayers?withLayerName(name,layerName):name,
+        ...(onSeveralLayers&&layerName&&{layerQualifier:layerName}),
         subLabel:subParts.join(' · '),
         ...(dateLabel&&{dateLabel}),
         priority:node.priority,

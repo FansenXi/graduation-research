@@ -26,6 +26,8 @@ test('the Newton publication view shows the book year once and keeps each layer 
       for(const stage of ['detail','selected']){
         assert.equal(authoredNodeLabel(style,stage,name,'开卷导览'),name+' · 开卷导览');
         assert.equal(authoredNodeLabel(style,stage,name),name);
+        assert.equal(authoredNodeLabel(style,stage,name,'  '+name+' '),name);
+        assert.equal(authoredNodeLabel(style,stage,name,name+'手稿'),name+' · '+name+'手稿');
         assert.deepEqual(style.stages[stage].label.fields.map(f=>f.fieldId),['name','date_hint']);
       }
     }

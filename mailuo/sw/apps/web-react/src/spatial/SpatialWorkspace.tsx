@@ -90,18 +90,15 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
         result.authoredEdgeStyles=result.semanticGeometry?.styles??authoredStyles.value.styles;
         result.authoredNodeStyles=props.authoredNodeStyles;
         if(props.authoredNodeStyles){
-          const counts=new Map<string,number>();
-          for(const node of result.projection.nodes)if(node.entityId)counts.set(node.entityId,(counts.get(node.entityId)??0)+1);
           for(const node of result.projection.nodes){
             const style=props.authoredNodeStyles.get(node.renderId),label=result.labels.get(node.renderId);
             if(!style||!label||!node.entityId)continue;
             const rawName=result.recordLabel(node.entityId),title=props.records.get(node.entityId)?.fields.title;
             const name=rawName&&rawName!==node.entityId?rawName:
               typeof title==='string'&&title.trim()?title.trim():'未命名记录';
-            const layerName=(counts.get(node.entityId)??0)>1?result.layers.find(layer=>layer.id===node.layerId)?.label:undefined;
             // The 3D rig's overview is 0.52; its distance limit can keep a small scene below 1.35.
             const stage=authoredNodeLabelStage(props.semanticZoom,node.renderId,props.selectedNodeRenderId,detailAt);
-            result.labels.set(node.renderId,{...label,label:authoredNodeLabel(style,stage,name,layerName)});
+            result.labels.set(node.renderId,{...label,label:authoredNodeLabel(style,stage,name,label.layerQualifier)});
           }
         }
         if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');

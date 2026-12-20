@@ -107,6 +107,8 @@ export interface LabelRecord {
   entityId?:string;
   label:string;
   subLabel?:string;
+  /** Only records shown on multiple layers need a location in their title. */
+  layerQualifier?:string;
   /** Original date as written in the project, including ranges and uncertain years. */
   dateLabel?:string;
   priority:number;

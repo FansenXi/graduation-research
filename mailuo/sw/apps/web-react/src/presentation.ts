@@ -14,6 +14,13 @@ export * from '../../../packages/presentation-engine/src/index.js';
 /** Legacy presentation used when code runs before a workspace is loaded and as the final fallback. */
 export const legacyPresentation=resolvePresentation(undefined,undefined);
 
+/** Layer names distinguish occurrences. The record or its styled heading can already give that name. */
+export function withLayerName(heading:string,layer?:string,recordName=heading):string{
+  const name=layer?.trim();
+  if(!name||name===heading.trim()||name===recordName.trim())return heading;
+  return heading?heading+' · '+name:name;
+}
+
 export function formatYearLabel(value:number|undefined):string{
   if(value===undefined||!Number.isFinite(value))return '';
   return value<0?`前 ${Math.abs(Math.round(value))}`:String(Math.round(value));
