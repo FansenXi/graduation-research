@@ -32,7 +32,7 @@ export async function run(ctx){
       assert.equal(byName(before,child).mailuoParentDisplayId,parent?byName(before,parent).id:undefined);
     await select(tire);
   });
-  const change=page.getByRole('dialog',{name:'更改上级主题'}),open=page.getByTitle('更改上级主题',{exact:true});
+  const change=page.getByRole('dialog',{name:'更改上级主题'}),open=page.getByRole('button',{name:'更改上级 · '+prep,exact:true});
   await step('打开更改上级主题',async()=>{
     await measure(open,{name:'打开更改上级',event:'click',complete:{kind:'visible',selector:'dialog[open] select[aria-label="上级主题"]'}},()=>open.click());
     const parent=change.getByRole('combobox',{name:'上级主题'});
@@ -47,7 +47,7 @@ export async function run(ctx){
     const confirm=button('确定',change);
     await measure(confirm,{name:'确认更改上级',event:'click',
       pendingSelector:'dialog[open] button[type="submit"]',
-      complete:{all:[{kind:'hidden',selector:'dialog[open]'},{kind:'text',selector:'[title="更改上级主题"]',text:stop},
+      complete:{all:[{kind:'hidden',selector:'dialog[open]'},{kind:'text',selector:'nav[aria-label="上级主题路径"] button',text:stop,exact:true},
         {kind:'scene',count:7,names:[tire],newFrame:true,newProjection:true}]}},()=>confirm.click());
     await fit(7);after=await save('改上级后');
     const expected=structuredClone(before);byName(expected,tire).mailuoParentDisplayId=byName(expected,stop).id;

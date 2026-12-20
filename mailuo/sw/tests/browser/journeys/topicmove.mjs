@@ -78,7 +78,7 @@ export async function run(ctx){
   const change=page.getByRole('dialog',{name:'更改上级主题'});
   await step('把检查胎压从出发前准备改到途中停靠，先核对目标',async()=>{
     await selectTitle(tire);
-    await page.getByTitle('更改上级主题',{exact:true}).click();
+    await page.getByRole('button',{name:'更改上级 · '+prep,exact:true}).click();
     const parent=change.getByRole('combobox',{name:'上级主题'});
     assert.equal(await parent.locator('option:checked').innerText(),prep);
     assert.ok(!(await parent.locator('option').allTextContents()).includes(tire));
