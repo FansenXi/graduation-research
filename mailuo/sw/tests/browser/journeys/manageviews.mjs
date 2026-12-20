@@ -129,11 +129,11 @@ export async function run({page,button,dir,step,openProject}){
     await region.getByText('没有节点').waitFor();
     await button('编辑图层').click();
     const editor=page.getByRole('complementary',{name:'图层编辑器'});
-    const record=editor.getByRole('combobox',{name:'引用已有对象'});
+    const record=editor.getByRole('combobox',{name:'引用已有记录'});
     const names=['叶宁','陈冬'];
     for(const name of names){
       await pick(record,name);
-      await button('添加节点显示',editor).click();
+      await button('添加节点',editor).click();
       await region.getByRole('button',{name:new RegExp(name)}).waitFor();
     }
     await button('关闭编辑面板').click();

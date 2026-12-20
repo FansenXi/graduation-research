@@ -76,6 +76,7 @@ export async function run(ctx){
     await focused(panel('关系').getByRole('button').last());
     await page.keyboard.press('Home');await focused(button('新建关系'));
     await page.keyboard.press('ArrowDown');
+    await focused(button('引用已有关系',panel('关系')));await page.keyboard.press('ArrowDown');
     await focused(button('关系类型',panel('关系')));await page.keyboard.press('ArrowDown');
     const input=panel('关系').getByRole('searchbox');await focused(input);
     await page.keyboard.insertText('无此人物');await input.press('ArrowLeft');

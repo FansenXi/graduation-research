@@ -45,7 +45,7 @@ export async function run(ctx){
   const layoutReady=checked=>page.getByRole('checkbox',{name:'自动排布',exact:true,checked,disabled:false}).waitFor({timeout:30000});
   async function openLayout(){
     await button('「通信」的更多操作').click();
-    await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+    await page.getByRole('menuitem',{name:'编辑图层'}).click();
     await editor.waitFor();
     assert.equal(await editor.getByRole('textbox',{name:'图层名称',exact:true}).inputValue(),'通信');
   }

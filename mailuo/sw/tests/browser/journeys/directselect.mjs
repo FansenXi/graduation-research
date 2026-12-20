@@ -101,7 +101,7 @@ export async function run(ctx){
   });
   let auto;
   await step('将通信层设为自动排布',async()=>{
-    await button('「通信」的更多操作').click();await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+    await button('「通信」的更多操作').click();await page.getByRole('menuitem',{name:'编辑图层'}).click();
     const editor=page.getByRole('complementary',{name:'图层编辑器'}),box=editor.getByRole('checkbox',{name:'自动排布'});
     await box.click();const dialog=page.getByRole('dialog',{name:'启用自动排布'});await dialog.waitFor();await button('启用自动排布',dialog).click();
     await editor.getByRole('checkbox',{name:'自动排布',checked:true,disabled:false}).waitFor({timeout:30000});await button('关闭编辑面板').click();

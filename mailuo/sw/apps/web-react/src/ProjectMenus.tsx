@@ -47,6 +47,10 @@ type ProjectMenuActions={
   typeTarget:'record'|'relation';
   editTypes:(target:'record'|'relation')=>void;
   createRelation:()=>void;
+  reference:(kind:'record'|'relation')=>void;
+  referenceDisabled:boolean;
+  hasRecords:boolean;
+  hasRelations:boolean;
   relations:()=>Collection;
   manageSources:()=>void;
   manageContexts:()=>void;
@@ -60,11 +64,13 @@ export function ProjectMenus(actions:ProjectMenuActions){
   return <>
     <WorkbenchMenu name="记录" disabled={disabled} active={mode==='record'||mode==='schema'&&actions.typeTarget==='record'}>{()=><>
       <button type="button" onClick={actions.createRecord}>{actions.firstNode?'新建节点':'新建记录'}</button>
+      <button type="button" disabled={actions.referenceDisabled||!actions.hasRecords} onClick={()=>actions.reference('record')}>引用已有记录</button>
       {actions.searchRecords&&<button type="button" onClick={actions.searchRecords}>查找记录</button>}
       <button type="button" onClick={()=>actions.editTypes('record')}>记录类型</button>
     </>}</WorkbenchMenu>
     <WorkbenchMenu name="关系" disabled={disabled} active={mode==='relation'||mode==='schema'&&actions.typeTarget==='relation'}>{()=><>
       <button type="button" onClick={actions.createRelation}>新建关系</button>
+      <button type="button" disabled={actions.referenceDisabled||!actions.hasRelations} onClick={()=>actions.reference('relation')}>引用已有关系</button>
       <button type="button" onClick={()=>actions.editTypes('relation')}>关系类型</button>
       <ProjectResources disabled={resourceDisabled} groups={[actions.relations()]}/>
     </>}</WorkbenchMenu>

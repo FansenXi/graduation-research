@@ -16,12 +16,12 @@ export async function run(ctx){
   let original;
   await step('把同一条关系放在两个图层，隐藏调查线，选回原图',async()=>{
     for(const [i,name] of ['林舟','顾寒'].entries()){
-      await nodes.selectOption({label:name});await button('添加节点显示',editor).click();
+      await nodes.selectOption({label:name});await button('添加节点',editor).click();
       await status.getByText(new RegExp((i+1)+' 个节点')).waitFor();
     }
     const option=relations.locator('option').filter({hasText:'互不信任'}).first();
     await relations.selectOption(await option.getAttribute('value'));
-    await button('添加关系显示',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
+    await button('添加连线',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
     await button('关闭编辑面板').click();await button('隐藏「调查线」').click();
     await button('显示「调查线」').waitFor();await button('选择「图层0」').click();await settle(page);
     original=await download(ctx,'编辑前');

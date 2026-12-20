@@ -150,7 +150,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                 onClick={()=>onExitTemporary?.(layer.id)}>退出</GuardedButton>
             </div>}
             {menuOpen&&<div className="authoring-layer-list__menu" role="menu" aria-label={`「${name}」的操作`} ref={menuRef}>
-              <button type="button" role="menuitem" onClick={()=>{setOpenMenu(undefined);onEditLayer(layer.id);}}>编辑名称和定义</button>
+              <button type="button" role="menuitem" onClick={()=>{setOpenMenu(undefined);onEditLayer(layer.id);}}>编辑图层</button>
               <button type="button" role="menuitem" disabled={disabled||index===0} onClick={()=>reorder(layer.id,index-1)}>上移</button>
               <button type="button" role="menuitem" disabled={disabled||index===layers.length-1} onClick={()=>reorder(layer.id,index+1)}>下移</button>
               {onCreateRecord&&<button type="button" role="menuitem" disabled={disabled||createRecordDisabled||!creationVisible}

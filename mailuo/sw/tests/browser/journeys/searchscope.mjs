@@ -58,10 +58,10 @@ export async function run(ctx){
   });
   await step('打开图层编辑器，核对已预选陈冬',async()=>{
     await button('在图层中引用',results).click();
-    const reference=page.getByRole('combobox',{name:'引用已有对象',exact:true});
+    const reference=page.getByRole('combobox',{name:'引用已有记录',exact:true});
     await reference.waitFor();
     assert.equal(await reference.inputValue(),record.id);
-    assert.equal(await button('添加节点显示').isEnabled(),true);
+    assert.equal(await button('添加节点').isEnabled(),true);
     const pending=page.locator('.project-unsaved-state').filter({hasText:/^修改待确认$/});
     assert.equal(await pending.count(),0);
     await reference.selectOption(initial.records.find(item=>item.id!==record.id).id);

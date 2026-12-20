@@ -5,7 +5,7 @@ import {startLayerMeaning} from './layermeaning.mjs';
 
 export async function run(ctx){
   const {page,button,step,openProject,dir}=ctx;
-  const {baseline,draw,meaning,captions}=await startLayerMeaning(ctx);
+  const {baseline,display,draw,meaning,captions}=await startLayerMeaning(ctx);
   const inspector=page.getByRole('region',{name:'关系详情'});
   const choose=button('选择本处显示的判断',inspector);
   const selection=page.getByRole('dialog',{name:'选择本处显示的判断'});
@@ -32,8 +32,8 @@ export async function run(ctx){
   await step('反向连线，在调查线写下联手破案，原图继续只画互不信任',async()=>{
     await draw();
     assert.ok(await opening().isChecked());await opening().uncheck();
-    const scope=meaning.getByLabel('新连线显示的判断');
-    assert.equal(await scope.inputValue(),'all');await scope.selectOption({label:'仅本次判断'});
+    assert.ok(await display.getByRole('radio',{name:'全部判断'}).isChecked());
+    await display.getByRole('radio',{name:'仅本次判断'}).check();
   });
   await step('核对画面、角色和两个显示，隐藏的判断不出现在这处线的提示里',async()=>{
     await add();await check(latest);

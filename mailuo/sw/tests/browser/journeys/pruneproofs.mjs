@@ -61,7 +61,7 @@ export async function run(ctx){
   const preview=page.getByRole('region',{name:'删除图层影响'});
   await step('预览删除整个中间层，核对 24 个节点、33 处关系和 18 条路线',async()=>{
     await button('「'+workshop+'」的更多操作').click();
-    await page.getByRole('menuitem',{name:'编辑名称和定义',exact:true}).click();
+    await page.getByRole('menuitem',{name:'编辑图层',exact:true}).click();
     await button('删除图层').click();
     await preview.getByText(/少 24 个节点显示、33 个关系显示/).waitFor();
     await preview.getByText(/18 组层间对应/).waitFor();

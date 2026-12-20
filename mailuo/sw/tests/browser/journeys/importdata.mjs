@@ -207,9 +207,9 @@ export async function run({page,step,button,openProject,dir}){
     await button('添加图层',editor).click();await button('选择「'+layer+'」').waitFor();
     await expand();await items.getByText('没有节点').waitFor();
   });
-  for(const [i,name] of [book,person].entries())await step('添加节点显示 · '+name,async()=>{
-    await search('引用已有对象',name);
-    await button('添加节点显示',editor).click();
+  for(const [i,name] of [book,person].entries())await step('添加节点 · '+name,async()=>{
+    await search('引用已有记录',name);
+    await button('添加节点',editor).click();
     await items.getByText('节点 · '+(i+1)).waitFor();
     await button(name,items).waitFor();
   });
@@ -219,7 +219,7 @@ export async function run({page,step,button,openProject,dir}){
       const control=editor.getByRole('combobox',{name:role+' · '+name,exact:true});
       await select(control,layer+' · '+name);
     }
-    await button('添加关系显示',editor).click();
+    await button('添加连线',editor).click();
     await items.getByText('关系 · 1').waitFor();
     await close();
   });

@@ -114,8 +114,10 @@
 .appearance-dialog input { margin:0; flex:none; accent-color:var(--ml-accent); }
 .appearance-row { padding:5px 8px; border-radius:var(--ml-radius); }
 .appearance-row small { display:block; margin-top:4px; color:var(--ml-text-muted); font-size:12px; }
-.appearance-new { width:100%; }
-.appearance-new select { max-width:100%; width:auto; min-height:28px; }
+.appearance-new { flex-basis:100%; padding-block:6px 2px; border-top:1px solid var(--ml-line); justify-content:flex-start; }
+.appearance-new > span { flex-basis:100%; overflow-wrap:anywhere; }
+.appearance-new label { display:flex; gap:5px; align-items:center; min-height:26px; cursor:pointer; }
+.appearance-new input { margin:0; width:auto; accent-color:var(--ml-accent); }
 .semantic-scope .semantic-reference { min-height:27px; }
 .semantic-scope .semantic-reference small { margin-left:auto; white-space:nowrap; }
 .semantic-omitted { color:var(--ml-text-muted); margin-left:8px; font-size:11px; font-weight:400; }

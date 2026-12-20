@@ -21,7 +21,7 @@ export async function run(ctx){
     return node;
   }
   await step('在调查线引用林舟，隐藏调查线，再从原层点选林舟',async()=>{
-    await nodes.selectOption({label:'林舟'});await button('添加节点显示',editor).click();
+    await nodes.selectOption({label:'林舟'});await button('添加节点',editor).click();
     await status.getByText(/1 个节点/).waitFor();
     await button('关闭编辑面板').click();await button('隐藏「调查线」').click();
     await button('显示「调查线」').waitFor();await button('选择「图层0」').click();

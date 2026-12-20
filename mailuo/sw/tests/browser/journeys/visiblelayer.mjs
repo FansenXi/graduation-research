@@ -30,9 +30,9 @@ export async function run(ctx){
   await step('添加第二层并引用两个节点，检查两层的视觉主次',async()=>{
     await button('新建图层').click();await editor.getByLabel('新图层名称').fill('材料视角');
     await button('添加图层',editor).click();
-    const nodes=editor.getByRole('combobox',{name:'引用已有对象'});
+    const nodes=editor.getByRole('combobox',{name:'引用已有记录'});
     for(const name of ['开放使用','码头停用']){
-      await nodes.selectOption({label:name});await button('添加节点显示',editor).click();
+      await nodes.selectOption({label:name});await button('添加节点',editor).click();
       await editor.getByRole('status').filter({hasText:'材料视角'}).getByText(name==='开放使用'?/1 个节点/:/2 个节点/).waitFor();
     }
     await button('关闭编辑面板').click();
@@ -48,7 +48,7 @@ export async function run(ctx){
     await button('画布建点').click();
     await page.getByText('目标图层已隐藏，请先显示图层。',{exact:true}).waitFor();
     await button('「材料视角」的更多操作').click();
-    await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+    await page.getByRole('menuitem',{name:'编辑图层'}).click();
     assert.equal(await editor.getByLabel('图层名称',{exact:true}).inputValue(),'材料视角');
     await button('关闭编辑面板').click();
   });

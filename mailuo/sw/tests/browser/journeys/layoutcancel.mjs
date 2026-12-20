@@ -17,7 +17,7 @@ export async function run(ctx){
   const modal=page.getByRole('dialog',{name:'启用自动排布'});
   const open=async layer=>{
     await button('「'+layer.name+'」的更多操作').click();
-    await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+    await page.getByRole('menuitem',{name:'编辑图层'}).click();
     assert.equal(await editor.getByLabel('图层名称',{exact:true}).inputValue(),layer.name);
     assert.equal(await box.isChecked(),false);
     await box.click();await modal.waitFor();

@@ -37,7 +37,7 @@ export async function run(ctx,{immediate=false}={}){
     if(!nodeDisplays.some(n=>n.layerId===layer.id&&n.position))continue;
     const ask=async()=>{
       await button('「'+layer.name+'」的更多操作').click();
-      await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+      await page.getByRole('menuitem',{name:'编辑图层'}).click();
       assert.equal(await editor.getByLabel('图层名称',{exact:true}).inputValue(),layer.name);
       assert.equal(await toggle.isChecked(),false);
       const preview=await measure(toggle,{name:layer.name+' · 勾选',event:'click',

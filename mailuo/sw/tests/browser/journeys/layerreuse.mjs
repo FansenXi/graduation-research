@@ -9,7 +9,7 @@ import {inspectLayer} from '../authoring/geometry.mjs';
 export async function startEmptyLayer(ctx){
   const {page,step,button}=ctx;
   const editor=page.getByRole('complementary',{name:'图层编辑器'});
-  const nodes=editor.getByRole('combobox',{name:'引用已有对象',exact:true});
+  const nodes=editor.getByRole('combobox',{name:'引用已有记录',exact:true});
   const relations=editor.getByRole('combobox',{name:'引用已有关系',exact:true});
   const status=editor.getByRole('status').filter({hasText:'调查线'});
   let initial;
@@ -65,7 +65,7 @@ export async function run(ctx){
     await input.clear();
   });
   for(const [index,name] of ['林舟','顾寒'].entries())await step('引用人物 '+name,async()=>{
-    await nodes.selectOption({label:name});await button('添加节点显示',editor).click();
+    await nodes.selectOption({label:name});await button('添加节点',editor).click();
     await status.getByText(new RegExp(`${index+1} 个节点 · 0 条关系 · 另有 1 层可见`)).waitFor();
   });
   await step('连续引用后高亮调查线中刚引用的人物，而非原图的同名显示',async()=>{
@@ -81,7 +81,7 @@ export async function run(ctx){
   await step('引用已有关系并撤销、重做',async()=>{
     const option=relations.locator('option').filter({hasText:'互不信任'}).first();
     await relations.selectOption(await option.getAttribute('value'));
-    await button('添加关系显示',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
+    await button('添加连线',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
     await button('撤销上一步',editor).click();await status.getByText(/2 个节点 · 0 条关系/).waitFor();
     await button('重做上一步',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
     await button('隐藏「图层0」').waitFor();
@@ -117,30 +117,30 @@ export async function run(ctx){
   const duplicateStatus=editor.getByRole('status').filter({hasText:'歧义层'});
   await step('再次选中同一人物，提交前就能看到本层已有一处',async()=>{
     await button('新建图层').click();await editor.getByLabel('新图层名称').fill('歧义层');await button('添加图层',editor).click();
-    await nodes.selectOption({label:'林舟'});await button('添加节点显示',editor).click();
+    await nodes.selectOption({label:'林舟'});await button('添加节点',editor).click();
     await duplicateStatus.getByText(/1 个节点/).waitFor();
     await nodes.selectOption({label:'林舟'});
     await button('本层已有 1 处 · 再显示一处',editor).waitFor();
-    assert.equal(await button('添加节点显示',editor).count(),0);
+    assert.equal(await button('添加节点',editor).count(),0);
   });
   await step('明确选择重复显示后，引用关系时由作者指定人物位置',async()=>{
     await button('本层已有 1 处 · 再显示一处',editor).click();
     await duplicateStatus.getByText(/2 个节点/).waitFor();
-    await nodes.selectOption({label:'顾寒'});await button('添加节点显示',editor).click();
+    await nodes.selectOption({label:'顾寒'});await button('添加节点',editor).click();
     await duplicateStatus.getByText(/3 个节点/).waitFor();
     const option=relations.locator('option').filter({hasText:'互不信任'}).first();
     await relations.selectOption(await option.getAttribute('value'));
     const lin=editor.getByRole('combobox',{name:/ · 林舟/});
     const gu=editor.getByRole('combobox',{name:/ · 顾寒/});
-    await lin.waitFor();assert.ok(await button('添加关系显示',editor).isDisabled());
+    await lin.waitFor();assert.ok(await button('添加连线',editor).isDisabled());
     assert.match(await lin.locator('option:checked').innerText(),/请选择/);
     assert.match(await gu.locator('option:checked').innerText(),/顾寒/);
     const choices=lin.locator('option:enabled');assert.equal(await choices.count(),3);
     selectedLin=await choices.nth(2).getAttribute('value');
   });
-  await step('选定其中一处，添加关系显示',async()=>{
+  await step('选定其中一处，添加连线',async()=>{
     const lin=editor.getByRole('combobox',{name:/ · 林舟/});await lin.selectOption(selectedLin);
-    assert.ok(await button('添加关系显示',editor).isEnabled());await button('添加关系显示',editor).click();
+    assert.ok(await button('添加连线',editor).isEnabled());await button('添加连线',editor).click();
     await editor.getByRole('status').filter({hasText:'歧义层'}).getByText(/3 个节点 · 1 条关系/).waitFor();
   });
   await step('核对歧义层关系绑定选择的显示',async()=>{

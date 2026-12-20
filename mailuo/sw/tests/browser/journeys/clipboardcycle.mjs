@@ -272,7 +272,7 @@ export async function run({page,step,button,openProject,dir}){
   }
   await step('将人物层切换为自动排布，核对其他层的手动坐标',async()=>{
     await button('「人物」的更多操作').click();
-    await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+    await page.getByRole('menuitem',{name:'编辑图层'}).click();
     const editor=page.getByRole('complementary',{name:'图层编辑器'});
     await editor.getByRole('checkbox',{name:'自动排布',exact:true,checked:false}).click();
     await button('启用自动排布',page.getByRole('dialog',{name:'启用自动排布'})).click();

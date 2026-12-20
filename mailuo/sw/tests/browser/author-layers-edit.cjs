@@ -35,10 +35,10 @@ async function run(){
       await panel.getByRole('textbox',{name:'新图层名称',exact:true}).fill(name);
       await panel.getByRole('button',{name:'添加图层',exact:true}).click();
     }
-    const chooseObject=panel.getByRole('combobox',{name:/^引用已有对象/});
+    const chooseObject=panel.getByRole('combobox',{name:/^引用已有记录/});
     async function addObject(id,x,y){
       await chooseObject.selectOption(id);
-      await panel.getByRole('button',{name:'添加节点显示',exact:true}).click();
+      await panel.getByRole('button',{name:'添加节点',exact:true}).click();
       await panel.getByRole('spinbutton',{name:'横坐标',exact:true}).fill(String(x));
       await panel.getByRole('spinbutton',{name:'纵坐标',exact:true}).fill(String(y));
       await panel.getByRole('button',{name:'固定此显示',exact:true}).click();
@@ -54,7 +54,7 @@ async function run(){
     await selectRelation.selectOption('relation:letter');
     await panel.getByRole('combobox',{name:/^发件人 · 甲/}).selectOption({label:'工艺 · 甲'});
     await panel.getByRole('combobox',{name:/^收件人 · 乙/}).selectOption({label:'往来 · 乙'});
-    await panel.getByRole('button',{name:'添加关系显示',exact:true}).click();
+    await panel.getByRole('button',{name:'添加连线',exact:true}).click();
 
     await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();

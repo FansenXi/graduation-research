@@ -26,9 +26,9 @@ export async function run(ctx){
     await button('新建图层').click();
     await editor.getByLabel('图层名称',{exact:true}).fill(top);
     await editor.getByLabel('新图层名称').fill(chapter);await button('添加图层',editor).click();
-    const records=editor.getByRole('combobox',{name:'引用已有对象'});
+    const records=editor.getByRole('combobox',{name:'引用已有记录'});
     for(const [i,name] of names.entries()){
-      await records.selectOption({label:name});await button('添加节点显示',editor).click();
+      await records.selectOption({label:name});await button('添加节点',editor).click();
       await editor.getByRole('status').filter({hasText:chapter}).getByText(new RegExp((i+1)+' 个节点')).waitFor();
     }
     await button('关闭编辑面板').click();await settle(page);

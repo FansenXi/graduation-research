@@ -95,11 +95,11 @@ export async function run({page,button,dir,openProject,step}){
     await contents(renamed).getByText('没有节点').waitFor();
   });
   for(const [index,label] of ['叶宁',person].entries()){
-    await step('引用已有对象'+label+'，在书信索引中添加显示',async()=>{
-      await editor.getByRole('combobox',{name:'引用已有对象'}).selectOption({label});
-      const insert=button('添加节点显示',editor);
+    await step('引用已有记录'+label+'，在书信索引中添加显示',async()=>{
+      await editor.getByRole('combobox',{name:'引用已有记录'}).selectOption({label});
+      const insert=button('添加节点',editor);
       const list={kind:'text',selector:'[aria-label="「'+renamed+'」的节点和关系"]',text:'节点 · '+(index+1)};
-      await measure(insert,{name:'引用已有对象 '+(index+1),event:'click',
+      await measure(insert,{name:'引用已有记录 '+(index+1),event:'click',
         complete:{all:[commit,list,{kind:'scene',count:6+index,newFrame:true,newProjection:true}]}},()=>insert.click());
       await contents(renamed).getByText('节点 · '+(index+1)).waitFor();
       await contents(renamed).getByRole('button',{name:new RegExp(label)}).waitFor();
@@ -145,7 +145,7 @@ export async function run({page,button,dir,openProject,step}){
     let deleted;
     await step('预览移除「'+title+'」，核对节点和关系的显示数量',async()=>{
       await more(title).click();
-      await menuItem('编辑名称和定义').click();
+      await menuItem('编辑图层').click();
       assert.equal(await name.inputValue(),title);
       await button('删除图层',editor).click();
       await confirm.getByText('少 2 个节点显示、'+relations+' 个关系显示').waitFor();

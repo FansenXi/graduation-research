@@ -11,12 +11,12 @@ export async function startLayerMeaning(ctx){
   const {center,heading,count}=readingMap(ctx);
   const choice=page.getByRole('dialog',{name:'选择关系'});
   const meaning=page.getByRole('dialog',{name:'再加一种关系'});
-  const display=meaning.getByRole('checkbox',{name:'同时引用到「调查线」'});
+  const display=meaning.getByRole('radiogroup',{name:'「调查线」的新连线'});
   const captions=page.locator('[data-relation-caption]:visible');
   let baseline;
   await step('在调查线引用两个人物，暂时隐藏原图',async()=>{
     for(const [i,name] of ['林舟','顾寒'].entries()){
-      await nodes.selectOption({label:name});await button('添加节点显示',editor).click();
+      await nodes.selectOption({label:name});await button('添加节点',editor).click();
       await status.getByText(new RegExp((i+1)+' 个节点')).waitFor();
     }
     await button('隐藏「图层0」').click();await button('显示「图层0」').waitFor();
@@ -80,8 +80,9 @@ export async function run(ctx){
   });
   await step('撤销后重画，这次明确取消当前层引用',async()=>{
     await button('撤销').click();await settle(page);await draw();
-    assert.ok(await display.isChecked());await display.uncheck();
-    assert.ok(!await display.isChecked());
+    const all=display.getByRole('radio',{name:'全部判断'}),none=display.getByRole('radio',{name:'不添加'});
+    assert.ok(await all.isChecked());await none.check();
+    assert.ok(await none.isChecked());assert.ok(!await all.isChecked());
   });
   await step('仅修改共享语义时，原图更新，调查线仍无连线',async()=>{
     await button('确认添加',meaning).click();await meaning.waitFor({state:'hidden'});await settle(page);

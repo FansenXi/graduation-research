@@ -54,7 +54,7 @@ export async function run(ctx){
   try{
     await step('服务已生成预览，回复仍在途中，勾选后能立即决定',async()=>{
       await button('「'+layer.name+'」的更多操作').click();
-      await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+      await page.getByRole('menuitem',{name:'编辑图层'}).click();
       await start(cancel);
     });
     await step('取消后立即重新勾选，让上次回复迟到',async()=>{
@@ -77,7 +77,7 @@ export async function run(ctx){
     });
     await step('确认成功仍需等待本次预览的核验',async()=>{
       await button('「'+layer.name+'」的更多操作').click();
-      await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+      await page.getByRole('menuitem',{name:'编辑图层'}).click();
       await start(ok);await confirm.click();await modal.waitFor({state:'hidden'});
       assert.ok(await box.isDisabled());assert.equal(report.commits.length,0);
     });

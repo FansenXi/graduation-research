@@ -13,7 +13,7 @@ export async function run(ctx){
   const show=name=>button('引用到本层',role(name));
   const skip=name=>button('暂不显示',role(name));
   const assigned=name=>editor.getByRole('combobox',{name:new RegExp(' · '+name+'$')});
-  const add=button('添加关系显示',editor);
+  const add=button('添加连线',editor);
   await step('在空层先选关系，两个缺席的角色都能直接引用，尚未创建任何显示',async()=>{
     await chooseRelation();await settle(page);
     assert.equal(await editor.getByRole('button',{name:'引用到本层',exact:true}).count(),2);

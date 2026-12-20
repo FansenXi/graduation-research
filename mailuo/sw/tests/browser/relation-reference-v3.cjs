@@ -324,7 +324,7 @@ async function run(){
     }finally{await reopenContext.close();}
     console.log('PASS downloaded project reopened in new browser context with relation identities and styles');
     await button(page,'项目文件').click();await button(page,'编辑图层').click();await editor.getByLabel('正在编辑的图层').selectOption('layer:people');
-    await editor.getByLabel('引用已有对象').selectOption('person:a');await button(editor,'添加节点显示').click();await button(editor,'保存图层').click();await editor.waitFor({state:'hidden'});
+    await editor.getByLabel('引用已有记录').selectOption('person:a');await button(editor,'添加节点').click();await button(editor,'保存图层').click();await editor.waitFor({state:'hidden'});
     const duplicated=await snapshot(page),extra=duplicated.views[0].authoredDisplay.nodeDisplays.find(n=>n.entityId==='person:a'&&n.layerId==='layer:people'&&n.id!=='node:a:people');
     assert.ok(extra);await button(page,'关系').click();await form.getByLabel('关系类型').selectOption('fixture.correspondence');
     await form.getByLabel('选择发件人记录').selectOption('person:a');await form.getByLabel('选择收件人记录').selectOption('person:b');

@@ -21,9 +21,9 @@ export async function run(ctx){
     await page.keyboard.press('Enter');assert.equal(await control.locator('option:checked').innerText(),label);
   }
   await openProject(copy);
-  await step('新建现场笔记层，引用已有对象形成第三个有内容的图层',async()=>{
+  await step('新建现场笔记层，引用已有记录形成第三个有内容的图层',async()=>{
     await button('新建图层').click();await editor.getByLabel('新图层名称').fill(newLayer);await button('添加图层',editor).click();
-    await button(label(newLayer)).waitFor();await choose(editor.getByLabel('引用已有对象'),'叶宁');await button('添加节点显示',editor).click();
+    await button(label(newLayer)).waitFor();await choose(editor.getByLabel('引用已有记录'),'叶宁');await button('添加节点',editor).click();
     await button('关闭编辑面板').click();await button('适配视图').click();await settle(page);
     assert.deepEqual(await order(),['通信','人物',newLayer].map(label));
   });

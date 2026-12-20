@@ -186,6 +186,7 @@ type ViewInputOutcome={session:string;viewId:string;historyId:string;input:LiveI
 type LivePositionGroup={session:string;committed:boolean};
 type SinglePositionIntent={session:string;viewId:string;recordId:string;displayId?:string;axis:'x'|'y';groupId:string;group:LivePositionGroup;input?:LiveInputReceipt<string>};
 type CanvasLinkPending={session:string;viewId:string;generation:number;sourceDisplayId:string;targetDisplayId:string;sourceRecordId:string;targetRecordId:string;layerId:string;baseline:unknown};
+type LayerEditorIntent={focusName?:boolean;recordId?:string;focusReference?:'record'|'relation'};
 type RelationChoiceState={workspace:Workspace;baseline:unknown;key:string;layerId:string;activeLayerId?:string;draftRevision:number;generation:number;candidates:RelationEntity[];
   canvas?:{sourceDisplayId:string;targetDisplayId:string};form?:{draft:RelationEntity;defaultType:boolean};
   selected:string;bindings:Record<string,string>;error?:string;outcome?:'committed'|'unknown'};
@@ -460,7 +461,7 @@ function App(){
     latestWorkspace.current=value;
     setWorkspace(value);setRevision(previous=>previous+1);
   };
-  const [layerEditor,setLayerEditor]=useState<{focusName?:boolean;recordId?:string}>();
+  const [layerEditor,setLayerEditor]=useState<LayerEditorIntent>();
   const layerEditorOpen=!!layerEditor;
   const [initialLayerPreview,setInitialLayerPreview]=useState<(ProjectInitialLayer&{scope:string})|undefined>();
   const layerEditorOpenRef=useRef(layerEditorOpen);layerEditorOpenRef.current=layerEditorOpen;
@@ -5003,7 +5004,8 @@ function App(){
       {authoredConfig.layers.map(layer=><option key={layer.id} value={layer.id}>{layer.name}{layer.visible?'':'（已隐藏）'}</option>)}
     </select></label>;
   }
-  function openLayerEditor(focusName=false,layerId?:string,recordId?:string){
+  function openLayerEditor(intent:LayerEditorIntent&{layerId?:string}={}){
+    const {layerId,recordId}=intent;
     changeMode('explore',false,()=>{
       if(recordId){
         const current=latestWorkspace.current,view=current&&inspectAuthoredDisplay(current.view);
@@ -5013,7 +5015,7 @@ function App(){
         }
       }
       if(layerId)selectAuthoringLayer(layerId,{additive:false});
-      setLayerEditor({focusName,recordId});
+      setLayerEditor(intent);
     });
   }
   function createRecordOnLayer(id:string){
@@ -5817,6 +5819,9 @@ function App(){
             pasteLabel={cutMark?'粘贴已剪切节点':topicTools.pasteLabel}
             layerCount={()=>currentLayerSelection().length} layerName={authoredConfig?.layers.find(layer=>layer.id===canvasLayerId)?.name}/>
           <ProjectMenus mode={mode} disabled={editMenuDisabled} resourceDisabled={resourceDisabled}
+            reference={focusReference=>openLayerEditor({focusReference})}
+            referenceDisabled={layerToolsDisabled||resourceDisabled||!authoringLayer}
+            hasRecords={!!snapshot?.records.size} hasRelations={!!snapshot?.relations.size}
             firstNode={firstNodeForm} createRecord={()=>changeMode('record',false,{select:resetRecordForm})}
             searchRecords={empty?undefined:openKnowledgeSearch} typeTarget={typeTarget} editTypes={editTypes}
             createRelation={()=>changeMode('relation',false,{select:()=>{
@@ -6012,7 +6017,7 @@ function App(){
     <aside {...hierarchy.props} id="structure-dock" className="structure-dock" data-tab={dockTab} aria-label="层级面板" hidden={!hierarchyOpen} inert={projectPreparing||relationChoiceBusy||!!participantReview||canvasTypeLocked?true:undefined}>
       {hierarchy.handle}
       <div className="dock-title">{hierarchy.panel.place!=='floating'&&<strong>层级</strong>}
-        {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor(true)}>新建图层</button>
+        {layerWorkspaceMode==='edit'&&<><button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor({focusName:true})}>新建图层</button>
         <button type="button" disabled={layerToolsDisabled} onClick={()=>openLayerEditor()}>编辑图层</button></>}
       </div>
       <div className="dock-tabs" role="tablist" aria-label="层级面板视图">
@@ -6118,7 +6123,7 @@ function App(){
               </button>
               {!previewReading&&!projectReadOnly&&!!authoredConfig?.layers.length&&
                 <button type="button" aria-describedby={descriptionId+'-name'} disabled={layerToolsDisabled||!!pendingDraftAction}
-                  onClick={()=>openLayerEditor(false,undefined,r.id)}>在图层中引用</button>}
+                  onClick={()=>openLayerEditor({recordId:r.id})}>在图层中引用</button>}
             </div>;
           })}
         </>}
@@ -6169,7 +6174,7 @@ function App(){
           revealedLayerId={revealedEditingLayer??null}
           focusedDisplayIdsByLayer={scopedDisplays}
           temporaryLayers={temporaryLayers} preview={layerWorkspaceMode==='preview'} onExitTemporary={canExitTemporary?exitTemporaryLayer:undefined}
-          onEditLayer={id=>{if(!layerToolsDisabled)openLayerEditor(false,id);}}
+          onEditLayer={id=>{if(!layerToolsDisabled)openLayerEditor({layerId:id});}}
           onCreateRecord={createRecordOnLayer} createRecordDisabled={layerToolsDisabled||!!pendingDraftAction}
           onReorderLayer={(id,index)=>void reorderAuthoringLayer(id,index)}/>
       </div>}
@@ -6643,7 +6648,7 @@ function App(){
         </section>}
       </>}
       {layerEditorOpen&&ws&&snapshot&&projection&&(authoredView?.status!=='absent'||initialLayerPreview?.scope===viewScopeId)&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialDisplay={initialLayerPreview?.config} initialLayerId={authoringLayer?.id}
-      focusNewLayerName={layerEditor?.focusName} initialRecordId={layerEditor?.recordId} onAction={(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws)}
+      focusReference={layerEditor?.focusReference} focusNewLayerName={layerEditor?.focusName} initialRecordId={layerEditor?.recordId} onAction={(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws)}
       onPreviewRemoval={async (id,config)=>{const result=await projectService.previewViewAction({kind:'remove-layer',viewId:ws.view.id,layerId:id,config});if(!result.removal)throw Error('无法预览图层删除');return {blockers:result.blockers??[],removal:result.removal};}}
       nameDrafts={invalidLayerNames.current} nameDraftKey={id=>JSON.stringify([draftSession,ws.view.id,id])}
       positionDrafts={invalidPositionValues.current} positionDraftKey={display=>JSON.stringify([draftSession,ws.view.id,display.entityId,display.id])}

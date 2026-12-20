@@ -40,8 +40,9 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const node=dialog.current!;node.showModal();const input=node.querySelector<HTMLInputElement>(draft.rename?'[data-semantic-rename]':'[data-semantic-title]');input?.focus();if(draft.rename)input?.select();return ()=>node.close();},[]);
   const {relation,item,seed,remove}=draft;
-  const [reference,setReference]=useState(!!draft.reference?.checked);
-  const [onlyAdded,setOnlyAdded]=useState(false);
+  const initialAppearance=draft.reference?.checked?'all':'none';
+  const [appearance,setAppearance]=useState<'all'|'new'|'none'>(initialAppearance);
+  const reference=appearance!=='none';
   const [toggled,setToggled]=useState(()=>new Set<string>());
   const shown=({display}:SemanticLocation)=>!display.mailuoVisibleSemanticIds;
   const includesItem=({display}:SemanticLocation)=>!item||!display.mailuoVisibleSemanticIds||display.mailuoVisibleSemanticIds.includes(item.id);
@@ -106,7 +107,7 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
     .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
   const cancel=()=>{
     if(activity.pending())return;
-    if(!discard&&(toggled.size||reference!==!!draft.reference?.checked||reference&&onlyAdded||swapped||typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
+    if(!discard&&(toggled.size||appearance!==initialAppearance||swapped||typeId!==initial||titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length||replacement||replacementName||nameChanged)){setDiscard(true);return;}
     onCancel();
   };
   const [checkType,setCheckType]=useState(false);
@@ -166,7 +167,7 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
         value=reclassifySemantic(edited,fromType,target);
         await onSave(value,target.id===newId?target:undefined);
       }else await onSave(value,publish&&!automatic?type:undefined,reference,
-        !item&&!quick?{toggled,onlyAdded:reference&&onlyAdded}:undefined);
+        !item&&!quick?{toggled,onlyAdded:appearance==='new'}:undefined);
     }catch(e){
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{release();}
@@ -200,16 +201,11 @@ export function SemanticEditor({draft,layers,types,snapshot,previous,name,fieldI
           <span>{location.name}</span>{(!shown(location)||!includesNew(location))&&<small>仅所选</small>}
         </label>)}
       </details>)}
-      {draft.reference&&<div className="appearance-new">
-        <label className="semantic-reference">
-          <input type="checkbox" checked={reference} disabled={busy||discard} onChange={event=>setReference(event.target.checked)}/>
-          同时引用到「{draft.reference.layerName}」
-        </label>
-        {reference&&<select aria-label="新连线显示的判断" value={onlyAdded?'new':'all'} disabled={busy||discard}
-          onChange={event=>setOnlyAdded(event.target.value==='new')}>
-          <option value="all">全部判断</option>
-          <option value="new">仅本次判断</option>
-        </select>}
+      {draft.reference&&<div className="appearance-new" role="radiogroup" aria-label={'「'+draft.reference.layerName+'」的新连线'}>
+        <span>「{draft.reference.layerName}」的新连线</span>
+        {([['none','不添加'],['all','全部判断'],['new','仅本次判断']] as const).map(([key,label])=>
+          <label key={key}><input type="radio" name="new-line" value={key} disabled={busy||discard}
+            checked={appearance===key} onChange={()=>{setAppearance(key);setError('');}}/>{label}</label>)}
       </div>}
     </div>
     {remove&&locked.length>0?<p role="alert">「{locked.map(location=>location.name).join('」「')}」只显示这一条判断。请先给连线选择其他判断，或移除该处连线。</p>:

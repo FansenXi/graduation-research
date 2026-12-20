@@ -77,10 +77,10 @@ export async function run({page,step,button,openProject,dir}){
   const people=page.getByRole('region',{name:'「人物」的节点和关系'});
   const editPeople=async()=>{
     await button('「人物」的更多操作').click();
-    await page.getByRole('menuitem',{name:'编辑名称和定义',exact:true}).click();
+    await page.getByRole('menuitem',{name:'编辑图层',exact:true}).click();
     assert.equal(await editor.getByRole('textbox',{name:'图层名称',exact:true}).inputValue(),'人物');
   };
-  const add=button('添加关系显示',editor);
+  const add=button('添加连线',editor);
   const selectRelation=async(label,sender,recipient)=>{
     await editor.getByRole('combobox',{name:'引用已有关系'}).selectOption({label});
     for(const [role,name] of [sender,recipient]){
@@ -107,7 +107,7 @@ export async function run({page,step,button,openProject,dir}){
   await step('引用“通信别名”，将发件人甲与收件人乙绑定到人物层的节点',async()=>{
     await selectRelation('通信别名 · 甲 · 乙',['发件人','甲'],['收件人','乙']);
   });
-  await step('添加关系显示，检查原通信层、来源与引文未变',async()=>{
+  await step('添加连线，检查原通信层、来源与引文未变',async()=>{
     await add.click();
     await editor.getByText(/通信别名 · 2 条分支/).waitFor();
     await people.getByText('关系 · 1').waitFor();
