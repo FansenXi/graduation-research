@@ -127,7 +127,12 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const canReadTopic=useMemo(()=>!!session.linked&&[...session.linked].some(id=>withText.has(id)),[session.linked,withText]);
   const [browse,setBrowse]=useState(()=>!noteOnly&&(!record||canReadTopic));
   const [visited,setVisited]=useState(browse);
-  const showMaterial=!!readingReference||hasText||!!session.linked?.size||!!session.summary;
+  // An unrelated source in the project must not take over half of a new note.
+  // Keep an opened reader mounted so toggling it preserves both selections.
+  const topicMaterial=!!readingReference||!!session.linked?.size||!!session.summary;
+  const canBrowse=!noteOnly&&!!record&&hasText;
+  const showMaterial=topicMaterial||hasText&&(browse||pinned&&!noteOnly);
+  const browseSources=()=>{setVisited(true);setBrowse(true);};
   const previous=useMemo(()=>!record||creating?[]:[...snapshot.citations.values()].filter(c=>
     c.target.kind==='record'&&c.target.id===record.id).map(c=>c.locator),[snapshot.citations,record,creating]);
   const allQuotes=useMemo(()=>[...previous,...basket],[previous,basket]);
@@ -276,8 +281,10 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
       </div>}
       {pinned&&material&&basket.length>0&&<button type="button" className="primary"
         onClick={()=>setMaterial(false)}>待保存引文 · {basket.length}</button>}
-      {record&&(!pinned||material)&&hasText&&browse&&!noteOnly&&<button className="zoom-chip" type="button"
-        onClick={()=>setBrowse(false)}>主题资料</button>}
+      {canBrowse&&(!pinned||material)&&browse&&<button className="zoom-chip" type="button"
+        onClick={()=>setBrowse(false)}>{topicMaterial||pinned?'主题资料':'收起资料'}</button>}
+      {canBrowse&&!pinned&&!topicMaterial&&!browse&&<button className="zoom-chip" type="button"
+        onClick={browseSources}>查看全项目资料</button>}
       {!noteOnly&&record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
         <button type="button" hidden={pinned&&!creating} disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
         <button type="button" disabled={locked||!canCreate||saveParent&&!ready} aria-pressed={creating} aria-label={extractLabel} title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
@@ -287,13 +294,13 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
       {!pinned&&<button type="button" className="zoom-chip" disabled={locked} onClick={close}>关闭</button>}
     </header>
     <div className="writing-layout" inert={!!confirm}>
-      {showMaterial&&<div className="writing-reference">
+      {(showMaterial||visited&&hasText)&&<div className="writing-reference" hidden={!showMaterial}>
         {visited&&hasText&&<div hidden={!browse} className="writing-reader">
           <Comparison scoped={!!record&&canReadTopic} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
             disabled={locked} onTake={take} reveal={reveal} sourceTitle={sourceTitle}/>
         </div>}
-        {!browse&&(readingReference??<TopicMaterial canReadTopic={canReadTopic} withText={withText} session={session} snapshot={snapshot} sourceTitle={sourceTitle}
-          open={!noteOnly&&hasText?()=>{setVisited(true);setBrowse(true);}:undefined}/>)}
+        {showMaterial&&!browse&&(readingReference??<TopicMaterial canReadTopic={canReadTopic} withText={withText} session={session} snapshot={snapshot} sourceTitle={sourceTitle}
+          open={canBrowse?browseSources:undefined}/>)}
       </div>}
       <section className="writing-sheet" aria-label="写作区">
         {detail&&<fieldset disabled={locked} className="pinned-fields">{properties!(fields,changeField,prefix)}</fieldset>}
