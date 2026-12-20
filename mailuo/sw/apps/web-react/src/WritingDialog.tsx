@@ -6,6 +6,7 @@ import {citationLocatorKey,listSourceVersions,sourceVersionKey,type CitationLoca
 import type {CitationEvidenceSnapshot} from './CitationEvidence';
 import {usableUrl} from './RecordReading';
 import {readableSourceIds,SourceComparison} from './SourceComparison';
+import {readablePages} from './source-comparison-model';
 import {pageName,versionName} from './citation-labels';
 import {excerptTitle,writingEdit,type WritingEdit,type WritingSession} from './topic-writing';
 import {useFloatingFrame} from './useFloatingFrame';
@@ -77,11 +78,11 @@ function NoteParagraphs({value,choose,disabled}:ParagraphAction&{value:string}){
   </div>;
 }
 
-function TopicMaterial({session,snapshot,sourceTitle,open,withText,canReadTopic}:Pick<Props,'session'|'snapshot'|'sourceTitle'>&{
-  open?:()=>void;withText:ReadonlySet<string>;canReadTopic:boolean;
+function TopicMaterial({session,snapshot,sourceTitle,open,withText,canReadTopic,compareAvailable}:Pick<Props,'session'|'snapshot'|'sourceTitle'>&{
+  open?:()=>void;withText:ReadonlySet<string>;canReadTopic:boolean;compareAvailable:boolean;
 }){
   return <section className="writing-material"  aria-label="主题资料">
-    <div><h3>主题资料</h3>{open&&<button type="button" onClick={open}>{canReadTopic?'查阅原文':'查看全项目'}</button>}</div>
+    <div><h3>主题资料</h3>{open&&<button type="button" onClick={open}>{canReadTopic?'查阅原文':compareAvailable?'对照资料':'查看全项目'}</button>}</div>
     {session.summary&&<p>{session.summary}</p>}
     {!!session.linked?.size?<ul>{[...session.linked].map(id=>{
       const source=snapshot.sources.get(id);
@@ -127,12 +128,15 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
   const canReadTopic=useMemo(()=>!!session.linked&&[...session.linked].some(id=>withText.has(id)),[session.linked,withText]);
   const [browse,setBrowse]=useState(()=>!noteOnly&&(!record||canReadTopic));
   const [visited,setVisited]=useState(browse);
+  const [startCompare,setStartCompare]=useState(false);
+  const compareAvailable=useMemo(()=>[...snapshot.sourceVersions.values()].reduce((total,version)=>
+    total+(withText.has(version.sourceId)?readablePages(version).length:0),0)>1,[snapshot.sourceVersions,withText]);
   // An unrelated source in the project must not take over half of a new note.
   // Keep an opened reader mounted so toggling it preserves both selections.
   const topicMaterial=!!readingReference||!!session.linked?.size||!!session.summary;
   const canBrowse=!noteOnly&&!!record&&hasText;
   const showMaterial=topicMaterial||hasText&&(browse||pinned&&!noteOnly);
-  const browseSources=()=>{setVisited(true);setBrowse(true);};
+  const browseSources=()=>{if(!visited&&!canReadTopic&&compareAvailable)setStartCompare(true);setVisited(true);setBrowse(true);};
   const previous=useMemo(()=>!record||creating?[]:[...snapshot.citations.values()].filter(c=>
     c.target.kind==='record'&&c.target.id===record.id).map(c=>c.locator),[snapshot.citations,record,creating]);
   const allQuotes=useMemo(()=>[...previous,...basket],[previous,basket]);
@@ -284,7 +288,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
       {canBrowse&&(!pinned||material)&&browse&&<button className="zoom-chip" type="button"
         onClick={()=>setBrowse(false)}>{topicMaterial||pinned?'主题资料':'收起资料'}</button>}
       {canBrowse&&!pinned&&!topicMaterial&&!browse&&<button className="zoom-chip" type="button"
-        onClick={browseSources}>查看全项目资料</button>}
+        onClick={browseSources}>{compareAvailable?'对照资料':'查看全项目资料'}</button>}
       {!noteOnly&&record&&session.parentId&&<div role="group" aria-label="写入位置" hidden={pinned&&(detail||material)}>
         <button type="button" hidden={pinned&&!creating} disabled={locked} aria-pressed={!creating} onClick={()=>changeTarget(false)}>当前主题</button>
         <button type="button" disabled={locked||!canCreate||saveParent&&!ready} aria-pressed={creating} aria-label={extractLabel} title="可选中笔记中的段落" onClick={()=>changeTarget(true)}>
@@ -296,10 +300,10 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
     <div className="writing-layout" inert={!!confirm}>
       {(showMaterial||visited&&hasText)&&<div className="writing-reference" hidden={!showMaterial}>
         {visited&&hasText&&<div hidden={!browse} className="writing-reader">
-          <Comparison scoped={!!record&&canReadTopic} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
+          <Comparison scoped={!!record&&canReadTopic} requireChoice={!!record&&!canReadTopic&&!session.initial} startCompare={startCompare} snapshot={snapshot} initial={session.initial} linked={session.linked} quotes={allQuotes}
             disabled={locked} onTake={take} reveal={reveal} sourceTitle={sourceTitle}/>
         </div>}
-        {showMaterial&&!browse&&(readingReference??<TopicMaterial canReadTopic={canReadTopic} withText={withText} session={session} snapshot={snapshot} sourceTitle={sourceTitle}
+        {showMaterial&&!browse&&(readingReference??<TopicMaterial canReadTopic={canReadTopic} compareAvailable={compareAvailable} withText={withText} session={session} snapshot={snapshot} sourceTitle={sourceTitle}
           open={canBrowse?browseSources:undefined}/>)}
       </div>}
       <section className="writing-sheet" aria-label="写作区">

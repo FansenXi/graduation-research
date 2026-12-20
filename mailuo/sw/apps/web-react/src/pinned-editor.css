@@ -44,19 +44,24 @@
   min-height:calc(2lh + 1em + 2px);padding-block:.5em;
 }
 .writing-dialog:not([data-placement=modal])[data-material=false] .writing-reference {display:none}
-.writing-dialog:not([data-placement=modal])[data-material=true] .writing-sheet {display:none}
+.writing-dialog:not([data-placement=modal])[data-material=true] .writing-layout {flex-direction:column}
+.writing-dialog:not([data-placement=modal])[data-material=true] .writing-reference {flex:1 1 55%;overflow:auto}
+.writing-dialog:not([data-placement=modal])[data-material=true] .writing-sheet {
+  flex:1 1 45%;border-top:1px solid var(--ml-line);
+}
 .writing-dialog[data-fields=true] .writing-sheet .writing-label {margin-top:auto}
 .pinned-fields {border:none;display:grid;gap:10px;padding:2px;margin:0;min-width:0}
 .pinned-fields .field {margin:0;min-width:0}
 .writing-dialog .pinned-fields textarea {min-height:88px;font-size:14px}
 @container (min-width:740px) {
+  .writing-dialog[data-material=true]:not([data-placement=modal]) .writing-layout {flex-direction:row}
   .writing-dialog[data-material=true]:not([data-placement=modal]) .writing-layout .writing-sheet {
-    display:flex;max-width:38%;border-left:1px solid var(--ml-line);
+    display:flex;max-width:38%;border-left:1px solid var(--ml-line);border-top:0;
   }
 }
 @media(max-width:820px) {
   .workbench .editor-shelf,.workbench .writing-dialog[data-placement=docked][open] {
-    grid-area:auto;position:absolute;inset:44px 0 auto auto;width:min(320px,86vw);z-index:41;
+    grid-area:auto;position:absolute;inset:var(--bar-height,44px) 0 auto auto;width:min(320px,86vw);z-index:41;
   }
   .workbench .writing-dialog[data-placement=docked][open] {bottom:0}
 }

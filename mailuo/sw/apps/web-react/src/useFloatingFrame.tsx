@@ -10,7 +10,7 @@ const gap=8,bar=44,minHeight=240;
 
 type Side='left'|'right'|'editor';
 
-function initialFrame(index:number,side:Side,count:number,element:HTMLElement):Frame {
+function initialFrame(index:number,side:Side,count:number,element:HTMLElement):Frame|null {
   const width=clamp(Math.round(window.innerWidth*.215),300,384);
   let top=bar+12;
   // Only untouched windows reflow. A manual placement belongs to the author.
@@ -24,8 +24,10 @@ function initialFrame(index:number,side:Side,count:number,element:HTMLElement):F
   const available=window.innerHeight-top-gap;
   const rows=Math.max(1,Math.min(count,Math.floor((available+gap)/(minHeight+gap))));
   const height=Math.min(520,Math.floor((available-gap*(rows-1))/rows));
-  const stack=Math.floor(index/rows);
-  return {x:origin+stack*28,y:top+(index%rows)*(height+gap)+stack*36,width,height};
+  // The canvas reserves one column. Extra drafts share the existing inspector
+  // tabs instead of covering the canvas tools or each other's controls.
+  if(index>=rows||available<minHeight)return null;
+  return {x:origin,y:top+index*(height+gap),width,height};
 }
 
 // Moving preserves size. Resizing anchors the top left, even at the viewport edge.
@@ -62,7 +64,8 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
       ref.current.removeAttribute('data-dock-preview');
       ref.current.removeAttribute('data-arranged');
       saved.current=initialFrame(index,side,count,ref.current);
-      paint(ref.current,fit(saved.current));
+      if(saved.current)paint(ref.current,fit(saved.current));
+      else onDock();
     }
   }
 
@@ -83,7 +86,8 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
       element.removeAttribute('data-dock-preview');
       element.toggleAttribute('data-arranged',arranged.current);
       if(!arranged.current)saved.current=initialFrame(index,side,count,element);
-      paint(element,fit(saved.current!));
+      if(saved.current)paint(element,fit(saved.current));
+      else onDock();
     };
     const escape=(event:KeyboardEvent)=>{
       if(event.key!=='Escape'||!drag.current)return;

@@ -39,7 +39,12 @@ export async function run(ctx){
   await step('主动查阅项目资料，收起后核对笔记内容，再展开保留阅读位置',async()=>{
     const show=button('查看全项目资料',writing);
     const body=field('资料一正文',writing);
-    await show.click();await body.waitFor();assert.equal(await body.inputValue(),text);
+    await show.click();
+    const source=field('资料一来源',writing);
+    assert.equal(await source.inputValue(),'');
+    assert.equal(await body.count(),0);
+    await source.selectOption({label:title});
+    await body.waitFor();assert.equal(await body.inputValue(),text);
     await body.click();await body.press('Control+a');
     await button('收起资料',writing).click();assert.equal(await input.inputValue(),note);
     assert.equal(await body.isVisible(),false);assert.equal(await material.isVisible(),false);
@@ -55,5 +60,44 @@ export async function run(ctx){
     const saved=await download(ctx,'写作后');
     assert.equal(saved.records.find(r=>r.fields.name===person).mailuoNote,note);
     for(const key of ['sources','citations','relations','views'])assert.deepEqual(saved[key],initial[key]);
+  });
+  await step('新增第二份原文后，从未关联主题直接对照并分别选文',async()=>{
+    const secondTitle='学校点名记录',secondText='十点钟，她在学校上课。';
+    await chooseCommand(button,'资料','管理来源');
+    await field('来源标题').fill(secondTitle);await button('创建来源').click();
+    const entry=page.locator('.source-entry').filter({has:page.locator('summary').filter({hasText:secondTitle})});
+    await entry.locator('summary').first().click();await button('添加正文版本',entry).click();
+    await field('版本名称',entry).fill('点名');await button('添加页面',entry).click();
+    await field('页面名称',entry).fill('第一页');await field('正文',entry).fill(secondText);
+    await button('保存正文版本',entry).click();await entry.getByText('点名 · 第一页').waitFor();
+    await button('关闭编辑面板').click();
+    await page.mouse.click(...await center(person));await heading(person).waitFor();
+    await button('继续写作',panel).click();
+    assert.equal(await input.inputValue(),note);
+    await button('对照资料',writing).click();
+    for(const name of ['资料一','资料二']){
+      assert.equal(await field(name+'来源',writing).inputValue(),'');
+      assert.equal(await field(name+'正文',writing).count(),0);
+    }
+    for(const [name,sourceTitle,sourceText,phrase] of [
+      ['资料一',title,text,'拖车'],['资料二',secondTitle,secondText,'学校上课']
+    ]){
+      const pane=writing.getByRole('region',{name,exact:true});
+      await field(name+'来源',pane).selectOption({label:sourceTitle});
+      assert.equal(await field(name+'正文',pane).inputValue(),sourceText);
+      await field(name+'查找原句',pane).fill(phrase);
+      await button('收下选文',pane).click();
+    }
+    assert.equal(await input.inputValue(),note);
+    assert.equal(await writing.getByRole('list',{name:'待保存引文'}).getByRole('listitem').count(),2);
+    await button('保存引文',writing).click();await writing.getByText('已存本机',{exact:true}).waitFor();
+    await button('关闭',writing).click();
+    const saved=await download(ctx,'两份资料对照');
+    const record=saved.records.find(r=>r.fields.name===person);
+    assert.equal(record.mailuoNote,note);
+    assert.deepEqual(saved.citations.map(c=>[c.target.id,c.locator.sourceId,c.locator.excerpt]),[
+      [record.id,saved.sources.find(s=>s.title===title).id,'拖车'],
+      [record.id,saved.sources.find(s=>s.title===secondTitle).id,'学校上课']
+    ]);
   });
 }

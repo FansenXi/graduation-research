@@ -9,7 +9,7 @@ import './source-comparison.css';
 type Location={sourceId:string;versionId:string;pageId:string};
 type Props={snapshot:CitationEvidenceSnapshot;sourceTitle:(id:string)=>string;linked?:ReadonlySet<string>;
   initial?:Location;quotes:readonly CitationLocator[];onTake:(locator:CitationLocator)=>void;disabled?:boolean;
-  reveal?:{locator:CitationLocator};scoped?:boolean};
+  reveal?:{locator:CitationLocator};scoped?:boolean;requireChoice?:boolean;startCompare?:boolean};
 type RevealRequest={pane:'first'|'second';locator:CitationLocator};
 
 export function readableSourceIds(versions:readonly SourceVersionEntity[],sources:CitationEvidenceSnapshot['sources']){
@@ -111,34 +111,37 @@ function PageReader({version,pageId,text,name,quotes,onTake,disabled,reveal}:{
 }
 
 function SourcePane({name,choice,versions,sources,sourceTitle,quotes,onTake,disabled,onChange,reveal}:{
-  name:string;choice:Location;versions:readonly SourceVersionEntity[];sources:readonly string[];
+  name:string;choice?:Location;versions:readonly SourceVersionEntity[];sources:readonly string[];
   sourceTitle:(id:string)=>string;quotes:ReadonlySet<string>;onTake:(locator:CitationLocator)=>void;disabled?:boolean;
   onChange:(location:Location)=>void;reveal?:RevealRequest;
 }){
   const resolved=resolveLocation(versions,sources,choice);
   const {sourceId,version,page,pages}=resolved;
+  const selected=!!choice;
   const change=(choice:Partial<Location>)=>onChange(resolveLocation(versions,sources,choice).location);
   return <section className="source-comparison__pane" aria-label={name}>
     <h4>{name}</h4>
     <div className="source-comparison__location">
-      <label>来源<select aria-label={`${name}来源`} value={sourceId} title={sourceTitle(sourceId)||'未命名来源'} disabled={disabled}
+      <label>来源<select aria-label={`${name}来源`} value={selected?sourceId:''} title={selected?sourceTitle(sourceId)||'未命名来源':'选择来源'} disabled={disabled}
         onChange={event=>change({sourceId:event.target.value})}>
+        {!selected&&<option value="">选择来源</option>}
         {sources.map(id=><option value={id} key={id}>{sourceTitle(id)||'未命名来源'}</option>)}
       </select></label>
-      <label>版本<select aria-label={`${name}版本`} value={version?.versionId??''} title={versionName(resolved.versions,version?.versionId)}
-        disabled={disabled||!resolved.versions.length}
+      <label>版本<select aria-label={`${name}版本`} value={selected?version?.versionId??'':''} title={selected?versionName(resolved.versions,version?.versionId):'选择来源'}
+        disabled={disabled||!selected||!resolved.versions.length}
         onChange={event=>change({sourceId,versionId:event.target.value})}>
-        {resolved.versions.map(item=><option value={item.versionId} key={item.versionId}>{versionName(resolved.versions,item.versionId)}</option>)}
+        {!selected&&<option value="">—</option>}
+        {selected&&resolved.versions.map(item=><option value={item.versionId} key={item.versionId}>{versionName(resolved.versions,item.versionId)}</option>)}
       </select></label>
-      <label>页面<select aria-label={`${name}页面`} value={page?.pageId??''} title={page?pageName(version,page.pageId):'无正文'}
-        disabled={disabled||!pages.length}
+      <label>页面<select aria-label={`${name}页面`} value={selected?page?.pageId??'':''} title={!selected?'选择来源':page?pageName(version,page.pageId):'无正文'}
+        disabled={disabled||!selected||!pages.length}
         onChange={event=>change({sourceId,versionId:version?.versionId,pageId:event.target.value})}>
-        {pages.length?pages.map(item=><option value={item.pageId} key={item.pageId}>{pageName(version,item.pageId)}</option>):<option value="">无正文</option>}
+        {!selected?<option value="">—</option>:pages.length?pages.map(item=><option value={item.pageId} key={item.pageId}>{pageName(version,item.pageId)}</option>):<option value="">无正文</option>}
       </select></label>
     </div>
-    {version&&page&&typeof page.text==='string'?<PageReader version={version} pageId={page.pageId} text={page.text}
+    {selected&&version&&page&&typeof page.text==='string'?<PageReader version={version} pageId={page.pageId} text={page.text}
       name={name} quotes={quotes} onTake={onTake} disabled={disabled} reveal={reveal}
-      key={JSON.stringify([sourceId,version.versionId,page.pageId])}/>:<p className="source-comparison__empty">这个版本暂无正文。</p>}
+      key={JSON.stringify([sourceId,version.versionId,page.pageId])}/>:selected?<p className="source-comparison__empty">这个版本暂无正文。</p>:null}
   </section>;
 }
 
@@ -162,7 +165,7 @@ export function StartFromSource({snapshot,sourceTitle,recent,disabled,open}:Pick
   </div>;
 }
 
-export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onTake,disabled,reveal,scoped}:Props){
+export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onTake,disabled,reveal,scoped,requireChoice,startCompare}:Props){
   const [preference,setScope]=useState<'topic'|'project'>(()=>scoped&&!initial?'topic':'project');
   const scope=scoped?preference:'project';
   const versions=useMemo(()=>[...snapshot.sourceVersions.values()],[snapshot.sourceVersions]);
@@ -171,17 +174,17 @@ export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onT
     return linked?[...ids.filter(id=>linked.has(id)),...ids.filter(id=>!linked.has(id))]:ids;
   },[snapshot.sources,versions,linked]);
   const shown=useMemo(()=>scope==='topic'?sources.filter(id=>linked?.has(id)):sources,[scope,sources,linked]);
-  const [first,setFirst]=useState<Location>(()=>resolveLocation(versions,sources,initial).location);
+  const [first,setFirst]=useState<Location|undefined>(()=>requireChoice&&!initial?undefined:resolveLocation(versions,sources,initial).location);
   const [second,setSecond]=useState<Location>();
-  const [compare,setCompare]=useState(false);
+  const [compare,setCompare]=useState(!!startCompare);
   const [request,setRequest]=useState<RevealRequest>();
   const [notice,setNotice]=useState('');
-  const currentFirst=resolveLocation(versions,shown,first).location;
+  const currentFirst=first?resolveLocation(versions,shown,first).location:undefined;
   const currentSecond=second?resolveLocation(versions,shown,second).location:undefined;
   const quoteKeys=useMemo(()=>new Set(quotes.map(citationLocatorKey)),[quotes]);
-  const firstVersion=versions.find(item=>item.sourceId===currentFirst.sourceId&&item.versionId===currentFirst.versionId);
-  const firstHasText=readablePages(firstVersion).some(page=>page.pageId===currentFirst.pageId);
-  const offerProject=scope==='topic'&&!compare&&firstHasText&&!hasAlternative(versions,shown,currentFirst)&&hasAlternative(versions,sources,currentFirst);
+  const firstVersion=versions.find(item=>item.sourceId===currentFirst?.sourceId&&item.versionId===currentFirst?.versionId);
+  const firstHasText=readablePages(firstVersion).some(page=>page.pageId===currentFirst?.pageId);
+  const offerProject=!!currentFirst&&scope==='topic'&&!compare&&firstHasText&&!hasAlternative(versions,shown,currentFirst)&&hasAlternative(versions,sources,currentFirst);
   useEffect(()=>{
     if(!reveal)return;
     const loc=reveal.locator;
@@ -191,7 +194,7 @@ export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onT
     }
     setNotice('');
     if(scope==='topic'&&!linked?.has(loc.sourceId))setScope('project');
-    const pane=compare&&currentSecond&&matchesLocation(currentSecond,loc)&&!matchesLocation(currentFirst,loc)?'second':'first';
+    const pane=compare&&currentSecond&&matchesLocation(currentSecond,loc)&&(!currentFirst||!matchesLocation(currentFirst,loc))?'second':'first';
     const location={sourceId:loc.sourceId,versionId:loc.versionId,pageId:loc.pageId};
     if(pane==='first')setFirst(location);else setSecond(location);
     setRequest({pane,locator:loc});
@@ -199,12 +202,12 @@ export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onT
   return <div className="source-comparison">
     <div className="source-comparison__heading">
       <strong>原文 · {scope==='topic'?'当前主题':'全项目'}</strong>
-      {scoped&&<button type="button" onClick={()=>{const target=scope==='topic'?sources:sources.filter(id=>linked?.has(id));setScope(scope==='topic'?'project':'topic');setFirst(resolveLocation(versions,target,currentFirst).location);setSecond(undefined);setCompare(false);setRequest(undefined);}}>{scope==='topic'?'查看全项目':'返回当前主题'}</button>}
+      {scoped&&<button type="button" onClick={()=>{const target=scope==='topic'?sources:sources.filter(id=>linked?.has(id));setScope(scope==='topic'?'project':'topic');setFirst(currentFirst?resolveLocation(versions,target,currentFirst).location:undefined);setSecond(undefined);setCompare(false);setRequest(undefined);}}>{scope==='topic'?'查看全项目':'返回当前主题'}</button>}
       {offerProject?<button type="button" onClick={()=>{
-        setNotice('');setRequest(undefined);setFirst(currentFirst);setSecond(alternateLocation(versions,sources,currentFirst));setScope('project');setCompare(true);
-      }}>与项目资料对照</button>:<button type="button" aria-expanded={compare} disabled={!compare&&!hasAlternative(versions,shown,currentFirst)} onClick={()=>{
+        setNotice('');setRequest(undefined);setFirst(currentFirst);setSecond(alternateLocation(versions,sources,currentFirst!));setScope('project');setCompare(true);
+      }}>与项目资料对照</button>:<button type="button" aria-expanded={compare} disabled={!compare&&!hasAlternative(versions,shown,currentFirst??resolveLocation(versions,shown).location)} onClick={()=>{
         setNotice('');setRequest(undefined);
-        if(!compare&&!second)setSecond(alternateLocation(versions,shown,currentFirst));
+        if(!compare&&!second&&!requireChoice&&currentFirst)setSecond(alternateLocation(versions,shown,currentFirst));
         setCompare(value=>!value);
       }}>{compare?'收起对照':'对照资料'}</button>}
     </div>
@@ -213,7 +216,7 @@ export function SourceComparison({snapshot,sourceTitle,linked,initial,quotes,onT
       <SourcePane name="资料一" choice={currentFirst} versions={versions} sources={shown} sourceTitle={sourceTitle}
         quotes={quoteKeys} onTake={onTake} disabled={disabled} reveal={request?.pane==='first'?request:undefined}
         onChange={location=>{setRequest(undefined);setFirst(location);}}/>
-      {compare&&second&&<SourcePane name="资料二" choice={currentSecond!} versions={versions} sources={shown} sourceTitle={sourceTitle}
+      {compare&&<SourcePane name="资料二" choice={currentSecond} versions={versions} sources={shown} sourceTitle={sourceTitle}
         quotes={quoteKeys} onTake={onTake} disabled={disabled} reveal={request?.pane==='second'?request:undefined}
         onChange={location=>{setRequest(undefined);setSecond(location);}}/>}
     </div>}

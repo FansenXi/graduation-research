@@ -78,6 +78,10 @@ export async function run(ctx){
     await siteWindow.getByText('「'+site+'」还没有关联资料。',{exact:true}).waitFor();
     await button('查看全项目',siteWindow).click();
     await siteWindow.getByText('原文 · 全项目',{exact:true}).waitFor();
+    assert.equal(await label('资料一来源',siteWindow).inputValue(),'');
+    assert.equal(await siteWindow.getByLabel('资料一正文',{exact:true}).count(),0);
+    await label('资料一来源',siteWindow).selectOption({label:title});
+    assert.equal(await label('资料一正文',siteWindow).inputValue(),text);
     await label('资料一查找原句',siteWindow).fill(phrase);
     await button('收下选文',siteWindow).click();
     await button('待保存引文 · 1',siteWindow).waitFor();
