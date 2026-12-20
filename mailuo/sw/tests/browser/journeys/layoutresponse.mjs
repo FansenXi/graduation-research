@@ -18,7 +18,7 @@ export async function run(ctx,{immediate=false}={}){
   const prompt='[role="dialog"][aria-label="启用自动排布"]';
   const control={kind:'checkbox',label:'自动排布'};
   const saved=async name=>{
-    const w=await download(ctx,name);await button('关闭项目文件').click();
+    const w=await download(ctx,name);
     for(const key of ['records','relations','sources'])assert.deepEqual(w[key],original[key]);
     assert.deepEqual(config(w).relationDisplays,config(original).relationDisplays);
     assert.deepEqual(config(w).nodeDisplays.map(n=>n.id),nodeDisplays.map(n=>n.id));

@@ -29,7 +29,6 @@ export async function run(ctx){
   assert.equal(affected.length,2);
   async function snapshot(label){
     const saved=await download(ctx,label);
-    await button('关闭项目文件').click();
     return saved;
   }
   await openProject(input);

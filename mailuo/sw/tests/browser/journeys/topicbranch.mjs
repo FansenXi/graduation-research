@@ -16,7 +16,6 @@ export async function run(ctx){
   const title=(w,n)=>record(w,n.entityId).fields.name;
   async function save(name){
     const w=await download(ctx,name);
-    await button('关闭项目文件').click();
     return w;
   }
   async function select(w,display){

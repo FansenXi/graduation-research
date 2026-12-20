@@ -26,7 +26,6 @@ export async function run(ctx){
   }
   async function save(key,expected){
     const saved=await download(ctx,key);
-    await button('关闭项目文件').click();
     if(expected)assert.deepEqual(saved,expected);
     return saved;
   }

@@ -134,7 +134,6 @@ export async function run(ctx){
   }
   async function verify(name){
     const w=await download(ctx,name);
-    await button('关闭项目文件').click();
     const others=w=>display(w).nodeDisplays.filter(n=>n.id!==moved.id);
     assert.deepEqual(others(w),others(workspace));
     for(const key of ['records','relations','sources'])assert.deepEqual(w[key],workspace[key]);

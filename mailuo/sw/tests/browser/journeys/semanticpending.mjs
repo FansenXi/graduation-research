@@ -8,7 +8,7 @@ export async function run(ctx){
   const {badge,meaning,dialog,expand}=semanticInspector(page,button);
   const edit=dialog('编辑语义'),research=meaning('共同研究'),field=edit.getByLabel('说明');
   const commit=button('保存更改',edit);
-  const save=async name=>{const value=await download(ctx,name);await button('关闭项目文件').click();return value;};
+  const save=async name=>{const value=await download(ctx,name);return value;};
   await openProject('demo');
   let before,original,bounds;
   await step('打开两层共享的关系，修改一条语义的说明',async()=>{

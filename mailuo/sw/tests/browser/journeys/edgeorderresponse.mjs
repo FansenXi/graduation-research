@@ -14,7 +14,7 @@ export async function run(ctx){
   const editor=page.getByRole('complementary',{name:'图层编辑器'});
   const label=name=>'选择「'+name+'」';
   const order=async()=>page.locator('.authoring-layer-list__select').evaluateAll(items=>items.map(el=>el.getAttribute('aria-label')));
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   async function choose(control,label){
     const options=await control.locator('option:enabled').allTextContents(),index=options.indexOf(label);assert.ok(index>=0);
     await control.click();await page.keyboard.press('Home');for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');

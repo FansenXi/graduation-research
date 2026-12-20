@@ -15,7 +15,7 @@ export async function run(ctx,{peerEdit=false}={}){
   const path='**/commit',calls=[],receipts=[];
   const collect=r=>{if(new URL(r.url()).pathname.endsWith('/commit'))calls.push(r.postDataJSON());};
   const save=async name=>{
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   };
   let before,after;
   await step('创建空白项目和主主题，保存原始文件',async()=>{

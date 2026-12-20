@@ -22,7 +22,7 @@ export async function run(ctx){
     const input=page.getByLabel('主题名称',{exact:true});await input.fill(name);await input.press('Enter');
     await heading(name).waitFor();await button('适配视图').click();await settle(page);
   }
-  async function saveCopy(name){const w=await download(ctx,name);await button('关闭项目文件').click();return w;}
+  async function saveCopy(name){const w=await download(ctx,name);return w;}
   const ready=()=>page.getByRole('button',{name:'下载副本',exact:true,disabled:false}).waitFor();
   await step('首页新建三代主题和独立分支副本',async()=>{
     await button('新建项目').click();await button('新建节点').click();

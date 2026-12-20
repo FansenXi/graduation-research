@@ -28,7 +28,6 @@ export async function run({page,button,dir,openProject,step}){
     const pending=page.waitForEvent('download');
     await button('下载副本').click();
     await (await pending).saveAs(path);
-    await button('关闭项目文件').click();
     const {workspace}=await decodeProject(await readFile(path));
     assert.deepEqual(workspace.relations,original.relations);
     assert.deepEqual(workspace.sources,original.sources);

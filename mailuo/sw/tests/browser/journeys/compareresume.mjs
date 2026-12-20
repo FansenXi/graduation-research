@@ -26,7 +26,7 @@ export async function run(ctx){
   await openProject('newton',{read:true});
   await step('查找付印手稿，展开与初版的比较',async()=>{
     id=new URL(page.url()).searchParams.get('project-session');assert.ok(id);
-    baseline=await download(ctx,'比较前');await button('关闭项目文件').click();
+    baseline=await download(ctx,'比较前');
     await button('搜索').click();await page.getByLabel('搜索知识对象').fill(ms);
     await page.getByRole('region',{name:'搜索结果'}).getByRole('button').first().click();
     await header.waitFor();await button('比较').click();

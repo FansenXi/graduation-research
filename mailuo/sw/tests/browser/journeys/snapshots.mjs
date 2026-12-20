@@ -52,7 +52,6 @@ export async function run({page,step,button,openProject,dir}){
   }
   async function verifyCurrent(file,expected,title){
     await verifyFile(button('下载副本'),join(dir,file+'.mlproj'),expected,title);
-    await button('关闭项目文件').click();
   }
   async function save(label,enter=false){
     await name.fill(label);

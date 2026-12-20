@@ -6,7 +6,7 @@ export async function run(ctx){
   const {page,button,step}=ctx;
   const source=new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url);
   const alert=page.getByRole('alert').filter({hasText:'三维画布暂不可用'});
-  const saved=async name=>{const result=await download(ctx,name);await button('关闭项目文件').click();return result;};
+  const saved=async name=>{const result=await download(ctx,name);return result;};
   let original;
   await page.evaluate(()=>{
     const original=HTMLCanvasElement.prototype.getContext,contexts=new WeakSet();

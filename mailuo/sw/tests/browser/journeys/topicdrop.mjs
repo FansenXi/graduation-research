@@ -8,7 +8,7 @@ export async function run(ctx){
   const source='预约电梯',parent='新家准备';
   const status=text=>page.getByRole('status').filter({hasText:text}).first().waitFor();
   const byName=(w,name)=>config(w).nodeDisplays.find(n=>w.records.find(r=>r.id===n.entityId)?.fields.name===name);
-  async function save(name){const w=await download(ctx,name);await button('关闭项目文件').click();return w;}
+  async function save(name){const w=await download(ctx,name);return w;}
   let original,changed;
   await step('创建搬家主题',async()=>{
     await button('新建项目').click();await button('从大纲建图').click();

@@ -18,7 +18,7 @@ export async function run(ctx){
     assert.equal(await page.getByRole('menu').count(),0);
     assert.deepEqual(await order(),initial);
   };
-  const save=async label=>{const w=await download(ctx,label);await button('关闭项目文件').click();return w;};
+  const save=async label=>{const w=await download(ctx,label);return w;};
   await openProject('demo');
   let before;
   await step('核对两层原始顺序并下载副本',async()=>{

@@ -18,7 +18,7 @@ export async function run(ctx){
     const outline=page.getByRole('dialog',{name:'添加大纲'});
     await outline.getByLabel('大纲内容').fill('雾港来信\n  林舟\n  顾寒');
     await button('添加',outline).click();await settle(page);
-    initial=await download(ctx,'初始图');await button('关闭项目文件').click();
+    initial=await download(ctx,'初始图');
   });
   await step('在原图中连接两个人物',async()=>{
     const scene=await inspectLayer(page,initial,config(initial).layers[0].name);
@@ -58,7 +58,7 @@ export async function run(ctx){
     await button('隐藏「图层0」').waitFor();
   });
   await step('下载并核对共享关系和图层显隐',async()=>{
-    await button('关闭编辑面板').click();final=await download(ctx,'复用后');await button('关闭项目文件').click();
+    await button('关闭编辑面板').click();final=await download(ctx,'复用后');
     const c=config(final),original=c.layers.find(l=>l.name==='图层0'),layer=c.layers.find(l=>l.name==='调查线');
     assert.ok(original.visible&&layer.visible);
     const a=c.relationDisplays.find(d=>d.layerId===original.id),b=c.relationDisplays.find(d=>d.layerId===layer.id);
@@ -92,7 +92,7 @@ export async function run(ctx){
     await editor.getByRole('status').filter({hasText:'歧义层'}).getByText(/3 个节点 · 1 条关系/).waitFor();
   });
   await step('核对歧义层关系绑定选择的显示',async()=>{
-    await button('关闭编辑面板').click();const saved=await download(ctx,'歧义绑定');await button('关闭项目文件').click();
+    await button('关闭编辑面板').click();const saved=await download(ctx,'歧义绑定');
     const c=config(saved),layer=c.layers.find(l=>l.name==='歧义层'),display=c.relationDisplays.find(d=>d.layerId===layer.id);
     const lin=saved.records.find(r=>r.fields.name==='林舟');
     assert.equal(display.branches.find(b=>b.participantId===lin.id).nodeDisplayId,selectedLin);

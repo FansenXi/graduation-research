@@ -53,7 +53,6 @@ export async function run(ctx){
     await page.getByRole('status').filter({hasText:'已撤销'}).waitFor();
     const w=await download(ctx,'undone');
     checkLinks(initial,w,edges.slice(0,-1),layer);
-    if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
   });
   let report;
   await step('重做并下载，逐条核对方向、分支和可点击区域',async()=>{
@@ -61,7 +60,6 @@ export async function run(ctx){
     await page.getByRole('status').filter({hasText:'已重做'}).waitFor();
     const w=await download(ctx,'edges');
     checkLinks(initial,w,edges,layer);
-    if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
     await page.mouse.move(5,80);
     report=await measure(ctx,w,layer,'after');
     assert.ok(report.nodes.every(n=>n.inside));

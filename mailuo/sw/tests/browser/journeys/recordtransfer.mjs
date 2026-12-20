@@ -61,7 +61,6 @@ export async function run(ctx){
   const titles=['回忆的内容','手稿誊写','送印之前','其他工作','史料核对','成信时间'];
   const main=page.getByRole('main');
   await step('在临时显示的回忆信下粘贴六项提纲',async()=>{
-    await button('关闭项目文件').click();
     await button('关闭编辑面板').click();
     await button('添加大纲').click();
     const dialog=page.getByRole('dialog',{name:'添加大纲'});
@@ -85,7 +84,6 @@ export async function run(ctx){
     assert.deepEqual(w.views[0].authoredDisplay.layers,original.views[0].authoredDisplay.layers);
     assert.deepEqual(w.records.slice(-6).map(r=>r.fields.name),titles);
     assert.equal(w.citations.at(-1).status,'verified');
-    await button('关闭项目文件').click();
   });
   await step('折叠只收起当前子树，展开恢复整组',async()=>{
     await page.getByRole('button',{name:/^折叠分支/}).click();

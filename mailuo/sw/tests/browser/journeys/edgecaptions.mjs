@@ -45,7 +45,6 @@ export async function scenario({page,step,button,openProject,dir},reuse){
     assert.equal(await page.locator('[data-authored-edge-label]').filter({hasText:'t:pair'}).filter({visible:true}).count(),0);
     await button('项目文件').click();const [download]=await Promise.all([page.waitForEvent('download'),button('下载项目副本').click()]);
     const saved=(await decodeProject(await readFile(await download.path()))).workspace;
-    await button('关闭项目文件').click();
     const relation=saved.relations.find(r=>r.id.startsWith('user-relation:'));
     assert.equal(relation.mailuoSemantics.items.length,1);
     assert.equal(relation.mailuoSemantics.items[0].fields.description,'共同布置茶席');

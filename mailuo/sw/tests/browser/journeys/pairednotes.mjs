@@ -77,7 +77,6 @@ export async function run(ctx){
     assert.deepEqual(after.relations,before.relations);assert.deepEqual(after.views,before.views);
     assert.deepEqual(after.records.filter(r=>r.fields.name!==ms),before.records.filter(r=>r.fields.name!==ms));
     assert.equal(after.records.find(r=>r.fields.name===ms).mailuoNote,note);
-    await button('关闭项目文件').click();
   });
   await step('点击图层名称，核对到达记录和关系',async()=>{
     await button('在「'+location+'」中查看',compare).click();

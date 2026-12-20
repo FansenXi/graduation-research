@@ -22,7 +22,6 @@ export async function run(ctx){
   const group=name=>panel.getByRole('group',{name,exact:true});
   const saved=async name=>{
     const result=await download(ctx,name);
-    await button('关闭项目文件').click();
     return result;
   };
   await openProject(input);

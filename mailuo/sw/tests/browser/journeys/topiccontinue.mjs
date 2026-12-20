@@ -50,7 +50,6 @@ export async function run(ctx){
     const copied=nodes.filter(n=>title(n)===from);
     assert.equal(new Set(copied.map(n=>n.entityId)).size,3);
     assert.deepEqual(copied.map(n=>title(nodes.find(t=>t.id===n.mailuoParentDisplayId))).sort(),[root,to,child].sort());
-    await button('关闭项目文件').click();
   });
   await step('撤销只移除最后一份副本，旧修订的剪贴板失效',async()=>{
     await button('撤销').click();

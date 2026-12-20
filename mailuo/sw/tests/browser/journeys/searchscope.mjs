@@ -11,7 +11,6 @@ export async function run(ctx){
   const shelf=page.getByRole('region',{name:'项目资源',exact:true});
   async function capture(name){
     const saved=await download(ctx,name);
-    if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
     return saved;
   }
   async function checkTotal(count){

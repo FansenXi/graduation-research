@@ -13,7 +13,7 @@ export async function run(ctx){
   const text=dialog.getByRole('textbox',{name:'大纲内容',exact:true});
   const recover=button('重新读取项目',dialog),path='**/commit',calls=[],receipts=[];
   const collect=request=>{if(new URL(request.url()).pathname.endsWith('/commit'))calls.push(request.postDataJSON());};
-  async function save(name){const w=await download(ctx,name);await button('关闭项目文件').click();return w;}
+  async function save(name){const w=await download(ctx,name);return w;}
   function check(w){
     const nodes=config(w).nodeDisplays,records=new Map(w.records.map(record=>[record.id,record]));
     assert.equal(w.records.length,expected.length);assert.equal(nodes.length,expected.length);

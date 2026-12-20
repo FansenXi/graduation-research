@@ -49,7 +49,7 @@ export async function run(ctx){
     for(const title of [child,sibling])assert.equal(display(title).mailuoParentDisplayId,display(root).id);
   });
   await step('在另一个空项目用按钮建点，核对字段 Tab 和子主题按钮',async()=>{
-    await button('关闭项目文件').click();await button('返回工作区首页').click();
+    await button('返回工作区首页').click();
     const unsaved=page.getByRole('dialog',{name:'未保存的修改'});
     await unsaved.or(button('新建项目')).first().waitFor();
     if(await unsaved.isVisible())await button('返回首页',unsaved).click();

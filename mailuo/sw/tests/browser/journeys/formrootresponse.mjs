@@ -5,7 +5,7 @@ import {edgeResponse} from './edge-response-probe.mjs';
 
 export async function run(ctx){
   const {page,button,step}=ctx,measure=edgeResponse(ctx),name='Root';
-  const save=async label=>{const result=await download(ctx,label);await button('关闭项目文件').click();return result;};
+  const save=async label=>{const result=await download(ctx,label);return result;};
   let before;
   await step('从首页新建空项目，下载初始内容',async()=>{
     await button('新建项目').click();await button('新建节点').waitFor();

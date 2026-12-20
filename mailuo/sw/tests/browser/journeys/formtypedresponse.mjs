@@ -11,7 +11,7 @@ export async function run(ctx){
   const {page,button,step,openProject,dir}=ctx,measure=edgeResponse(ctx);
   const source=new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url),copy=join(dir,'字段类型副本.mlproj');
   await copyFile(source,copy,constants.COPYFILE_EXCL);const bytes=await readFile(copy);
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const committed={kind:'request',operations:['commit','commit-field-intent']},ready={kind:'button',label:'下载副本',enabled:true};
   await openProject(copy);let before,after;
   await step('为人物类型添加数字与是非字段',async()=>{

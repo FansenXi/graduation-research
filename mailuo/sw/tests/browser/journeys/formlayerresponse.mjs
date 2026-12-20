@@ -9,7 +9,7 @@ export async function run(ctx){
   const {page,button,step,openProject,dir}=ctx,measure=edgeResponse(ctx),name='Mira';
   const source=new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url),copy=join(dir,'通信项目副本.mlproj');
   await copyFile(source,copy,constants.COPYFILE_EXCL);const bytes=await readFile(copy);
-  const save=async label=>{const result=await download(ctx,label);await button('关闭项目文件').click();return result;};
+  const save=async label=>{const result=await download(ctx,label);return result;};
   const layer=page.getByRole('region',{name:'「通信」的节点和关系'});
   await openProject(copy);
   let before,after,firstGeometryMs;

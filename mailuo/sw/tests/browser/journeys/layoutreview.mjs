@@ -12,7 +12,7 @@ export async function run(ctx){
   const modal=page.getByRole('dialog',{name:'启用自动排布'});
   const confirm=button('启用自动排布',modal);
   const save=async name=>{
-    const data=await download(ctx,name);await button('关闭项目文件').click();return data;
+    const data=await download(ctx,name);return data;
   };
   await openProject('newton');
   const initial=await save('操作前'),c=config(initial);

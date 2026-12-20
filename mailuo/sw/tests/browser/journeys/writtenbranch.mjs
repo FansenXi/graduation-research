@@ -13,7 +13,7 @@ export async function run(ctx){
     await writing.getByLabel('资料一查找原句',{exact:true}).fill(text);
     await button('收下选文',writing).click();
   };
-  const saved=async title=>{const w=await download(ctx,title);await button('关闭项目文件').click();return w;};
+  const saved=async title=>{const w=await download(ctx,title);return w;};
   let original,written;
   await step('从首页建项目，用粘贴的两句话创建访谈来源',async()=>{
     await button('新建项目').click();await button('添加资料').click();

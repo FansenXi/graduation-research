@@ -23,7 +23,7 @@ export async function run(ctx){
     }
   });
   const count=()=>page.evaluate(()=>window.__blankScene);
-  const saved=async title=>{const result=await download(ctx,title);await button('关闭项目文件').click();return result;};
+  const saved=async title=>{const result=await download(ctx,title);return result;};
   const blank=async()=>{
     await page.locator('.spatial-canvas-host[inert] canvas').waitFor();
     await page.waitForFunction(()=>window.__blankScene.clears>0);

@@ -15,7 +15,6 @@ export async function run(ctx){
   let original,moved;
   async function save(name){
     const w=await download(ctx,name);
-    await button('关闭项目文件').click();
     return w;
   }
   const scene=()=>inspectLayer(page,original,config(original).layers[0].name);

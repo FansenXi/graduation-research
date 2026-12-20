@@ -10,7 +10,7 @@ export async function run(ctx){
   const child='核查预言的原始措辞';
   const writing=page.getByRole('dialog',{name:'主题写作'}),body=writing.getByLabel('主题笔记');
   const reader=page.getByRole('region',{name:'记录内容'}),input=page.getByLabel('搜索知识对象');
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const results=page.getByRole('region',{name:'搜索结果'});
   let written,branch;
   await openProject('newton',{read:true});

@@ -23,7 +23,7 @@ export async function run(ctx){
   const add=async(anchor,action,name)=>{await select(anchor);await button(action).click();
     const input=page.getByLabel('主题名称',{exact:true});await input.fill(name);await input.press('Enter');await heading(name).waitFor();
     await button('适配视图').click();await settle(page);};
-  const copy=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const copy=async name=>{const w=await download(ctx,name);return w;};
   const state=async stage=>{report.states.push(await page.evaluate(stage=>{
     const field=document.querySelector('#field-name');
     const selected=[...document.querySelectorAll('.spatial-label[data-selected="true"] .spatial-label-text')].map(e=>e.textContent);

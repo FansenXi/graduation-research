@@ -9,7 +9,7 @@ export async function run(ctx){
   const panel=page.getByRole('complementary',{name:'剪切并粘贴节点'});
   const preview=button('预览粘贴',panel),confirm=button('确认粘贴',panel);
   const shortcut=()=>page.keyboard.press('Control+x');
-  const save=async label=>{const w=await download(ctx,label);await button('关闭项目文件').click();return w;};
+  const save=async label=>{const w=await download(ctx,label);return w;};
   let before;
   await step('新建项目和一个观测主题，复制后保留画布焦点',async()=>{
     await button('新建项目').click();await button('新建节点').click();

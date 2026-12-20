@@ -25,7 +25,7 @@ export async function run(ctx){
   let baseline;
   await openProject('newton');
   await step('检查菜单、状态和切换视图是否被顶栏裁切',async()=>{
-    baseline=await download(ctx,'检查前');await button('关闭项目文件').click();
+    baseline=await download(ctx,'检查前');await closed();
     const measurements=[];
     for(const w of [900,960,1024,1152,1280,1440,width]){
       await page.setViewportSize({width:w,height});
@@ -133,7 +133,17 @@ export async function run(ctx){
     await menu('窗口').click();assert.equal(await button('关闭',hierarchy).getAttribute('aria-pressed'),'true');
     await button('停靠左侧',hierarchy).click();await closed();
     await dock.waitFor();await settle(page);
-    assert.deepEqual(await download(ctx,'检查后'),baseline);await button('关闭项目文件').click();
+    assert.deepEqual(await download(ctx,'检查后'),baseline);
+  });
+  await step('快捷下载失败时显示原因，从文件菜单重试后收起',async()=>{
+    await page.route('**/export',route=>route.fulfill({status:409,json:{error:'暂时无法导出'}}),{times:1});
+    await button('下载副本').click();
+    const files=page.getByRole('region',{name:'项目文件'});
+    await files.getByRole('alert').filter({hasText:'无法下载项目副本'}).waitFor({timeout:5000});
+    const [file]=await Promise.all([page.waitForEvent('download'),button('下载项目副本',files).click()]);
+    await file.saveAs(join(dir,'重试副本.mlproj'));
+    assert.equal(await files.getByRole('alert').count(),0);
+    await page.keyboard.press('Escape');await closed();
   });
   const types=async kind=>{
     await menu(kind).click();await unique(kind);

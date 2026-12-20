@@ -143,7 +143,6 @@ export async function run({page,button,openProject,step,dir}){
   await step('下载包含书稿校订的副本',async()=>{
     const [download]=await Promise.all([page.waitForEvent('download'),button('下载副本').click()]);
     await download.saveAs(copy);
-    await button('关闭项目文件').click();
   });
   await step('点击脉络返回工作区首页，核对未写回提示',async()=>{
     await button('返回工作区首页').click();

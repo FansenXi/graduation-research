@@ -17,7 +17,7 @@ export async function run(ctx){
   const path='**/commit',calls=[],receipts=[];
   const collect=request=>{if(new URL(request.url()).pathname.endsWith('/commit'))calls.push(request.postDataJSON());};
   async function copy(name){
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   }
   let before,original,anchor,undoDisabled,created;
   await step('从首页新建两个独立主题，下载原始项目',async()=>{

@@ -13,7 +13,7 @@ export async function runParticipantEdit(ctx,hold=false){
   const {page,button,step,openProject,dir}=ctx,measure=edgeResponse(ctx,{collect:!hold});
   const source=new URL('../../../../docs/acceptance/evidence/relation-reference-20261123/reference/valid-citation-input.mlproj',import.meta.url);
   const copy=join(dir,'带引文的关系副本.mlproj');await copyFile(source,copy,constants.COPYFILE_EXCL);const bytes=await readFile(copy);
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const panel=page.getByRole('region',{name:'关系详情'}),form=page.getByRole('complementary',{name:'研究编辑器'});
   const impact=page.getByRole('dialog',{name:'关系参与者影响'});
   const confirmations=[];

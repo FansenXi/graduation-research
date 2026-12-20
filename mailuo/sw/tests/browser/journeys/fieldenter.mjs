@@ -65,14 +65,12 @@ export async function run(ctx){
     assert.equal(trace[1].status,200);
     await button('关闭编辑面板').click();await heading(updated).waitFor();
     assert.deepEqual((await download(ctx,'确认改名')).records.map(r=>r.fields.name),[updated]);
-    await button('关闭项目文件').click();
   });
   await step('只撤销一次就回到原名',async()=>{
     await button('撤销').click();await heading(first).waitFor();
     assert.deepEqual((await download(ctx,'撤销改名')).records.map(r=>r.fields.name),[first]);
   });
   await step('模拟拒绝新预览，按回车重试仍应成功',async()=>{
-    await button('关闭项目文件').click();
     await button('编辑记录',panel).click();
     refuseOnce=true;
     const next='折叠伞';

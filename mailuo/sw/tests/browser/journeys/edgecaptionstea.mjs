@@ -11,7 +11,7 @@ export async function scenario(ctx,share){
   const outline=share?'周六茶会分工\n  小周\n    采购茶叶\n    布置茶席\n  小夏\n    准备茶点\n  小杨\n    发送邀请\n    接待来宾':
     '春日茶会分工\n  小夏\n    采购茶叶\n    布置茶席\n  小林\n    制作茶点\n    冲泡茶水\n  小周\n    发送邀请\n    接待来宾';
   let initial;
-  const save=async name=>{const value=await download(ctx,name);await button('关闭项目文件').click();return value;};
+  const save=async name=>{const value=await download(ctx,name);return value;};
   const frame=w=>inspectLayer(page,w,config(w).layers[0].name);
   await step(`建立茶会分工图并连接${share?'小夏':'小周'}与布置茶席`,async()=>{
     await button('新建项目').click();await button('从大纲建图').click();

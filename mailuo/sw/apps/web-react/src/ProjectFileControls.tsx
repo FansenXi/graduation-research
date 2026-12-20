@@ -11,7 +11,7 @@ import './project-file-controls.css';
 export interface ProjectFileControlsProps {
   blockedBy?:EditActivity;
   open:boolean; service:ProjectService; saveHost?:HTMLElement|null; saveRef?:import('react').Ref<HTMLButtonElement>;
-  onQuickSave?:()=>void; onFileChange?:()=>void; onDirtyChange?:(dirty:boolean)=>void; shouldWarnBeforeUnload?:()=>boolean; disabled?:boolean;
+  onShowFiles?:()=>void; onFileChange?:()=>void; onDirtyChange?:(dirty:boolean)=>void; shouldWarnBeforeUnload?:()=>boolean; disabled?:boolean;
   onRefreshSession:()=>Promise<void>; refreshDisabled:boolean; onHome:()=>void;
 }
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
@@ -25,7 +25,7 @@ function downloadName(name:string,suffix=''){return `${name.replace(/[<>:"/\\|?*
 function detail(error:unknown){return error instanceof Error?error.message:String(error);}
 export function openFailure(error:unknown):string{return `无法打开项目：${detail(error)}`;}
 
-export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,onFileChange,onDirtyChange,shouldWarnBeforeUnload,
+export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,onFileChange,onDirtyChange,shouldWarnBeforeUnload,
   disabled:inactive=false,blockedBy,onRefreshSession,refreshDisabled,onHome}:ProjectFileControlsProps){
   const disabled=useEditPending(blockedBy)||inactive;
   const [,refresh]=useState(0),[busy,setBusy]=useState(false),[switchRequest,setSwitchRequest]=useState<SwitchRequest>();
@@ -85,10 +85,20 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
       setError(cause instanceof ProjectWriteError?'写回未完成，当前修改仍在会话中。':`无法写回原文件：${detail(cause)}`);
     }finally{end();onFileChange?.();}
   }
-  async function downloadCurrent(){
+  function quickSave(){
+    // A copy already updates the toolbar. Show file controls only for the
+    // backup, a pre-existing source conflict or an export problem.
+    if(binding?.canSave||binding?.issue)onShowFiles?.();
+    if(binding?.canSave)void saveCurrent();else void downloadCurrent(true);
+  }
+  async function downloadCurrent(quick=false){
     if(!active||!binding||model.pendingDraft||!begin())return;
     try{await service.download(service.choice(),downloadName(binding.name,'-副本'));}
-    catch(cause){setError(`无法下载项目副本：${detail(cause)}`);}
+    catch(cause){
+      if(service.fileState()?.sessionId!==binding.sessionId)return;
+      setError(`无法下载项目副本：${detail(cause)}`);
+      if(quick)onShowFiles?.();
+    }
     finally{end();onFileChange?.();}
   }
   async function downloadBackup(){
@@ -109,7 +119,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
   const canRefresh=canWrite&&!refreshDisabled&&!switchRequest;
   const openProject=<button type="button" disabled={disabled||busy} onClick={()=>requestOpen()}>打开项目</button>;
   return <section className="project-file-controls" aria-label="项目文件">
-    {saveHost&&createPortal(<button type="button" ref={saveRef} title={binding?.canSave?'写回原文件（Ctrl / ⌘ + S）':'下载项目副本（Ctrl / ⌘ + S）'} aria-keyshortcuts="Control+S Meta+S" disabled={!canWrite} onClick={()=>{onQuickSave?.();if(binding?.canSave)void saveCurrent();else void downloadCurrent();}}>{binding?.canSave?'写回原文件':'下载副本'}</button>,saveHost)}
+    {saveHost&&createPortal(<button type="button" ref={saveRef} title={binding?.canSave?'写回原文件（Ctrl / ⌘ + S）':'下载项目副本（Ctrl / ⌘ + S）'} aria-keyshortcuts="Control+S Meta+S" disabled={!canWrite} onClick={quickSave}>{binding?.canSave?'写回原文件':'下载副本'}</button>,saveHost)}
     {/* Stable commands precede the variable-length filename, session and backup state. */}
     <div className="project-file-actions">
       <button type="button" disabled={!canWrite} onClick={()=>void downloadCurrent()}>下载项目副本</button>

@@ -11,7 +11,7 @@ export async function run(ctx){
   const {page,button,step,openProject,dir}=ctx,measure=edgeResponse(ctx);
   const source=new URL('../../../../evidence/semantic-editor/semantic-demo.mlproj',import.meta.url),copy=join(dir,'三种语义副本.mlproj');
   await copyFile(source,copy,constants.COPYFILE_EXCL);const bytes=await readFile(copy);
-  const save=async label=>{const w=await download(ctx,label);await button('关闭项目文件').click();return w;};
+  const save=async label=>{const w=await download(ctx,label);return w;};
   const {badge,panel,meaning,dialog,expand}=semanticInspector(page,button),edit=dialog('编辑语义');
   const description='共同整理笔记A',research=meaning('共同研究');
   await openProject(copy);let before,after;

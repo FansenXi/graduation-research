@@ -86,7 +86,6 @@ export async function run(ctx){
     assert.equal(w.citations[0].locator.sourceId,w.sources[1].id);
     assert.equal(w.citations[0].locator.excerpt,files[1][1]);
   });
-  await button('关闭项目文件').click();
   const pickSource=async([label,text])=>{
     await button('资料').click();
     await button(label,page.getByRole('group',{name:'资料菜单'})).click();

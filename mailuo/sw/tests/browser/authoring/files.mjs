@@ -10,6 +10,7 @@ export async function download({page,button,dir},name){
   const path=join(dir,name+'.mlproj');
   const [download]=await Promise.all([page.waitForEvent('download'),button('下载副本').click()]);
   await download.saveAs(path);
+  assert.equal(await button('关闭项目文件').isVisible(),false,'快捷下载不得展开文件菜单');
   return load(path);
 }
 export async function settle(page){

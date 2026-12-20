@@ -23,7 +23,7 @@ export async function run(ctx){
     const outline=page.getByRole('dialog',{name:'添加大纲'});
     await outline.getByLabel('大纲内容').fill('港口变化\n  开放使用\n  码头停用');
     await button('添加',outline).click();await settle(page);await title('港口变化');
-    const saved=await download(ctx,'单层');await button('关闭项目文件').click();
+    const saved=await download(ctx,'单层');
     first=config(saved).layers[0].id;await weights({[first]:1});
   });
   await step('添加第二层并引用两个节点，检查两层的视觉主次',async()=>{
@@ -35,7 +35,7 @@ export async function run(ctx){
       await editor.getByRole('status').filter({hasText:'材料视角'}).getByText(name==='开放使用'?/1 个节点/:/2 个节点/).waitFor();
     }
     await button('关闭编辑面板').click();
-    const saved=await download(ctx,'两层');await button('关闭项目文件').click();
+    const saved=await download(ctx,'两层');
     second=config(saved).layers.find(l=>l.name==='材料视角').id;
     await weights({[first]:.3,[second]:1});
     await layer('材料视角').getByText('材料视角',{exact:true}).waitFor();

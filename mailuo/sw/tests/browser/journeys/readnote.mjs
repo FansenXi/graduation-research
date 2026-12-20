@@ -42,7 +42,7 @@ export async function run(ctx){
     await writing.getByText('已存本机',{exact:true}).waitFor();await button('关闭',writing).click();
     await reader.getByText(note,{exact:true}).waitFor();
     assert.ok(await button('进入编辑').isVisible());
-    const saved=await download(ctx,'笔记副本');await button('关闭项目文件').click();
+    const saved=await download(ctx,'笔记副本');
     const after=saved.records.find(item=>item.id===record.id);
     assert.equal(after.mailuoNote,note);
     const actual=structuredClone(after),expected=structuredClone(record);

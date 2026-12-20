@@ -28,7 +28,6 @@ export async function run(ctx){
   }
   async function exported(name){
     const workspace=await download(ctx,name);
-    await button('关闭项目文件').click();
     // download decodes and verifies each resource. Only workspace size and
     // checksum in the manifest may change when the record contents change.
     const {manifest}=await previewProject(await readFile(join(dir,name+'.mlproj')));

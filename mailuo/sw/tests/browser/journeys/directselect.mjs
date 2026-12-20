@@ -21,7 +21,7 @@ export async function run(ctx){
     return {x:box.x+node.screen.x,y:box.y+node.screen.y};
   };
   const camera=()=>page.evaluate(()=>window.__spatialDebug.snapshot().camera.target);
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const drag=async(p,dx,dy)=>{await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x+dx,p.y+dy,{steps:12});await page.mouse.up();};
   const status=text=>page.getByRole('status').filter({hasText:text}).first().waitFor({timeout:30000});
   await openProject('demo');

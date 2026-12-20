@@ -24,7 +24,7 @@ export async function run(ctx){
   };
   const save=async name=>{
     const w=await download(ctx,name);
-    await button('关闭项目文件').click();return w;
+    return w;
   };
   const geometry=async()=>{
     await page.locator('.canvas-frame[data-projection-pending="true"]').waitFor({state:'hidden'});

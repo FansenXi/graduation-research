@@ -17,7 +17,7 @@ export async function run(ctx){
   const selected=page.getByRole('region',{name:'选中节点操作'}),batch=page.getByRole('region',{name:'批量字段编辑'});
   const layerEditor=page.getByRole('complementary',{name:'图层编辑器'}),copyPanel=page.getByRole('complementary',{name:'复制节点到图层'});
   const paste=page.getByRole('complementary',{name:'剪切并粘贴节点'}),results=page.getByRole('region',{name:'搜索结果',exact:true});
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const ready=()=>page.getByRole('button',{name:'下载副本',exact:true,disabled:false}).waitFor();
   async function choose(control,label){
     const options=await control.locator('option:enabled').allTextContents(),index=options.indexOf(label);assert.ok(index>=0,'没有选项 '+label);

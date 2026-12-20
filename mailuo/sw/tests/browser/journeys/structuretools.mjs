@@ -59,7 +59,6 @@ export async function run(ctx){
     assert.equal(w.records.find(r=>r.fields.name===one).mailuoNote,note);
     assert.ok(w.records.some(r=>r.fields.name==='石桥'));
   });
-  await button('关闭项目文件').click();
   const long='旧码头搬迁之后，沿江居民在新桥附近搭建了保存渡口记忆的社区图书馆';
   await step('改成长标题，保留完整名称入口和原来的操作位置',async()=>{
     await button('重命名',panel).click();

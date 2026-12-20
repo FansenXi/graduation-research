@@ -92,7 +92,6 @@ export async function run({page,step,button,openProject,dir,width}) {
     await (await picking).setFiles(copy);
     await dialog('未保存的修改').waitFor({state:'hidden'});
     await badge(3).waitFor();
-    if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
   });
   await step('重开后重新选择关系，核对角色、简述和来源',async()=>{
     assert.equal(await page.getByRole('status').filter({hasText:'已撤销'}).isVisible(),false,'上一个项目的成功提示仍在显示');

@@ -37,7 +37,7 @@ export async function run(ctx){
     else assert.deepEqual(after.camera,before.camera,'单击只选择，不移动镜头');
     return JSON.parse(node.render).at(-1);
   }
-  async function capture(name){const saved=await download(ctx,name);if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();return saved;}
+  async function capture(name){const saved=await download(ctx,name);return saved;}
   function checkData(saved,name,missingId){
     const record=saved.records.find(item=>item.id===target.id);
     assert.ok(record);assert.equal(record.fields.name,name);

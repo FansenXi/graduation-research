@@ -58,7 +58,6 @@ export async function run(ctx){
     await button('下载副本').waitFor();
     await page.keyboard.press('Escape');
     const workspace=await download(ctx,'三人');
-    await button('关闭项目文件').click();
     await settle(page);
     nodes=(await inspectLayer(page,workspace,'通信')).nodes;
     assert.deepEqual(nodes.map(n=>n.name).sort(),['叶宁','陈冬','林秋'].sort());
@@ -121,7 +120,6 @@ export async function run(ctx){
     const student=saved.records.find(n=>n.fields.name==='林秋').id;
     const created=saved.relations.find(r=>r.typeId==='fixture.teaching');
     assert.deepEqual(created.roles,{teacher:[teacher],pupil:[student]});
-    await button('关闭项目文件').click();
   });
   await step('回首页切换到带有多个收件人名额的项目',async()=>{
     await button('返回工作区首页').click();

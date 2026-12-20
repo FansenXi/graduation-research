@@ -62,7 +62,7 @@ export async function run(ctx){
       assert.deepEqual(calls.map(it=>it.kind),trace[0].direct?['commit-field-intent']:['preview-field-intent','commit-field-intent']);
       assert.ok(calls.every(it=>it.value===after&&it.status===200&&it.requestId!==trace[0].requestId&&it.revision===trace[0].revision));
       assert.deepEqual((await download(ctx,'重试成功')).records.map(item=>item.fields.name),[after]);
-      await button('关闭项目文件').click();await button('撤销').click();await heading(before).waitFor();
+      await button('撤销').click();await heading(before).waitFor();
       await button('重做').click();await heading(after).waitFor();
     });
   }finally{release.resolve();await page.unrouteAll({behavior:'wait'});await save();}

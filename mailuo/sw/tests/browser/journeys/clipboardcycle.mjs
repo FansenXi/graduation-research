@@ -43,7 +43,6 @@ export async function run({page,step,button,openProject,dir}){
     const path=join(dir,name+'.mlproj');
     const [result]=await Promise.all([page.waitForEvent('download',{timeout:30000}),button('下载副本').click()]);
     await result.saveAs(path);
-    await button('关闭项目文件').click();
     const {workspace:w}=await decodeProject(await readFile(path));
     assert.deepEqual(w.sources,initial.sources);
     if(status===null){

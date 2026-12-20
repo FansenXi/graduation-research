@@ -234,7 +234,6 @@ export async function run({page,step,button,openProject,dir}){
   await step('下载样式副本',async()=>{
     const [download]=await Promise.all([page.waitForEvent('download'),button('下载副本').click()]);
     await download.saveAs(copy);
-    await button('关闭项目文件').click();
     const {workspace:after}=await decodeProject(await readFile(copy));
     verifyExport(workspace,after,branchId);
   });

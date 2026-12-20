@@ -12,7 +12,7 @@ export async function run(ctx){
   const dialog=page.getByRole('dialog',{name:'主题写作'}),editor=dialog.getByLabel('主题笔记',{exact:true});
   const path='**/commit',calls=[],receipts=[];
   const collect=r=>{if(new URL(r.url()).pathname.endsWith('/commit'))calls.push(r.postDataJSON());};
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   let before,after;
   await step('空白项目只建一个主题，无需资料或自定义类型就能动笔',async()=>{
     await button('新建项目').click();await button('新建节点').click();

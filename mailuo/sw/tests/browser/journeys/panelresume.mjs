@@ -31,7 +31,7 @@ export async function run(ctx){
     await button('窗口').click();await button(command,side(name)).click();
   }
   async function save(name){
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   }
   async function frame(name){
     await settle(page);const inside=await viewportCount(page,outline.length);

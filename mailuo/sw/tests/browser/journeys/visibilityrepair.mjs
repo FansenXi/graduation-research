@@ -24,7 +24,6 @@ export async function run(ctx){
   };
   async function compare(name,expected){
     assert.deepEqual(await download(ctx,name),expected);
-    await button('关闭项目文件').click();
   }
   function check(index,visible){
     const request=requests[index],reply=replies[index];

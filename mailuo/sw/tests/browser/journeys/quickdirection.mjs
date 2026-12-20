@@ -9,7 +9,7 @@ export async function run(ctx){
   const pair=dialog.getByRole('group',{name:'连线方向'});
   const swap=button('交换起点和终点',pair);
   async function save(label){
-    const w=await download(ctx,label);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,label);return w;
   }
   function verify(w,n){
     const id=label=>w.records.find(r=>r.fields.name===label).id;

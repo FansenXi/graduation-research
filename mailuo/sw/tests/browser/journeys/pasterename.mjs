@@ -50,7 +50,6 @@ export async function run(ctx){
       const parent=nodes.find(n=>label(n)===name);
       assert.deepEqual(nodes.filter(n=>n.mailuoParentDisplayId===parent.id).map(label).sort(),[leaf,child].sort());
     }
-    await button('关闭项目文件').click();
   });
   await step('点复制引用，用键盘粘贴后直接按 F2，取消后焦点回到画布',async()=>{
     await select(other);await button('复制引用').click();

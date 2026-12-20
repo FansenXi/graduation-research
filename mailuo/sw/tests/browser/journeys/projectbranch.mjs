@@ -12,7 +12,6 @@ export async function run(ctx){
   const paste=button('粘贴跨项目副本');
   async function save(name){
     const w=await download(ctx,name);
-    await button('关闭项目文件').click();
     return w;
   }
   async function pick(title){

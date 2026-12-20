@@ -21,7 +21,7 @@ export async function run(ctx){
  if(!input){input=join(dir,'generated.mlproj');target='测试交通';await writeFile(input,await convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(generated())),{name:'生成树',sourceName:'generated.json'}));}
  const original=await load(input),anchor=byName(original,target),parent=config(original).nodeDisplays.find(n=>n.id===anchor.mailuoParentDisplayId);
  assert.ok(parent&&anchor.position.x<parent.position.x,'测试目标需要位于父主题左侧');
- async function save(name){const w=await download(ctx,name);await button('关闭项目文件').click();return w;}
+ async function save(name){const w=await download(ctx,name);return w;}
  async function select(w,n){await button('适配视图').click();await settle(page);
   const geometry=await inspectLayer(page,w,config(w).layers.find(l=>l.id===n.layerId).name);
   const point=geometry.nodes.find(x=>x.renderId===JSON.stringify(['node-display',w.views[0].id,n.id]));assert.ok(point?.inside);

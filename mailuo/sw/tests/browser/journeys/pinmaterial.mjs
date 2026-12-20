@@ -22,7 +22,7 @@ export async function run(ctx){
     await settle(page);await page.mouse.click(...await center(name));await heading(name).waitFor();
   }
   async function save(name){
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   }
   let stored;
   await step('从两组大纲创建观鸟路线和鸟类资料',async()=>{

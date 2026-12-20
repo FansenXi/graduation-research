@@ -13,7 +13,7 @@ export async function run(ctx){
   const title='预言彗星再次回归',sourceTitle='Reading Notes',location='Shelf 3';
   const ready={kind:'button',label:'下载副本',enabled:true};
   const committed={kind:'request',operations:['commit','commit-field-intent']};
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const panel=page.getByRole('region',{name:'选中节点操作'});
   const entry=title=>page.locator('details.source-entry').filter({has:page.locator('summary',{hasText:title})});
   await openProject(copy);

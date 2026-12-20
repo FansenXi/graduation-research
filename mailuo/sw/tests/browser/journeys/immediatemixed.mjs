@@ -73,7 +73,6 @@ export async function run(ctx){
     await step('下载副本，核对只新增第二、第三个节点且落点正确',async()=>{
       await page.keyboard.press('Escape');
       const saved=await download(ctx,'取消首笔后');
-      if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
       const geometry=await measure(ctx,saved,workshop,'取消首笔后');
       const originals=new Set(original.records.map(r=>r.id));
       assert.deepEqual(saved.records.filter(r=>originals.has(r.id)),original.records);

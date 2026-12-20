@@ -184,6 +184,7 @@ export async function run(context){
       unchangedDisplays:display(original).nodeDisplays.length,edited,person,added,displays},null,2));
   });
   await step('从项目文件打开刚下载的副本',async()=>{
+    await button('项目文件').click();
     await files.waitFor();assert.ok(await button('写回原文件',files).isDisabled());
     await files.getByText('仅可下载副本',{exact:true}).waitFor();
     await button('打开项目',files).click();await guard.waitFor();

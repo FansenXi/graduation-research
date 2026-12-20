@@ -94,7 +94,6 @@ export async function run(ctx){
 
   async function save(name){
     const workspace=await download(ctx,name);
-    await button('关闭项目文件').click();
     return workspace;
   }
   async function selectRoot(){

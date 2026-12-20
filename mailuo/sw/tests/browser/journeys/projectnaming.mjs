@@ -56,7 +56,7 @@ export async function run(ctx){
     const file=await event;assert.equal(file.suggestedFilename(),'沿海摄影计划-副本.mlproj');
     downloadBytes=await readFile(await file.path());const project=await decodeProject(downloadBytes);
     assert.equal(project.manifest.name,'沿海摄影计划');assert.equal(project.workspace.records[0].fields.name,'海边日程');
-    await button('关闭项目文件').click();await page.getByText('已存本机 · 已请求当前副本',{exact:true}).first().waitFor();
+    await page.getByText('已存本机 · 已请求当前副本',{exact:true}).first().waitFor();
     const after=await page.locator('.project-title').boundingBox();assert.equal(after.x,before.x);
     const visible=await status.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return range.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right;});
     assert.ok(visible,'顶栏状态文字应完整可见');

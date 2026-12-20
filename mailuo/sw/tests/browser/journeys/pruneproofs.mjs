@@ -9,7 +9,6 @@ export async function run(ctx){
   const selected='命题定稿';
   const save=async name=>{
     const w=await download(ctx,name);
-    if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
     assert.deepEqual(w.records,original.records);
     assert.deepEqual(w.relations,original.relations);
     return w;

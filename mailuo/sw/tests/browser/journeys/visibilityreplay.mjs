@@ -48,7 +48,6 @@ export async function run(ctx){
       await hide.waitFor();
       assert.equal(await hide.getAttribute('aria-pressed'),'true');
       assert.deepEqual(await download(ctx,'补查回执后'),shown);
-      await button('关闭项目文件').click();
     });
     await step('一次撤销回到原图，下载核对无重复历史',async()=>{
       await button('撤销').click();

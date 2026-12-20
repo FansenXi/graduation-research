@@ -126,7 +126,7 @@ export async function run(context){
     assert.deepEqual(saved.relations,original.relations);
   });
   await step('通过项目文件选择打开项目，确认未写回原件',async()=>{
-    // Downloading a copy already opens the project panel.
+    await button('项目文件').click();
     await files.waitFor();
     assert.ok(await button('写回原文件',files).isDisabled());
     await button('打开项目',files).click();await guard.waitFor();

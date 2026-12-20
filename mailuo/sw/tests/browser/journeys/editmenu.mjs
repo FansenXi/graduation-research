@@ -18,7 +18,7 @@ export async function run(ctx){
     await inMenu(name).click();await menu.waitFor({state:'hidden'});
   }
   async function save(name){
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   }
   async function pick(name){
     await button('适配视图').click();await settle(page);

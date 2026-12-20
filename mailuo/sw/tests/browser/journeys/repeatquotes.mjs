@@ -21,7 +21,7 @@ export async function run(ctx){
   const labels=page.getByRole('region',{name:'记录内容'});
   const status=dialog.getByRole('status');
   const save=async name=>{
-    const result=await download(ctx,name);await button('关闭项目文件').click();return result;
+    const result=await download(ctx,name);return result;
   };
   const add=async (phrase,n)=>{
     await dragText(page,text,phrase);

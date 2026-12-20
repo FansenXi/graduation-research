@@ -87,7 +87,6 @@ export async function run(ctx){
   const label=(name,host=page)=>host.getByLabel(name,{exact:true});
   async function save(name){
     const workspace=await download(ctx,name);
-    await button('关闭项目文件').click();
     return workspace;
   }
   async function selectTopic(name){

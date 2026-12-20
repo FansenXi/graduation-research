@@ -49,7 +49,7 @@ export async function run({page,step,button,openProject,dir}){
   async function download(name){
     const path=join(dir,name+'.mlproj');
     const [save]=await Promise.all([page.waitForEvent('download'),button('下载副本').click()]);
-    await save.saveAs(path);await button('关闭项目文件').click();
+    await save.saveAs(path);
     return (await decodeProject(await readFile(path))).workspace;
   }
   async function history(action,expected){

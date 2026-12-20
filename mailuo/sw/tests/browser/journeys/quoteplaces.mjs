@@ -20,7 +20,6 @@ export async function run(ctx){
   };
   async function save(name){
     const w=await download(ctx,name);
-    await button('关闭项目文件').click();
     return w;
   }
   await openProject('newton');

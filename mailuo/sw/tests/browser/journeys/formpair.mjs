@@ -11,7 +11,7 @@ export async function run(ctx){
   const add=page.getByRole('dialog',{name:'再加一种关系'});
   const choice=page.getByRole('dialog',{name:'选择关系'});
   const text='把校样交还给老师';
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   const alias=form.getByLabel('简述',{exact:true});
   let baseline;
   await step('从关系菜单新建通信，把上次的发信人和收信人对调',async()=>{

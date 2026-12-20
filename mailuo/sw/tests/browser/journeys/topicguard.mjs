@@ -84,7 +84,6 @@ export async function run(ctx){
       const parent=nodes.find(node=>!node.mailuoParentDisplayId);
       assert.deepEqual(w.records.map(r=>r.fields.name).sort(),[root,child+'稿',sibling].sort());
       assert.equal(nodes.length,3);assert.equal(nodes.filter(n=>n.mailuoParentDisplayId===parent.id).length,2);
-      await button('关闭项目文件').click();
     });
   }finally{release.resolve();page.off('request',capture);await page.unrouteAll({behavior:'wait'});}
 }

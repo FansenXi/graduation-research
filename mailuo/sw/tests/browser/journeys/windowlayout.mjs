@@ -18,7 +18,7 @@ export async function run(ctx){
   const layer=dock('层级面板'),properties=dock('属性');
   const note=host=>host.getByRole('textbox',{name:'主题笔记',exact:true});
   const saved=async name=>{
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   };
   let original,placed;
   await step('新建两组主题，下载项目作为对照',async()=>{

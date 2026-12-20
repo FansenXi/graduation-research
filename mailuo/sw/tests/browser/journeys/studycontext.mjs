@@ -60,7 +60,6 @@ export async function run({page,button,step,dir,openProject}){
     assert.equal(study.paths[0].steps[0].sectionId,study.sections[0].id);
     assert.deepEqual(await readFile(file),bytes);
     assert.deepEqual(await readFile(practice),bytes);
-    await button('关闭项目文件').click();
   });
   await step('从工作区返回首页，保留原会话',async()=>{
     await button('返回工作区首页').click();

@@ -79,7 +79,6 @@ export async function run(ctx){
       const parents=nodes.filter(n=>!n.mailuoParentDisplayId);
       assert.equal(parents.length,2);
       for(const parent of parents)assert.equal(nodes.filter(n=>n.mailuoParentDisplayId===parent.id).length,1);
-      await button('关闭项目文件').click();
     });
     const search=page.getByLabel('搜索知识对象');
     await select(root);await button('复制副本').click();

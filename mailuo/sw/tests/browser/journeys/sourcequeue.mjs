@@ -69,7 +69,7 @@ export async function run(ctx,{lostReply=false,legacy=false}={}){
       await uri.press('Enter');
       await page.locator('details.source-entry summary').filter({hasText:second[0]}).first().waitFor();
       await ready();assert.deepEqual(await draft(),['','']);
-      const copy=async label=>{const w=await download(ctx,label);await button('关闭项目文件').click();return w;};
+      const copy=async label=>{const w=await download(ctx,label);return w;};
       const both=await copy('两条来源');
       assert.deepEqual(both.sources.map(s=>[s.title,s.uri]),[first,second]);
       assert.notEqual(both.sources[0].id,both.sources[1].id);

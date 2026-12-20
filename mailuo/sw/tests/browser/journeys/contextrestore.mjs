@@ -46,7 +46,6 @@ export async function run(ctx){
   async function save(title){
     await enabled('下载副本');
     const w=await download(ctx,title);
-    await button('关闭项目文件').click();
     for(const key of ['records','relations','sources','sourceVersions','citations','schema'])assert.deepEqual(w[key],base[key],key);
     assert.deepEqual(w.contexts.filter(d=>d.context.id!==id),base.contexts.filter(d=>d.context.id!==id));
     const expected=structuredClone(expectedViews);

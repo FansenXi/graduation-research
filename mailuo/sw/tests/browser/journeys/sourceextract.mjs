@@ -15,7 +15,7 @@ export async function run(ctx){
   const writing=page.getByRole('dialog',{name:'主题写作'});
   const reader=page.getByRole('region',{name:'记录内容'});
   const body=label('主题笔记',writing);
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   await step('从空项目登记两页观察资料',async()=>{
     await button('新建项目').click();await chooseCommand(button,'资料','管理来源');
     await label('来源标题').fill(source);await button('创建来源').click();

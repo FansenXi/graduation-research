@@ -14,7 +14,7 @@ export async function run(ctx){
   const log=[];
   let original;
   const save=async name=>{
-    const w=await download(ctx,name);await button('关闭项目文件').click();return w;
+    const w=await download(ctx,name);return w;
   };
   const measure=async stage=>{
     await settle(page);

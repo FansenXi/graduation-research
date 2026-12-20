@@ -19,7 +19,7 @@ export async function run(ctx){
   };
   let initial;
   await step('核对资料、关系和专题的数量，记下画布范围',async()=>{
-    initial=await download(ctx,'查看前');await button('关闭项目文件').click();
+    initial=await download(ctx,'查看前');
     await settle(page);
     viewport=await watchCanvas(page);
     for(const [name,rows] of [['语义关系',initial.relations],['来源',initial.sources],['专题',initial.contexts]]){

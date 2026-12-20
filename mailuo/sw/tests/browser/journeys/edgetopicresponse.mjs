@@ -17,7 +17,7 @@ export async function run(ctx){
     await select(anchor);await button(command).click();const input=page.getByLabel('主题名称',{exact:true});
     await input.fill(name);await input.press('Enter');await heading(name).waitFor();await fit(n);
   };
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   await step('从首页建立三代骑行主题',async()=>{
     await button('新建项目').click();await button('新建节点').click();
     const input=page.getByLabel('名称',{exact:true});await input.fill(root);await input.press('Enter');await count(1);

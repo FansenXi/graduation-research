@@ -39,7 +39,6 @@ export async function run(ctx){
   await openProject('demo');
   await step('核对项目工具栏入口',async()=>{
     project=await download(ctx,'original');
-    if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
     await record('tools');
     const names=await work.getByRole('button').allTextContents();
     assert.deepEqual(names,['文件','编辑','记录','关系','资料','视图','窗口']);

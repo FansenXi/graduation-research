@@ -56,7 +56,7 @@ export async function run(ctx){
   const saved=[];
   async function verify(i,name){
     await check(i,name);await ready();
-    const w=await download(ctx,name);await button('关闭项目文件').click();
+    const w=await download(ctx,name);
     assert.deepEqual(other(w),other(workspace));
     for(const field of ['records','relations','sources'])assert.deepEqual(w[field],workspace[field]);
     for(const field of ['transitions','relationDisplays'])assert.deepEqual(display(w)[field],display(workspace)[field]);

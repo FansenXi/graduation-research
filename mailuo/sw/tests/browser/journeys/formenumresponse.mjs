@@ -14,7 +14,7 @@ export async function run(ctx){
     name:{title:'簿名',type:'string'},state:{title:'校对',type:'string',enum:['待校','已校'],default:'待校'}
   }};
   const schemaFile=join(dir,'观测簿类型.json');await writeFile(schemaFile,JSON.stringify(schema,null,2),{flag:'wx'});
-  const save=async name=>{const w=await download(ctx,name);await button('关闭项目文件').click();return w;};
+  const save=async name=>{const w=await download(ctx,name);return w;};
   await openProject(copy);let before;
   await step('从类型面板导入含枚举的观测簿类型',async()=>{
     await chooseCommand(button,'记录','记录类型');const input=page.getByLabel('选择 JSON Schema 文件',{exact:true});

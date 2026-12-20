@@ -25,7 +25,7 @@ export async function run(ctx){
     await field('页面名称',entry).fill('第一页');await field('正文',entry).fill(text);
     await button('保存正文版本',entry).click();await entry.getByText('夜班 · 第一页').waitFor();
     await button('关闭编辑面板').click();
-    initial=await download(ctx,'写作前');await button('关闭项目文件').click();
+    initial=await download(ctx,'写作前');
   });
   await step('给没有关联资料的人物写笔记，输入区占满可用宽度',async()=>{
     await button('适配视图').click();await settle(page);
