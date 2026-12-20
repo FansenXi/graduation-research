@@ -4,6 +4,7 @@ import type {SpatialNode} from '../../../../../packages/spatial-engine/src/index
 import type {SpatialAdapterResult} from '../contracts.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import type {AuthoredCanvasNodeStyle} from '../../authored-node-styles.js';
+import {markerOpacity} from '../topic-readability.js';
 import {resolveNodeToneColor} from '../../presentation.js';
 import {color,markerDistance,shapeCode} from './marker-style.js';
 import {visualTokens} from '../visual-tokens.js';
@@ -99,7 +100,7 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         const stroke=color(style.stroke??(selected?'#e3cda2':style.fill??resolveNodeToneColor(tone,adapter.presentation)));
         const growth=.92+.28*Math.max(0,Math.min(1,(view.zoom-.5)/1.6));
         const radius=selected?visualTokens.size.nodeSelectedPx:visualTokens.size.nodeBasePx*(visual?.size??1)*growth;
-        const opacity=selected||match?1:Math.max(0,Math.min(1,frame.opacity*(node.state==='dimmed'&&!frame.relationEndpoint ? .48 : 1)));
+        const opacity=markerOpacity(node.state==='dimmed',frame,selected||match);
         const at=used*3,position=frame.position;
         const scale=radius/Math.max(.5,view.pxPerWorld)*(.9+.2*(frame.weight??1))*(.55+.45*opacity);
         const shape=shapeCode(style.shape),strokeOn=style.stroke||selected?1:0;

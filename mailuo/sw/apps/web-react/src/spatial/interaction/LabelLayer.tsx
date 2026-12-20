@@ -7,7 +7,7 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingC
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
-import {contextTitleWeight,editTopicLabelWeight,isEditTopicContext} from '../topic-readability.js';
+import {contextTitleWeight,editingPeerLabelWeight} from '../topic-readability.js';
 import {layeredReading,spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {readingStop} from '../pyramid.js';
@@ -447,8 +447,8 @@ export function LabelLayer(props:LabelLayerProps){
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
-          weight=isEditTopicContext(node,attention,current.readingContext,current.adapter?.editAttention)
-            ?editTopicLabelWeight(frame?.weight??1,layerWeight):.43*clamp(frame?.weight??1,0,1);
+          weight=frame?.editingPeer
+            ?editingPeerLabelWeight(frame?.weight??1,layerWeight):.43*clamp(frame?.weight??1,0,1);
         }
         const candidateMinWeight=readingContextNode?Math.min(minWeight,READING_CONTEXT_LABEL_MIN_WEIGHT):minWeight;
         if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
@@ -487,7 +487,7 @@ export function LabelLayer(props:LabelLayerProps){
         // carry hover, so hovering a title cannot move it out from under a click.
         const root=!!node.topic&&!node.topic.parentRenderId;
         const editingTopic=authored&&!current.readingContext&&!stacked&&!!node.topic&&node.layerId===currentLayerId;
-        const fontSize=root?17:editingTopic?13:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
+        const fontSize=root?17:editingTopic?13:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget||authored&&!current.readingContext&&node.layerId===currentLayerId?13:12;
         const strip=current.pairs?.nodes.get(key);
         const reserved=element.leadingWidth+(strip?.width??0);
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,(isSelected&&!editingTopic)||root?600:400)+reserved;

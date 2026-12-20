@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {config,download,settle} from '../authoring/files.mjs';
+import {contrast,inkContrast} from './ink.mjs';
 import {readingMap} from './linked.mjs';
 
 export async function run(ctx){
@@ -50,7 +51,22 @@ export async function run(ctx){
     await button('适配视图').click();await count(names.length);
     original=await save('连线前');await measure('原图');
   });
-  await step('单击首位人物，从连线工具点到第二行，输入关系名称',async()=>{
+  const ratios=[];
+  await step('选中一人，测量同一层其余四个节点的名称和标记对比度',async()=>{
+    await page.mouse.click(...await center(a));await heading(a).waitFor();
+    await page.mouse.move(5,10);await settle(page);
+    const rect=await page.locator('.spatial-canvas-host canvas:visible').first().boundingBox();
+    for(const n of log[0].nodes.filter(n=>n.name!==a)){
+      const text=page.locator('main .spatial-label:visible .spatial-label-text').filter({hasText:n.name});
+      const title=await contrast(page,text);
+      const clip={x:Math.round(rect.x+n.x)-12,y:Math.round(rect.y+n.y)-12,width:24,height:24};
+      const marker=await inkContrast(page,await page.screenshot({clip}));
+      ratios.push({name:n.name,title,marker});
+    }
+    await writeFile(join(dir,'peers.json'),JSON.stringify(ratios,null,2));
+    console.log('peer min',Math.min(...ratios.map(n=>n.title)),Math.min(...ratios.map(n=>n.marker)));
+  });
+  await step('从连线工具点到第二行，输入关系名称',async()=>{
     await connect(a,b);
     await naming.getByLabel('连线名称').fill('委托调查');
     await measure('命名');
@@ -99,5 +115,9 @@ export async function run(ctx){
     await page.locator('[data-relation-caption]:visible').filter({hasText:'隐瞒身份'}).waitFor();
     await measure('最近项目');
   });
+  for(const n of ratios){
+    assert.ok(n.title>=4.5,n.name+' 名称对比度 '+n.title);
+    assert.ok(n.marker>=3,n.name+' 标记对比度 '+n.marker);
+  }
   for(const r of log)assert.ok(Math.max(r.ends,r.others)<1,r.stage+'后出现非用户请求的节点位移，见 positions.json');
 }

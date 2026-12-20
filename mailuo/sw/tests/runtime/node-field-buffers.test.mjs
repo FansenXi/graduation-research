@@ -14,6 +14,8 @@ test('growing record and structural instance buffers keeps the active camera uni
   for(const [geometry,capacity] of [[new IcosahedronGeometry(1,0),64],[new BoxGeometry(),12]]){
     const field=makeField(geometry,capacity);
     field.material.uniforms.uFocusDepth.value=22;
+    assert.equal(field.material.uniforms.uDiveFade.value,1);
+    field.material.uniforms.uDiveFade.value=0;
     let disposed=0,shaderDisposals=0;
     field.geometry.addEventListener('dispose',()=>disposed++);
     field.material.addEventListener('dispose',()=>shaderDisposals++);
@@ -24,6 +26,7 @@ test('growing record and structural instance buffers keeps the active camera uni
     assert.equal(shaderDisposals,0);
     assert.equal(expanded.material,field.material);
     assert.equal(expanded.material.uniforms.uFocusDepth.value,22);
+    assert.equal(expanded.material.uniforms.uDiveFade.value,0);
     for(const attr of Object.values(expanded.geometry.attributes).filter(a=>a.isInstancedBufferAttribute))
       assert.ok(attr.count>=capacity+1);
     expanded.material.dispose();

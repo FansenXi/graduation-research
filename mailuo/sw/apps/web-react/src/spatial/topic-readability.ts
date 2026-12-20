@@ -1,23 +1,31 @@
 import type {ReadingContext} from './contracts.js';
 import type {RuntimeNodeFrame} from './runtime.js';
 
-/** Editing a topic leaves its peers readable, while reading mode keeps its own depth cues. */
-export function isEditTopicContext(
-  node:{layerId:string;topic?:unknown},attention:RuntimeNodeFrame['attention'],
+/** A record on the active editing layer remains a readable target, even without a parent. */
+export function isEditingPeer(
+  node:{layerId:string;kind:string},attention:RuntimeNodeFrame['attention'],
   reading:ReadingContext|undefined,edit:ReadingContext|undefined,
 ):boolean{
-  return !!node.topic&&attention==='context'&&!reading&&!!edit?.subjectRenderId&&node.layerId===edit.layerId;
+  return node.kind==='record'&&attention==='context'&&!reading&&!!edit?.subjectRenderId&&node.layerId===edit.layerId;
 }
 
 const clamp01=(value:number)=>Math.max(0,Math.min(1,value));
 
+// Default and custom markers share the same selection fade. Apply it
+// once, since GraphScene has already set the weight for an editing peer.
+export function markerOpacity(dimmed:boolean,frame:RuntimeNodeFrame|undefined,highlighted:boolean){
+  if(highlighted)return 1;
+  const fade=dimmed&&!frame?.relationEndpoint&&!frame?.editingPeer ? .48 : 1;
+  return clamp01((frame?.opacity??1)*fade);
+}
+
 /** Frame opacity also controls the topic's branch. Retain both layer and transition fades. */
-export function editTopicOpacity(expanded:number,layerWeight:number):number{
+export function editingPeerOpacity(expanded:number,layerWeight:number):number{
   return .70*clamp01(expanded)*clamp01(layerWeight);
 }
 
 /** Text needs more contrast than a line; the label layer applies its usual .95 scale. */
-export function editTopicLabelWeight(expanded:number,layerWeight:number):number{
+export function editingPeerLabelWeight(expanded:number,layerWeight:number):number{
   return .80*clamp01(expanded)*clamp01(layerWeight);
 }
 

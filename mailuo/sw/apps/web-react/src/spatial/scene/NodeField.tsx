@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type {QualitySettings, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
+import {markerOpacity} from '../topic-readability.js';
 import {resolveNodeToneColor} from '../../presentation.js';
 import {visualTokens} from '../visual-tokens.js';
 import {makeField, grow, type FieldBuffers} from './node-field-buffers.js';
@@ -11,7 +12,7 @@ import {EmptyField} from './empty-field.js';
 import {sameFloat32,updateRange} from './attribute-updates.js';
 
 export interface NodeFieldHandle {
-  update: (nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, quality: QualitySettings, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number}, searchMatches?:ReadonlySet<string>) => void;
+  update: (nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, quality: QualitySettings, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number; editing?: boolean}, searchMatches?:ReadonlySet<string>) => void;
   counts: () => {records: number; structural: number};
 }
 
@@ -55,14 +56,11 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
     else if (related) desiredPx *= 1.12;
     if (node.reviewWeight < .7) desiredPx *= .94;
     const weight = frame?.weight ?? 1;
-    let opacity = frame?.opacity ?? 1;
-    if (node.state === 'dimmed'&&!frame?.relationEndpoint) opacity *= .48;
-    if (selected) opacity = Math.min(1, opacity + .18);
-    if(selected||match)opacity=1;
+    const opacity=markerOpacity(node.state==='dimmed',frame,selected||match);
     // Faded context nodes shrink so a dived camera is not blocked by the macro plane.
     const contextScale = .55 + .45 * Math.min(1, opacity);
     const scale = (desiredPx / Math.max(.5, view.pxPerWorld)) * (.9 + .2 * weight) * contextScale;
-    const alpha = Math.max(0, Math.min(1, opacity));
+    const alpha=opacity;
     const emphasisValue = Math.min(1, emphasis + (selected ? .45 : related ? .18 : 0));
     const isHighlighted = selected || match ? 1 : 0, at = index * 3;
     if (!sameFloat32(offsets[at]!, position[0]) || !sameFloat32(offsets[at + 1]!, position[1]) || !sameFloat32(offsets[at + 2]!, position[2])) {
@@ -133,6 +131,7 @@ export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function No
       // paint the small box that read as an object node at every branch junction.
       const structuralNodes = nodes.filter(shouldPaintStructuralMarker);
       records.current.material.uniforms.uFocusDepth!.value = view.focusDepth;
+      records.current.material.uniforms.uDiveFade!.value = view.editing?0:1;
       structural.current.material.uniforms.uFocusDepth!.value = view.focusDepth;
       const grownRecords = grow(records.current, recordNodes.length, recordBase);
       if (grownRecords !== records.current) {

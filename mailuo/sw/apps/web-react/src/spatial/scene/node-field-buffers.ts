@@ -23,6 +23,7 @@ const VERTEX_SHADER = `
   attribute float aSemanticLevel;
   attribute float aHighlight;
   uniform float uFocusDepth;
+  uniform float uDiveFade;
   varying vec3 vColor;
   varying float vOpacity;
   varying float vEmphasis;
@@ -43,12 +44,10 @@ const VERTEX_SHADER = `
     vOpacity = aOpacity;
     vEmphasis = aEmphasis;
     vHighlight = aHighlight;
-    // Context nodes from a shallower layer can pass within ~2 units of the camera after a dive;
-    // hide them instead of drawing screen-filling spheres.
-    // Context nodes may pass near the camera after a dive; the active detail layer is what the user is
-    // reading and must stay visible. aSemanticLevel>=2 identifies research records.
+    // The near-camera guard belongs to a reading dive. Small authored
+    // diagrams also fit close to the camera, with no plane above the reader.
     float contextFade = smoothstep(3.4, 6.2, viewDepth);
-    vOpacity *= mix(contextFade, 1.0, step(1.5, aSemanticLevel));
+    vOpacity *= mix(1.0,contextFade,uDiveFade*(1.0-step(1.5,aSemanticLevel)));
     if(aHighlight > 0.5) vOpacity = 1.0;
     gl_Position = projectionMatrix * mvPosition;
   }
@@ -98,7 +97,7 @@ export const makeField = (geometry: THREE.BufferGeometry, capacity: number, exis
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,
     transparent: true,
-    uniforms: {uFocusDepth:{value:45}},
+    uniforms: {uFocusDepth:{value:45},uDiveFade:{value:1}},
     // The depth-of-field pass needs geometry depth; transparent nodes still write it.
     depthWrite: true,
     depthTest: true,

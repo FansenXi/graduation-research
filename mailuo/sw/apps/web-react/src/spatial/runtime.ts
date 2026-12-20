@@ -13,6 +13,8 @@ export interface RuntimeNodeFrame {
   emphasis:number;
   visible:boolean;
   relationEndpoint?:boolean;
+  /** The scene already applied the current editing layer's selection fade. */
+  editingPeer?:boolean;
   attention?:'subject'|'route'|'local'|'context';
 }
 

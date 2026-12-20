@@ -21,7 +21,7 @@ import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
-import {editTopicOpacity,isEditTopicContext} from '../topic-readability.js';
+import {editingPeerOpacity,isEditingPeer} from '../topic-readability.js';
 import {focusedRoleGroups,previewRoleHub} from '../authored-edge-visibility.js';
 import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
 import {useFirstRecordMaterials} from './useFirstRecordMaterials.js';
@@ -238,6 +238,7 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
       const readingExempt=selected||relationEndpoint||!!propsRef.current.focusContextRenderIds?.has(node.renderId);
       opacity = readingOpacity(opacity, node, readingExempt?undefined:reading);
       const attention=attentionFor(node.renderId,context);
+      const editingPeer=isEditingPeer(node,attention,reading,adapter.editAttention);
       if(spaceLayer!==undefined&&!selected&&!relationEndpoint){
         const distance=overhead?0:Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
         opacity=expanded*spaceOpacity(distance,node.kind==='aggregate'?'aggregate':'record',
@@ -262,8 +263,8 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
             opacity=expanded*(roleHub===node.renderId?1:(roleHub||selectedBranches?.size) ? .14 : .40);
           }else opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
         }else if(hovered||attention==='subject')opacity=expanded;
-        else if(attention==='context')opacity=isEditTopicContext(node,attention,reading,adapter.editAttention)
-          ?editTopicOpacity(expanded,layerWeight):expanded*.36;
+        else if(attention==='context')opacity=editingPeer
+          ?editingPeerOpacity(expanded,layerWeight):expanded*.36;
         else opacity=expanded*(attention==='route'?.91:.78);
       }
       // Only the subject and one exposed destination stay sharp throughout
@@ -295,7 +296,7 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
         opacity: clamp01(opacity),
         emphasis: Math.min(1, emphasis + (selected||relationEndpoint ? .4 : 0)),
         visible: opacity > .02&&(!overhead||pinned||node.layerId===overhead.layerId&&sharp>.15),
-        relationEndpoint,attention,
+        relationEndpoint,attention,editingPeer,
       };
     };
 
@@ -334,7 +335,7 @@ export function GraphScene(props: SpatialSceneProps & { viewScopeId?:string;runt
       return node.kind==='record'&&!!style&&(style.shape!==undefined||style.fill!==undefined||style.stroke!==undefined);
     }):[];
     const styledIds=new Set(styled.map(node=>node.renderId));
-    nodeRef.current?.update(styled.length?nodes.filter(node=>!styledIds.has(node.renderId)):nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom },propsRef.current.searchMatchRenderIds);
+    nodeRef.current?.update(styled.length?nodes.filter(node=>!styledIds.has(node.renderId)):nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom, editing:!!adapter.authoredLayers&&!reading },propsRef.current.searchMatchRenderIds);
     const selectedStyles=selectedRenders?.size?selectedRenders:selectedRender?new Set([selectedRender]):undefined;
     authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},selectedStyles,propsRef.current.searchMatchRenderIds);
     const drawn=adapter.semanticGeometry?.edges??projection.edges;

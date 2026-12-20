@@ -4,16 +4,16 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const result=await build({stdin:{contents:`
-  export {contextTitleWeight,isEditTopicContext,editTopicOpacity,editTopicLabelWeight} from './apps/web-react/src/spatial/topic-readability.ts';
+  export {contextTitleWeight,markerOpacity,isEditingPeer,editingPeerOpacity,editingPeerLabelWeight} from './apps/web-react/src/spatial/topic-readability.ts';
   export {PerspectiveCamera,Vector3} from 'three';
   export {TopicCurves,projectTopicCurve} from './apps/web-react/src/spatial/scene/topic-curves.ts';
   export {visualTokens} from './apps/web-react/src/spatial/visual-tokens.ts';`,resolveDir:process.cwd()},
   bundle:true,platform:'node',format:'esm',write:false});
-const {contextTitleWeight,isEditTopicContext,editTopicOpacity,editTopicLabelWeight,TopicCurves,projectTopicCurve,PerspectiveCamera,Vector3,visualTokens}=
+const {contextTitleWeight,markerOpacity,isEditingPeer,editingPeerOpacity,editingPeerLabelWeight,TopicCurves,projectTopicCurve,PerspectiveCamera,Vector3,visualTokens}=
   await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 
 const edit={layerId:'current',subjectRenderId:'selected'};
-const topic={layerId:'current',topic:{parentRenderId:'parent'}};
+const topic={kind:'record',layerId:'current',topic:{parentRenderId:'parent'}};
 const rgb=hex=>hex.match(/[\da-f]{2}/gi).map(x=>parseInt(x,16)/255);
 const blend=(fg,bg,alpha)=>fg.map((channel,i)=>channel*alpha+bg[i]*(1-alpha));
 const luminance=channels=>channels.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
@@ -21,17 +21,17 @@ const luminance=channels=>channels.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.
 const contrast=(a,b)=>{const [hi,lo]=[luminance(a),luminance(b)].sort((x,y)=>y-x);return (hi+.05)/(lo+.05);};
 
 test('same-layer topic titles and branches remain legible while the selected branch stands out',async()=>{
-  assert.ok(isEditTopicContext(topic,'context',undefined,edit));
+  assert.ok(isEditingPeer(topic,'context',undefined,edit));
   const css=await readFile('apps/web-react/src/style.css','utf8');
   const foreground=rgb(css.match(/--ml-text:\s*(#[\da-f]{6})/i)[1]);
   const background=rgb(visualTokens.color.background);
   // CSS applies .95 to the computed weight and paints on the canvas background.
-  const textContrast=contrast(blend(foreground,background,editTopicLabelWeight(1,1)*.95),background);
+  const textContrast=contrast(blend(foreground,background,editingPeerLabelWeight(1,1)*.95),background);
   assert.ok(textContrast>=7&&textContrast<11,`topic text contrast: ${textContrast}`);
 
   const frames=new Map([
     ['parent',{position:[0,0,0],opacity:.91}],
-    ['peer',{position:[2,1,0],opacity:editTopicOpacity(1,1)}],
+    ['peer',{position:[2,1,0],opacity:editingPeerOpacity(1,1)}],
     ['selected',{position:[2,-1,0],opacity:1,attention:'subject'}],
   ]);
   const curves=new TopicCurves();
@@ -44,16 +44,21 @@ test('same-layer topic titles and branches remain legible while the selected bra
   curves.geometry.dispose();
 });
 
-test('the adjustment respects reading mode, other layers, ordinary nodes and fades',()=>{
-  assert.equal(isEditTopicContext(topic,'context',edit,edit),false);
-  assert.equal(isEditTopicContext({...topic,layerId:'far'},'context',undefined,edit),false);
-  assert.equal(isEditTopicContext({layerId:'current'},'context',undefined,edit),false);
-  assert.equal(isEditTopicContext(topic,'subject',undefined,edit),false);
-  assert.equal(isEditTopicContext(topic,'context',undefined,undefined),false);
-  assert.equal(editTopicOpacity(0,1),0);
-  assert.ok(editTopicOpacity(1,.3)<editTopicOpacity(1,1));
-  assert.equal(editTopicLabelWeight(0,1),0);
-  assert.ok(editTopicLabelWeight(1,.3)<editTopicLabelWeight(1,1));
+test('both flat records and topics stay legible without changing other layers, hubs, reading mode or fades',()=>{
+  assert.equal(isEditingPeer(topic,'context',edit,edit),false);
+  assert.equal(isEditingPeer({...topic,layerId:'far'},'context',undefined,edit),false);
+  assert.equal(isEditingPeer({kind:'record',layerId:'current'},'context',undefined,edit),true);
+  assert.equal(isEditingPeer({kind:'aggregate',layerId:'current'},'context',undefined,edit),false);
+  assert.equal(isEditingPeer(topic,'subject',undefined,edit),false);
+  assert.equal(isEditingPeer(topic,'context',undefined,undefined),false);
+  assert.equal(markerOpacity(true,{opacity:.7,editingPeer:true},false),.7);
+  assert.equal(markerOpacity(true,{opacity:.7,relationEndpoint:true},false),.7);
+  assert.equal(markerOpacity(true,{opacity:.7},false),.7*.48);
+  assert.equal(markerOpacity(true,{opacity:.7},true),1);
+  assert.equal(editingPeerOpacity(0,1),0);
+  assert.ok(editingPeerOpacity(1,.3)<editingPeerOpacity(1,1));
+  assert.equal(editingPeerLabelWeight(0,1),0);
+  assert.ok(editingPeerLabelWeight(1,.3)<editingPeerLabelWeight(1,1));
 });
 
 test('topic title and caption obstacles follow the rendered 3D curve under perspective',()=>{
