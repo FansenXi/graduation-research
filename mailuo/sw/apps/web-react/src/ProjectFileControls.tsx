@@ -5,7 +5,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react'
 import {ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import type {ProjectChoice,ProjectService} from './project-service.js';
-import {projectTransferLabel,type FileWriteIssue} from './project-copy-state';
+import {projectTransferLabel,visibilityWriteback,copyChangeLabel,type FileWriteIssue} from './project-copy-state';
 import './project-file-controls.css';
 
 export interface ProjectFileControlsProps {
@@ -115,7 +115,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
   const fileName=active?binding?.fileName:undefined;
   const issue=active?binding?.issue:undefined;
   const downloadOnly=!!fileName&&!issue&&!binding?.canSave&&!binding?.readOnly;
-  const sourceStatus=binding?.readOnly?'只读':issue==='unknown'?'待核对':dirty?'未写回':binding?.written?'已写回':'已打开';
+  const sourceStatus=binding?.readOnly?'只读':issue==='unknown'?'待核对':dirty?(binding?.visibilityOnly?visibilityWriteback:'未写回'):binding?.written?'已写回':'已打开';
   const canRefresh=canWrite&&!refreshDisabled&&!switchRequest;
   const openProject=<button type="button" disabled={disabled||busy} onClick={()=>requestOpen()}>打开项目</button>;
   return <section className="project-file-controls" aria-label="项目文件">
@@ -138,7 +138,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
         {!fileName&&<div><span>保存位置</span><span>本机 · 最近项目</span>{binding.readOnly&&<b>只读</b>}</div>}
         {binding.detached&&<div><span>原文件</span><span>未连接</span></div>}
         {copy&&<div data-copy={copy.status}><span>副本</span><span>{copy.name}</span>
-          <b>{copy.status==='current'?'当前内容 · 已请求下载':copy.status==='changed'?'请求下载后有改动':'修改待确认'}</b></div>}
+          <b>{copy.status==='current'?'当前内容 · 已请求下载':copy.status==='changed'?copyChangeLabel(copy):'修改待确认'}</b></div>}
       </div>
     </div>}
     {issue&&<p role="alert">{issues[issue]}</p>}
@@ -147,7 +147,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onShowFiles,o
       {switchRequest.kind==='source'
         ?<><p>从磁盘打开「{fileName}」？当前修改保留在原会话，可从首页的项目会话直接打开。</p>
           <button type="button" disabled={!canWrite} onClick={()=>void reopen(switchRequest.expected)}>在新会话中打开</button></>
-        :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,binding?.detached?'detached':!!fileName,issue,dirty)}</p>
+        :<><p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,binding?.detached?'detached':!!fileName,issue,dirty,binding?.visibilityOnly)}</p>
           {binding?.canSave&&!model.pendingDraft&&<button type="button" disabled={!canWrite} onClick={()=>void saveCurrent()}>写回当前文件</button>}
           <button type="button" disabled={!canWrite} onClick={()=>pickProject(switchRequest.fallback)}>切换并打开</button></>}
       <button type="button" disabled={busy} onClick={()=>setSwitchRequest(undefined)}>取消</button>

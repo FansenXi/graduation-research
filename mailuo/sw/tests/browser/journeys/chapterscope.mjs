@@ -135,6 +135,24 @@ export async function run(ctx){
   await step('重新打开下载的文件，核对范围和原始共享关系',async()=>{
     await button('选择「图层0」').click();await button('适配视图').click();
     await check(original+' · '+later);
+    await page.locator('.project-unsaved-state').filter({hasText:'原文件已同步'}).waitFor();
+  });
+  const status=page.locator('.project-unsaved-state');
+  await step('打开另一章的显示，顶栏应明确仅图层显隐未写回',async()=>{
+    await button('显示「调查线」').click();await button('隐藏「调查线」').waitFor();
+    await status.filter({hasText:'仅图层显隐未写回'}).waitFor({timeout:3200});
+    assert.ok(await status.evaluate(el=>el.scrollWidth<=el.clientWidth),'文件状态应完整可见');
+  });
+  await step('文件面板与离开确认均说明改动范围，取消后继续',async()=>{
+    await button('项目文件').click();
+    await page.getByRole('status',{name:'文件状态'}).getByText('仅图层显隐未写回',{exact:true}).waitFor();
+    await button('关闭项目文件').click();await button('返回工作区首页').click();
+    const guard=page.getByRole('dialog',{name:'未保存的修改'});
+    await guard.getByText('仅图层显隐未写回',{exact:true}).waitFor();
+    await button('取消',guard).click();
+  });
+  await step('撤销显隐后与原文件同步，下载内容与重开前一致',async()=>{
+    await history('撤销');await status.filter({hasText:'原文件已同步'}).waitFor({timeout:3200});
     assert.deepEqual(await download(ctx,'重开副本'),final);
   });
 }

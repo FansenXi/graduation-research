@@ -6,7 +6,7 @@ import type {HistoryAction} from '../../../packages/workspace-commands/src/index
 import {isDirectLayerEdit} from '../../../packages/workspace-commands/src/layer-intent.js';
 import {relationCandidatesFor} from '../../../packages/workspace-commands/src/relation-candidates.js';
 import {sameOrderedJson,sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
-import {trackFileContents,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
+import {trackFileChanges,trackProjectCopy,type ProjectCopyState,type FileWriteIssue} from './project-copy-state.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import {readExchange,createProjectWorkspaceReader,planWorkspaceLink,planWorkspaceNode,expectedRecordCreation,selectWorkspaceView,workspaceRecord,workspaceRelation,workspaceSource,type Workspace,type RecordCreationIntent} from './workspace.js';
 import {ProjectClient,ProjectResultUnknown,ProjectHistoryNotCommitted,ProjectPlanResultUnknown,ProjectPlanExpired,submittedPlan,usesDirectCommit,type RemoteProjectSnapshot,type RemoteHistoryRequest,type RemoteCommitResult} from './project-client.js';
@@ -85,7 +85,7 @@ export type ProjectChoice=Readonly<{generation:number;mutation:number;revision:n
 type SourceBinding={handle:ProjectPickerHandle;sha256:string;issue?:FileWriteIssue;backup?:string;written?:boolean};
 export interface ProjectFileState {
   name:string;fileName?:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;
-  issue?:FileWriteIssue;written:boolean;detached?:boolean;
+  issue?:FileWriteIssue;written:boolean;detached?:boolean;visibilityOnly?:true;
 }
 export interface ProjectHistoryState {key:string;workspaceId:string;revision:number;canUndo:boolean;canRedo:boolean;}
 export interface ProjectServiceView {hasWorkspace:boolean;revision:number;pendingDraft:boolean;}
@@ -101,7 +101,7 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;reader:ReturnType<typeof createProjectWorkspaceReader>;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directSources:boolean;directLayers:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;openedFromFile:boolean;sourceName?:string;copyName?:string;fileName?:string;matchesSource?:ReturnType<typeof trackFileContents>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;reader:ReturnType<typeof createProjectWorkspaceReader>;snapshot:RemoteProjectSnapshot;directFields:boolean;directNodes:boolean;directRecords:boolean;directSources:boolean;directLayers:boolean;directLinks:boolean;directOffsets:boolean;directOffsetFreeze:boolean;name:string;openedFromFile:boolean;sourceName?:string;copyName?:string;fileName?:string;sourceChanges?:ReturnType<typeof trackFileChanges>;copy?:ReturnType<typeof trackProjectCopy>;file?:SourceBinding;pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #directLayerPlans=new WeakMap<ProjectLayerActionPreview,{plan:LayerPlan;expectedWorkspaceSha256:string;
      snapshot:RemoteProjectSnapshot;workspace:Workspace;choice:ProjectChoice;ownsInput?:()=>boolean}>();
    #directRecordPlans=new WeakMap<ProjectRecordCreationPreview,{request:{direct:true;expectedRevision:number;requestId:string;expectedWorkspaceSha256:string;intent:RecordCreationIntent;expected:RecordCreationExpected};
@@ -132,15 +132,16 @@ export class ProjectService {
   requestedCopy():ProjectCopyState|undefined {
     const remote=this.#remote;
     if(!remote?.copy||!this.isActive())return;
-    const copy=remote.copy(remote.snapshot.workspace, this.#host().pendingDraft||this.#editing||!!remote.pending||!!remote.pendingPlan);
-    return copy.status==='current'&&remote.copyName!==remote.name?{...copy,status:'changed'}:copy;
+    return remote.copy(remote.snapshot.workspace,this.#host().pendingDraft||this.hasUnconfirmedEdit(),remote.copyName!==remote.name);
   }
   fileState():ProjectFileState|undefined {
     const remote=this.#remote;
     if(!remote)return;
     const {name,fileName,file,snapshot,client}=remote;
-    return {name,fileName,sessionId:client.sessionId,
-      ...(remote.openedFromFile&&!remote.matchesSource&&!file?{detached:true}:{}),canSave:!!file&&!file.issue&&!snapshot.readOnly,
+    const visibilityOnly=remote.sourceName===name&&!file?.issue&&!this.hasUnconfirmedEdit()&&
+      !this.#host().pendingDraft&&remote.sourceChanges?.(snapshot.workspace)==='visibility';
+    return {name,fileName,sessionId:client.sessionId,...(visibilityOnly?{visibilityOnly:true}:{}),
+      ...(remote.openedFromFile&&!remote.sourceChanges&&!file?{detached:true}:{}),canSave:!!file&&!file.issue&&!snapshot.readOnly,
       readOnly:snapshot.readOnly,originalSha256:file?.sha256??'',issue:file?.issue,written:!!file?.written};
   }
   async renameProject(name:string):Promise<void>{
@@ -160,7 +161,7 @@ export class ProjectService {
   isDirty():boolean {
     const host=this.#host(),remote=this.#remote;
     return !!host.workspace&&(!remote||host.pendingDraft||!!remote.pending||!!remote.pendingPlan||
-      !!remote.file?.issue||remote.sourceName!==remote.name||!remote.matchesSource?.(remote.snapshot.workspace));
+      !!remote.file?.issue||remote.sourceName!==remote.name||remote.sourceChanges?.(remote.snapshot.workspace)!=='same');
   }
   isReady():boolean{return !!this.#remote;}
   choice():ProjectChoice {const h=this.#host();return Object.freeze({generation:this.#fileGeneration,mutation:this.#mutation,revision:h.revision,draftRevision:h.draftRevision,
@@ -212,7 +213,7 @@ export class ProjectService {
   }
   async bindRemoteFile(sessionId:string,handle:ProjectPickerHandle|undefined,bytes:Uint8Array,fileName?:string):Promise<void>{
     const remote=this.#remote;if(!remote||remote.client.sessionId!==sessionId)throw Error('项目已切换，无法绑定文件');
-    remote.matchesSource=trackFileContents(remote.snapshot.workspace);remote.sourceName=remote.name;remote.copy=undefined;remote.file=undefined;
+    remote.sourceChanges=trackFileChanges(remote.snapshot.workspace);remote.sourceName=remote.name;remote.copy=undefined;remote.file=undefined;
     if(!handle){remote.fileName=fileName;return;}
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes)))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
     if(this.#remote!==remote)throw Error('项目已切换，无法绑定文件');
@@ -940,7 +941,7 @@ export class ProjectService {
         }
         file.sha256=outputSha;file.written=true;
         if(this.#remote!==remote||remote.file!==file)return {saved:false,reason:'unconfirmed',backup:result.backup};
-        remote.matchesSource=trackFileContents(snapshot.workspace);remote.sourceName=snapshot.name;
+        remote.sourceChanges=trackFileChanges(snapshot.workspace);remote.sourceName=snapshot.name;
         return this.choiceCurrent(choice,true)&&remote.snapshot.revision===output.revision?{saved:true,backup:result.backup}:{saved:false,reason:'changed',backup:result.backup};
       }catch(error){
         if(error instanceof ProjectWriteError){

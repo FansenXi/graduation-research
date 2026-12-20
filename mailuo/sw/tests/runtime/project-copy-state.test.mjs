@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {trackFileContents,trackProjectCopy,projectTransferLabel} from '../../apps/web-react/src/project-copy-state.ts';
+import {trackFileChanges,trackFileContents,trackProjectCopy,projectTransferLabel} from '../../apps/web-react/src/project-copy-state.ts';
 
 test('a copy request follows the exported workspace through edits, undo and redo',()=>{
   const original={nodes:[{id:'a'},{id:'b'}],references:[{source:'s1'}]};
@@ -57,4 +57,61 @@ test('a resumed file session distinguishes local edits from a confirmed writebac
     assert.doesNotMatch(text,/已同步|已写回|未写回/);
   }
   assert.equal(projectTransferLabel(copy(workspace,true),'detached'),'修改待确认');
+});
+
+test('only boolean changes to authored layer visibility may use the narrower writeback warning',()=>{
+  const source={
+    records:[{id:'a',note:'原有笔记'}],
+    views:['v1','v2'].map(id=>({id,authoredDisplay:{
+      layers:[{id:'opening',visible:true},{id:'later',visible:false,extra:{visible:true}}],
+      relationDisplays:[{id:'r',mailuoVisibleSemanticIds:['first']}],
+    }})),
+  };
+  const changes=trackFileChanges(source),matches=trackFileContents(source);
+  const switched=structuredClone(source);
+  switched.views[0].authoredDisplay.layers[0].visible=false;
+  switched.views[1].authoredDisplay.layers[1].visible=true;
+  assert.equal(changes(switched),'visibility');
+  assert.equal(matches(switched),false);
+  assert.equal(changes(structuredClone(source)),'same');
+  for(const edit of [
+    w=>w.records[0].note='已改笔记',
+    w=>w.views.reverse(),
+    w=>w.views.pop(),
+    w=>w.views[1].authoredDisplay.layers.reverse(),
+    w=>delete w.views[1].authoredDisplay.layers[0].visible,
+    w=>w.views[1].authoredDisplay.layers[0].visible=1,
+    w=>w.views[1].authoredDisplay.layers[1].extra.visible=false,
+    w=>w.views[1].authoredDisplay.layers[1].name='改名',
+    w=>w.views[0].authoredDisplay.relationDisplays[0].mailuoVisibleSemanticIds.push('second'),
+    w=>w.views[0].positions={a:{x:1,y:2}},
+    w=>w.unknown={views:switched.views},
+  ]){
+    const next=structuredClone(switched);
+    edit(next);
+    assert.equal(changes(next),'other',String(edit));
+    assert.equal(matches(next),false,String(edit));
+  }
+  assert.equal(changes(switched),'visibility');
+  assert.equal(changes(source),'same');
+});
+
+test('file and download compare their own baselines and never hide a conflict, draft or rename',()=>{
+  const original={views:[{authoredDisplay:{layers:[{id:'a',visible:true}]}}]};
+  const current={views:[{authoredDisplay:{layers:[{id:'a',visible:false}]}}]};
+  const copy=trackProjectCopy('副本',original);
+  const change=copy(current,false);
+  assert.deepEqual(change,{name:'副本',status:'changed',visibilityOnly:true});
+  assert.equal(projectTransferLabel(undefined,true,undefined,true,true),'已存本机 · 仅图层显隐未写回');
+  assert.match(projectTransferLabel(change,false),/仅图层显隐与副本不同/);
+  assert.equal(copy(current,true).status,'pending');
+  assert.deepEqual(copy(current,false,true),{name:'副本',status:'changed'});
+  assert.equal(copy(original,false,true).status,'changed');
+  assert.equal(projectTransferLabel(copy(current,true),true,undefined,true,true),'修改待确认');
+  assert.match(projectTransferLabel(change,true,'changed',true,true),/原文件已变更/);
+  assert.doesNotMatch(projectTransferLabel(change,true,'unknown',true,true),/仅图层/);
+  const fresh=trackProjectCopy('新副本',current);
+  assert.match(projectTransferLabel(fresh(current,false),true,undefined,true,true),/已请求副本 · 仅图层显隐未写回/);
+  assert.equal(copy(original,false).status,'current');
+  assert.equal(fresh(original,false).visibilityOnly,true);
 });
