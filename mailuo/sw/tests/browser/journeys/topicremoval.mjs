@@ -22,6 +22,19 @@ export async function run(ctx){
     });
     await writeFile(join(dir,'focus.json'),JSON.stringify(log,null,2));
   };
+  // Delay a real server response, including across cancellation and reopening.
+  async function heldDeletion(action,begin,verify){
+    const url='**/api/sessions/*/'+action+'-deletion',release=Promise.withResolvers();
+    await page.route(url,async route=>{
+      const response=await route.fetch();await release.promise;await route.fulfill({response});
+    },{times:1});
+    try{
+      const [request]=await Promise.all([page.waitForRequest(url),begin()]);
+      await verify();
+      const late=page.waitForResponse(r=>r.request()===request);
+      release.resolve();await late;await settle(page);
+    }finally{release.resolve();}
+  }
   let original,deleteText;
   const node=(w,title)=>config(w).nodeDisplays.find(n=>w.records.find(r=>r.id===n.entityId)?.fields.name===title);
   await step('从空白建一条三代分支，父主题有两个直接子主题和一个更深的主题',async()=>{
@@ -46,23 +59,38 @@ export async function run(ctx){
   await step('用 Ctrl+Z 恢复自动排布，按 Delete 只请求移除本处显示',async()=>{
     await undo();await heading(parent).waitFor();await capture('undo');
     await page.keyboard.press('Delete');await capture('delete');
-    log.preview=await display.isVisible();
-    if(log.preview){
-      await button('取消',display).click();await capture('cancelled');
-      assert.equal(log.cancelled[0],'CANVAS');
-      await page.keyboard.press('Delete');await display.waitFor();
-      await page.keyboard.press('Escape');await display.waitFor({state:'hidden'});await capture('escape');
+    await display.waitFor();await button('取消',display).click();await capture('cancelled');
+    assert.equal(log.cancelled[0],'CANVAS');
+    await heldDeletion('preview',()=>page.keyboard.press('Delete'),async()=>{
+      await display.waitFor();await page.keyboard.press('Escape');
+      await display.waitFor({state:'hidden',timeout:2400});await capture('escape');
       assert.equal(log.escape[0],'CANVAS');
-    }
+      await page.keyboard.press('Delete');await button('确认移除显示',display).waitFor({timeout:4500});
+      await button('取消',display).click();await display.waitFor({state:'hidden'});
+    });
+    await capture('late');
+    assert.equal(await display.count(),0);assert.equal(log.late[0],'CANVAS');
   });
   await step('选中父主题，检查删除整条记录的实际影响',async()=>{
-    await pick(parent);await button('删除记录').click();
+    await pick(parent);
+    const remove=button('删除记录');
+    await heldDeletion('preview',()=>remove.click(),async()=>{
+      await record.waitFor();await page.keyboard.press('Escape');
+      await record.waitFor({state:'hidden',timeout:2400});
+      assert.ok(await remove.evaluate(el=>el===document.activeElement));
+    });
+    assert.equal(await record.count(),0);
+    await remove.click();
     await button('确认删除',record).waitFor();
     deleteText=await record.innerText();await capture('record');
     await writeFile(join(dir,'deletion.txt'),deleteText);
   });
   await step('确认删除父主题，核对两个子主题仍在，更深一层继续归属于备用灯',async()=>{
-    await button('确认删除',record).click();await record.waitFor({state:'hidden'});await settle(page);
+    await heldDeletion('commit',()=>button('确认删除',record).click(),async()=>{
+      assert.ok(await button('取消',record).isDisabled());
+      await page.keyboard.press('Escape');assert.ok(await record.isVisible());
+    });
+    await record.waitFor({state:'hidden'});await settle(page);
     const w=await download(ctx,'删除后');
     assert.equal(w.records.length,5);assert.equal(config(w).nodeDisplays.length,5);
     assert.equal(node(w,parent),undefined);
@@ -73,7 +101,7 @@ export async function run(ctx){
   await step('撤销删除，检查每个父子归属和确认提示',async()=>{
     await undo();const actual=await download(ctx,'撤销后');
     assert.deepEqual(config(actual).nodeDisplays,config(original).nodeDisplays);
-    assert.ok(log.preview,'撤销拖动后 Delete 应交给画布');
+    assert.equal(log.delete[1],'选区删除预览','撤销拖动后 Delete 应交给画布');
     assert.match(deleteText,/2 个子主题将成为独立主题/);
     assert.ok(deleteText.includes(lamp)&&deleteText.includes(map)&&!deleteText.includes(leaf));
     assert.doesNotMatch(deleteText,/0 个相关节点保留|0 条二元关系|0 条多角色关系/);
