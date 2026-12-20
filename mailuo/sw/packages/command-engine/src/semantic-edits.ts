@@ -1,17 +1,10 @@
 import type {RelationEntity,RelationSemantic} from '../../core-model/src/index.js';
-import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {primaryAssertion,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import type {EditOperation,WorkingState} from './index.js';
 
 type SemanticOperation=Extract<EditOperation,{type:'relation.semantic.upsert'|'relation.semantic.remove'}>;
 const copy=<T>(value:T)=>structuredClone(value);
-
-/** A seeded rebuild may reorder assertions. Prefer the original owner's assertion
- * until the author deletes it. After that the first remaining item is the mirror. */
-function primaryAssertion(relation:RelationEntity):RelationSemantic|undefined {
-  const items=relation.mailuoSemantics?.items;
-  return items?.find(item=>item.id===`legacy-relation:${relation.id}`)??items?.[0];
-}
 
 function fieldSources(item:RelationSemantic,draft:WorkingState):string[]{
   return declaredSourceIds(item.fields,draft.schema.getRelationType(item.relationTypeId)?.fields??[]);

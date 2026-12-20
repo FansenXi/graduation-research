@@ -132,3 +132,17 @@ test('copying an interior branch preserves internal parents and drops unselected
   assert.equal(a.mailuoParentDisplayId,undefined);assert.equal(b.mailuoParentDisplayId,a.id);
   assert.equal(result.relations.find(r=>r.typeId==='mail:type').mailuoRelationCompletion.status,'incomplete');
 });
+
+test('a detached transfer maps the pinned judgment into the receiving project and rejects an unrelated id',async()=>{
+  const original=source(),display=original.views[0].authoredDisplay.relationDisplays[0];
+  display.mailuoVisibleSemanticIds=['legacy-relation:'+display.relationId];
+  const data=prepareBranchTransfer(original,viewId,ids,{});
+  const api=createWorkspaceHistoryApi(),target=empty();
+  const session=await act(api,await api.startWorkspaceSession('target',target),'paste',{kind:'edit',operations:[command(data)]});
+  const result=clone(session.workspace),line=result.views[0].authoredDisplay.relationDisplays[0];
+  assert.notEqual(line.relationId,display.relationId);
+  assert.deepEqual(line.mailuoVisibleSemanticIds,['legacy-relation:'+line.relationId]);
+  await decodeWorkspaceV3(JSON.stringify(result));
+  display.mailuoVisibleSemanticIds=['not-owned'];
+  assert.throws(()=>prepareBranchTransfer(original,viewId,ids,{}));
+});

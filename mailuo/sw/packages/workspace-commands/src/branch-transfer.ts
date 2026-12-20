@@ -42,7 +42,7 @@ function assertSupportedRows(w:Json){
   const config=w.views[0].authoredDisplay;
   for(const n of config.nodeDisplays){keys(n,['id','entityId','layerId','position','fixed','mailuoParentDisplayId','mailuoCollapsed','mailuoTopicSide'],'节点显示');
     if(n.position)keys(n.position,['x','y'],'节点位置');}
-  for(const d of config.relationDisplays){keys(d,['id','relationId','layerId','branches'],'关系显示');
+  for(const d of config.relationDisplays){keys(d,['id','relationId','layerId','branches','mailuoVisibleSemanticIds'],'关系显示');
     for(const b of d.branches)keys(b,['id','role','participantId','nodeDisplayId','semanticId'],'关系分支');}
 }
 

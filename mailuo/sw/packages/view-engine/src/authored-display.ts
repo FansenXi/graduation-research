@@ -1,3 +1,4 @@
+import {assertSemanticIds,hasAllSemantics} from '../../core-model/src/relation-semantics.js';
 import {checkTopicParents} from './topic-integrity.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,FieldDefinition,GraphSnapshot,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
@@ -12,7 +13,7 @@ export type AuthoredDisplayIssueReason=
   |'layer-missing'|'record-missing'|'relation-missing'|'node-display-missing'|'node-display-mismatch'
   |'node-layer-missing'|'display-layer-missing'|'relation-display-layer-mismatch'
   |'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant'
-  |'transition-same-layer'|'transition-duplicate';
+  |'semantic-missing'|'transition-same-layer'|'transition-duplicate';
 export interface AuthoredDisplayIssue {
   kind:'node-display'|'relation-display'|'branch'|'transition';
   reason:AuthoredDisplayIssueReason;
@@ -82,6 +83,7 @@ export function checkAuthoredDisplay(value:unknown):value is AuthoredDisplayConf
     const label=`authoredDisplay.relationDisplays[${index}]`,display=fieldObject(raw,label);
     id(display.id,`${label}.id`);id(display.relationId,`${label}.relationId`);id(display.layerId,`${label}.layerId`);
     unique(displayIds,display.id,'relation display');
+    if(display.mailuoVisibleSemanticIds!==undefined)assertSemanticIds(display.mailuoVisibleSemanticIds);
     const branchIds=new Set<string>();
     array(display.branches,`${label}.branches`).forEach((item,branchIndex)=>{
       const branchLabel=`${label}.branches[${branchIndex}]`,branch=fieldObject(item,branchLabel);
@@ -220,6 +222,8 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
     if(!layers.has(display.layerId))issues.push({kind:'relation-display',reason:'layer-missing',displayId:display.id,layerId:display.layerId});
     const relation=graph?.relations.get(display.relationId);
     if(graph&&!relation)issues.push({kind:'relation-display',reason:'relation-missing',displayId:display.id,relationId:display.relationId});
+    if(relation&&display.mailuoVisibleSemanticIds&&!hasAllSemantics(relation,display.mailuoVisibleSemanticIds))
+      issues.push({kind:'relation-display',reason:'semantic-missing',displayId:display.id,relationId:display.relationId});
     for(const branch of display.branches){
       const reference={kind:'branch' as const,displayId:display.id,branchId:branch.id,relationId:display.relationId,
         role:branch.role,participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId};

@@ -298,6 +298,7 @@ function composeFrame(prepared:Extract<PreparedAuthoredSpatial,{status:'authored
       viewId:edge.viewId,layerId:edge.layerId,displayId:edge.displayId,branchId:edge.branchId,role:edge.role,
       participantId:edge.participantId,nodeDisplayId:edge.nodeDisplayId,visualType:relation?.typeId??'unknown',
       ...(edge.semanticId?{semanticId:edge.semanticId}:{}),
+      ...(edge.visibleSemanticIds?{visibleSemanticIds:edge.visibleSemanticIds}:{}),
       ...(edge.partial?{partial:structuredClone(edge.partial)}:{}),
       ...(edgeLabelPlacement?{edgeLabelPlacement:structuredClone(edgeLabelPlacement)}:{}),
       state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,

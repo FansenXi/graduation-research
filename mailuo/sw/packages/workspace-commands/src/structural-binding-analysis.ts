@@ -55,7 +55,7 @@ export function compareDisplayBindings(before:Json,candidate:Json,newView:ViewDe
     const displayIndex=next.relationDisplays.findIndex(item=>item.id===change.displayId),branchIndex=next.relationDisplays[displayIndex]!.branches.findIndex(item=>item.id===change.branchId);
     const oldDisplay=old.relationDisplays.find(item=>item.id===change.displayId)!,newDisplay=next.relationDisplays[displayIndex]!;
     const oldBranch=oldDisplay.branches.find(item=>item.id===change.branchId)!,newBranch=newDisplay.branches[branchIndex]!;
-    for(const [prior,after,known,where] of [[oldDisplay,newDisplay,['id','relationId','layerId','branches'],'关系显示'],[oldBranch,newBranch,['id','role','participantId','nodeDisplayId'],'关系分支']] as const){
+    for(const [prior,after,known,where] of [[oldDisplay,newDisplay,['id','relationId','layerId','branches','mailuoVisibleSemanticIds'],'关系显示'],[oldBranch,newBranch,['id','role','participantId','nodeDisplayId','semanticId'],'关系分支']] as const){
       for(const [key,value] of Object.entries(prior))if(!(known as readonly string[]).includes(key)&&!sameValue(value,(after as Json)[key]))
         blockers.add(`${where}的未知扩展不能在重绑定时被静默改写：${key}`);
     }
@@ -71,7 +71,7 @@ export function compareDisplayBindings(before:Json,candidate:Json,newView:ViewDe
     for(const path of endpoint){
       if(styles.status==='occupied'&&path[0]==='workspace'&&path[1]==='views'&&path[2]===String(viewIndex)&&path[3]==='authoredStyles')
         blockers.add(`无法识别的样式可能仍描述原参与者或显示：${path.join('.')}`);
-      const sameDisplay=displayOwner.every((part,index)=>path[index]===part)&&path.length>displayOwner.length&&!['id','relationId','layerId','branches'].includes(path[displayOwner.length]!);
+      const sameDisplay=displayOwner.every((part,index)=>path[index]===part)&&path.length>displayOwner.length&&!['id','relationId','layerId','branches','mailuoVisibleSemanticIds'].includes(path[displayOwner.length]!);
       const sameStyle=styleDisplayIndex>=0&&styleDisplay.every((part,index)=>path[index]===part)&&
         (path[styleDisplay.length]==='style'||styleBranchIndex>=0&&styleBranch.every((part,index)=>path[index]===part));
       if(sameDisplay||sameStyle)blockers.add(`关系显示或样式的扩展可能仍描述原参与者或显示：${path.join('.')}`);

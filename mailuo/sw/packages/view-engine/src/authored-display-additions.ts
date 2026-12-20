@@ -1,4 +1,4 @@
-import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {assertSemanticIds,hasAllSemantics,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {synchronizeSemanticDisplay} from './semantic-display.js';
 import type {AuthoredDisplayGraph} from './authored-display.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition} from '../../core-model/src/index.js';
@@ -6,7 +6,7 @@ import {assertManualLayerPositions,assignNewManualLayerPositions} from './author
 
 export type AuthoredDisplayAddition=
   |{type:'node-display.add';id:string;layerId:string;recordId:string;position?:{x:number;y:number}}
-  |{type:'relation-display.add';id:string;layerId:string;relationId:string;
+  |{type:'relation-display.add';id:string;layerId:string;relationId:string;semanticIds?:readonly string[];
     branches:readonly {id:string;role:string;nodeDisplayId:string}[]}
   |({type:'layer-transition.add'}&AuthoredLayerTransition);
 
@@ -84,7 +84,11 @@ export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDi
     return (!relation||display.relationId===relationId)&&geometry(display.branches)===geometry(branches);
   });
   if(duplicate)throw Error(`relation ${relationId} already has a display in layer ${layerId}`);
-  const display={id,layerId,relationId,branches};
+  if(op.semanticIds!==undefined){
+    assertSemanticIds(op.semanticIds);
+    if(!relation||!hasAllSemantics(relation,op.semanticIds))throw Error('选择的判断已变化，请重新选择。');
+  }
+  const display={id,layerId,relationId,branches,...(op.semanticIds?{mailuoVisibleSemanticIds:[...op.semanticIds]}:{})};
   return {...config,relationDisplays:[...config.relationDisplays,
     relation?synchronizeSemanticDisplay(display,relation,relation):display]};
 }

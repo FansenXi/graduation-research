@@ -8,6 +8,7 @@ import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
 import {AUTHORED_LAYER_SPACE_KEY,inspectAuthoredLayerSpaces,setAuthoredLayerSpace,type LayerSpaceSetOp} from './authored-layer-space.js';
+import {setDisplaySemantics,type DisplaySemanticsOp} from './semantic-display.js';
 import {appendAuthoredDisplay,isAuthoredDisplayAddition,stageNodeDisplay,type AuthoredDisplayAddition} from './authored-display-additions.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
@@ -28,7 +29,7 @@ export * from './topic-sides.js';
 export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveRelationSummary,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp|LayerSpaceSetOp|{type:'layer.visibility.set';id:ID;visible:boolean}
-  |AuthoredDisplayAddition|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
+  |AuthoredDisplayAddition|DisplaySemanticsOp|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
 /** Moves are the only operations planned jointly; all authoredDisplay mutations must precede them. */
 export function isViewMoveOperation(op:ViewOp):op is NodeDisplayMoveOp|NodeDisplayBatchMoveOp{
   return op.type==='node-display.move'||op.type==='node-displays.move';
@@ -37,7 +38,7 @@ export function isViewMoveOperation(op:ViewOp):op is NodeDisplayMoveOp|NodeDispl
 export function modifiesAuthoredDisplay(op:ViewOp):boolean{
   if(op.type==='view.setting')return op.key===AUTHORED_DISPLAY_KEY;
   return op.type==='layer.visibility.set'||op.type==='node-displays.position'||op.type==='layer.depth.set'||op.type==='layer.space.set'
-    ||op.type==='layer.move'||op.type==='layer.remove'||isAuthoredDisplayAddition(op);
+    ||op.type==='layer.move'||op.type==='layer.remove'||op.type==='relation-display.semantics.set'||isAuthoredDisplayAddition(op);
 }
 /**
  * A view.edit has one joint move plan based on the state before the first move. Allowing an
@@ -119,6 +120,12 @@ function applyViewTransaction(base:ViewDefinition,ops:ViewOp[],graph:AuthoredDis
       const current=readAuthoredDisplay(next);
       if(!current)throw Error('the view has no editable authored layers');
       next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current,op);ids.push(...op.items.map(item=>item.id));
+    }
+    else if(op.type==='relation-display.semantics.set'){
+      const current=readAuthoredDisplay(next);
+      if(!current)throw Error('the view has no editable authored layers');
+      next[AUTHORED_DISPLAY_KEY]=setDisplaySemantics(current,op,graph);
+      ids.push(op.id);
     }
     else if(isAuthoredDisplayAddition(op)){
       const current=readAuthoredDisplay(next);

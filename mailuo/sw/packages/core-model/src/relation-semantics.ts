@@ -22,6 +22,40 @@ export function relationEndpointUniquenessKey(relation:RelationEntity):string|un
   if(unique.length>=2)return JSON.stringify(['hyper',roles]);
   return undefined;
 }
+/** A seeded rebuild may reorder assertions. Prefer the original owner's assertion
+ * until the author deletes it. After that the first remaining item is the mirror. */
+export function primaryAssertion(relation:RelationEntity):RelationSemantic|undefined {
+  const items=relation.mailuoSemantics?.items;
+  return items?.find(item=>item.id===`legacy-relation:${relation.id}`)??items?.[0];
+}
+
+export function primarySemanticId(relation:RelationEntity):ID{
+  return primaryAssertion(relation)?.id??`legacy-relation:${relation.id}`;
+}
+
+export function assertSemanticIds(value:unknown):asserts value is readonly ID[]{
+  if(!Array.isArray(value)||!value.length)throw Error('每处连线至少选择一项判断。');
+  const seen=new Set<string>();
+  for(const id of value){
+    if(typeof id!=='string'||!id.trim()||seen.has(id))throw Error('不能重复选择判断或使用空标识。');
+    seen.add(id);
+  }
+}
+
+/** Compare identities, not titles, types, order, or orientation of a pair. */
+export function hasAllSemantics(relation:RelationEntity,ids:readonly ID[]):boolean{
+  const items=relation.mailuoSemantics?.items;
+  if(!items)return ids.length===1&&ids[0]===primarySemanticId(relation);
+  const known=new Set(items.map(item=>item.id));
+  return ids.length>0&&ids.every(id=>known.has(id));
+}
+
+export function visibleSemantics(items:RelationSemantic[],ids?:readonly ID[]):RelationSemantic[]{
+  if(!ids)return items;
+  const visible=new Set(ids);
+  return items.filter(item=>visible.has(item.id));
+}
+
 function semanticOf(relation:RelationEntity):RelationSemantic{
   return {
     id:`legacy-relation:${relation.id}`,

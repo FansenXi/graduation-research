@@ -1,3 +1,4 @@
+import {assertSemanticIds,hasAllSemantics,primarySemanticId} from '../../core-model/src/relation-semantics.js';
 import type {
   AuthoredDisplayProjectionInput,AuthoredGraphProjection,AuthoredNodeDisplay,AuthoredRelationBranch,
   AuthoredRelationDisplay,DisplayProjectionIssue,DisplayProjectionIssueReason,DisplayTarget,
@@ -100,7 +101,13 @@ export function projectAuthoredDisplays(input:AuthoredDisplayProjectionInput):Au
   for(const display of relationDisplays){
     const dkey=displayKey(viewId,display.id),relation=relations.get(display.relationId);
     if(relation&&relation.id!==display.relationId)throw Error(`relation map key does not match ${display.relationId}`);
+    const scope=display.mailuoVisibleSemanticIds;
+    if(scope!==undefined)assertSemanticIds(scope);
+    const selected=scope&&new Set(scope);
+    const visibleSemanticIds=selected&&[...selected];
+    const primary=selected&&relation&&primarySemanticId(relation);
     const displayReason:DisplayProjectionIssueReason|undefined=!relation?'relation-missing':
+      scope&&!hasAllSemantics(relation,scope)?'semantic-missing':
       previouslyInvalidated.has(dkey)?'requires-reattachment':undefined;
     if(displayReason){
       displayReasons.set(dkey,displayReason);
@@ -121,11 +128,15 @@ export function projectAuthoredDisplays(input:AuthoredDisplayProjectionInput):Au
         invalidate({displayId:display.id,branchId:branch.id});
         continue;
       }
+      // Apply appearance visibility after checking every binding. An
+      // intentionally hidden assertion cannot orphan its styles or IDs.
+      if(selected&&!selected.has(branch.semanticId??primary!))continue;
       if(displayReason||!(input.visibleRelationDisplayIds?.has(display.id)??true)||
         !(input.visibleNodeDisplayIds?.has(branch.nodeDisplayId)??true))continue;
       visibleEdges.push({renderId:bkey,relationId:display.relationId,source:dkey,target:nodeKey(viewId,branch.nodeDisplayId),
         viewId,layerId:display.layerId,displayId:display.id,branchId:branch.id,role:branch.role,
         participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId,
+        ...(visibleSemanticIds?{visibleSemanticIds}:{}),
         ...(branch.semanticId?{semanticId:branch.semanticId}:{})});
     }
     if(visibleEdges.length){

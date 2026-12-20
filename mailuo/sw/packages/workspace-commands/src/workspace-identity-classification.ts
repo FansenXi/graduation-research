@@ -55,7 +55,8 @@ function knownPath(path:string[],isKey:boolean):boolean{
       if(one(p[3],['layers','nodeDisplays','relationDisplays','transitions'])&&n(p[4])){
         if(p.length===6&&one(p[5],p[3]==='layers'?['id','name','visible']:p[3]==='nodeDisplays'?['id','entityId','layerId','fixed','mailuoParentDisplayId','mailuoCollapsed','mailuoTopicSide']:p[3]==='relationDisplays'?['id','relationId','layerId']:['id','upperNodeDisplayId','lowerNodeDisplayId']))return true;
         if(p[3]==='nodeDisplays'&&p[5]==='position'&&(p.length===6&&isKey||p.length===7&&one(p[6],['x','y'])))return true;
-        if(p[3]==='relationDisplays'&&p[5]==='branches'&&n(p[6])&&p.length===8&&one(p[7],['id','role','participantId','nodeDisplayId']))return true;
+        if(p[3]==='relationDisplays'&&p[5]==='mailuoVisibleSemanticIds'&&n(p[6])&&p.length===7)return true;
+        if(p[3]==='relationDisplays'&&p[5]==='branches'&&n(p[6])&&p.length===8&&one(p[7],['id','role','participantId','nodeDisplayId','semanticId']))return true;
         if(p[3]==='layers'&&p[5]==='mailuoLayerDepth'&&p.length===7&&one(p[6],['format','version','depth']))return true;
       }
     }
@@ -266,7 +267,11 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
         if(section==='relationDisplays'&&field==='relationId')return result('reference','relation');
         if(section==='transitions'&&one(field,['upperNodeDisplayId','lowerNodeDisplayId']))return result('reference','node-display',scope);
       }
+      // Assertion ids are local to a relation. They are neither display
+      // ids nor references to records, even when the strings coincide.
+      if(section==='relationDisplays'&&field==='mailuoVisibleSemanticIds'&&num(p[6])&&p.length===7&&!isKey)return value;
       if(section==='relationDisplays'&&field==='branches'&&num(p[6])&&p.length===8&&!isKey){
+        if(p[7]==='semanticId')return value;
         const displayId=view.authoredDisplay?.relationDisplays?.[Number(p[4])]?.id;
         if(p[7]==='id')return result('identity','branch',{viewId,displayId});
         if(p[7]==='nodeDisplayId')return result('reference','node-display',scope);
@@ -313,7 +318,7 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
     if(p[0]==='citations'&&num(p[1])&&p.at(-1)==='range'&&(p.length===4&&one(p[2],['locator','originalLocator'])||p.length===5&&p[2]==='history'&&num(p[3])))return value;
     if(one(p[0],['records','relations'])&&num(p[1])&&p.length===3&&one(p[2],p[0]==='records'?['fields','mailuoFieldSources']:['fields','roles','mailuoRelationCompletion']))return value;
     if(p[0]==='schema'&&(p.length===2&&one(p[1],['recordTypes','relationTypes'])||num(p[2])&&p.length===4&&one(p[3],['roles','fields'])))return value;
-    if(p[0]==='views'&&num(p[1])&&(p.length===3&&one(p[2],['positions','authoredDisplay','authoredStyles','contextLayouts','semanticProjection','contextProjection','spatial','presentation','crossScaleAnchors'])||p[2]==='authoredDisplay'&&p.length===4&&one(p[3],['layers','nodeDisplays','relationDisplays','transitions'])||p[2]==='authoredDisplay'&&p[3]==='relationDisplays'&&num(p[4])&&p.length===6&&p[5]==='branches'))return value;
+    if(p[0]==='views'&&num(p[1])&&(p.length===3&&one(p[2],['positions','authoredDisplay','authoredStyles','contextLayouts','semanticProjection','contextProjection','spatial','presentation','crossScaleAnchors'])||p[2]==='authoredDisplay'&&p.length===4&&one(p[3],['layers','nodeDisplays','relationDisplays','transitions'])||p[2]==='authoredDisplay'&&p[3]==='relationDisplays'&&num(p[4])&&p.length===6&&one(p[5],['branches','mailuoVisibleSemanticIds'])))return value;
     if(p[0]==='views'&&num(p[1])&&p[2]==='authoredStyles'&&p.length===4&&one(p[3],['node','edge']))return value;
     if(p[0]==='views'&&num(p[1])&&p[2]==='authoredStyles'&&one(p[3],['node','edge'])){
       const t=p.slice(4);

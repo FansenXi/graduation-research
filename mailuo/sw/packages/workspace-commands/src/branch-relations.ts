@@ -1,5 +1,5 @@
 import type {AuthoredDisplayConfig,AuthoredRelationDisplay,FieldDefinition,RelationCompletion,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
-import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {fuseDuplicateRelations,primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 
 type Roles=RelationEntity['roles'];
@@ -121,6 +121,10 @@ export function duplicateRelations(groups:SelectedRelation[],recordIds:ReadonlyM
         semanticIds.set(item.id,next);
         item.id=next;
       }
+    }else{
+      // A pinned first judgment may predate the materialized collection.
+      // Its stable id is derived from the owner, including on a duplicate.
+      semanticIds.set(primarySemanticId(relation),primarySemanticId(copy));
     }
     bindings.set(relation.id,{id,semanticIds});
     if(key?.startsWith('["binary"')){
@@ -137,9 +141,7 @@ export function duplicateRelations(groups:SelectedRelation[],recordIds:ReadonlyM
     for(const relation of group){
       const binding=byCopy.get(relation.id)!;
       binding.id=merged.id;
-      const legacy='legacy-relation:'+relation.id;
-      binding.defaultSemantic=relation.mailuoSemantics?.items.find(i=>i.id===legacy)?.id??
-        relation.mailuoSemantics?.items[0]?.id??legacy;
+      binding.defaultSemantic=primarySemanticId(relation);
     }
     for(const item of merged.mailuoSemantics!.items){
       const sources=declaredSourceIds(item.fields,typeFor(types,item.relationTypeId).fields??[]);

@@ -1,7 +1,7 @@
 import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
-import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,assignNewManualLayerPositions,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
@@ -249,6 +249,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
         :{type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
     }
     relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:relationTarget,
+      ...(!shared&&display.mailuoVisibleSemanticIds?{mailuoVisibleSemanticIds:[primarySemanticId({...relation,id:newRelationId})]}:{}),
       branches:display.branches.map(branch=>{
         const id=nextId('branch',branch.id,newDisplayId);branchMap.set(JSON.stringify([display.id,branch.id]),id);
         return {...structuredClone(branch),id,nodeDisplayId:nodeMap.get(branch.nodeDisplayId)!};

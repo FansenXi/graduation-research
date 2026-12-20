@@ -362,7 +362,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       }
     }
     for(const d of affectedRelations){
-      if(!only(d,['id','relationId','layerId','branches'])||d.branches.some((b:Json)=>!only(b,['id','role','participantId','nodeDisplayId','semanticId'])))block('branch-extension','关系显示或分支含未知扩展。',`${v.id}/${d.id}`);
+      if(!only(d,['id','relationId','layerId','branches','mailuoVisibleSemanticIds'])||d.branches.some((b:Json)=>!only(b,['id','role','participantId','nodeDisplayId','semanticId'])))block('branch-extension','关系显示或分支含未知扩展。',`${v.id}/${d.id}`);
       const originalParticipants=new Map<string,string>(d.branches.map((b:Json)=>[b.id,b.participantId]));
       for(const b of d.branches){if(b.participantId===remove.id)b.participantId=keep.id;if(v.id===op.viewId&&b.nodeDisplayId===removedDisplay)b.nodeDisplayId=op.keepDisplayId;}
       const groups=new Map<string,Json[]>();

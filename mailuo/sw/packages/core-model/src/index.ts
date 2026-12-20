@@ -79,7 +79,12 @@ export interface ProjectionPlugin {id:string;project(records:ReadonlyMap<ID,Reco
 /** Transient author input for an identified projection; this is not a stored view format. */
 export interface AuthoredNodeDisplay {id:string;entityId:ID;layerId:string;}
 export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;semanticId?:ID;}
-export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];}
+export interface AuthoredRelationDisplay {
+  id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];
+  /** Absent follows every assertion, including future ones. An explicit
+   * nonempty set pins this appearance even when all current IDs are listed. */
+  mailuoVisibleSemanticIds?:readonly ID[];
+}
 /** Optional, explicitly marked author-view extension; unrelated view fields remain opaque. */
 export interface AuthoredLayer {id:string;name:string;visible:boolean;
   /** Explicit author choice; absent means a legacy layer interpreted from saved positions. */
@@ -159,7 +164,7 @@ export interface AuthoredDisplayProjectionInput {
 export type DisplayProjectionIssueReason=
   |'display-missing'|'relation-missing'|'branch-missing'|'role-missing'|'participant-removed'
   |'ambiguous-participant'|'node-display-missing'|'node-display-mismatch'|'record-missing'
-  |'requires-reattachment';
+  |'semantic-missing'|'requires-reattachment';
 export interface DisplayProjectionIssue extends DisplayTarget {
   reason:DisplayProjectionIssueReason;
   relationId?:ID;
@@ -176,6 +181,8 @@ export interface ProjectedAuthoredHub extends ProjectedNode {
 }
 export interface ProjectedAuthoredBranch extends ProjectedEdge {
   viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;semanticId?:ID;
+  /** Shared by the projected branches of this appearance only. */
+  visibleSemanticIds?:readonly ID[];
   /** Transient projection state; omitted when all participants of this display are visible. */
   partial?:{missing:{role:string;participantId:ID}[]};
 }

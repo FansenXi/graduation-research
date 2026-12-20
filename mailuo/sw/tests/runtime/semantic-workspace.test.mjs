@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 import {convertWorkspaceToCurrentProject} from '../../dist/project-files/src/project-codec.js';
-import {decodeWorkspaceV3,migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceV3,migrateWorkspaceV2ToV3,rebuildPortablePackRelations} from '../../dist/package-io/src/index.js';
 import {createWorkspaceHistoryApi,prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
 
@@ -176,4 +176,137 @@ test('quick add publishes a new relation type and assertion atomically, includin
   const undone=await commit(1,{kind:'undo'});
   assert.deepEqual(undone.workspace,base);
   assert.deepEqual((await commit(2,{kind:'redo'})).workspace,added.workspace);
+});
+
+const scope=(id,semanticIds,owner=relationId)=>({type:'view.edit',viewId:'view:layers',operations:[
+  {type:'relation-display.semantics.set',id,relationId:owner,semanticIds},
+]});
+async function projectedAssertions(workspace){
+  const parsed=await decodeWorkspaceV3(JSON.stringify(workspace));
+  const projected=projectAuthoredView(parsed.views[0],parsed.editor.snapshot);
+  assert.deepEqual(projected.issues,[]);
+  assert.deepEqual(projected.projection.invalidatedTargets,[]);
+  assert.ok(projected.projection.edges.every(e=>!e.partial));
+  return config(workspace).relationDisplays.map(d=>projected.projection.edges.filter(e=>e.displayId===d.id).map(e=>e.semanticId).sort());
+}
+
+test('a single legacy meaning can be pinned before a second is added and follows identity through history',async()=>{
+  const base=await fixture(),api=createWorkspaceHistoryApi();
+  const [letters,people]=config(base).relationDisplays;
+  base.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{
+    displays:[{displayId:letters.id,branches:[{branchId:'sender',style:{color:'#ee5500'}}]}]}};
+  letters.editorExtension={chapter:1};
+  let session=await api.startWorkspaceSession('pinned',base);
+  async function apply(action){
+    const plan=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:randomUUID(),action});
+    session=(await api.commitHistoryAction(session,plan)).session;
+    return session.workspace;
+  }
+  const edit=(...operations)=>apply({kind:'edit',operations});
+  const one=await edit(scope(letters.id,[primary]));
+  assert.deepEqual(one.relations,base.relations);
+  assert.deepEqual(config(one).relationDisplays[0],{...letters,mailuoVisibleSemanticIds:[primary]});
+  const two=await edit(add),a=add.value.id;
+  assert.deepEqual(await projectedAssertions(two),[[primary,primary],[primary,primary,a,a].sort()]);
+  assert.deepEqual(config(two).relationDisplays.map(d=>d.branches.length),[4,4]);
+  const both=await edit(scope(people.id,[primary,a]));
+  const third={...add,expectedRevision:1,value:{...add.value,id:'semantic:later'}};
+  const three=await edit(third);
+  assert.deepEqual(await projectedAssertions(three),await projectedAssertions(two));
+  assert.equal(config(three).relationDisplays[1].branches.length,6);
+  const peopleAll=await edit(scope(people.id,null));
+  assert.equal(config(peopleAll).relationDisplays[1].mailuoVisibleSemanticIds,undefined);
+  assert.deepEqual((await projectedAssertions(peopleAll)).map(ids=>ids.length),[2,6]);
+  assert.deepEqual(await apply({kind:'undo'}),three);
+  assert.deepEqual(await apply({kind:'undo'}),both);
+  assert.deepEqual(await apply({kind:'redo'}),three);
+  assert.deepEqual(await apply({kind:'redo'}),peopleAll);
+  assert.deepEqual(peopleAll.views[0].authoredStyles,base.views[0].authoredStyles);
+  assert.deepEqual(config(peopleAll).relationDisplays[0].editorExtension,{chapter:1});
+  assert.deepEqual(peopleAll.relations,three.relations);
+});
+
+test('invalid selections and removing the only displayed judgment never silently widen a different chapter',async()=>{
+  const two=(await prepareVersionedWorkspaceBatch(await fixture(),[add])).workspace;
+  const [first,second]=config(two).relationDisplays,a=add.value.id;
+  const pins=[scope(first.id,[a]),scope(second.id,[primary,a])];
+  const before=structuredClone(two);
+  const pinned=(await prepareVersionedWorkspaceBatch(two,pins)).workspace;
+  assert.deepEqual(pinned,(await prepareVersionedWorkspaceBatch(two,pins,{preview:true})).workspace);
+  assert.deepEqual(before,two);
+  assert.deepEqual(await projectedAssertions(pinned),[[a,a],[primary,primary,a,a].sort()]);
+  assert.deepEqual(pinned.relations,two.relations);
+  for(const op of [scope(first.id,[]),scope(first.id,[a,a]),scope(first.id,[' ']),scope(first.id,['unknown']),
+    scope('missing',[primary]),scope(first.id,[primary],'wrong-relation'),scope(first.id,undefined)]){
+    await assert.rejects(prepareVersionedWorkspaceBatch(two,[op]));
+  }
+  const copy=structuredClone(pinned);
+  await assert.rejects(prepareVersionedWorkspaceBatch(pinned,[drop(a,1)]),/通信.*唯一显示/);
+  assert.deepEqual(copy,pinned);
+  const removed=(await prepareVersionedWorkspaceBatch(pinned,[drop(primary,1)])).workspace;
+  assert.deepEqual(config(removed).relationDisplays.map(d=>d.mailuoVisibleSemanticIds),[[a],[a]]);
+  assert.deepEqual(await projectedAssertions(removed),[[a,a],[a,a]]);
+  const revised={...add,expectedRevision:2,value:{...add.value,roles:{teacher:['person:a'],student:['person:b']}}};
+  const reversed=(await prepareVersionedWorkspaceBatch(removed,[revised])).workspace;
+  assert.deepEqual(await projectedAssertions(reversed),[[a,a],[a,a]]);
+  for(const d of config(reversed).relationDisplays)
+    assert.equal(d.branches.find(b=>b.participantId==='person:a').role,'teacher');
+});
+
+test('a new appearance can start with one judgment in the same transaction that creates it',async()=>{
+  const base=await fixture();
+  const old=config(base).relationDisplays.pop();
+  const display={type:'relation-display.add',layerId:old.layerId,id:'new',relationId,semanticIds:[add.value.id],
+    branches:old.branches.map(({id,role,nodeDisplayId})=>({id,role,nodeDisplayId}))};
+  const operations=[add,{type:'view.edit',viewId:'view:layers',operations:[display]}];
+  const saved=await prepareVersionedWorkspaceBatch(base,operations);
+  const rows=await projectedAssertions(saved.workspace);
+  assert.equal(rows[0].length,4);
+  assert.deepEqual(rows[1],[add.value.id,add.value.id]);
+  assert.equal(config(saved.workspace).relationDisplays[1].branches.length,4);
+  display.semanticIds.length=0;
+  assert.deepEqual(await projectedAssertions(saved.workspace),rows);
+  await assert.rejects(prepareVersionedWorkspaceBatch(base,operations));
+});
+
+test('choosing another judgment on an older single-binding display preserves all endpoint and style ids',async()=>{
+  const two=(await prepareVersionedWorkspaceBatch(await fixture(),[add])).workspace;
+  const display=config(two).relationDisplays[0];
+  display.branches=display.branches.filter(branch=>branch.semanticId===primary);
+  const source=structuredClone(display),saved=await prepareVersionedWorkspaceBatch(two,[scope(display.id,[add.value.id])]);
+  const after=config(saved.workspace).relationDisplays[0];
+  assert.equal(after.branches.length,4);
+  assert.deepEqual(after.branches.slice(0,2),source.branches);
+  assert.deepEqual((await projectedAssertions(saved.workspace))[0],[add.value.id,add.value.id]);
+  assert.deepEqual(display,source);
+});
+
+test('a migrated multi-role appearance retains distinct roles of the same person across a visibility change',async()=>{
+  const data=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+  data.formatVersion='0.5.2';data.exchange={format:'mailuo-exchange',version:1};
+  const before=await migrateWorkspaceV2ToV3(data);
+  before.relations.push({...structuredClone(before.relations[0]),id:'other-letter'});
+  const rebuilt=await rebuildPortablePackRelations(before,31);
+  const owner=rebuilt.relations[0].id,first=config(rebuilt).relationDisplays[0];
+  assert.equal(first.branches.length,6);
+  const chosen='legacy-relation:other-letter';
+  const pinned=(await prepareVersionedWorkspaceBatch(rebuilt,[scope(first.id,[chosen],owner)])).workspace;
+  assert.deepEqual((await projectedAssertions(pinned))[0],[chosen,chosen,chosen]);
+  assert.deepEqual(config(pinned).relationDisplays[0].branches.filter(e=>e.semanticId===chosen)
+    .map(b=>[b.role,b.participantId]).sort(),[['author','person:a'],['recipient','person:b'],['sender','person:a']]);
+  assert.deepEqual(pinned.relations,rebuilt.relations);
+  assert.deepEqual((await prepareVersionedWorkspaceBatch(pinned,[scope(first.id,null,owner)])).workspace.views,rebuilt.views);
+});
+
+test('one shared edit may freeze only one of two identical display ids in different views',async()=>{
+  const base=await fixture(),first=config(base).relationDisplays[0];
+  const other={...structuredClone(base.views[0]),id:'other-view',label:'另一张图'};
+  base.views.push(other);
+  const changed=(await prepareVersionedWorkspaceBatch(base,[add,{...scope(first.id,[primary]),viewId:other.id}])).workspace;
+  assert.equal(config(changed).relationDisplays[0].mailuoVisibleSemanticIds,undefined);
+  const second=changed.views.find(v=>v.id===other.id);
+  assert.deepEqual(second.authoredDisplay.relationDisplays[0].mailuoVisibleSemanticIds,[primary]);
+  assert.equal(second.authoredDisplay.relationDisplays[1].mailuoVisibleSemanticIds,undefined);
+  assert.equal(changed.relations.length,1);
+  assert.equal(changed.relations[0].mailuoSemantics.items.length,2);
 });

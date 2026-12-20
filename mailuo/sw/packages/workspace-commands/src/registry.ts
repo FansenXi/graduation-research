@@ -130,6 +130,7 @@ export const relationReconnectRestoreCommand=operation('relation.branch.restore'
   'Undo or redo a verified relation reconnection using the returned transaction history.',
   ['direction','history'],{direction:{enum:['undo','redo']},history:{type:'object'}});
 
+const semanticIds={type:'array',minItems:1,uniqueItems:true,items:identifier};
 const viewOperationId={...identifier,not:{const:'__proto__'}};
 export const viewCommandRegistry={
   'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:viewOperationId,x:{type:'number'},y:{type:'number'}}),
@@ -139,9 +140,12 @@ export const viewCommandRegistry={
     position:{type:'object',required:['x','y'],additionalProperties:false,properties:{x:{type:'number'},y:{type:'number'}}},
   }),
   'relation-display.add':operation('relation-display.add','Display an existing relation inside one layer using roles bound to concrete node displays.', ['id','layerId','relationId','branches'],{
-    id:viewOperationId,layerId:identifier,relationId:identifier,
+    id:viewOperationId,layerId:identifier,relationId:identifier,semanticIds,
     branches:{type:'array',minItems:1,items:{type:'object',required:['id','role','nodeDisplayId'],additionalProperties:false,
       properties:{id:identifier,role:identifier,nodeDisplayId:identifier}}},
+  }),
+  'relation-display.semantics.set':operation('relation-display.semantics.set','Pin one appearance to a set of assertion IDs or pass null to show all current and future assertions.', ['id','relationId','semanticIds'],{
+    id:viewOperationId,relationId:identifier,semanticIds:{oneOf:[semanticIds,{type:'null'}]},
   }),
   'layer-transition.add':operation('layer-transition.add','Connect displays on two different layers as a navigation mapping. The displays may show different records; this does not create a historical relation.', ['id','upperNodeDisplayId','lowerNodeDisplayId'],{
     id:viewOperationId,upperNodeDisplayId:identifier,lowerNodeDisplayId:identifier,

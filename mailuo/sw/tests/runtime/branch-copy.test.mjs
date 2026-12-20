@@ -205,11 +205,17 @@ test('duplicating a canonical pair remaps individual assertion identities, citat
   const source=rebuilt.relations[0];
   const assertion=source.mailuoSemantics.items.find(i=>i.roles.sender.includes(B));
   rebuilt.citations[1].target.semanticId=assertion.id;
+  config(rebuilt).relationDisplays[0].mailuoVisibleSemanticIds=[assertion.id];
   const out=applyBranchCopy(rebuilt,op());
   const copied=out.relations.at(-1),target=out.citations.at(-1).target;
   assert.equal(copied.mailuoSemantics.items.length,2);
   assert.equal(target.id,copied.id);
   assert.notEqual(target.semanticId,assertion.id);
+  assert.deepEqual(config(out).relationDisplays.at(-1).mailuoVisibleSemanticIds,[target.semanticId]);
+  const ref=applyBranchCopy(rebuilt,op({mode:'reference'}));
+  assert.deepEqual(config(ref).relationDisplays.at(-1).mailuoVisibleSemanticIds,[assertion.id]);
+  assert.deepEqual(config(rebuilt).relationDisplays[0].mailuoVisibleSemanticIds,[assertion.id]);
+  await valid(ref);
   const item=copied.mailuoSemantics.items.find(i=>i.id===target.semanticId);
   assert.deepEqual(item.roles.sender,[pasted(out,b).entityId]);
   assert.equal(item.fields.owner,pasted(out,a).entityId);
@@ -336,4 +342,19 @@ test('a legacy workspace can choose reference or skip while a duplicate requirin
   assert.throws(()=>ask('duplicate','keep'),/待补/);
   assert.doesNotThrow(()=>ask('duplicate','skip'));
   assert.doesNotThrow(()=>ask('reference','keep'));
+});
+
+test('a pinned single legacy judgment follows an independent pair through repeated copying',async()=>{
+  let w=project();pair(w);
+  const display=config(w).relationDisplays[0];
+  display.mailuoVisibleSemanticIds=['legacy-relation:'+display.relationId];
+  let displayIds=selection;
+  for(const seed of ['once','twice']){
+    w=applyBranchCopy(w,op({displayIds,seed}));
+    const line=config(w).relationDisplays.at(-1);
+    assert.deepEqual(line.mailuoVisibleSemanticIds,['legacy-relation:'+w.relations.at(-1).id]);
+    assert.equal(line.relationId,w.relations.at(-1).id);
+    displayIds=displayIds.map(id=>copiedDisplayId(seed,id));
+    await valid(w);
+  }
 });

@@ -1,3 +1,4 @@
+import {completeSemanticBindings} from '../../view-engine/src/semantic-display.js';
 import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import type {AuthoredDisplayConfig,AuthoredRelationDisplay,AuthoredViewNodeDisplay,DomainSchema,
   RecordEntity,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
@@ -138,12 +139,14 @@ function copyStyles(view:ViewDefinition,nodes:Map<string,string>,lines:Map<strin
   return {authoredStyles:styles.config};
 }
 
+function copiedSemanticId(id:unknown,binding:RelationBinding){
+  const next=typeof id==='string'&&binding.semanticIds.get(id);
+  if(!next)throw Error('连线或引文引用的语义已不存在。');
+  return next;
+}
 function remapSemantic(target:{id:string;semanticId?:unknown},binding:RelationBinding){
-  if(target.semanticId!==undefined){
-    const next=typeof target.semanticId==='string'&&binding.semanticIds.get(target.semanticId);
-    if(!next)throw Error('连线或引文引用的语义已不存在。');
-    target.semanticId=next;
-  }else if(binding.defaultSemantic)target.semanticId=binding.defaultSemantic;
+  if(target.semanticId!==undefined)target.semanticId=copiedSemanticId(target.semanticId,binding);
+  else if(binding.defaultSemantic)target.semanticId=binding.defaultSemantic;
 }
 
 /** Execute on a validated workspace inside the ordinary history transaction.
@@ -190,11 +193,16 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
     return copy;
   }):[];
   const result=duplicate?duplicateRelations(kept,recordIds,types,id=>allocate('relation',id)):undefined;
+  const copiedRelations=new Map(result?.copies.map(item=>[item.id,item]));
   const lineIds=new Map<string,string>(),branchIds=new Map<string,Map<string,string>>();
   const newLines:AuthoredRelationDisplay[]=kept.flatMap(group=>group.displays.map(source=>{
     const line=structuredClone(source),binding=result?.bindings.get(source.relationId);
     line.id=allocate('relation-display',source.id);
-    if(binding)line.relationId=binding.id;
+    if(binding){
+      line.relationId=binding.id;
+      if(line.mailuoVisibleSemanticIds)
+        line.mailuoVisibleSemanticIds=line.mailuoVisibleSemanticIds.map(id=>copiedSemanticId(id,binding));
+    }
     lineIds.set(source.id,line.id);
     const ids=new Map<string,string>();
     branchIds.set(source.id,ids);
@@ -206,7 +214,8 @@ export function applyBranchCopy(workspace:Record<string,unknown>,op:BranchCopy):
       b.participantId=recordIds.get(b.participantId)!;
       if(binding)remapSemantic(b,binding);
     }
-    return line;
+    const relation=copiedRelations.get(line.relationId);
+    return relation?completeSemanticBindings(line,relation):line;
   }));
   const inserted=pastedNodes(config,nodes,nodeIds,recordIds,parentId);
   const byId=new Map(config.nodeDisplays.map(node=>[node.id,node])),open=new Set<string>();

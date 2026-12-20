@@ -24,7 +24,11 @@ export function synchronizeSemanticViews(input:Record<string,unknown>,workspace:
       if(!relationIds.has(display.relationId))return display;
       const old=before.relations.get(display.relationId),next=after.relations.get(display.relationId);
       if(!old||!next)throw Error('语义编辑需要已存在的关系。');
-      return synchronizeSemanticDisplay(display,old,next);
+      try{return synchronizeSemanticDisplay(display,old,next);}
+      catch(error){
+        const layer=config.layers.find(item=>item.id===display.layerId);
+        throw Error(`「${current.label||current.id} / ${layer?.name??display.layerId}」中的连线无法更新。${error instanceof Error?error.message:String(error)}`,{cause:error});
+      }
     });
     if(sameValue(relationDisplays,config.relationDisplays))continue;
     const prior=original.find(item=>item.id===current.id)!;

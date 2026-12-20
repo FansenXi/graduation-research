@@ -91,3 +91,31 @@ assert.deepEqual(await rebuildPortablePackRelations(extended,42),extended);
 const invalid=structuredClone(extended);
 invalid.relations[0].mailuoSemantics.items[0].sourceIds=['missing'];
 assert.throws(()=>importPack(invalid),/missing source IDs/);
+
+// A seed changes item order, not a specific appearance's selection.
+for(const seed of [1,12345]){
+  const original=structuredClone(pack);
+  for(const entry of original.views[0].authoredDisplay.relationDisplays)
+    entry.mailuoVisibleSemanticIds=['legacy-relation:'+entry.relationId];
+  const result=await rebuildPortablePackRelations(original,seed),view=result.views[0];
+  assert.equal(result.relations.length,1);
+  assert.deepEqual(view.authoredDisplay.relationDisplays.map(d=>[d.id,d.relationId,d.mailuoVisibleSemanticIds]),[
+    ['d1',canonical,['legacy-relation:r-teacher']],['d2',canonical,['legacy-relation:r-letters']],
+  ]);
+  assert.equal(view.authoredStyles.edge.displays.length,2);
+  const projected=projectAuthoredDisplays({viewId:'v',records:new Map(result.records.map(r=>[r.id,r])),
+    relations:new Map(result.relations.map(r=>[r.id,r])),nodeDisplays:view.authoredDisplay.nodeDisplays,
+    relationDisplays:view.authoredDisplay.relationDisplays});
+  assert.deepEqual(projected.issues,[]);
+  assert.deepEqual(projected.edges.map(e=>e.semanticId).sort(),
+    ['legacy-relation:r-letters','legacy-relation:r-letters','legacy-relation:r-teacher','legacy-relation:r-teacher']);
+  assert.deepEqual((await rebuildPortablePackRelations(result,seed)).views,result.views);
+  assert.ok(view.authoredDisplay.relationDisplays.every(d=>d.branches.length===4),'unpinning either occurrence must reveal both judgments');
+}
+
+const repeated=structuredClone(rebuilt);
+const drawings=repeated.views[0].authoredDisplay.relationDisplays;
+drawings[0].mailuoVisibleSemanticIds=['legacy-relation:r-teacher'];
+drawings.push({...structuredClone(drawings[0]),id:'independent-occurrence'});
+const preserved=await rebuildPortablePackRelations(repeated,44);
+assert.deepEqual(preserved.views[0].authoredDisplay.relationDisplays,drawings,'two existing references are still two editable occurrences');

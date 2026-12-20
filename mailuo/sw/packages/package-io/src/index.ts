@@ -4,9 +4,10 @@ import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID,AuthoredDisplayConfig} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences,validateRowFieldReferences} from '../../command-engine/src/index.js';
+import {completeSemanticBindings} from '../../view-engine/src/semantic-display.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,validateDetachedView,isAuthoredDisplayMarker} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
-import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {assertSemanticIds,fuseDuplicateRelations,hasAllSemantics,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {sourceReferenceIssues,declaredSourceIds} from '../../core-model/src/source-references.js';
 export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;mailuoRelationFusion?:{format:'mailuo-relation-fusion';version:1;seed:number;groups:{canonicalId:string;sourceIds:string[]}[];displayConflicts?:unknown[];branchConflicts?:unknown[]};}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
@@ -174,6 +175,8 @@ export async function rebuildPortablePackRelations<T extends RebuildablePortable
   importPackData(pack,pack.formatVersion==='0.5.3');
   const fusion=fuseDuplicateRelations(pack.relations,seed),map=fusion.relationIdMap;
   const originalRelations=new Map(pack.relations.map(relation=>[relation.id,relation]));
+  const mergedOwners=new Set(fusion.groups.map(group=>group.canonicalId));
+  const rebuiltRelations=new Map(fusion.relations.map(relation=>[relation.id,relation]));
   const semanticIdFor=(relationId:string)=>`legacy-relation:${relationId}`;
   // Source fields belong to each assertion's own schema, even after the original relation is absorbed.
   const types=new Map(pack.schema.relationTypes.map(type=>[type.id,type]));
@@ -212,7 +215,19 @@ export async function rebuildPortablePackRelations<T extends RebuildablePortable
           throw Error(`no semantic assertion matches relation display ${display.id} branch ${branch.id}`);
         });
       }
-      const key=JSON.stringify([display.layerId,display.relationId]);
+      // Different chapter selections cannot be collapsed into a single
+      // appearance: that would silently reveal or discard an assertion.
+      const scope=display.mailuoVisibleSemanticIds;
+      if(scope!==undefined){
+        assertSemanticIds(scope);
+        const original=originalRelations.get(originalRelationId);
+        if(!original||!hasAllSemantics(original,scope))throw Error(`unknown assertion in display ${display.id}`);
+      }
+      // Only a fusion can create redundant appearances. An intentional
+      // second copy, including one on the same layer, keeps its own id.
+      const endpoints=mergedOwners.has(display.relationId)&&display.branches?.length?
+        [...new Set(display.branches.map((branch:any)=>branch.nodeDisplayId))].sort():display.id;
+      const key=JSON.stringify([display.layerId,display.relationId,endpoints,scope?[...scope].sort():null]);
       const entries=grouped.get(key)??[];entries.push(display);grouped.set(key,entries);
     }
     const mergedDisplays:any[]=[];
@@ -253,7 +268,7 @@ export async function rebuildPortablePackRelations<T extends RebuildablePortable
             role:branch.role,participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
         }
         for(const [key,value] of Object.entries(display)){
-          if(['id','relationId','layerId','branches'].includes(key))continue;
+          if(['id','relationId','layerId','branches','mailuoVisibleSemanticIds'].includes(key))continue;
           if(!Object.hasOwn(canonical,key))canonical[key]=structuredClone(value);
           else if(JSON.stringify(canonical[key])!==JSON.stringify(value))
             displayConflicts.push({viewId:view.id,displayId:canonical.id,sourceDisplayId:display.id,
@@ -262,7 +277,12 @@ export async function rebuildPortablePackRelations<T extends RebuildablePortable
       }
       canonical.branches=[...branchByKey.values()].sort(byId);
       branchMaps.set(canonical.id,branchIdMap);
-      mergedDisplays.push(canonical);
+      // A newly fused pair may have lived in separate layers. Keep the
+      // full binding on each occurrence so the user can later unpin it.
+      const relation=rebuiltRelations.get(canonical.relationId);
+      const complete=relation?completeSemanticBindings(canonical,relation):canonical;
+      complete.branches.sort(byId);
+      mergedDisplays.push(complete);
     }
     authored.relationDisplays=mergedDisplays;
     const styles=result.authoredStyles;

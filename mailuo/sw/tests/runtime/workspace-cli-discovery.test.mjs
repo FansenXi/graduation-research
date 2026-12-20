@@ -33,11 +33,14 @@ assert.deepEqual(semanticUpsert.input.properties.value.required,['id','relationT
 const view=list.operations.find(command=>command.type==='view.edit');
 const viewOperations=view.input.properties.operations.items.oneOf;
 assert.deepEqual(viewOperations.map(item=>item.properties.type.const),
-  ['position.set','position.remove','node-display.add','relation-display.add','layer-transition.add',
+  ['position.set','position.remove','node-display.add','relation-display.add','relation-display.semantics.set','layer-transition.add',
     'node-displays.position','node-display.move','node-displays.move','layer.visibility.set','layer.move','layer.depth.set','layer.remove','view.setting']);
 const byType=new Map(viewOperations.map(item=>[item.properties.type.const,item]));
 assert.deepEqual(byType.get('node-display.add').required,['type','id','layerId','recordId']);
 assert.deepEqual(byType.get('relation-display.add').properties.branches.items.required,['id','role','nodeDisplayId']);
+assert.deepEqual(byType.get('relation-display.semantics.set').required,['type','id','relationId','semanticIds']);
+assert.deepEqual(byType.get('relation-display.semantics.set').properties.semanticIds.oneOf,
+  [byType.get('relation-display.add').properties.semanticIds,{type:'null'}]);
 assert.deepEqual(byType.get('layer-transition.add').required,['type','id','upperNodeDisplayId','lowerNodeDisplayId']);
 assert.deepEqual(byType.get('layer.visibility.set').required,['type','id','visible']);
 assert.equal(byType.get('layer.visibility.set').properties.visible.type,'boolean');

@@ -1,3 +1,4 @@
+import {assertSemanticIds} from '../../core-model/src/relation-semantics.js';
 export {prepareBranchTransfer,type BranchTransfer,type BranchTransferData} from './branch-transfer.js';
 export type {TopicOutline} from './topic-outline.js';
 export type {TopicExtract} from './topic-extract.js';
@@ -286,7 +287,12 @@ function parseViewOperations(raw:unknown,where:string,history=false):ViewOp[]{
             throw Error(`${path}.${axis} must be finite`);
         }
       }
+      if(op.type==='relation-display.semantics.set'){
+        nonempty(op.relationId,`${location}.relationId`);
+        if(op.semanticIds!==null)assertSemanticIds(op.semanticIds);
+      }
       if(op.type==='relation-display.add'){
+        if(op.semanticIds!==undefined)assertSemanticIds(op.semanticIds);
         nonempty(op.layerId,`${location}.layerId`);
         nonempty(op.relationId,`${location}.relationId`);
         if(!Array.isArray(op.branches)||!op.branches.length)throw Error(`${location}.branches must be a nonempty array`);
@@ -883,7 +889,8 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
     op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'?[op.relationId]:[]));
   if(semanticIds.size){
     if(viewOperations.some(op=>op.type!=='view.edit'||op.operations.some(item=>
-      item.type!=='node-display.add'&&item.type!=='relation-display.add')))
+      item.type!=='node-display.add'&&item.type!=='relation-display.add'&&
+      !(item.type==='relation-display.semantics.set'&&semanticIds.has(item.relationId)))))
       throw Error('关系语义与图层显示将同步更新，请单独提交其他视图修改。');
     synchronizeSemanticViews(input,workspace,before,after,semanticIds,changes,history);
   }

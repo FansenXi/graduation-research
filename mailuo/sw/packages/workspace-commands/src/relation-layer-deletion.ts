@@ -58,8 +58,8 @@ function citationSources(citation:Record<string,unknown>):string[]{
   return [...new Set([citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])]
     .flatMap(locator=>object(locator)&&text(locator.sourceId)?[locator.sourceId]:[]))];
 }
-const relationDisplayKeys=new Set(['id','relationId','layerId','branches']);
-const relationBranchKeys=new Set(['id','role','nodeDisplayId','participantId']);
+const relationDisplayKeys=new Set(['id','relationId','layerId','branches','mailuoVisibleSemanticIds']);
+const relationBranchKeys=new Set(['id','role','nodeDisplayId','participantId','semanticId']);
 const edgeDisplayKeys=new Set(['displayId','style','branches']);
 const edgeBranchKeys=new Set(['branchId','style']);
 const edgeStyleKeys=new Set(['line','widthPx','color','lightness','opacity','name','direction','roleLabels']);
