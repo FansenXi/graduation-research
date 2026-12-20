@@ -1,3 +1,4 @@
+import type {AuthoredArrangement} from '../../../packages/spatial-engine/src/authored-arrangement.js';
 import {rememberEdit} from './recent-session.js';
 import {CommitWorkspaceText,confirmsEditGroup,snapshotSha256} from './commit-workspace';
 import {browserProjectFileTarget,openProjectBackupDatabase,readProjectBackup,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
@@ -76,6 +77,7 @@ export interface ProjectServiceHost {
   workspace:Workspace|null; revision:number; draftRevision:number; cacheKey:string; sessionId?:string;
   pendingDraft:boolean; readOnly:boolean;
   selectionKey?:()=>string;
+  editArrangement?:(workspace:Workspace,unplacedLayer?:string)=>AuthoredArrangement|undefined;
   adoptRemote:(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,expected:ProjectChoice)=>Promise<void>;
   outcome:(outcome:'committed'|'unknown')=>void;
 }
@@ -286,11 +288,18 @@ export class ProjectService {
     return this.#commitRemotePlan('commit-participants',{previewId:preview.previewId,expectedRevision:preview.revision,
       requestId:preview.requestId,intent:preview.intent,...(resolutions?{resolutions}:{})},preview.revision);
   }
+  // Geometry is read only when an edit must turn an automatic placement
+  // into a reviewed, manual layout. Do not copy it into the commit request.
+  #arrangement(viewId:string,unplacedLayer?:string){
+    const host=this.#host();
+    return host.workspace?.view.id===viewId?host.editArrangement?.(host.workspace,unplacedLayer):undefined;
+  }
   async previewCanvasNode(viewId:string,input:CanvasNodeCreationInput,expectedRevision:number,ownsInput?:()=>boolean):Promise<ProjectCanvasNodePreview>{
     const remote=this.#remote,choice=this.choice(),current=this.#host().workspace;
     if(!remote||remote.snapshot.revision!==expectedRevision)throw Error('画布已变化，请重新选择位置。');
     const requestId=crypto.randomUUID();
-    if(remote.directNodes&&remote.snapshot.capabilities?.directCanvasNode===true&&globalThis.crypto?.subtle){
+    const arrangement=input.target.kind==='existing'?this.#arrangement(viewId,input.target.layerId):undefined;
+    if(!arrangement&&remote.directNodes&&remote.snapshot.capabilities?.directCanvasNode===true&&globalThis.crypto?.subtle){
       if(!current||this.#host().readOnly||current.view.id!==viewId||!matchesSnapshot(current,remote.snapshot)||ownsInput&&!ownsInput())throw Error('画布已变化，请重新选择位置。');
       const snapshot=remote.snapshot,intent=structuredClone({viewId,input});
       const plan=planWorkspaceNode(current,intent.input,requestId);
@@ -306,7 +315,7 @@ export class ProjectService {
         publicPlan:structuredClone(preview),snapshot,workspace:current,choice,ownsInput});
       return preview;
     }
-    const preview=await remote.client.post<Omit<CanvasNodePlan,'requestId'>&{previewId:string}>('preview-canvas-node',{expectedRevision,requestId,intent:{viewId,input}});
+    const preview=await remote.client.post<Omit<CanvasNodePlan,'requestId'>&{previewId:string}>('preview-canvas-node',{expectedRevision,requestId,intent:{viewId,input},...(arrangement&&{arrangement})});
     if(this.#remote!==remote||this.#host().readOnly||!this.choiceCurrent(choice)||ownsInput&&!ownsInput())throw Error('画布已变化，请重新选择位置。');
     return {...preview,requestId};
   }
@@ -334,7 +343,8 @@ export class ProjectService {
       this.#directLayerPlans.set(preview,{plan:structuredClone(preview),expectedWorkspaceSha256,snapshot,workspace,choice,ownsInput});
       return preview;
     }
-    const preview=await remote.client.post<Omit<ReviewedLayerPlan,'requestId'>>('preview-layer-action',{expectedRevision,requestId,intent});
+    const arrangement=action.type==='set-layout'?this.#arrangement(viewId):undefined;
+    const preview=await remote.client.post<Omit<ReviewedLayerPlan,'requestId'>>('preview-layer-action',{expectedRevision,requestId,intent,...(arrangement&&{arrangement})});
     if(this.#remote!==remote||preview.revision!==expectedRevision||remote.snapshot.revision!==expectedRevision||
         !this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新操作。');
     return {...preview,requestId};
@@ -423,7 +433,8 @@ export class ProjectService {
         return preview;
       }
     }
-    const preview=await remote.client.post<Omit<Extract<ProjectPositionOffsetPreview,{previewId:string}>,'requestId'>>('preview-position-offset',{expectedRevision:remote.snapshot.revision,requestId,intent});
+    const arrangement=this.#arrangement(intent.viewId);
+    const preview=await remote.client.post<Omit<Extract<ProjectPositionOffsetPreview,{previewId:string}>,'requestId'>>('preview-position-offset',{expectedRevision:remote.snapshot.revision,requestId,intent,...(arrangement&&{arrangement})});
     if(this.#remote!==remote||!this.#previewCurrent(choice,preview.revision,ownsInput))throw Error('工作区已变化，请重新移动。');
     return {...preview,requestId};
   }
@@ -447,7 +458,8 @@ export class ProjectService {
   async previewDisplayMove(viewId:string,operation:NodeDisplayMoveOp):Promise<ProjectDisplayMovePreview>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
     const requestId=crypto.randomUUID(),intent={viewId,operation};
-    const preview=await remote.client.post<Omit<ProjectDisplayMovePreview,'requestId'>>('preview-display-move',{expectedRevision:remote.snapshot.revision,requestId,intent});
+    const arrangement=this.#arrangement(viewId);
+    const preview=await remote.client.post<Omit<ProjectDisplayMovePreview,'requestId'>>('preview-display-move',{expectedRevision:remote.snapshot.revision,requestId,intent,...(arrangement&&{arrangement})});
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新预览移动。');
     return {...preview,requestId};
   }

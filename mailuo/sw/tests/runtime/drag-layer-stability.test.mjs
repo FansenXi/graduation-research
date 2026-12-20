@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 import {decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/project-codec.js';
 import {decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {captureArrangement} from '../../dist/spatial-engine/src/authored-arrangement.js';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 
 const file=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
@@ -84,4 +85,57 @@ test('first drag uses the automatic layout, preserves authored spaces and leaves
   assert.deepEqual(after.layers.find(layer=>layer.id===events.id),events);
   assert.deepEqual(after.layers.find(layer=>layer.id===empty.id),empty);
   assert.deepEqual(after.nodeDisplays.filter(n=>n.layerId!==top.id),config.nodeDisplays.filter(n=>n.layerId!==top.id));
+});
+
+test('freezing the visible arrangement validates the view and every fixed point, then moves only the requested display',async t=>{
+  const project=await decodeProject(await readFile(file)),w=structuredClone(project.workspace);
+  const config=w.views[0].authoredDisplay,layer=config.layers[0].id;
+  config.layers[0].mailuoLayoutMode='auto';
+  for(const node of config.nodeDisplays)if(node.layerId===layer){delete node.position;delete node.fixed;}
+  const dir=await mkdtemp(join(tmpdir(),'mailuo-arranged-drag-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bytes=await encodeProject(await replaceProjectWorkspace(project,new TextEncoder().encode(JSON.stringify(w))));
+  const authority=new LocalProjectAuthority(dir);
+  const {sessionId,clientId,workspace}=await authority.open(bytes);
+  const decoded=await decodeWorkspaceV3(JSON.stringify(workspace)),view=decoded.views[0];
+  const layout=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
+  const displayed=new Map(layout.layout.nodePositions);
+  const nodes=workspace.views[0].authoredDisplay.nodeDisplays,auto=nodes.filter(n=>n.layerId===layer);
+  const fixed=nodes.findIndex(n=>n.layerId!==layer&&n.position);
+  assert.ok(auto.length>=2&&fixed>=0);
+  // The active canvas retained the previous automatic layout when routes changed.
+  for(const [i,n] of auto.entries())displayed.set(n.id,{x:80+i*130,y:180-i*90});
+  const arrangement=captureArrangement(view.id,layout.unitScale,workspace.views[0].authoredDisplay,displayed);
+  const node=auto[0],delta={x:31,y:-17},position=displayed.get(node.id);
+  const intent={viewId:view.id,items:[{node,position}],delta};
+  const preview=(value,change={})=>authority.previewPositionOffset(sessionId,clientId,{
+    expectedRevision:0,requestId:randomUUID(),intent,arrangement:value,...change});
+  await assert.rejects(preview(undefined),/排布已变化/);
+  for(const breakIt of [
+    value=>{value[0]+='!';},value=>value[1].pop(),
+    value=>{value[1][fixed][0]+=3;},value=>{value[1][0][1]=1e99;},
+    value=>{value[1][nodes.findIndex(n=>n.id===node.id)][0]+=1;},
+  ]){
+    const changed=structuredClone(arrangement);breakIt(changed);
+    await assert.rejects(preview(changed),/排布已变化/);
+  }
+  await assert.rejects(preview(arrangement,{expectedRevision:1}),/工作区已变化/);
+  const requestId=randomUUID(),plan=await preview(arrangement,{requestId});
+  assert.deepEqual(plan.requiresConfirmation.map(l=>l.id),[layer]);
+  assert.deepEqual(plan.intent,intent);
+  const request={requestId,expectedRevision:0,previewId:plan.previewId,intent};
+  await assert.rejects(authority.commitPositionOffset(sessionId,clientId,request),/确认/);
+  assert.deepEqual((await authority.snapshot(sessionId,clientId)).workspace,workspace);
+  arrangement[1][0][0]+=100;
+  const after=await authority.commitPositionOffset(sessionId,clientId,{...request,confirmManualLayout:true});
+  const result=after.workspace.views[0].authoredDisplay;
+  assert.equal(result.layers[0].mailuoLayoutMode,'manual');
+  for(const [i,n] of nodes.entries()){
+    const actual=result.nodeDisplays[i];
+    if(n.layerId!==layer){assert.deepEqual(actual,n);continue;}
+    const p=displayed.get(n.id);
+    assert.deepEqual(actual.position,n.id===node.id?{x:p.x+delta.x,y:p.y+delta.y}:p);
+  }
+  const back=await authority.commit(sessionId,clientId,{requestId:randomUUID(),expectedRevision:1,action:{kind:'undo'}});
+  assert.deepEqual(back.workspace,workspace);
 });

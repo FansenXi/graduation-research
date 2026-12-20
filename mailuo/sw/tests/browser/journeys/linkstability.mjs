@@ -115,6 +115,39 @@ export async function run(ctx){
     await page.locator('[data-relation-caption]:visible').filter({hasText:'隐瞒身份'}).waitFor();
     await measure('最近项目');
   });
+  const x=page.getByRole('spinbutton',{name:'横坐标',exact:true});
+  let intended;
+  await step('重开后用坐标框移动其中一人，确认转为手动排布',async()=>{
+    await page.mouse.click(...await center(a));await heading(a).waitFor();
+    await button('移动此节点显示').click();await x.waitFor();
+    const start=await x.inputValue();assert.ok(start);
+    intended=Number(start)+17;
+    await x.fill(String(intended));await x.press('Tab');
+    await button('移动并转为手动排布').click({timeout:6000});
+    await button('移动并转为手动排布').waitFor({state:'hidden'});
+    await settle(page);
+  });
+  await step('核对移动结果，另外四个节点及两种语义保持不变',async()=>{
+    const w=await save('移动林澄');
+    const id=w.records.find(r=>r.fields.name===a).id;
+    const view=config(w);
+    assert.equal(view.layers[0].mailuoLayoutMode,'manual');
+    assert.equal(view.nodeDisplays.find(n=>n.entityId===id).position.x,intended);
+    assert.equal(w.relations[0].mailuoSemantics.items.length,2);
+    const points=await page.evaluate(()=>window.__spatialDebug.diagnose().nodes.filter(n=>n.kind==='record').map(n=>[n.renderId,n.screen.x,n.screen.y]));
+    for(const old of log[0].nodes){
+      const [,px,py]=points.find(([id])=>id===old.renderId);
+      const delta=Math.hypot(px-old.x,py-old.y);
+      assert.ok(old.name===a?delta>1:delta<1,old.name+' 位移 '+delta);
+    }
+  });
+  await step('撤销坐标操作，回到连线后的自动排布',async()=>{
+    await button('撤销').click();
+    await page.getByRole('status').filter({hasText:'已撤销'}).waitFor();
+    const w=await save('撤销位置');
+    assert.deepEqual(config(w).nodeDisplays,config(original).nodeDisplays);
+    await measure('撤销移动');
+  });
   for(const n of ratios){
     assert.ok(n.title>=4.5,n.name+' 名称对比度 '+n.title);
     assert.ok(n.marker>=3,n.name+' 标记对比度 '+n.marker);

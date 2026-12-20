@@ -437,6 +437,7 @@ function App(){
   const restoredPinsSession=useRef<string|undefined>(undefined);
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=workspace;
+  const historyRestores=useRef(new WeakSet<Workspace>());
   const latestWorkspace=useRef(ws);latestWorkspace.current=ws;
   const setWs=(value:Workspace|null)=>{
     latestWorkspace.current=value;
@@ -774,7 +775,7 @@ function App(){
       const layer=node&&config.status==='authored'?config.config.layers.find(item=>item.id===node.layerId):undefined;
       const automatic=!!layer&&config.status==='authored'&&authoredLayerLayoutMode(layer,config.config.nodeDisplays.filter(node=>node.layerId===layer.id))==='auto';
       const scenePosition=node&&authoredCanvas.scene?.positions.get(JSON.stringify(['node-display',viewId,node.id]));
-      const currentPosition=automatic?(scenePosition??node?.position):(node?.position??scenePosition??view.positions[recordId]);
+      const currentPosition=automatic?scenePosition:(node?.position??scenePosition??view.positions[recordId]);
       const included=input?invalidPositionValues.current.includedIncomplete(input,currentPosition):undefined;
       const intent:SinglePositionIntent={session:captured.session,viewId,recordId,displayId,axis,groupId,group:captured,input};
       let historyId=liveInputs.current.group(groupId)?.historyId??groupId;
@@ -785,8 +786,8 @@ function App(){
       const position=axis==='x'?{x:value.x,y:included?.axis==='y'?included.value:currentPosition?.y??value.y}:{x:included?.axis==='x'?included.value:currentPosition?.x??value.x,y:value.y};
       if(currentPosition?.x===position.x&&currentPosition.y===position.y){projectService.requireResolvedGroupForRevert(groupId);if(input&&included)invalidPositionValues.current.confirmIncluded(input,currentPosition);if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
       if(node){
-        const renderId=JSON.stringify(['node-display',viewId,node.id]);
-        const base=node.position??authoredCanvas.scene?.positions.get(renderId);
+        // An explicitly automatic layer may still carry dormant author coordinates.
+        const base=automatic?scenePosition:node.position??scenePosition;
         if(!base)throw Error('节点的当前排布尚未计算完成');
         const delta={x:position.x-base.x,y:position.y-base.y};
         if(delta.x||delta.y){
@@ -1629,7 +1630,9 @@ function App(){
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,panelData,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds,revealedTopics,
     layerWorkspaceMode==='preview'&&scopedReading(displayedPlan?.scope)&&!!displayedPlan?.subjectRenderId,
-    !projectReadOnly&&workspaceCacheKey==='remote:'+projectSessionId?projectSessionId:undefined);
+    !projectReadOnly&&workspaceCacheKey==='remote:'+projectSessionId?projectSessionId:undefined,
+    !!ws&&historyRestores.current.has(ws));
+  serviceHost.current.editArrangement=versionedCanvas.editArrangement;
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   const projectRevision=projectService.historyState()?.revision;
@@ -2160,6 +2163,7 @@ function App(){
       const before=comparison?await materializeWorkspace(current):undefined;
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
       const result=plannedCommit?await plannedCommit():canCommit?await projectService.edit(action,canCommit):await projectService.edit(action);
+      if(action.kind==='undo'||action.kind==='redo')historyRestores.current.add(result.workspace);
       setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
       if(comparison&&before){
@@ -3454,8 +3458,13 @@ function App(){
       if(nodes.length<2||nodes.some(node=>!node))throw Error('请重新选择具体节点显示');
       if(!captured.baseView){
         const positions=new Map<string,Point>();
-        for(const node of nodes){const seen=captured.scenePositions.get(node!.id)??node!.position,currentPoint=node!.position??seen;
-          if(!seen||!currentPoint)throw Error('选中节点的位置尚未计算完成');positions.set(node!.id,axis==='x'?{x:seen.x,y:currentPoint.y}:{x:currentPoint.x,y:seen.y});}
+        const automatic=new Set(inspected.config.layers.filter(layer=>layer.mailuoLayoutMode==='auto').map(layer=>layer.id));
+        for(const node of nodes){
+          const saved=automatic.has(node!.layerId)?undefined:node!.position;
+          const seen=captured.scenePositions.get(node!.id)??saved,currentPoint=saved??seen;
+          if(!seen||!currentPoint)throw Error('选中节点的位置尚未计算完成');
+          positions.set(node!.id,axis==='x'?{x:seen.x,y:currentPoint.y}:{x:currentPoint.x,y:seen.y});
+        }
         captured.baseView=structuredClone(targetView);captured.expected=nodes.map(node=>structuredClone(node));captured.positions=positions;
       }else if(!sameValue(nodes,captured.expected)){
         const safe=!!input&&nodes.every((node,index)=>{const old=captured.expected?.[index] as {position?:Point;layerId?:string}|undefined,point=old?.position??(node?captured.scenePositions.get(node.id):undefined);return !!node&&!!node.position&&!!point&&node.layerId===old?.layerId&&node.position[axis]===point[axis];});

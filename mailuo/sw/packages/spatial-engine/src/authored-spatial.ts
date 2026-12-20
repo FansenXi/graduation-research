@@ -6,6 +6,7 @@ import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,topicChildren,
   checkAuthoredDisplay,checkAuthoredStyles,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
+import {readArrangement} from './authored-arrangement.js';
 import {allDisplaysPositioned,bindAuthoredLayout} from './authored-layout-task.js';
 import {resolveAuthoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
@@ -141,7 +142,14 @@ export function inspectAuthoredLayerGeometry({view,snapshot,schema}:LayerGeometr
  * transforms. With every displayed record already positioned on a manual
  * layer, neither hub placement nor label refinement can change those points.
  * Preserve the complete solver and refinement for any unconstrained layer. */
-export async function prepareAuthoredLayerPositions(input:LayerGeometryInput):Promise<LayerPlacement>{
+export async function prepareAuthoredLayerPositions(input:LayerGeometryInput,arrangement?:unknown):Promise<LayerPlacement>{
+  if(arrangement!==undefined){
+    const full=inspectAuthoredLayerGeometry(input);
+    if(full.status!=='authored')return full;
+    const nodePositions=readArrangement(arrangement,input.view.id,full.unitScale,full.config);
+    if(!nodePositions)throw Error('节点的当前排布已变化，请重新移动');
+    return {status:'authored',unitScale:full.unitScale,layout:{nodePositions}};
+  }
   const {view}=input;
   const config=view[AUTHORED_DISPLAY_KEY];
   if(Object.hasOwn(view,AUTHORED_DISPLAY_KEY)&&checkAuthoredDisplay(config)&&allDisplaysPositioned(config)){

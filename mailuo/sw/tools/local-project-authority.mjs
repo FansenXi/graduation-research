@@ -123,7 +123,7 @@ function lockMissingLayerSpaces(config,prepared,targetLayerId){
 // Only a missing transform or a requested automatic point depends on the
 // solver. A conversion to automatic placement discards the target's points.
 // Manual moves need the target plane, even when other layers are automatic.
-async function readLayerGeometry(decoded,view,config,{positionsFor,lockFor}){
+async function readLayerGeometry(decoded,view,config,{positionsFor,lockFor,arrangement}){
   const input={view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()};
   const {spaces,issues}=inspectAuthoredLayerSpaces(config);
   const pinned=lockFor===undefined||(spaces.has(lockFor)&&config.nodeDisplays.every(node=>spaces.has(node.layerId)));
@@ -136,7 +136,7 @@ async function readLayerGeometry(decoded,view,config,{positionsFor,lockFor}){
     if(inspectAuthoredLayerGeometry(input).status!=='authored')throw Error('图层排布不可用');
     return {config,positions:new Map(requested.map(node=>[node.id,node.position]))};
   }
-  const prepared=await prepareAuthoredLayerPositions(input);
+  const prepared=await prepareAuthoredLayerPositions(input,arrangement);
   if(prepared.status!=='authored')throw Error('图层排布不可用');
   return {config:lockFor===undefined?config:lockMissingLayerSpaces(config,prepared,lockFor),
     positions:prepared.layout.nodePositions};
@@ -293,7 +293,7 @@ async function planFieldAction(session,clientId,api,current,input){
 
 // Both the interactive preview and a direct visibility change use the
 // authoritative view, including the same position and layer validations.
-async function planLayerAction(session,clientId,current,intent){
+async function planLayerAction(session,clientId,current,intent,arrangement){
   const decoded=projectSession(current);
   const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
   if(!view)throw Error('视图已不存在');
@@ -315,7 +315,7 @@ async function planLayerAction(session,clientId,current,intent){
   }else if(action.type==='set-layout'){
     if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
     const {config,positions}=await readLayerGeometry(decoded,view,before,{
-      positionsFor:action.mode==='manual'?[action.id]:[],lockFor:action.id});
+      positionsFor:action.mode==='manual'?[action.id]:[],lockFor:action.id,arrangement});
     next=planAuthoredLayerLayout(config,action.id,action.mode,positions);
   }else if(action.type==='visibility'){
     if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
@@ -515,7 +515,7 @@ function canvasNodeViewOperation(before,created,config,display){
 
 // Preview and direct publication share all graph, layer-space and position
 // planning. The supplied factory is private to the trusted request path.
-async function planCanvasNodeAction(current,intent,createId){
+async function planCanvasNodeAction(current,intent,createId,arrangement){
   const decoded=projectSession(current);
   const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent?.viewId);
   if(!view)throw Error('当前视图已不存在');
@@ -528,7 +528,7 @@ async function planCanvasNodeAction(current,intent,createId){
   if(before.status==='authored'&&plan.input.display.kind==='node'){
     const layerId=plan.input.display.layerId,layer=before.config.layers.find(l=>l.id===layerId);
     if(layer&&!Object.hasOwn(layer,'mailuoLayerSpace')&&authoredLayerModeOf(before.config,layerId)==='manual'){
-      const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+      const prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()},arrangement);
       if(prepared.status!=='authored')throw Error('图层排布不可用。');
       config={...config,layers:lockMissingLayerSpaces(before.config,prepared,layerId).layers};
     }
@@ -570,7 +570,7 @@ export function offsetMatchesFocus(focus,viewId,config,operations){
   return true;
 }
 
-async function planPositionOffset(api,current,intent){
+async function planPositionOffset(api,current,intent,arrangement){
   const decoded=projectSession(current),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
   const inspection=view&&inspectAuthoredDisplay(view);
   if(!view||inspection?.status!=='authored'||!Array.isArray(intent.items)||!intent.items.length)throw Error('节点显示不可用');
@@ -595,7 +595,7 @@ async function planPositionOffset(api,current,intent){
     [...groups.keys()].some(id=>modes.get(id)!=='manual')||[...positions.values()].some(point=>point==null);
   let prepared;
   if(needsLayout){
-    prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()});
+    prepared=await prepareAuthoredLayerPositions({view,snapshot:decoded.snapshot,schema:decoded.schema.toJSON()},arrangement);
     if(prepared.status!=='authored')throw Error('图层排布不可用');
   }else{
     parseSpatialConfig(view);parseVisuals(view);resolvePresentation(decoded.schema.toJSON(),view);
@@ -1225,7 +1225,7 @@ export class LocalProjectAuthority {
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新移动。');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'position offset');
-      const plan=await planPositionOffset(api,current,intent);
+      const plan=await planPositionOffset(api,current,intent,input.arrangement);
       if(plan.unchanged)return {revision:current.revision,...plan};
       const {action,positions,requiresConfirmation}=plan;
       await preparePreview(api,current,input.requestId,action);
@@ -1246,7 +1246,7 @@ export class LocalProjectAuthority {
       const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')throw Error('图层不可用');
       const op=intent.operation,move=previewNodeDisplayMove(view,decoded.snapshot,op);
       const layer=inspected.config.layers.find(item=>item.id===op.targetLayerId);if(!layer)throw Error('目标图层不存在');
-      const {config:spaced,positions}=await readLayerGeometry(decoded,view,inspected.config,{positionsFor:[layer.id],lockFor:layer.id});
+      const {config:spaced,positions}=await readLayerGeometry(decoded,view,inspected.config,{positionsFor:[layer.id],lockFor:layer.id,arrangement:input.arrangement});
       const source=inspected.config.nodeDisplays.find(item=>item.id===op.id),point=source&&positions.get(source.id);
       if(move.canCommit&&source?.layerId===op.targetLayerId&&point&&point.x===op.x&&point.y===op.y)
         return {revision:current.revision,intent,move,requiresConfirmation:[],unchanged:true};
@@ -1403,7 +1403,7 @@ export class LocalProjectAuthority {
       const current=await api.loadWorkspaceSession(session.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新操作。');
       const intent=clone(input.intent);requireJsonValue(intent,'layer action');
-      const {historyAction,requiresConfirmation}=await planLayerAction(session,clientId,current,intent);
+      const {historyAction,requiresConfirmation}=await planLayerAction(session,clientId,current,intent,input.arrangement);
       await preparePreview(api,current,input.requestId,historyAction);
       const previewId=randomUUID();registerPreview(session,previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true,requiresConfirmation});
       return {previewId,revision:current.revision,intent,requiresConfirmation};
@@ -1445,7 +1445,7 @@ export class LocalProjectAuthority {
       if(current.revision!==input.expectedRevision)throw Error('画布已变化，请重新选择位置。');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'canvas node intent');
-      const plan=await planCanvasNodeAction(current,intent);
+      const plan=await planCanvasNodeAction(current,intent,undefined,input.arrangement);
       await preparePreview(api,current,input.requestId,plan.action);
       const previewId=randomUUID();
       registerPreview(session,previewId,{kind:'canvas-node',clientId,revision:current.revision,requestId:input.requestId,intent,action:plan.action,canCommit:true});
