@@ -50,6 +50,20 @@ export async function run(ctx){
     assert.equal(await input.inputValue(),'后续草稿');
     assert.equal(await button('撤销上一步',editor).isDisabled(),true,'未完成输入期间不得撤销');await input.clear();
   });
+  await step('编辑图层时切换可见性，保留未提交的图层名和引用选择',async()=>{
+    const input=editor.getByLabel('新图层名称');await input.fill('等会再建');
+    await nodes.selectOption({label:'林舟'});
+    const record=await nodes.inputValue();
+    assert.ok(record);
+    assert.equal(await button('选择「图层0」').isDisabled(),true);
+    assert.equal(await button('隐藏「图层0」').isEnabled(),true);
+    await button('隐藏「图层0」').click();await button('显示「图层0」').waitFor();
+    await status.getByText(/0 个节点 · 0 条关系$/).waitFor();
+    assert.equal(await input.inputValue(),'等会再建');assert.equal(await nodes.inputValue(),record);
+    await button('显示「图层0」').click();await status.getByText(/另有 1 层可见/).waitFor();
+    assert.equal(await input.inputValue(),'等会再建');assert.equal(await nodes.inputValue(),record);
+    await input.clear();
+  });
   for(const [index,name] of ['林舟','顾寒'].entries())await step('引用人物 '+name,async()=>{
     await nodes.selectOption({label:name});await button('添加节点显示',editor).click();
     await status.getByText(new RegExp(`${index+1} 个节点 · 0 条关系 · 另有 1 层可见`)).waitFor();
@@ -58,11 +72,16 @@ export async function run(ctx){
     const option=relations.locator('option').filter({hasText:'互不信任'}).first();
     await relations.selectOption(await option.getAttribute('value'));
     await button('添加关系显示',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
-    await button('撤销上一步',editor).click();await editor.waitFor({state:'hidden'});
-    await button('编辑图层').click();await status.getByText(/2 个节点 · 0 条关系/).waitFor();
-    await button('重做上一步',editor).click();await editor.waitFor({state:'hidden'});
-    await button('编辑图层').click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
+    await button('撤销上一步',editor).click();await status.getByText(/2 个节点 · 0 条关系/).waitFor();
+    await button('重做上一步',editor).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
     await button('隐藏「图层0」').waitFor();
+  });
+  await step('不退出图层编辑就能隐藏当前层，再撤销且保留两个引用和关系',async()=>{
+    await button('隐藏「调查线」').click();await button('显示「调查线」').waitFor();
+    await status.getByText(/已隐藏 · 2 个节点 · 1 条关系/).waitFor();
+    await button('撤销上一步',editor).click();await button('隐藏「调查线」').waitFor();
+    await status.getByText(/2 个节点 · 1 条关系/).waitFor();
+    assert.doesNotMatch(await status.innerText(),/已隐藏/);
   });
   await step('下载并核对共享关系和图层显隐',async()=>{
     await button('关闭编辑面板').click();final=await download(ctx,'复用后');
@@ -104,6 +123,19 @@ export async function run(ctx){
     const lin=saved.records.find(r=>r.fields.name==='林舟');
     assert.equal(display.branches.find(b=>b.participantId===lin.id).nodeDisplayId,selectedLin);
     assert.equal(display.relationId,c.relationDisplays.find(d=>d.layerId!==layer.id).relationId);
+  });
+  await step('撤销当前编辑层的创建，关闭已失效的编辑对象，保留其余图层',async()=>{
+    const before=await download(ctx,'新增前');
+    await button('新建图层').click();await editor.getByLabel('新图层名称').fill('草图');
+    await button('添加图层',editor).click();await button('隐藏「草图」').waitFor();
+    await button('撤销上一步',editor).click();await editor.waitFor({state:'hidden'});
+    await button('隐藏「草图」').waitFor({state:'hidden'});
+    assert.deepEqual(await download(ctx,'取消草图后'),before);
+    await button('重做').click();await button('隐藏「草图」').waitFor();
+    await button('选择「草图」').click();await button('编辑图层').click();await editor.waitFor();
+    await button('撤销').click();
+    await button('隐藏「草图」').waitFor({state:'hidden'});await editor.waitFor({state:'hidden',timeout:2500});
+    assert.deepEqual(await download(ctx,'工具栏撤销草图后'),before);
   });
   await step('只读项目中引用入口不能修改',async()=>{
     const doc=await decodeProject(await readFile(join(ctx.dir,'复用后.mlproj'))),bytes=Buffer.from('{}');

@@ -279,7 +279,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   }
   async function restore(direction:'undo'|'redo'){
     setBusy(true);setError('');
-    try{await onHistory(direction);onClose();}
+    try{await onHistory(direction);}
     catch(cause){setError(String(cause));}
     finally{setBusy(false);}
   }
@@ -288,6 +288,12 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const hasOtherChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify({...draft,layers:draft.layers.map(item=>{
     const original=inspection.config.layers.find(layer=>layer.id===item.id);return original?{...item,name:original.name}:item;
   })}):hasChanges;
+  useEffect(()=>{
+    // A removal or move preview belongs to one revision. Visibility commands
+    // from the layer list can change it while this panel is still mounted.
+    removalGeneration.current++;
+    setConfirmRemoval(false);setMovePlan(undefined);
+  },[revisionToken]);
   const inspectionSignature=inspection.status==='authored'?JSON.stringify(inspection.config):'';
   useEffect(()=>{
     if(!onRenameLayer||inspection.status!=='authored')return;const config=inspection.config;
@@ -298,6 +304,13 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     });
     if(!positionFocus.current){const saved=config.nodeDisplays.find(item=>item.id===nodeId);if(saved){const key=positionDraftKey?.(saved),point=nodePoint(saved);setX((key&&positionDrafts?.getAxis(key,'x'))??(point?String(point.x):''));setY((key&&positionDrafts?.getAxis(key,'y'))??(point?String(point.y):''));if(!moveTarget){setMoveX(point?String(point.x):'');setMoveY(point?String(point.y):'');}}}
   },[inspectionSignature,inputRevision,positions]);
+  // The toolbar and panel share history. Reconcile their committed target
+  // here, so a removed layer never falls back to the first option in a select.
+  useLayoutEffect(()=>{
+    if(busy)return;
+    if(layerId&&!layer){onClose();return;}
+    if(nodeId&&!node)pickNode(undefined);
+  },[busy,layerId,layer,nodeId,node,onClose]);
   const nodePosition=nodePoint(node);
   const hasPendingSelection=!!newName||!!recordChoice||!!relationId||!!moveTarget||transitionDraft;
   const hasInputDraft=busy||hasChanges||hasPendingSelection||
@@ -342,7 +355,6 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     <div className="inspector-title"><span>图层编辑</span><button type="button" aria-label="关闭图层编辑" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">
       {inspection.status==='occupied'?<p role="alert">当前视图的作者图层字段由其他扩展占用。</p>:<>
-        <p className="help">修改保存到「{typeof view.label==='string'&&view.label?view.label:view.id}」。</p>
         <fieldset className="layer-editor-group" disabled={busy}>
           <legend>图层</legend>
           <label className="field">新图层名称<input autoFocus={focusNewLayerName} value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
@@ -354,7 +366,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
         </fieldset>
         {layer&&<>
           <div className="layer-editor-summary" ref={layerSummary} tabIndex={-1} role="status">
-            <strong>{layer.name}</strong> · {layerNodes.length} 个节点 · {layerRelations.length} 条关系{otherVisibleLayers>0&&` · 另有 ${otherVisibleLayers} 层可见`}
+            <strong>{layer.name}</strong>{!layer.visible&&' · 已隐藏'} · {layerNodes.length} 个节点 · {layerRelations.length} 条关系{otherVisibleLayers>0&&` · 另有 ${otherVisibleLayers} 层可见`}
           </div>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend className="sr-only">引用已有对象</legend>

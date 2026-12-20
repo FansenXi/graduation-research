@@ -30,6 +30,8 @@ export type AuthoringLayerListProps={
   contents?:ReadonlyMap<string,AuthoringLayerContent>;
   blockedBy?:EditActivity;
   disabled?:boolean;
+  /** A docked layer editor owns the selection, but does not own visibility. */
+  lockSelection?:boolean;
   draftPending?:boolean;
   docked?:boolean;
   onNode?:(displayId:string,additive:boolean,center:boolean)=>void;
@@ -38,7 +40,8 @@ export type AuthoringLayerListProps={
 
 /** A controlled layer list. Remount it when switching to another view. */
 export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,
-  temporaryLayers,focusedDisplayIdsByLayer,preview,onReadLayer,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,blockedBy,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  temporaryLayers,focusedDisplayIdsByLayer,preview,onReadLayer,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled:blocked,lockSelection,blockedBy,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  const disabled=blocked||lockSelection;
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const [openMenu,setOpenMenu]=useState<string>();
@@ -132,7 +135,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                 </button>
                 {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
                 <EditButton blockedBy={blockedBy} type="button" className="authoring-layer-list__visibility"
-                  aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`编辑时${layer.visible?'隐藏':'显示'}此图层`}
+                  aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={blocked} title={`编辑时${layer.visible?'隐藏':'显示'}此图层`}
                   onAction={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</EditButton>}
                 <GuardedButton blockedBy={blockedBy} control={layer} type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
                   aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}

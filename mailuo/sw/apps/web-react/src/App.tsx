@@ -4145,6 +4145,13 @@ function App(){
     }
     return disambiguateOptions([...result.values()]);
   }
+  async function restoreLayerHistory(direction:'undo'|'redo'){
+    if(!ws||!layerEditorOpen||layerHistoryDraft)throw Error('请先处理图层编辑中的输入。');
+    const release=layerActivity.acquire();
+    if(!release)throw Error('请等待当前图层操作完成。');
+    try{await persistViewChange(direction);}
+    finally{release();}
+  }
   async function commitLayerAction(action:LayerEditorAction,initial:AuthoredDisplayConfig,viewId:string,session:string,original:Workspace):Promise<AuthoredDisplayConfig>{
     const release=layerActivity.acquire();
     if(!release)throw Error('请等待当前图层操作完成。');
@@ -6087,7 +6094,8 @@ function App(){
           }}
           onRelation={openDirectoryRelation} selectionCounts={layerSelectionCounts}
           disabled={previewReading?!canTravelLayer('reading-selection')||spatialProjectionPending||!spatialReady:
-            projectReadOnly||projectPreparing||!!canvasCreateDraft||(mode!=='explore'&&mode!=='record'&&mode!=='position')||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+            projectReadOnly||projectPreparing||!!canvasCreateDraft||(mode!=='explore'&&mode!=='record'&&mode!=='position')||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+          lockSelection={layerEditorOpen}
           draftPending={editorDraftDirty||positionHistoryDraft}
           onSelect={selectAuthoringLayer} onReadLayer={readLayer} onToggleVisibility={setLayerVisibility}
           revealedLayerId={revealedEditingLayer??null}
@@ -6594,7 +6602,7 @@ function App(){
         }
         setNotice('已移动节点显示，可撤销。');
       }}
-      canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setLayerHistoryDraft} onOtherDraftChange={setLayerOtherHistoryDraft} onPositionOtherDraftChange={setLayerPositionOtherDraft} onUntrackedDraftChange={setLayerUntrackedDraft} onDraftInput={touchEditorDraft} outcomePending={historyOutcome?.session===draftSession} inputRevision={liveInputRevision} onHistory={persistViewChange}
+      canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setLayerHistoryDraft} onOtherDraftChange={setLayerOtherHistoryDraft} onPositionOtherDraftChange={setLayerPositionOtherDraft} onUntrackedDraftChange={setLayerUntrackedDraft} onDraftInput={touchEditorDraft} outcomePending={historyOutcome?.session===draftSession} inputRevision={liveInputRevision} onHistory={restoreLayerHistory}
       onPreviewMove={async (operation,expectedToken)=>{
         const current=latestWorkspace.current;
         if(!current||JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==expectedToken)
