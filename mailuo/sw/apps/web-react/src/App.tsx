@@ -284,7 +284,7 @@ function ReadingHistory({count,children}:{count:number;children:()=>ReactNode}){
   const anchor=useRef<HTMLElement>(null);
   const menu=useDismissiblePopup<HTMLDetailsElement>(open,()=>setOpen(false),anchor,'menu');
   return <details ref={menu} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary ref={anchor}>足迹 {count}</summary>
+    <summary ref={anchor}>来路 {count}</summary>
     <div>{open&&children()}</div>
   </details>;
 }

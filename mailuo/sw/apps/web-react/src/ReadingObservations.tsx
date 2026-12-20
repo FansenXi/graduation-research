@@ -199,6 +199,8 @@ function ObservationView(p:Props){
   const left=useMemo(()=>neighbors(snapshot,records,record.id),[snapshot,records,record.id]);
   const right=useMemo(()=>partner?neighbors(snapshot,records,partner):new Map<string,Link[]>(),[snapshot,records,partner]);
   const other=records.has(partner)?partner:'';
+  const noteAction=typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记';
+  const subject=recordName(record.id);
   const comparison=compareNeighbors(left,right,record.id,other);
   useLayoutEffect(()=>{
     const dock=top.current?.closest('.properties-dock');
@@ -225,10 +227,11 @@ function ObservationView(p:Props){
     }}>
     <div className="ob-controls">
       <button type="button" onClick={p.onClose} aria-label="返回记录">← 返回记录</button>
-      <div className="ob-primary"><b>{recordName(record.id)}</b>
-        {mode==='compare'&&other&&p.onWrite&&<button type="button" className="ob-write" disabled={p.onWrite.disabled}
-          onClick={p.onWrite.open}>{typeof record.mailuoNote==='string'&&record.mailuoNote.trim()?'继续写作':'写笔记'}</button>}
-      </div>
+      {mode==='compare'&&other&&p.onWrite?
+        <button type="button" className="ob-write" disabled={p.onWrite.disabled}
+          aria-label={noteAction+' · '+subject} onClick={p.onWrite.open}>
+          <b>{subject}</b><small>{noteAction}</small>
+        </button>:<div className="ob-primary"><b>{subject}</b></div>}
       {mode==='compare'?other&&<button type="button" className="ob-partner" onClick={p.onChangePartner}>
         <span>{recordName(other)}</span><small>更换</small>
       </button>:<div className="ob-filters">

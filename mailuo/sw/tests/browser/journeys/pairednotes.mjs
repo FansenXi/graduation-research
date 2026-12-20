@@ -55,7 +55,9 @@ export async function run(ctx){
   });
   const dialog=page.getByRole('dialog',{name:'主题写作'}),note='书信与校样互证，核对第 63 图。';
   await step('从手稿标题旁写笔记，两份正文仍在，不能修改对方',async()=>{
-    await button('写笔记',compare).click();await dialog.waitFor();
+    const noteTarget=button('写笔记 · '+ms,compare);
+    assert.ok((await noteTarget.innerText()).includes(ms),'写笔记的按钮应显示笔记归属');
+    await noteTarget.click();await dialog.waitFor();
     const bodies=dialog.locator('.ob-record-body');
     assert.equal(await bodies.count(),2);
     assert.match(await bodies.nth(0).innerText(),/MS\/69/);
@@ -68,7 +70,7 @@ export async function run(ctx){
   await step('保存后仍在比较，核对笔记归属与未变动的关联',async()=>{
     await button('保存笔记',dialog).click();await dialog.getByText('已存本机',{exact:true}).waitFor();
     await button('关闭',dialog).click();await dialog.waitFor({state:'hidden'});
-    await partner.filter({hasText:edition}).waitFor();await button('继续写作',compare).waitFor();
+    await partner.filter({hasText:edition}).waitFor();await button('继续写作 · '+ms,compare).waitFor();
     const bodies=compare.locator('.ob-record-body');
     assert.ok((await bodies.first().innerText()).includes(note));
     assert.ok(!(await bodies.last().innerText()).includes(note));

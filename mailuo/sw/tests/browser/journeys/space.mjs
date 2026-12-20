@@ -99,13 +99,13 @@ export async function run(context){
     await button('前往 科学发现 · '+gravity,routes).click();
     await subject(gravity);
   });
-  const history=page.getByRole('banner').locator('details').filter({has:page.locator('summary').filter({hasText:/^足迹/})});
-  await step('打开足迹，核对从哈雷到印刷决定的路线',async()=>{
+  const history=page.getByRole('banner').locator('details').filter({has:page.locator('summary').filter({hasText:/^来路/})});
+  await step('打开来路，核对从哈雷到印刷决定的路线',async()=>{
     await history.locator('summary').click();
     await history.getByRole('button',{name:/1686 年呈交与印刷决定/}).waitFor();
     await history.getByRole('button',{name:/埃德蒙·哈雷/}).waitFor();
   });
-  await step('从足迹跨两站返回哈雷',async()=>{
+  await step('从来路跨两站返回哈雷',async()=>{
     await history.getByRole('button',{name:/埃德蒙·哈雷/}).click();
     await returned();
     assert.equal(await history.isVisible(),false);

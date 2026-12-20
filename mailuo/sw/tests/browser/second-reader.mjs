@@ -74,12 +74,12 @@ await runReader(async({page,button,step,point,press,down,frames})=>{
   await point('paget',paget);
   await reading('paget',paget,october);
 
-  const history=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^足迹/})});
+  const history=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^来路/})});
   await step('history',['click','核对同名人物和信件的位置'],()=>history.locator('summary').click());
   const visit=(name,view,layer)=>history.getByRole('button').filter({hasText:name}).filter({hasText:view}).filter({hasText:layer});
   for(const [name,destination,layer] of [[halley,publication,intro],[halley,publication,printing],
     [errata,publication,printing],[errata,manuscript,october]]){
-    assert.equal(await visit(name,destination,layer).count(),1,'足迹无法区分 '+name+' · '+destination+' · '+layer);
+    assert.equal(await visit(name,destination,layer).count(),1,'来路无法区分 '+name+' · '+destination+' · '+layer);
   }
   // Select by the visible title and location, never by the order of visits.
   await step('return-letter',['click','回到校改信图层的勘误信'],()=>visit(errata,manuscript,october).click());
