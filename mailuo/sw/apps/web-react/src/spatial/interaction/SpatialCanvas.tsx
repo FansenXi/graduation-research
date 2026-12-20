@@ -30,7 +30,7 @@ import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
-import {EDIT_REVEAL_INSETS,LabelLayer,selectedTitleMargin} from './LabelLayer.js';
+import {EDIT_REVEAL_INSETS,EDIT_TOPIC_GUTTER,LabelLayer,selectedTitleMargin} from './LabelLayer.js';
 import {controlRects} from './label-placement.js';
 import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
 import {relationPairs} from './relation-pairs.js';
@@ -85,7 +85,9 @@ function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number,sp
       return frame;
     }
   }
-  rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
+  const topics=adapter.authoredLayers&&!space&&!rig.isReadingView()&&adapter.projection.nodes.some(node=>node.kind==='record'&&node.topic?.parentRenderId);
+  rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined,
+    horizontalInset:topics?EDIT_TOPIC_GUTTER:undefined});
 }
 
 // Visit the rest of the active layer only if revealing a topic needs

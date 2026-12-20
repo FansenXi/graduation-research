@@ -28,11 +28,12 @@ export async function run(ctx){
   const {page,button,step,dir,width}=ctx,{count,center,heading}=readingMap(ctx);
   for(const [i,lines] of subjects.entries()){
     const root=lines[0];
-    let original,first;
+    let original,first,overview;
     const read=async name=>{
       await page.mouse.move(9,114);await settle(page);
       const labels=await titles(page);
       const layer=await inspectLayer(page,original,config(original).layers[0].name);
+      if(name==='总览')overview={layers:[layer],labels};
       const nodes=layer.nodes;
       await writeFile(join(dir,root+name+'.json'),JSON.stringify({layers:[layer],labels},null,2));
       const readable=labels.filter(l=>l.complete).length;
@@ -74,6 +75,38 @@ export async function run(ctx){
         assert.ok(Math.hypot(n.x-next.x,n.y-next.y)<2,n.name);
       }
       assert.deepEqual(await download(ctx,root+'复查'),original);
+    });
+    if(overview.labels.filter(l=>l.complete).length<lines.length){
+      await checkAbbreviations(ctx,original,overview,config(original).layers[0].name,i);
+      await step('核对标题点选没有写入项目',async()=>{
+        assert.deepEqual(await download(ctx,root+'点选后'),original);
+      });
+    }
+  }
+}
+
+/** Selecting a marker whose caption did not fit must still reveal its
+ * complete title. The adjacent markers keep the author's framing. */
+export async function checkAbbreviations(ctx,original,first,layerName,index=0){
+  const {page,step,dir}=ctx;
+  const {heading}=readingMap(ctx);
+  const missing=first.layers[0].nodes.filter(node=>node.inside&&!first.labels.some(l=>l.id===node.renderId&&l.complete));
+  const result=[];
+  for(const node of missing){
+    await step('单击未完整显示的「'+node.name+'」，保持画布位置',async()=>{
+      await page.mouse.click(node.x,node.y);
+      await heading(node.name).waitFor();
+      await page.mouse.move(9,114);await settle(page);
+      const after=await inspectLayer(page,original,layerName);
+      const labels=await titles(page),title=labels.find(l=>l.id===node.renderId);
+      const motion=Math.max(...first.layers[0].nodes.map(p=>{
+        const next=after.nodes.find(n=>n.renderId===p.renderId);
+        return Math.hypot(next.x-p.x,next.y-p.y);
+      }));
+      result.push({name:node.name,motion,complete:!!title?.complete,labels});
+      await writeFile(join(dir,'clicks-'+index+'.json'),JSON.stringify(result,null,2));
+      assert.ok(title?.complete,node.name+' 选中后仍无法读全');
+      assert.ok(motion<2,'选中时标记移动了 '+motion+' 像素');
     });
   }
 }

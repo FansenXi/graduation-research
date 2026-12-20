@@ -251,7 +251,7 @@ export class CameraRig implements CameraRigLike {
     if(this.updateViewport(width,height,this.viewOffset))this.requestFrame?.();
   }
 
-  fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void{
+  fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number;horizontalInset?:number}):void{
     const padding=options?.padding??1.28;
     const radius=Math.max(.001,finite(bounds.radius,1));
     const halfWidth=Math.max(.001,(bounds.max[0]-bounds.min[0])/2);
@@ -265,7 +265,12 @@ export class CameraRig implements CameraRigLike {
     const visibleHeightFactor=clamp(visible.height/Math.max(1,this.viewport.height),.05,1);
     const byHeight=halfHeight/Math.max(EPSILON,Math.tan(verticalFov/2)*visibleHeightFactor);
     const byWidth=halfWidth/Math.max(EPSILON,Math.tan(horizontalFov/2)*visibleWidthFactor);
-    this.fitDistance=Math.max(1,finite(Math.max(byHeight,byWidth)*padding,60));
+    // Reserve CSS pixels for outer captions on a width-limited fit. This
+    // never reduces the height available to a tall tree or shrinks the
+    // visible graph to less than two thirds of an already narrow viewport.
+    const inset=Math.max(0,Math.min(options?.horizontalInset??0,visible.width/6));
+    const byCaption=inset?byWidth/(1-2*inset/Math.max(1,visible.width)):0;
+    this.fitDistance=Math.max(1,finite(Math.max(Math.max(byHeight,byWidth)*padding,byCaption),60));
     // A fit never overrides the reading preview's own tilt/orientation: it may re-frame the distance, but the
     // user's shooting angle must survive layer changes and late initial fits.
     this.animateTo({

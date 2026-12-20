@@ -66,8 +66,12 @@ interface LabelPlacement {
   inset?:number;
   /** Keep a displaced editing title connected without crossing another marker. */
   avoidLeaderBodies?:boolean;
+  /** Consult the exact ring clearance when preferred margins leave a title out. */
+  tight?:boolean;
   /** Bound relocation work after an existing title budget has been reserved. */
   boundedSearch?:boolean;
+  /** A selected editing title can cover a background edge before abbreviating. */
+  preferComplete?:boolean;
   /** Try a clear row for a primary title before splitting it into a column. */
   preferSingleRow?:boolean;
 }
@@ -179,20 +183,21 @@ export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,ma
   const ink=fullWidth-extra;
   for(const rows of [2,3,4]){
     if(ink<rows*1.4*fontSize)break;
-    if(rows===4&&ink>8.5*fontSize)break;
+    if(rows===4&&(ink>8.5*fontSize||text&&/[，、：。]/.test(text)))break;
     // Allow a CJK punctuation pair or a short unbreakable word at a wrap.
     const width=Math.ceil(ink/rows+fontSize*(ink<6*fontSize||rows===4 ? .65 : 1.5))+extra;
     if(rows===2&&preferredWidth&&preferredWidth>width)add(preferredWidth,rows);
     if(width<fullWidth)add(width,rows);
   }
-  // A run of full-width ideographs can break at every character. Reserve a
-  // whole number of measured glyphs instead of the punctuation allowance.
-  // Only offer these narrower boxes after all regular complete shapes.
-  if(text&&text.length>=4&&ink<=12.5*fontSize&&ink>=text.length*fontSize&&/^\p{Unified_Ideograph}+$/u.test(text)){
+  // Whole-glyph measures also work for short CJK titles with punctuation
+  // provided none of the proposed rows starts with a closing mark.
+  if(text&&text.length>=4&&ink<=12.5*fontSize&&ink>=text.length*fontSize&&/^[\p{Unified_Ideograph}，、：。]+$/u.test(text)){
     for(const rows of [2,3,4]){
       const columns=Math.ceil(text.length/rows);
       if(columns<2||Math.ceil(text.length/columns)!==rows)continue;
-      add(Math.ceil(ink*columns/text.length)+extra,rows);
+      let valid=true;
+      for(let start=columns;start<text.length;start+=columns)if(/[，、：。]/.test(text[start]!)){valid=false;break;}
+      if(valid)add(Math.ceil(ink*columns/text.length)+extra,rows);
     }
   }
   if(fullWidth>220)add(fullWidth,1);
@@ -248,6 +253,9 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
   if(label.searchRows&&crossed&&(space.lines.crosses(crossed.rect)||space.foreground?.crosses(crossed.rect))){
     const clear=place(complete,true,true);if(clear)return clear;
   }
+  // A selected title has its own background. A line behind it can be
+  // interrupted, but occupied labels and other markers must stay clear.
+  if(label.preferComplete&&crossed&&!space.foreground?.crosses(crossed.rect))return crossed;
   const nearShort=place(short,false,true);
   if(nearShort)return nearShort;
   if(label.searchRows){
@@ -259,6 +267,44 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
   if(label.active){
     const rect=findTitleBox({...label,...compact},space);
     if(rect)return {rect,wrapped:false,rows:1,truncated:true};
+  }
+}
+
+const maxSlideGap=6;
+
+// Every close candidate touches a square around its marker. Its nearer edge
+// is inside the square and its far edge must extend past it, allowing half
+// a pixel of rounding. Samples no farther apart than the shortest side
+// hit that interval, including its corners. If every sample is blocked,
+// no size can fit. Dense grids avoid hundreds of futile probes per marker.
+function hasFreeEdge(label:LabelPlacement,space:LabelSpace,sizes:readonly TopicTitleSize[]){
+  let shortest=Infinity;
+  for(const size of sizes)if(!size.truncated)shortest=Math.min(shortest,size.width,size.height);
+  if(!Number.isFinite(shortest))return false;
+  if(shortest<maxSlideGap+markerClearance)return true;
+  const radius=label.gap+maxSlideGap;
+  const count=Math.ceil(2*radius/shortest);
+  const point={x:0,y:0,width:0,height:0};
+  const free=(dx:number,dy:number)=>{
+    point.x=label.anchorX+dx;point.y=label.anchorY+dy;
+    return !space.bodies.collides(point)&&!space.occupied.collides(point);
+  };
+  for(let i=0;i<count;i++){
+    const t=radius*(2*i/count-1);
+    if(free(t,-radius)||free(radius,t)||free(-t,radius)||free(-radius,-t))return true;
+  }
+  return false;
+}
+
+// Only unclaimed space may replace a missing or abbreviated title. The
+// other labels, inactive markers, controls and lines stay reserved.
+export function fitEditingTopicGap(label:LabelPlacement,space:LabelSpace,sizes:readonly TopicTitleSize[]){
+  if(!hasFreeEdge(label,space,sizes))return;
+  for(const size of sizes){
+    if(size.truncated)continue;
+    const rect=findTitleBox({...label,width:size.width,height:size.height,tight:true,avoidLeaderBodies:true,
+      important:false,active:false,pinned:undefined},space,true);
+    if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:false};
   }
 }
 
@@ -357,9 +403,11 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):La
     if(!label.avoidLeaderBodies)return false;
     const targetX=clamp(x,box.x,box.x+box.width),targetY=clamp(y,box.y,box.y+box.height);
     const dx=targetX-x,dy=targetY-y,length=Math.hypot(dx,dy);
+    if(label.tight&&length>gap+maxSlideGap)return true;
     for(let d=gap+2;d<length;d+=4){
       const px=x+dx*d/length,py=y+dy*d/length;
-      if(space.bodies.collides({x:px-1,y:py-1,width:2,height:2}))return true;
+      const probe={x:px-1,y:py-1,width:2,height:2};
+      if(space.bodies.collides(probe)||label.tight&&space.occupied.collides(probe))return true;
     }
     return false;
   };
@@ -394,6 +442,24 @@ function findTitleBox(label:LabelPlacement,space:LabelSpace,avoidLines=false):La
       case 'right':return tryBox(x+d,centeredY);
     }
   };
+  if(label.tight){
+    // Slide only until the marker reaches an end of the box. Try the
+    // minimum visible gap and two short steps outwards in the same lane.
+    const slide=(d:number,off:number)=>{
+      if(Math.abs(off)<=w/2){
+        const box=tryBox(centeredX+off,y-h-d)??tryBox(centeredX+off,y+d);
+        if(box)return box;
+      }
+      if(Math.abs(off)<=h/2)return tryBox(x-w-d,centeredY+off)??tryBox(x+d,centeredY+off);
+    };
+    for(let d=gap-markerClearance+1;d<gap+maxSlideGap;d+=4){
+      for(let off=0;off<=Math.max(w,h)/2;off+=6){
+        const box=slide(d,-off)||(off&&slide(d,off));
+        if(box)return box;
+      }
+    }
+    return;
+  }
   const pinned=label.pinned;
   if(pinned&&pinned.width===w&&pinned.height===h&&pinned.x>=edge&&pinned.y>=edge&&
     pinned.x<=limitX&&pinned.y<=limitY&&!space.occupied.collides(pinned)&&!space.bodies.collides(pinned)&&!leaderBlocked(pinned))return pinned;

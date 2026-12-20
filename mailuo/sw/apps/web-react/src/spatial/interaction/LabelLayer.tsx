@@ -13,7 +13,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,placeReadAction,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
+import {controlRects,draggedTitleRect,topicSideWidth,editingTopicTitleWidth,LabelLineIndex,markerLabelGap,placeEditingTopicTitle,fitEditingTopicGap,reserveEditingTopicTitle,relaxEditingTopicTitle,placeNodeTitle,placeReadAction,planeRuleWidth,stepDirection,titleAttention,topicTitleSizes,type TopicTitleSize} from './label-placement.js';
 import {showHint} from './reading-hint.js';
 import {markHeight,type KeyStrip,type RelationPairs} from './relation-pairs.js';
 import './label-layer.css';
@@ -92,6 +92,11 @@ const OVERLAP_PADDING=3;
 const MIN_INTERVAL_MS=16;
 const MAX_INTERVAL_MS=33;
 const EDIT_TITLE_INSET=4;
+const EDIT_TOPIC_PX=13;
+// A narrow but readable column at fit leaves three full glyphs beside
+// the selection ring and the same margins used for label collisions.
+export const EDIT_TOPIC_GUTTER=3*EDIT_TOPIC_PX+2*TITLE_PADDING_X+
+  markerLabelGap(visualTokens.size.subjectRingPx)+EDIT_TITLE_INSET+OVERLAP_PADDING;
 
 const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
 const finite=(value:number,fallback:number)=>Number.isFinite(value)?value:fallback;
@@ -487,7 +492,7 @@ export function LabelLayer(props:LabelLayerProps){
         // carry hover, so hovering a title cannot move it out from under a click.
         const root=!!node.topic&&!node.topic.parentRenderId;
         const editingTopic=authored&&!current.readingContext&&!stacked&&!!node.topic&&node.layerId===currentLayerId;
-        const fontSize=root?17:editingTopic?13:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget||authored&&!current.readingContext&&node.layerId===currentLayerId?13:12;
+        const fontSize=root?17:editingTopic?EDIT_TOPIC_PX:isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget||authored&&!current.readingContext&&node.layerId===currentLayerId?13:12;
         const strip=current.pairs?.nodes.get(key);
         const reserved=element.leadingWidth+(strip?.width??0);
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,(isSelected&&!editingTopic)||root?600:400)+reserved;
@@ -608,17 +613,20 @@ export function LabelLayer(props:LabelLayerProps){
           const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
           if(baseMarkers.collides(anchor)||!candidate.topicSizes?.length)continue;
           const extra=2*TITLE_PADDING_X+candidate.element.leadingWidth,ink=candidate.fullWidth-extra;
-          const sizes=candidate.topicSizes.filter(size=>size.rows<=3&&(size.rows!==3||ink>=3*1.75*candidate.fontSize));
+          // A shortened hit target is stable during hover. On selection, give
+          // the full title its first choice before reserving its neighbours.
+          const sizes=candidate.selected?candidate.topicSizes.filter(size=>!size.truncated):
+            candidate.topicSizes.filter(size=>size.rows<=3&&(size.rows!==3||ink>=3*1.75*candidate.fontSize));
           if(!sizes.length)continue;
           const previous=candidate.previousTopic,active=candidate.selected||candidate.hovered,budget=budgetRef.current.get(candidate.key);
-          const pinned=active&&previous?.visible&&previous.entityId===candidate.node.entityId&&previous.layerId===candidate.node.layerId&&
+          const pinned=active&&previous?.visible&&(!candidate.selected||!previous.titleTruncated)&&previous.entityId===candidate.node.entityId&&previous.layerId===candidate.node.layerId&&
             Math.abs(previous.anchorX-candidate.anchorX)<.5&&Math.abs(previous.anchorY-candidate.anchorY)<.5?previous:
             budget&&!budget.rect.truncated&&budget.label===candidate.record.label&&budget.entityId===candidate.node.entityId&&
             budget.layerId===candidate.node.layerId&&Math.abs(budget.anchorX-candidate.anchorX)<.5&&
             Math.abs(budget.anchorY-candidate.anchorY)<.5?budget.rect.rect:undefined;
           const near={pinned,stacked,inset:EDIT_TITLE_INSET,searchRows:true,anchorX:candidate.anchorX,anchorY:candidate.anchorY,
             width:candidate.width,height:candidate.height,preferred:candidate.outward??candidate.node.labelPlacement,
-            important:true,active:active||!!overview,gap:markerLabelGap(candidate.radius)};
+            important:true,active:!candidate.selected&&(active||!!overview),gap:markerLabelGap(candidate.radius)};
           let placed=reserveEditingTopicTitle(near,baseSpace,sizes);
           if(candidate.relaxedVertical&&placed)placed=relaxEditingTopicTitle(near,baseSpace,sizes,placed,candidate.relaxedVertical);
           if(!placed)continue;
@@ -663,10 +671,10 @@ export function LabelLayer(props:LabelLayerProps){
         // space after reserving every other marker's preferred title.
         const blocked=sparse||markers.collides(anchor);
         let strip=current.pairs?.nodes.get(candidate.key);
-        const sizes=budgetMode&&!reservation?candidate.topicSizes?.filter(size=>size.rows>=3):candidate.topicSizes;
+        const sizes=budgetMode&&!reservation&&!candidate.selected?candidate.topicSizes?.filter(size=>size.rows>=3):candidate.topicSizes;
         const rootTitle=candidate.editingTopic&&!candidate.node.topic?.parentRenderId&&!strip;
         const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,
-          boundedSearch:!!reservation,preferSingleRow:rootTitle};
+          boundedSearch:!!reservation,preferSingleRow:rootTitle,preferComplete:candidate.editingTopic&&candidate.selected};
         const initialStrip=strip;
         const belowSizes=(keys:KeyStrip)=>{
           if(!initialStrip||!sizes||candidate.detail)return [];
@@ -718,6 +726,10 @@ export function LabelLayer(props:LabelLayerProps){
             readingWidth,candidate.detail?14:0);
           if(plain.length)topicPlacement=placeEditingTopicTitle({...near,searchRows:true},space,plain[0],plain);
           strip=undefined;
+        }
+        if(!blocked&&candidate.editingTopic&&!initialStrip&&candidate.topicSizes&&
+          (!topicPlacement||topicPlacement.truncated)&&!keepHoveredAbbreviation&&!held){
+          topicPlacement=fitEditingTopicGap(near,space,candidate.topicSizes)??topicPlacement;
         }
         const available=blocked?undefined:sizes?topicPlacement?.rect:placeNodeTitle(placement,space,compact);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};

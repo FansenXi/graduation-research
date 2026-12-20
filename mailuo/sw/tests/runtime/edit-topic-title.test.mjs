@@ -3,10 +3,10 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const result=await build({stdin:{contents:`
-  export {editingTopicTitleWidth,placeEditingTopicTitle,reserveEditingTopicTitle,LabelLineIndex} from './apps/web-react/src/spatial/interaction/label-placement.ts';
+  export {editingTopicTitleWidth,placeEditingTopicTitle,reserveEditingTopicTitle,topicTitleSizes,fitEditingTopicGap,LabelLineIndex} from './apps/web-react/src/spatial/interaction/label-placement.ts';
   export {LabelCollisionIndex} from './apps/web-react/src/spatial/interaction/label-collision.ts';`,resolveDir:process.cwd()},
   bundle:true,platform:'node',format:'esm',write:false});
-const {editingTopicTitleWidth,placeEditingTopicTitle,reserveEditingTopicTitle,LabelLineIndex,LabelCollisionIndex}=
+const {editingTopicTitleWidth,placeEditingTopicTitle,reserveEditingTopicTitle,topicTitleSizes,fitEditingTopicGap,LabelLineIndex,LabelCollisionIndex}=
   await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 
 const options={authored:true,reading:false,topic:true,active:false,layerId:'home',currentLayerId:'home',
@@ -91,4 +91,51 @@ test('a short root uses the next clear row before wrapping, unless its pointer t
   assert.equal(placed?.rows,1);
   assert.ok(!space.occupied.collides(placed.rect));
   assert.deepEqual(placeEditingTopicTitle({...root,pinned:wrapped.rect},space,row,sizes),wrapped);
+});
+
+test('the final gap search uses only the slack outside the ring and avoids occupied rows and lines',()=>{
+  const space=room(),size={width:112,height:21,rows:1,truncated:false};
+  const title={...label,gap:19,preferred:'below',active:false};
+  space.bodies.add({x:225,y:135,width:30,height:30});
+  space.occupied.add({x:0,y:0,width:530,height:163});
+  space.occupied.add({x:0,y:190,width:530,height:180});
+  assert.equal(placeEditingTopicTitle(title,space,size,[size]),undefined);
+  const result=fitEditingTopicGap(title,space,[size]);
+  assert.equal(result.rect.y,166);
+  assert.equal(space.bodies.collides(result.rect),false);
+  assert.equal(space.occupied.collides(result.rect),false);
+  space.lines.add({x:0,y:173},{x:530,y:173});
+  assert.equal(fitEditingTopicGap(title,space,[size]),undefined);
+});
+
+test('a three-character column can keep a closing punctuation mark with its word',()=>{
+  const choices=topicTitleSizes(155,10,13,300,0,undefined,'回忆：仓库中的登记簿册');
+  assert.ok(choices.some(s=>s.rows===4&&s.width===50&&!s.truncated));
+  assert.ok(choices.every(s=>s.rows<=4));
+  const bad=topicTitleSizes(116,10,13,300,0,undefined,'约定：去仓库碰面');
+  assert.ok(!bad.some(s=>s.rows===4&&s.width<49),'a two-character row would strand the colon');
+});
+
+test('an unobstructed abbreviation yields to a complete selected title over a background line',()=>{
+  const s=room(),whole={width:112,height:21,rows:1,truncated:false},short={...whole,width:52,truncated:true};
+  s.occupied.add({x:0,y:0,width:530,height:111});
+  s.occupied.add({x:0,y:139,width:530,height:231});
+  for(const x of [190,290])s.lines.add({x,y:100},{x,y:140});
+  const pick=preferComplete=>placeEditingTopicTitle({...label,active:false,preferComplete},s,short,[whole,short]);
+  assert.ok(pick(false).truncated);
+  assert.equal(pick(true).truncated,false);
+  s.bodies.add({x:189,y:117,width:2,height:14});
+  s.bodies.add({x:289,y:117,width:2,height:14});
+  assert.ok(pick(true).truncated,'another node must stay visible');
+});
+
+test('a packed neighbourhood can reject the entire batch without losing titles on the perimeter',()=>{
+  const space=room(),size={width:64,height:21,rows:1,truncated:false};
+  for(let y=125;y<=175;y+=25)for(let x=215;x<=265;x+=25)
+    space.bodies.add({x:x-15,y:y-15,width:30,height:30});
+  const request={...label,gap:19,active:false};
+  assert.equal(fitEditingTopicGap(request,space,[size]),undefined);
+  const outer=fitEditingTopicGap({...request,anchorY:125},space,[size]);
+  assert.ok(outer&&!space.bodies.collides(outer.rect));
+  assert.ok(outer.rect.y+outer.rect.height<=109);
 });

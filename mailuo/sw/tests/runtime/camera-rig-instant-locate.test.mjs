@@ -249,3 +249,18 @@ test('a branch reveal preserves peers in the outer rim on the other axis without
     assert.ok(Math.abs(rig.projectToScreen(added).x-480)<.01);
   }
 });
+
+test('a horizontal caption margin only expands a width-limited fit, with a bound on narrow screens',()=>{
+  const fit=(x,y,horizontalInset)=>{
+    const rig=makeRig();
+    rig.fitBounds({min:[-x,-y,0],max:[x,y,0],center:[0,0,0],radius:Math.hypot(x,y)},
+      {duration:0,padding:1.3,horizontalInset});
+    rig.update(1/60);
+    return rig.snapshot().fitDistance;
+  };
+  const normal=fit(5,1);
+  assert.equal(fit(5,1,20),normal,'the default margin is already sufficient');
+  assert.ok(Math.abs(normal/fit(5,1,75)-(550-2*75)*1.3/550)<1e-6);
+  assert.equal(fit(1,10,75),fit(1,10),'a narrow tree constrained by height keeps its zoom');
+  assert.ok(Math.abs(fit(5,1,1000)/normal-1.5/1.3)<1e-6,'never spend more than one sixth per edge');
+});
