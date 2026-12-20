@@ -40,6 +40,9 @@
   flex:1;min-height:0;height:auto;padding:10px 12px;border:0;
 }
 .writing-dialog[data-placement=floating] .writing-sheet {padding-bottom:18px}
+.writing-dialog[data-placement=floating] .writing-sheet>textarea {
+  min-height:calc(2lh + 1em + 2px);padding-block:.5em;
+}
 .writing-dialog:not([data-placement=modal])[data-material=false] .writing-reference {display:none}
 .writing-dialog:not([data-placement=modal])[data-material=true] .writing-sheet {display:none}
 .writing-dialog[data-fields=true] .writing-sheet .writing-label {margin-top:auto}

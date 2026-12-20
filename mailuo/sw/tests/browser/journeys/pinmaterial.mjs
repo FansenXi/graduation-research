@@ -45,7 +45,21 @@ export async function run(ctx){
     }
     if(page.viewportSize().width===1440)assert.deepEqual(covered,[]);
   });
-  await step('两份草稿停靠后，进入来源并录入一页新的观察手记',async()=>{
+  await step('缩小窗口后，两份笔记和画布工具仍可直接操作',async()=>{
+    await page.setViewportSize({width:1024,height:660});await settle(page);
+    const first=await birdWindow.boundingBox(),second=await siteWindow.boundingBox();
+    assert.ok(first&&second&&first.y+first.height<=second.y,'新浮窗盖住了第一份草稿');
+    for(const control of [button('选择'),button('移动'),button('连线'),button('保存笔记',birdWindow),button('保存笔记',siteWindow)]){
+      assert.ok(await control.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return [r.top+2,r.top+r.height/2,r.bottom-2].every(y=>el.contains(document.elementFromPoint(r.x+r.width/2,y)));
+      }),'工具和保存按钮应能直接点击');
+    }
+    assert.equal(await note(birdWindow).inputValue(),plan);
+    assert.equal(await note(siteWindow).inputValue(),path);
+  });
+  await step('恢复窗口，停靠两份草稿，再录入一页新的观察手记',async()=>{
+    await page.setViewportSize({width:ctx.width,height:ctx.height});await settle(page);
     await button('停靠右侧',siteWindow).click();await button('停靠右侧',birdWindow).click();
     await chooseCommand(button,'资料','管理来源');await label('来源标题').fill(title);await button('创建来源').click();
     const entry=page.locator('.source-entry').filter({has:page.locator('summary').filter({hasText:title})});

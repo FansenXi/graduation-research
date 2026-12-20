@@ -6,23 +6,25 @@ type Drag={
   id:number;target:HTMLElement;start:Frame;x:number;y:number;resize:boolean;
 };
 const clamp=(value:number,min:number,max:number)=>Math.min(Math.max(value,min),max);
-const gap=8,bar=44;
+const gap=8,bar=44,minHeight=240;
 
 type Side='left'|'right'|'editor';
 
 function initialFrame(index:number,side:Side,count:number,element:HTMLElement):Frame {
   const width=clamp(Math.round(window.innerWidth*.215),300,384);
-  const top=bar+12,available=window.innerHeight-top-gap;
-  // Use the edges first. Only an untouched default position may reflow
-  // when another window joins it. A manual placement belongs to the author.
+  let top=bar+12;
+  // Only untouched windows reflow. A manual placement belongs to the author.
   if(side!=='editor')return {x:side==='left'?gap:window.innerWidth-width-gap,
-    y:top,width,height:Math.min(available,610)};
-  const rows=count>1&&available>=608?2:1;
+    y:top,width,height:Math.min(window.innerHeight-top-gap,610)};
+  const host=element.closest('.workbench');
+  const edge=host?.querySelector('#structure-dock:not([hidden])')?.getBoundingClientRect().right??0;
+  const origin=edge+gap+width<=window.innerWidth?edge+gap:gap;
+  const tools=host?.querySelector('.canvas-toolbar')?.getBoundingClientRect();
+  if(tools&&tools.left<origin+width&&tools.right>origin)top=Math.max(top,tools.bottom+gap);
+  const available=window.innerHeight-top-gap;
+  const rows=Math.max(1,Math.min(count,Math.floor((available+gap)/(minHeight+gap))));
   const height=Math.min(520,Math.floor((available-gap*(rows-1))/rows));
   const stack=Math.floor(index/rows);
-  const hierarchy=element.closest('.workbench')?.querySelector<HTMLElement>('#structure-dock:not([hidden])');
-  const edge=hierarchy?.getBoundingClientRect().right??0;
-  const origin=edge+gap+width<=window.innerWidth?edge+gap:gap;
   return {x:origin+stack*28,y:top+(index%rows)*(height+gap)+stack*36,width,height};
 }
 
@@ -31,7 +33,7 @@ function fit(frame:Frame,resize=false):Frame {
   const right=Math.max(0,window.innerWidth-gap),bottom=Math.max(0,window.innerHeight-gap);
   const left=Math.min(gap,right),top=Math.min(bar+gap,bottom);
   const width=clamp(frame.width,300,right-(resize?frame.x:left));
-  const height=clamp(frame.height,240,bottom-(resize?frame.y:top));
+  const height=clamp(frame.height,minHeight,bottom-(resize?frame.y:top));
   return {x:clamp(frame.x,left,right-width),y:clamp(frame.y,top,bottom-height),width,height};
 }
 
@@ -91,6 +93,8 @@ export function useFloatingFrame(ref:RefObject<HTMLElement|null>,active:boolean,
     const hierarchy=side==='editor'&&element.closest('.workbench')?.querySelector('#structure-dock');
     const observer=new ResizeObserver(()=>{if(!arranged.current&&!drag.current)restore();});
     if(hierarchy)observer.observe(hierarchy);
+    const tools=side==='editor'&&element.closest('.workbench')?.querySelector('.canvas-toolbar');
+    if(tools)observer.observe(tools);
     window.addEventListener('resize',restore);
     window.addEventListener('blur',restore);
     window.addEventListener('keydown',escape,true);
