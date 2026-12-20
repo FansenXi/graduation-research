@@ -71,7 +71,10 @@ export async function run(ctx){
   await step('折叠校样后只全选已展开的三个显示，移除预览保留原记录',async()=>{
     await pick(parent);await button('折叠分支').click();await count(3);await settle(page);
     await command('全选本层节点');await selection(3);
+    await button('移动选中节点').click();
+    const input=page.getByLabel('水平位移',{exact:true});await input.waitFor();
     await open();assert.equal(await inMenu('重命名').isDisabled(),true);
+    assert.equal(await inMenu('剪切显示').isEnabled(),true,'展开位移栏本身不会锁定选区');
     assert.match(await inMenu('复制引用').innerText(),/4/);
     await command('移除选中显示');await button('确认移除显示',removal).waitFor();
     assert.match(await removal.innerText(),/选择了 3 处显示/);
