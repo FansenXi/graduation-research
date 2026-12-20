@@ -20,7 +20,7 @@ export async function run(ctx){
   const position=()=>body.evaluate(el=>({
     y:el.scrollTop,height:el.clientHeight,total:el.scrollHeight,
     groups:Array.from(el.querySelectorAll('.ob-group'),g=>g.open),
-    opened:Array.from(el.querySelectorAll('.ob-row:has(.ob-evidence[open])'),r=>r.querySelector('button')?.innerText),
+    opened:Array.from(el.querySelectorAll('.ob-row:has(.ob-evidence[open])'),r=>r.getAttribute('data-comparison-record')),
   }));
   let before,baseline,id;
   await openProject('newton',{read:true});
@@ -33,7 +33,17 @@ export async function run(ctx){
     await compare.locator('.ob-choices button').filter({has:page.getByText(edition,{exact:true})}).click();
     await partner.filter({hasText:edition}).waitFor();await settle(page);
   });
+  await step('点共同关联中的人名展开证据，保留两侧记录和当前比较',async()=>{
+    const name='埃德蒙·哈雷';
+    const row=compare.locator('.ob-row').filter({has:page.getByText(name,{exact:true})});
+    const label=row.getByText(name,{exact:true});
+    await label.click();await row.locator('.ob-evidence[open]').waitFor();
+    assert.equal(await partner.isVisible(),true);
+    assert.match(await row.innerText(),/付印|印刷|校勘/);
+    assert.equal(await button('定位 '+name,row).isVisible(),true);
+  });
   await step('展开手稿独有的关联，读汉弗莱的誊写证据',async()=>{
+    await compare.locator('.ob-evidence[open] > summary').getByText('埃德蒙·哈雷',{exact:true}).click();
     await primary.locator(':scope > summary').click();
     await evidence.locator(':scope > summary').click();
     const rect=await body.boundingBox();

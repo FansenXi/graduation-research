@@ -77,10 +77,19 @@
 .ob-group { border-top:1px solid var(--ml-line-strong); }
 .ob-group > summary { padding-block:9px; font-weight:600; }
 .ob-group > summary strong { color:var(--ml-accent); font-variant-numeric:tabular-nums; }
-.ob-row { padding:4px 0; border-top:1px solid var(--ml-line); }
+.ob-row { position:relative; padding:4px 0; border-top:1px solid var(--ml-line); }
 .ob-date { padding:3px 4px 0; color:var(--ml-accent); font-variant-numeric:tabular-nums; }
 .ob-evidence { color:var(--ml-text-muted); }
 .ob-evidence > summary { padding:1px 4px 4px; }
+.ob-evidence[data-compare] > summary { padding-block:5px; color:var(--ml-text); font-size:13px; }
+.ob-evidence[data-compare] > summary small {
+  display:block; margin:4px 0 0 13px; font-size:12px; color:var(--ml-text-muted);
+}
+.ob-row:has(.ob-locate) :is(.ob-date,.ob-evidence > summary) { padding-right:62px; }
+.reading-observations .ob-row .ob-locate {
+  position:absolute; inset:4px 0 auto auto; width:auto; color:var(--ml-accent); font-size:12px;
+  padding:2px 6px; gap:3px;
+}
 .ob-source { padding-block:2px; color:var(--ml-text-muted); }
 .ob-source a { color:var(--ml-accent); }
 .ob-link { padding:6px 4px; color:var(--ml-text); }

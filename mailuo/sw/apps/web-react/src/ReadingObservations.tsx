@@ -127,23 +127,29 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
     attributions.push({label:duplicate?label+'（'+fieldId+'）':label,ids:sourceIds});
   }
   const status=evidenceStatusLabel(record.fields[p.presentation?.fieldRoles.evidenceStatus??'review'],p.presentation);
-  const target=(id:string,title:string)=><button type="button" key={id} aria-label={'定位 '+title}
+  const evidence=!!(links.length||attributions.length);
+  const compare=p.mode==='compare'&&evidence;
+  const caption=links.length&&p.mode==='compare'?
+    [...new Set(links.map(link=>linkName(link.assertion,p)))].join(' · '):
+    links.length?'关联'+(attributions.length?'与来源':''):'来源';
+  const target=(id:string,title:string,compact=false)=><button type="button" key={id} aria-label={'定位 '+title}
+    className={compact?'ob-locate':undefined}
     onPointerMove={event=>!event.buttons&&event.pointerType!=='touch'&&p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
     onFocus={()=>p.onHighlight(id)} onBlur={()=>p.onHighlight()} onClick={()=>{p.onHighlight();p.onLocate(id);}}>
-    <span>{title}</span><span aria-hidden="true">◎</span>
+    {compact?<>定位 <span aria-hidden="true">→</span></>:<><span>{title}</span><span aria-hidden="true">◎</span></>}
   </button>;
+  const position=displays.length===1?target(displays[0].id,name,compare):<details className="ob-positions">
+    <summary>{compare?'定位':name} · {displays.length} 处</summary>
+    {displays.map(({id,layerId},i)=>target(id,(p.config.layers.find(l=>l.id===layerId)?.name||'图层')+' · '+(i+1)))}
+  </details>;
   return <div className="ob-row" data-comparison-record={record.id}>
     {(date||status)&&<div className="ob-date">{[date,status].filter(Boolean).join(' · ')}</div>}
-    {displays.length===1?target(displays[0].id,name):<details className="ob-positions">
-      <summary>{name} · {displays.length} 处</summary>
-      {displays.map(({id,layerId},i)=>target(id,(p.config.layers.find(l=>l.id===layerId)?.name||'图层')+' · '+(i+1)))}
-    </details>}
-    {!!(links.length||attributions.length)&&<details className="ob-evidence">
-      <summary>{links.length&&p.mode==='compare'?
-        [...new Set(links.map(link=>linkName(link.assertion,p)))].join(' · '):
-        links.length?'关联'+(attributions.length?'与来源':''):'来源'}</summary>
+    {!compare&&position}
+    {evidence&&<details className="ob-evidence" data-compare={compare||undefined}>
+      <summary>{compare?<><span>{name}</span><small>{caption}</small></>:caption}</summary>
       <Assertions links={links} p={p} attributions={attributions}/>
     </details>}
+    {compare&&position}
   </div>;
 }
 
