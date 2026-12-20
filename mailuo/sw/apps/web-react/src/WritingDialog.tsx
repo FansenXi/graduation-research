@@ -273,7 +273,7 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
       <button type="button" title="关闭" aria-label="关闭" disabled={locked} onClick={close}>×</button>
     </div>}
     <header className="writing-header" inert={!!confirm}>
-      {!pinned&&<h2>{session.title||'从原文提炼主题'}</h2>}
+      {!pinned&&<h2>{readingReference?'对照阅读':session.title||'从原文提炼主题'}</h2>}
       {pinned&&<div className="pinned-pages">
         <button type="button" aria-pressed={!detail&&!material} onClick={()=>{setShowFields(false);setMaterial(false);}}>笔记</button>
         {properties&&!creating&&<button type="button" aria-pressed={detail} onClick={()=>{setShowFields(true);setMaterial(false);}}>属性</button>}
@@ -330,7 +330,9 @@ export function WritingDialog({item,slot,count,visible,level,onInputChange,onDir
           value={savedNote} disabled={locked} choose={paragraph=>{
             suggestedName.current=true;setNote(paragraph);setName(excerptTitle(paragraph));setError('');nameInput.current?.focus();
           }}/>}
-        <div className="writing-label"><label hidden={detail} htmlFor={prefix+"-topic-writing-note"}>主题笔记</label>
+        <div className="writing-label"><label hidden={detail} htmlFor={prefix+"-topic-writing-note"}>
+            主题笔记{readingReference&&session.title&&' · '+session.title}
+          </label>
           <span role="status">{saving?'保存中…':saved&&!dirty?'已存本机':dirty?'未保存':''}</span></div>
         <textarea ref={editor} id={prefix+"-topic-writing-note"} value={note} hidden={detail} readOnly={locked}
           onSelect={event=>setSelectedNote(event.currentTarget.selectionEnd>event.currentTarget.selectionStart)}

@@ -65,7 +65,9 @@ export async function run(ctx){
     assert.equal(await dialog.getByRole('textbox').count(),1);
     const [a,b]=await bodies.evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().x,w:el.clientWidth,over:el.scrollWidth-el.clientWidth})));
     assert.ok(a.x+a.w<=b.x&&a.w>=200&&b.w>=200&&a.over<=1&&b.over<=1,JSON.stringify([a,b]));
-    await dialog.getByLabel('主题笔记').fill(note);
+    const owner='主题笔记 · '+ms;
+    assert.ok(await dialog.getByText(owner,{exact:true}).isVisible(),'书写时笔记归属应紧挨输入区域');
+    await dialog.getByRole('textbox',{name:owner,exact:true}).fill(note);
   });
   await step('保存后仍在比较，核对笔记归属与未变动的关联',async()=>{
     await button('保存笔记',dialog).click();await dialog.getByText('已存本机',{exact:true}).waitFor();

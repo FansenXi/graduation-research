@@ -21,7 +21,7 @@ export function ComparisonPicker({records,anchor,layerId,links,recordName,dateFi
     if(at>=0)target.scrollIntoView({block:'nearest'});
   }
   return <>
-    <input ref={input} type="search" className="ob-find" aria-label="对比对象" placeholder="搜索或点选图中记录"
+    <input ref={input} type="search" className="ob-find" aria-label="对比对象" placeholder="搜索或选择比较对象"
       value={query} onChange={e=>{highlight();setQuery(e.target.value);}}
       onKeyDown={e=>{
         if(e.key==='Enter'&&!e.nativeEvent.isComposing&&first){

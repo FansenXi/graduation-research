@@ -122,6 +122,7 @@
   border-top:1px solid var(--ml-line);
 }
 .ob-choices button { padding:7px 4px; }
+.ob-choices button::after { content:"›" / ""; color:var(--ml-text-muted); min-width:1em; text-align:center; }
 .ob-find:focus:not(:placeholder-shown) + .ob-choices > div:first-child button,
 .reading-observations .ob-choices button:focus-visible {
   background:var(--ml-accent-bg);

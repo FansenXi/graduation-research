@@ -14,7 +14,8 @@
 .writing-reference {min-width:0;min-height:0;padding:14px;box-sizing:border-box}
 .writing-sheet {display:flex;flex-direction:column;min-width:0;gap:10px;padding:16px;border-left:1px solid var(--ml-line-strong);overflow:auto}
 .writing-label,.writing-sheet footer,.writing-confirm {display:flex;align-items:center;justify-content:space-between;gap:8px}
-.writing-label label,.writing-name {font-size:14px;font-weight:600}
+.writing-label label,.writing-name {font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.writing-label [role=status] {flex-shrink:0}
 .writing-name {display:grid;gap:6px;min-width:0}
 .writing-sheet :is(select,input,textarea) {color:var(--ml-text);background:var(--ml-bg);border:1px solid var(--ml-line-strong);padding:8px;min-width:0;border-radius:4px;width:100%;font:inherit}
 .writing-sheet input {font-size:15px;font-weight:600}
