@@ -4211,6 +4211,15 @@ function App(){
       const result=inspectAuthoredDisplay(latestWorkspace.current!.view);
       if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');
       if(action.type==='remove-node')setNotice('已从图层移除节点显示，项目保留记录和关系。可撤销。','confirmation');
+      // The editor's position picker and the canvas must refer to the
+      // same appearance. Adding a reference is not a request to pan.
+      if(action.type==='add-node'){
+        const node=result.config.nodeDisplays.find(n=>n.id===action.display.id&&n.entityId===action.display.entityId);
+        if(node&&result.config.layers.some(layer=>layer.id===node.layerId&&layer.visible)){
+          clearRelationSelection();
+          selectAuthoredDisplay(node);
+        }
+      }
       if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){
         setAuthoringLayerId(action.id);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setRouteReveal(undefined);
         setNotice(`已新建「${action.name}」，并设为当前编辑层。`);

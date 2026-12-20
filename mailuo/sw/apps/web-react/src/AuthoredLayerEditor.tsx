@@ -140,6 +140,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const node=draft.nodeDisplays.find(item=>item.id===nodeId&&item.layerId===layerId);
   const relation=snapshot.relations.get(relationId);
   const layerNodes=draft.nodeDisplays.filter(item=>item.layerId===layerId);
+  const existingAppearances=recordId?layerNodes.filter(node=>node.entityId===recordId).length:0;
   const layerRelations=draft.relationDisplays.filter(item=>item.layerId===layerId);
   const otherVisibleLayers=draft.layers.filter(item=>item.id!==layerId&&item.visible).length;
   const layerSummary=useRef<HTMLDivElement>(null);
@@ -373,7 +374,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             {initialRecordId&&recordChoice===undefined&&<p className="help">将此记录显示在「{layer.name}」{layer.visible?'':'（已隐藏）'}。添加显示会沿用原记录。</p>}
             <ReferenceSelect label="引用已有对象" autoFocus={!!initialRecordId} value={recordId} onChange={setRecordChoice} placeholder="选择对象"
               options={recordOptions}/>
-            <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>添加节点显示</EditButton>
+            <EditButton type="button" className="zoom-chip" disabled={!recordId} onAction={addObject}>
+              {existingAppearances?'本层已有 '+existingAppearances+' 处 · 再显示一处':'添加节点显示'}
+            </EditButton>
           </fieldset>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend className="sr-only">引用已有关系</legend>
