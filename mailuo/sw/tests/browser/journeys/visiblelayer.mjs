@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readingMap} from './linked.mjs';
 import {config,download,settle} from '../authoring/files.mjs';
 
 // Start at the home page and exercise actual layer controls in the editor.
@@ -68,5 +69,20 @@ export async function run(ctx){
     await button('显示「图层0」').click();await button('隐藏「图层0」').waitFor();
     await weights({[first]:1});await title('港口变化');
     assert.equal(await layer('材料视角').getAttribute('aria-pressed'),'true');
+  });
+  await step('单击亮起图层的可见标题，切换实际编辑目标，隐藏层继续隐藏',async()=>{
+    const {center,heading}=readingMap(ctx);
+    await button('适配视图').click();await settle(page);
+    const camera=()=>page.evaluate(()=>window.__spatialDebug.snapshot().camera);
+    const before=await camera();
+    await page.mouse.click(...await center('码头停用'));await settle(page);
+    await heading('码头停用').waitFor({timeout:4000});
+    assert.equal(await layer('图层0').getAttribute('aria-pressed'),'true');
+    assert.equal(await layer('材料视角').getAttribute('aria-pressed'),'false');
+    const after=await camera();
+    for(const key of ['distance','yaw','pitch','zoom'])assert.ok(Math.abs(before[key]-after[key])<.005,key);
+    for(const [i,value] of before.target.entries())assert.ok(Math.abs(value-after.target[i])<.005);
+    const saved=await download(ctx,'选中原层节点');
+    assert.equal(config(saved).layers.find(l=>l.id===second).visible,false);
   });
 }

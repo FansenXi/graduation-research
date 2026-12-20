@@ -13,6 +13,20 @@
  *  threshold hides ordinary labels, while relation endpoints/context nodes override it. */
 export const FOCUS_LAYER_DIM_WEIGHT = 0.3;
 
+/** A hidden authoring target remains available to the layer inspector,
+ * but cannot own the foreground or intercept hits on the visible canvas. */
+export function visibleFocusLayer(layers:readonly {id:string;weightTarget:number}[],requested?:string|null){
+  if(!requested)return null;
+  let first:string|null=null;
+  for(const layer of layers){
+    if(!(layer.weightTarget>0))continue;
+    if(layer.id===requested)return requested;
+    first??=layer.id;
+  }
+  return first;
+}
+
+
 /**
  * Weight target for one layer. Hidden layers stay hidden; without a focus layer every visible layer
  * keeps its configured weight so existing views are unchanged.

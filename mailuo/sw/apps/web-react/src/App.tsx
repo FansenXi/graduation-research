@@ -32,6 +32,7 @@ import {edgePaintOf,prepareAuthoredStyles} from '../../../packages/presentation-
 import {createDragQueue} from './spatial/drag-queue.js';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {downloadCanvasPng} from './spatial/canvas-png';
+import {visibleFocusLayer} from './spatial/focus-layer';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
 import {InstanceImportPanel} from './InstanceImportPanel';
@@ -1114,6 +1115,7 @@ function App(){
     return edge&&'branchId' in edge?edge as ProjectedAuthoredBranch:undefined;
   }
   function selectCanvasRelation(id:string,screenRatio:number,lines:readonly RelationLineHit[]=[]){
+    adoptCanvasLayer();
     relationFinderSelection.current=undefined;
     setRelationPanelSide(screenRatio>.5?'left':'right');
     const direct=sharedDirectHit(lines,authoredBranchFor,id=>{
@@ -1650,6 +1652,13 @@ function App(){
     dragQueue.reconcile(viewScopeId,projectRevision,authoredCanvas.scene?.positions,!!authoredCanvas.error);
   },[dragQueue,viewScopeId,projectRevision,authoredCanvas.scene,authoredCanvas.error]);
   const currentSpatialProjection=authoredCanvas.scene?.projection;
+  const canvasLayerId=layerWorkspaceMode==='edit'&&currentSpatialProjection
+    ?visibleFocusLayer(currentSpatialProjection.layers,authoringLayer?.id):null;
+  // Hiding a layer does not silently retarget creation. Explicit interaction
+  // with a foreground object transfers editing without fitting the camera.
+  function adoptCanvasLayer(){
+    if(canvasLayerId&&canvasLayerId!==authoringLayer?.id)focusLayerForTarget(canvasLayerId);
+  }
   const renderIdForSelection=(item:CanvasSelectionItem)=>item.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId&&node.layerId===authoringLayer?.id)?.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId)?.renderId??`record:${item.recordId}`;
@@ -2655,6 +2664,7 @@ function App(){
         if(lead&&!target)return;
         if(!inspectReadingDisplay(target,fromSearch))return;
       }
+      if(!fromSearch&&configuredDisplay&&configuredDisplay.layerId===canvasLayerId&&leadRenderId===renderId)adoptCanvasLayer();
       if(options.pick&&leadRenderId){
         // Picking a peer in focus mode must not rebuild its fan under the
         // pointer. In overhead, a preview on the rim is not a dive.
@@ -5404,13 +5414,14 @@ function App(){
     !historyOutcome&&!historyPending&&!historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!externalRevision&&!spatialProjectionPending&&!livePending&&
     !restoreWriting&&!writingWorkspace.current&&!relationChoiceBusy&&!participantReview&&!canvasTypeLocked&&!canvasRename&&!topicTools.prompt;
   function currentLayerSelection(){
-    return projectedLayerSelection(layerWorkspaceMode==='edit'?authoredCanvas.scene?.graph.nodes:undefined,authoringLayer?.id);
+    return projectedLayerSelection(layerWorkspaceMode==='edit'?authoredCanvas.scene?.graph.nodes:undefined,canvasLayerId??undefined);
   }
   function fitView(){spatialControls.current?.fitMacro();}
   function selectLayerNodes(){
     if(!canEditCanvasSelection)return;
     const next=currentLayerSelection();
     if(!next.length)return;
+    adoptCanvasLayer();
     // Keep the existing lead display when possible. Selection never fits the camera.
     const index=next.findIndex(item=>item.renderId===selectedNodeRenderId);
     if(index>=0)next.push(...next.splice(index,1));
@@ -5655,7 +5666,7 @@ function App(){
             history={historyCommands} onHistory={shortcuts.history} focusCanvas={focusTopicCanvas}
             copies={topicTools.copyCount} selected={canvasSelection.length}
             pasteLabel={cutMark?'粘贴已剪切节点':topicTools.pasteLabel}
-            layerCount={()=>currentLayerSelection().length} layerName={authoringLayer?.name}/>
+            layerCount={()=>currentLayerSelection().length} layerName={authoredConfig?.layers.find(layer=>layer.id===canvasLayerId)?.name}/>
           <ProjectMenus mode={mode} disabled={editMenuDisabled} resourceDisabled={resourceDisabled}
             firstNode={firstNodeForm} createRecord={()=>changeMode('record',false,{select:resetRecordForm})}
             searchRecords={empty?undefined:openKnowledgeSearch} typeTarget={typeTarget} editTypes={editTypes}
@@ -6083,7 +6094,7 @@ function App(){
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}
         searchMatchRenderIds={searchMatchRenderIds}
-        focusLayerId={layerWorkspaceMode==='edit'?authoringLayer?.id??null:null}
+        focusLayerId={canvasLayerId}
         focusContextRenderIds={focusContextRenderIds}
         records={wsSnapshot!.records}
         relations={relationsList}

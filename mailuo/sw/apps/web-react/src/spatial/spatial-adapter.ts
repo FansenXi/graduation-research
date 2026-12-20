@@ -8,7 +8,7 @@ import {
   type ConnectionExpansionConfig, type PresentationConfig,
 } from '../../../../packages/presentation-engine/src/index.js';
 import type {LabelRecord, SpatialAdapterResult} from './contracts.js';
-import {focusedLayerWeight} from './focus-layer.js';
+import {focusedLayerWeight,visibleFocusLayer} from './focus-layer.js';
 import {formatYearLabel} from '../presentation.js';
 
 interface ParsedView {
@@ -183,13 +183,10 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     projection={...projection,nodes:keptNodes,edges,stems,researchCenter:center,detailCenters:centers,lineageId:lineage.id,focusDepth:planeDepth,layers:projection.layers.map(layer=>layer.semanticLevel==='overview'?{...layer,weightTarget:input.level==='research'?(organizationView?.skeletonLayerWeight??.55):1}:layer)};
   }
 
-  // Visual emphasis follows the editing layer while it is visible. If it is
-  // hidden, keep the editing and picking target unchanged but give the first
-  // visible projection layer full weight. Projection visibility also includes
-  // temporary reveals; reader projections have no editing focus here.
+  // Use the same projected layer as the HUD, camera and pointer. A
+  // temporary reveal is visible even if the stored layer is hidden.
   if(input.authoredProjection&&input.focusLayerId){
-    const visibleLayers=projection.layers.filter(layer=>layer.weightTarget>0);
-    const visualFocus=visibleLayers.find(layer=>layer.id===input.focusLayerId)?.id??visibleLayers[0]?.id;
+    const visualFocus=visibleFocusLayer(projection.layers,input.focusLayerId);
     projection={...projection,layers:projection.layers.map(layer=>({
       ...layer,
       weightTarget:focusedLayerWeight(layer.id,visualFocus,layer.weightTarget),

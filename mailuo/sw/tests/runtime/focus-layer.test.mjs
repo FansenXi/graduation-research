@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 
 const bundled = await build({
   stdin: {
-    contents: `export {FOCUS_LAYER_DIM_WEIGHT, focusedLayerWeight, isHitFocusEligible} from './apps/web-react/src/spatial/focus-layer.ts';`,
+    contents: `export {FOCUS_LAYER_DIM_WEIGHT, focusedLayerWeight, isHitFocusEligible, visibleFocusLayer} from './apps/web-react/src/spatial/focus-layer.ts';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -31,4 +31,15 @@ test('hit eligibility follows the focus layer; background clarity never makes it
   assert.equal(mod.isHitFocusEligible('a', 'a'), true);
   assert.equal(mod.isHitFocusEligible('b', 'a'), false);
   assert.equal(mod.isHitFocusEligible('b', null), true);
+});
+
+test('a hidden authoring target leaves the same visible plane in charge of drawing and picking',()=>{
+  const layers=[{id:'closed',weightTarget:0},{id:'front',weightTarget:1},{id:'other',weightTarget:1}];
+  const target=mod.visibleFocusLayer(layers,'closed');
+  assert.equal(target,'front');
+  assert.deepEqual(layers.map(l=>mod.isHitFocusEligible(l.id,target)),[false,true,false]);
+  assert.equal(mod.visibleFocusLayer(layers,'other'),'other');
+  assert.equal(mod.visibleFocusLayer(layers,null),null);
+  assert.equal(mod.visibleFocusLayer(layers.slice(0,1),'closed'),null);
+  assert.equal(mod.visibleFocusLayer([{id:'closed',weightTarget:1},...layers.slice(1)],'closed'),'closed');
 });
