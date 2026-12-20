@@ -117,7 +117,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,automaticLayerConfirmation,authoredReadingRoutes,readAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {nextReadingRoute,scopedReading,overviewReading,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
+import {nextReadingRoute,scopedReading,overviewReading,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,relationDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,DisplayPick,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -1129,7 +1129,7 @@ function App(){
       return !!relation&&!!directPair(relation);
     });
     if(direct&&ws){
-      openRelationLine(direct.relationId,JSON.stringify(['relation-display',ws.view.id,direct.displayId]));
+      openRelationLine(direct.relationId,relationDisplayRenderId(ws.view.id,direct.displayId));
       return;
     }
     const byChoice=new Map<string,RelationLineHit>();
@@ -1352,13 +1352,18 @@ function App(){
     const node=place?.node,renderId=node&&nodeDisplayRenderId(data.view.id,node.id);
     const selection=node&&renderId?[{recordId:node.entityId,nodeDisplayId:node.id,renderId}]:[];
     const other=place?.readingResume?.comparison;
+    const line=place?.line;
+    setDockTab(place?.readingState?.dockTab??'layers');
+    if(line&&!other&&data.editor.snapshot.relations.has(line.relationId))setRelationSelection({
+      id:line.relationId,renderId:relationDisplayRenderId(data.view.id,line.id),subject:node?.entityId??'',
+    });
     pendingComparison.current=other&&renderId?{scope,primary:renderId,other}:undefined;
     if(place?.readingResume&&place.reading){
       const visits:LayerVisit[]=[];
       for(const v of place.readingResume.visits){
-        const visitScope=workspaceViewScope(key,client.sessionId,data,v.viewId),visitRender=nodeDisplayRenderId(v.viewId,v.displayId);
+        const visitScope=workspaceViewScope(key,client.sessionId,data,v.viewId),visitRender=v.displayId&&nodeDisplayRenderId(v.viewId,v.displayId);
         const frame:VisitFrame={viewId:v.viewId,viewScope:visitScope,recordId:v.recordId,renderId:visitRender,layerId:v.layerId,
-          selection:[{recordId:v.recordId,nodeDisplayId:v.displayId,renderId:visitRender}],searchPicked:[],camera:{mode:'3d',state:v.camera},
+          selection:visitRender?[{recordId:v.recordId,nodeDisplayId:v.displayId,renderId:visitRender}]:[],searchPicked:[],camera:{mode:'3d',state:v.camera},
           sourceDisplayId:v.displayId,focus:v.focus,dock:v.dockTab?{search:'',dockTab:v.dockTab}:undefined,location:v.location,expanded:v.expanded,
           reader:{viewScope:visitScope,scope:v.scope,layerId:v.layerId,fromFile:true,hierarchy:v.hierarchy,details:v.details}};
         visits.push(v.kind==='route'?{...frame,kind:'route',direction:v.direction!,landingDisplayId:v.landingDisplayId!}:{...frame,kind:v.kind});
@@ -1600,12 +1605,17 @@ function App(){
     const node=id&&authoredConfig?.nodeDisplays.find(n=>n.id===id);
     return node?{displayId:node.id,recordId:node.entityId}:undefined;
   }
+  function currentReadingState(){
+    if(!previewReading)return;
+    return {layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true,dockTab,
+      ...(appearance&&readingRelation?{line:{id:appearance.id,relationId:appearance.relationId}}:{})};
+  }
   function readingResume(onExit=false):ReadingResume|undefined{
     if(!previewReading||previewReading.viewScope!==viewScopeId)return;
     const focus=heldReadingFocus();
     const visits=layerVisits.slice(-maxReadingVisits).flatMap(v=>{
       const display=v.sourceDisplayId;
-      if(!v.reader||!display||!v.recordId||!v.layerId)return [];
+      if(!v.reader||!v.layerId)return [];
       return [{viewId:v.viewId,displayId:display,recordId:v.recordId,layerId:v.layerId,scope:v.reader.scope,
         hierarchy:v.reader.hierarchy,details:v.reader.details===true,expanded:v.expanded===true,camera:v.camera.state,kind:v.kind,
         ...(v.kind==='route'?{direction:v.direction,landingDisplayId:v.landingDisplayId}:{}),...(v.focus?{focus:v.focus}:{}),...(v.dock?{dockTab:v.dock.dockTab}:{})}];
@@ -1622,8 +1632,7 @@ function App(){
       !ws||!rememberedDisplayId||canvasSelection.length!==1||canvasLinkMode||reveal||historyOutcome||
       (previewReading&&previewReading.viewScope!==viewScopeId))return;
     rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
-      recordId:selected,reading:previewReading?.scope,readingResume:readingResume(),readingState:previewReading?{
-        layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true}:undefined});
+      recordId:selected,reading:previewReading?.scope,readingResume:readingResume(),readingState:currentReadingState()});
   },[projectSessionId,projectReadOnly,startPage,workspaceCacheKey,ws?.id,ws?.view.id,rememberedDisplayId,
     canvasSelection.length,canvasLinkMode,!!reveal,!!historyOutcome,selected,previewReading?.scope,previewReading?.viewScope,
     previewReading?.layerId,previewReading?.hierarchy,previewReading?.details,viewScopeId,layerVisits,activePick]);
@@ -1773,11 +1782,12 @@ function App(){
     const camera=spatialControls.current?.snapshot().camera;
     if(!camera)return;
     versionedCanvas.saveArrangement();
-    const readingState=previewReading?{layerId:previewReading.layerId,hierarchy:previewReading.hierarchy,details:previewReading.details===true}:undefined;
-    if(rememberedDisplayId&&canvasSelection.length===1&&!canvasLinkMode)
-      rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId:rememberedDisplayId,
-        recordId:selected,reading:previewReading?.scope,camera,readingState,readingResume:readingResume(true)});
-    else rememberWorkCamera(projectSessionId,ws.id,ws.view.id,previewReading?.scope,camera,readingState);
+    const displayId=canvasSelection.length===1&&!canvasLinkMode?rememberedDisplayId:undefined;
+    if(previewReading||displayId)
+      rememberWorkLocation(projectSessionId,{workspaceId:ws.id,viewId:ws.view.id,displayId,
+        recordId:displayId?selected:undefined,reading:previewReading?.scope,camera,
+        readingState:currentReadingState(),readingResume:readingResume(true)});
+    else rememberWorkCamera(projectSessionId,ws.id,ws.view.id,undefined,camera);
   }
   useEffect(()=>{window.addEventListener('pagehide',saveWorkCamera);return()=>window.removeEventListener('pagehide',saveWorkCamera);});
   const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers')
@@ -2819,7 +2829,7 @@ function App(){
       // occurrence that the author used to start the operation.
       const occurrences=matchingDisplays(choice,relation);
       const displayId=addedDisplayId??(occurrences.length===1?occurrences[0]!.id:undefined);
-      openRelationLine(relation.id,displayId?JSON.stringify(['relation-display',current.view.id,displayId]):undefined);
+      openRelationLine(relation.id,displayId?relationDisplayRenderId(current.view.id,displayId):undefined);
     }
     setNotice((remove?'已移除这条判断':item?'已更新这条判断':addedDisplayId&&choice?'已添加判断并引用到「'+layerName(choice.layerId)+'」':'已在原关系上添加判断')+'，可撤销。','confirmation');
   }
@@ -3718,7 +3728,7 @@ function App(){
     canBegin:canCanvasNodeDrag,begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,targeting:()=>!!canvasReparentDrag.current,canDrop:canCanvasReparent,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
   const selectedWholeDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
-    display.relationId===selectedRelationId&&JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
+    display.relationId===selectedRelationId&&relationDisplayRenderId(ws.view.id,display.id)===selectedRelationRenderId):undefined;
   const inspectedDisplay=activeLine??selectedWholeDisplay;
   const appearance=selectedWholeDisplay??(activeLine&&authoredConfig?.relationDisplays.find(item=>
     item.id===activeLine.displayId&&item.relationId===selectedRelationId));
@@ -3732,7 +3742,7 @@ function App(){
     ]},()=>latestWorkspace.current===current);
     // The segment originally picked may now be hidden. Keep the inspector
     // attached to the stable appearance, not an omitted role branch.
-    openRelationLine(appearance.relationId,JSON.stringify(['relation-display',current.view.id,appearance.id]));
+    openRelationLine(appearance.relationId,relationDisplayRenderId(current.view.id,appearance.id));
   }
   const readingRelation:PreviewRelationTarget|undefined=previewReading&&selectedRelation&&selectedRelationRenderId&&
     inspectedDisplay?.relationId===selectedRelation.id
@@ -4073,7 +4083,7 @@ function App(){
       if(node)readOccurrence(node);
     }
     const renderId=branch?JSON.stringify(['relation-branch',ws.view.id,display.id,branch.id]):
-      JSON.stringify(['relation-display',ws.view.id,display.id]);
+      relationDisplayRenderId(ws.view.id,display.id);
     openRelationLine(display.relationId,renderId);
   }
   function readParticipant(recordId:string,role:string){
@@ -4187,10 +4197,10 @@ function App(){
       const entity=snapshot?.relations.get(edge.relationId);
       if(!entity)continue;
       const branch=authoredBranches.get(edge.renderId);
-      // Two ordinary endpoint strokes form one selectable display. Preserve
-      // independent roles in partial relations and multi-party junctions.
-      const whole=ws&&branch&&!branch.partial&&directPair(entity)?
-        JSON.stringify(['relation-display',ws.view.id,branch.displayId]):undefined;
+      // Readers open the whole occurrence; only editing needs a result
+      // for each independently editable branch of a multi-party relation.
+      const whole=ws&&branch&&(previewReading||(!branch.partial&&directPair(entity)))?
+        relationDisplayRenderId(ws.view.id,branch.displayId):undefined;
       const grouped=branch&&(whole||isGrouped(edge.relationId));
       const id=grouped?JSON.stringify([edge.relationId,branch.displayId]):branch?.renderId??edge.relationId;
       const role=branch&&canvasRoleName(edge.relationId,branch.role,branch.semanticId);
@@ -4203,18 +4213,19 @@ function App(){
       const local=branch?.visibleSemanticIds&&relationAtDisplay(entity,branch.visibleSemanticIds);
       const description=local?[relation,participantNames(local,id=>referenceRecordNames.get(id)??'未命名记录')].join(' · '):
         branch?.visibleSemanticIds?relation:details.get(edge.relationId);
-      const label=grouped?[description,layerName(branch.layerId)].join(' · '):branch?[relation,branch.partial?'部分关系':undefined,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
-        referenceRecordNames.get(branch.participantId)].filter(Boolean).join(' · '):details.get(edge.relationId)??relation;
+      const label=branch?[grouped?description:relation,branch.partial?'部分关系':undefined,layerName(branch.layerId),
+        ...grouped?[]:[nameOfRole(edge.relationId,branch.role),referenceRecordNames.get(branch.participantId)]]
+        .filter(Boolean).join(' · '):details.get(edge.relationId)??relation;
       result.set(id,{id,label,relationId:edge.relationId,renderId:whole??branch?.renderId,
         searchTerms:[label,description,role].filter(Boolean).join(' ')});
     }
-    if(ws&&authoredConfig&&authoredCanvas.scene){
+    if(!previewReading&&ws&&authoredConfig&&authoredCanvas.scene){
       const visibleLayers=new Set(authoredCanvas.scene.projection.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.id));
       const represented=new Set((shown??[]).flatMap(edge=>{const branch=authoredBranches.get(edge.renderId);return branch?[branch.displayId]:[]}));
       for(const display of authoredConfig.relationDisplays){
         if(!visibleLayers.has(display.layerId)||represented.has(display.id)||!snapshot?.relations.has(display.relationId))continue;
         const entity=snapshot.relations.get(display.relationId)!,hasParticipants=Object.values(entity.roles).some(ids=>ids.length>0);
-        const id=JSON.stringify(['relation-display',ws.view.id,display.id]),relation=relationName(display.relationId,display.mailuoVisibleSemanticIds);
+        const id=relationDisplayRenderId(ws.view.id,display.id),relation=relationName(display.relationId,display.mailuoVisibleSemanticIds);
         const label=[relation,hasParticipants?'部分关系':'无参与者',layerName(display.layerId),'无可见分支'].join(' · ');
         result.set(id,{id,label,relationId:display.relationId,renderId:id,searchTerms:[label,display.mailuoVisibleSemanticIds?undefined:details.get(display.relationId)].filter(Boolean).join(' ')});
       }
@@ -5272,7 +5283,7 @@ function App(){
         else{const line=display.config.relationDisplays.find(value=>value.id===anchor.displayId);if(!line||anchor.branchId&&!line.branches.some(value=>value.id===anchor.branchId))throw Error('原关系显示或分支已不存在。');
           if(target.scope==='node-display')throw Error('原关系样式范围已变化。');
           latestLine.current={displayId:line.id,branchId:anchor.branchId};const renderId=anchor.branchId?
-            JSON.stringify(['relation-branch',viewId,line.id,anchor.branchId]):JSON.stringify(['relation-display',viewId,line.id]);
+            JSON.stringify(['relation-branch',viewId,line.id,anchor.branchId]):relationDisplayRenderId(viewId,line.id);
           setRelationSelection({id:line.relationId,renderId,subject:selected});
           setRequestedStyle({kind:'edge',scope:target.scope,ruleId:target.ruleId,nonce:crypto.randomUUID()});setStylePanelOpen(true);setMode('explore');}
       }catch(error){setNotice(`${error instanceof Error?error.message:String(error)} 请保留输入。`);}return;

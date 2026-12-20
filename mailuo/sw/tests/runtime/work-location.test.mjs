@@ -96,6 +96,42 @@ test('reading layer and open docks survive a view-only camera save',()=>{
   assert.equal(readWorkLocation('other',workspace).readingState,undefined);
 });
 
+test('the reading pane restores only an open line with the same display and relation',()=>{
+  const {workspace,values,rememberWorkLocation,readWorkLocation}=fixture();
+  const line={id:'display:letter:letters',relationId:'relation:letter'};
+  const state={details:true,hierarchy:true,dockTab:'topics',line};
+  const open=(changes={})=>{
+    rememberWorkLocation('read',{...location,reading:'all',readingState:{...state,...changes}});
+    return readWorkLocation('read',workspace);
+  };
+  const result=open({line:{...line,notes:'正文不留在偏好里'},query:'搜索词'});
+  assert.equal(result.line.id,line.id);
+  assert.equal(result.readingState.dockTab,'topics');
+  assert.doesNotMatch([...values.values()][0],/正文|搜索词/);
+  assert.equal(readWorkLocation('another',workspace),undefined);
+  assert.equal(open({details:false}).line,undefined);
+  for(const bad of [{...line,id:'missing'},{...line,relationId:'rebound'},{id:line.id}]){
+    const place=open({line:bad,dockTab:'removed'});
+    assert.equal(place.line,undefined);assert.equal(place.readingState.dockTab,undefined);
+    assert.equal(place.node.id,location.displayId);
+  }
+});
+
+test('views without a selected record keep their place in the trail, incomplete selections do not',()=>{
+  const {workspace,rememberWorkLocation,readWorkLocation}=fixture();
+  const overview={viewId:location.viewId,recordId:'',layerId:'layer:people',scope:'all',
+    hierarchy:false,details:false,expanded:false,kind:'lookup',
+    camera:{position:[0,0,10],target:[0,0,0],distance:10,yaw:0,pitch:0,zoom:.52,fitDistance:10}};
+  const trail=middle=>{
+    rememberWorkLocation('read',{...location,readingResume:{visits:[overview,middle,overview]}});
+    return readWorkLocation('read',workspace).readingResume.visits;
+  };
+  assert.equal(trail(overview).length,3);
+  for(const changes of [{displayId:location.displayId},{recordId:location.recordId},{layerId:'absent'},{kind:'inspect'}]){
+    assert.equal(trail({...overview,...changes}).length,1);
+  }
+});
+
 test('reading focus and bounded return frames are scoped and validated against exact appearances',()=>{
   const {workspace,rememberWorkLocation,readWorkLocation,values}=fixture();
   const camera={position:[0,0,10],target:[0,0,0],distance:10,yaw:0,pitch:0,zoom:.52,fitDistance:10};

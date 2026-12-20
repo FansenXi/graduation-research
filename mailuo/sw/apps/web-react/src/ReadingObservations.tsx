@@ -156,7 +156,8 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
 function Group({title,count,expanded=true,children,section,preview}:{
   title:string;count:number;expanded?:boolean;children:ReactNode;section?:ComparisonGroup;preview?:string;
 }){
-  return <details className="ob-group" data-comparison-group={section} open={expanded&&count>0}>
+  if(!count)return null;
+  return <details className="ob-group" data-comparison-group={section} open={expanded}>
     <summary>{title} <strong>{count}</strong>{preview&&<span className="ob-preview">{preview}</span>}</summary>
     {children}
   </details>;
@@ -178,7 +179,7 @@ function ComparisonBody({record,p}:{record:RecordEntity;p:BodyContext}){
   return <section className="ob-record-body" aria-label={'内容 · '+p.recordName(record.id)}>
     <h3>{p.recordName(record.id)}</h3>
     {fields.map(field=><div key={field.id}>
-      <h4>{field.id==='description'&&(!field.label?.trim()||['说明','简介','描述','description'].includes(field.label.trim()))?'正文':field.label?.trim()||field.id}</h4>
+      <h4>{field.label?.trim()||field.id}</h4>
       <p>{record.fields[field.id] as string}</p>
     </div>)}
     {note&&<div><h4>主题笔记</h4><p>{note}</p></div>}

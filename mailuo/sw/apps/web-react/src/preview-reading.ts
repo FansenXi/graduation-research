@@ -41,6 +41,10 @@ export function nodeDisplayRenderId(viewId:string,displayId:string):string{
   return JSON.stringify(['node-display',viewId,displayId]);
 }
 
+export function relationDisplayRenderId(viewId:string,displayId:string):string{
+  return JSON.stringify(['relation-display',viewId,displayId]);
+}
+
 export interface PreviewReadingPlan {
   readonly scope:ReadingScope;
   readonly layerId?:string;
