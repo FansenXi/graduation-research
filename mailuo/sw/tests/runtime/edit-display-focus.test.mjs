@@ -4,7 +4,7 @@ import {transformWithEsbuild} from 'vite';
 
 const source=await readFile(new URL('../../apps/web-react/src/edit-display-focus.ts',import.meta.url),'utf8');
 const compiled=await transformWithEsbuild(source,'edit-display-focus.ts',{loader:'ts',format:'esm'});
-const {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
+const {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
 const config={
   layers:[{id:'base',visible:true},{id:'people',visible:false},{id:'events',visible:false}],
   nodeDisplays:[
@@ -76,3 +76,19 @@ assert.deepEqual(projectedLayerSelection(projection,'people'),[
 ]);
 assert.deepEqual(projectedLayerSelection(projection,'events'),[]);
 assert.deepEqual(projectedLayerSelection(undefined,'base'),[]);
+
+const resolve=(...items)=>resolveEditSelection(config,projection,items).map(item=>item.id);
+assert.deepEqual(resolve({recordId:'a',renderId:'two'},{recordId:'a',nodeDisplayId:'a0'},{recordId:'b'}),['a2','a0','b']);
+assert.throws(()=>resolve({recordId:'a'}),/多处显示/);
+assert.throws(()=>resolve({recordId:'b',nodeDisplayId:'a0'}),/已变化/);
+assert.throws(()=>resolve({recordId:'b',renderId:'no-such-render'}),/已变化/);
+assert.throws(()=>resolve({recordId:'a',nodeDisplayId:'a1'},{recordId:'a',renderId:'one'}),/重复/);
+const many=Array.from({length:2048},(_,i)=>({id:'d'+i,entityId:'e'+(i%8),layerId:'layer'+(i%4)}));
+const batch=many.filter((_,i)=>i%2===1).reverse().map(node=>({recordId:node.entityId,nodeDisplayId:node.id}));
+let reads=0;
+const indexed=new Proxy(many,{get(target,key,receiver){
+  if(typeof key==='string'&&/^\d+$/.test(key))reads++;
+  return Reflect.get(target,key,receiver);
+}});
+assert.deepEqual(resolveEditSelection({nodeDisplays:indexed},undefined,batch).map(d=>d.id),batch.map(n=>n.nodeDisplayId));
+assert.equal(reads,many.length);

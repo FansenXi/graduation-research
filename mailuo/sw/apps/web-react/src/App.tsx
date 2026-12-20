@@ -89,7 +89,7 @@ import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from
 import {reviewAutomaticLayer} from './automatic-layer-review';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
-import {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection} from './edit-display-focus';
+import {liveDisplaySelection,planEditDisplayFocus,projectedLayerSelection,resolveEditSelection} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasCreationSession,CanvasCreationHandoff,type HandoffHandle,type CanvasCreationHandle,type CanvasCreateDraft} from './CanvasCreationSession';
 import {LayerCopyPanel} from './LayerCopyPanel';
@@ -2916,22 +2916,17 @@ function App(){
     const key=cacheKeyRef.current,session=draftSession,viewId=ws.view.id,selection=structuredClone(canvasSelectionRef.current);
     try{
       if(!selection.length)throw Error('请先选择节点显示。');
-      const displayIds=selection.map(item=>{
-        const matches=authoredConfig.nodeDisplays.filter(node=>node.entityId===item.recordId);
-        if(!item.nodeDisplayId&&!item.renderId&&matches.length!==1)throw Error('这个对象有多处显示，请先在画布点选具体显示。');
-        const projected=item.renderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
-        const id=item.nodeDisplayId??(projected&&'nodeDisplayId' in projected?projected.nodeDisplayId:!item.renderId?matches[0]?.id:undefined);
-        if(!id||!authoredConfig.nodeDisplays.some(node=>node.id===id&&node.entityId===item.recordId))throw Error('无法确定选中的具体显示，请在画布重新选择。');
-        return id;
-      });
-      if(new Set(displayIds).size!==displayIds.length)throw Error('选择中存在重复显示，请重新选择。');
+      const displayIds=resolveEditSelection(authoredConfig,authoredCanvas.scene?.graph.nodes,selection).map(node=>node.id);
       const recordIds=[...new Set(selection.map(item=>item.recordId))];
       selectionDeleteBusy.current=true;setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:true});
       await liveQueue.current;
       const current=latestWorkspace.current;
       if(!current||current.view.id!==viewId||cacheKeyRef.current!==key||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||!sameValue(canvasSelectionRef.current,selection))throw Error('项目、视图或选择已变化，请重新预览。');
-      const config=inspectAuthoredDisplay(current.view);
-      if(config.status!=='authored'||displayIds.some((id,index)=>!config.config.nodeDisplays.some(node=>node.id===id&&node.entityId===selection[index]!.recordId)))throw Error('选中的显示已变化，请重新选择。');
+      if(current.view!==ws.view){
+        const config=inspectAuthoredDisplay(current.view);
+        if(config.status!=='authored')throw Error('选中的显示已变化，请重新选择。');
+        resolveEditSelection(config.config,undefined,selection.map((item,i)=>({...item,nodeDisplayId:displayIds[i]})));
+      }
       if(mode==='display'){
         const preview=await projectService.previewDeletion('display',{viewId,displayIds});
         if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection))throw Error('工作区或选择已变化，请重新预览。');
@@ -2970,17 +2965,7 @@ function App(){
     try{
       const selected=canvasSelectionRef.current;
       if(!selected.length)throw Error('请先选择节点。');
-      const ids=selected.map(item=>{
-        const matches=authoredConfig.nodeDisplays.filter(node=>node.entityId===item.recordId);
-        if(!item.nodeDisplayId&&!item.renderId&&matches.length!==1)
-          throw Error('这个对象有多处显示，请先在画布中选择具体的一处。');
-        const projection=item.renderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
-        const displayId=item.nodeDisplayId??(projection&&'nodeDisplayId' in projection?projection.nodeDisplayId:!item.renderId?matches[0]?.id:undefined);
-        if(!displayId||!authoredConfig.nodeDisplays.some(node=>node.id===displayId&&node.entityId===item.recordId))
-          throw Error('无法确定某个节点的具体显示，请在图层中重新选择。');
-        return displayId;
-      });
-      if(new Set(ids).size!==ids.length)throw Error('存在重复的节点显示，请重新选择。');
+      const ids=resolveEditSelection(authoredConfig,authoredCanvas.scene?.graph.nodes,selected).map(node=>node.id);
       cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);
       dragQueue.cancel();setCopyDisplayIds(ids);
     }catch(error){setNotice(`无法复制：${error instanceof Error?error.message:String(error)}`);}
@@ -3001,21 +2986,16 @@ function App(){
       const inspected=inspectAuthoredDisplay(current.view);if(inspected.status!=='authored')throw Error('当前图层不可用。');
       const config=inspected.config,scene=current===ws?authoredCanvas.scene:undefined;
       const records=editorData(current).snapshot.records;
-      const nodes=selection.map(item=>{
-        const matches=config.nodeDisplays.filter(node=>node.entityId===item.recordId);
-        const projected=item.renderId?scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
-        const id=item.nodeDisplayId??(projected&&'nodeDisplayId' in projected?projected.nodeDisplayId:!item.renderId&&matches.length===1?matches[0]?.id:undefined);
-        const node=config.nodeDisplays.find(candidate=>candidate.id===id&&candidate.entityId===item.recordId);
-        if(!node)throw Error('请在画布中选择具体的节点显示。');
-        const projectedNode=scene?.graph.nodes.find(candidate=>'nodeDisplayId' in candidate&&candidate.nodeDisplayId===node.id);
-        const position=node.position??(projectedNode?scene?.positions.get(projectedNode.renderId):undefined);
+      const selected=resolveEditSelection(config,scene?.graph.nodes,selection);
+      const layerNames=new Map(config.layers.map(layer=>[layer.id,layer.name]));
+      const nodes=selected.map(node=>{
+        const position=node.position??scene?.positions.get(nodeDisplayRenderId(viewId,node.id));
         if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error('节点位置尚未准备好，请稍后重试。');
         return {id:node.id,name:getName(records.get(node.entityId),current.presentation)||'未命名节点',
-          layerName:config.layers.find(layer=>layer.id===node.layerId)?.name??node.layerId,x:position.x,y:position.y};
+          layerName:layerNames.get(node.layerId)??node.layerId,x:position.x,y:position.y};
       });
-      if(new Set(nodes.map(node=>node.id)).size!==nodes.length)throw Error('选区中存在重复显示，请重新选择。');
       await projectService.markCut(viewId,nodes.map(node=>node.id),JSON.stringify(selection));
-      const first=config.nodeDisplays.find(node=>node.id===nodes[0]!.id)!;
+      const first=selected[0]!;
       topicTools.clear();setCutMark({session,revision,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
     }catch(error){setNotice(`无法剪切：${error instanceof Error?error.message:String(error)}`);}
     finally{release();}

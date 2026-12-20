@@ -1,4 +1,4 @@
-import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../../packages/core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredGraphProjection,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 
 /** Use the actual layer projection, including off-screen nodes. Hidden layers,
@@ -10,6 +10,41 @@ export function projectedLayerSelection(nodes:Readonly<AuthoredGraphProjection['
       selection.push({recordId:node.entityId,nodeDisplayId:node.nodeDisplayId,renderId:node.renderId});
   }
   return selection;
+}
+
+// Build a short-lived index of only the requested appearances. A selection from
+// search can lack a display ID. A record ID alone must resolve uniquely across
+// the authored view, including any currently hidden layers.
+export function resolveEditSelection(config:Pick<AuthoredDisplayConfig,'nodeDisplays'>,
+  projection:Readonly<AuthoredGraphProjection['nodes']>|undefined,selection:readonly CanvasSelectionItem[]){
+  const requested=new Set<string>(),byRender=new Map<string,string>();
+  const byRecord=new Map<string,AuthoredViewNodeDisplay|null|undefined>();
+  const byDisplay=new Map<string,AuthoredViewNodeDisplay>();
+  const unresolved=new Set<string>();
+  for(const item of selection){
+    if(item.nodeDisplayId)requested.add(item.nodeDisplayId);
+    else if(item.renderId)unresolved.add(item.renderId);
+    else byRecord.set(item.recordId,undefined);
+  }
+  if(unresolved.size)for(const node of projection??[]){
+    if(node.kind!=='record'||!unresolved.has(node.renderId))continue;
+    byRender.set(node.renderId,node.nodeDisplayId);requested.add(node.nodeDisplayId);
+  }
+  for(const display of config.nodeDisplays){
+    if(requested.has(display.id))byDisplay.set(display.id,display);
+    if(byRecord.has(display.entityId))byRecord.set(display.entityId,byRecord.get(display.entityId)===undefined?display:null);
+    if(!byRecord.size&&byDisplay.size===requested.size)break;
+  }
+  const seen=new Set<string>();
+  return selection.map(item=>{
+    const id=item.nodeDisplayId??(item.renderId?byRender.get(item.renderId):undefined);
+    const display=id?byDisplay.get(id):!item.renderId?byRecord.get(item.recordId):undefined;
+    if(display===null)throw Error('这个对象有多处显示，请先在画布中选择具体的一处。');
+    if(!display||display.entityId!==item.recordId)throw Error('选中的显示已变化，请重新选择。');
+    if(seen.has(display.id))throw Error('选择中存在重复显示，请重新选择。');
+    seen.add(display.id);
+    return display;
+  });
 }
 
 type DisplayTarget={layerId:string;nodeDisplayId:string};
