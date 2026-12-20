@@ -6,13 +6,13 @@ import {decodeProject,encodeProject} from '../../../dist/project-files/src/index
 import {config,download,settle} from '../authoring/files.mjs';
 import {inspectLayer} from '../authoring/geometry.mjs';
 
-export async function run(ctx){
+export async function startEmptyLayer(ctx){
   const {page,step,button}=ctx;
   const editor=page.getByRole('complementary',{name:'图层编辑器'});
   const nodes=editor.getByRole('combobox',{name:'引用已有对象',exact:true});
   const relations=editor.getByRole('combobox',{name:'引用已有关系',exact:true});
   const status=editor.getByRole('status').filter({hasText:'调查线'});
-  let initial,final;
+  let initial;
   await step('从首页新建人物与事件图',async()=>{
     await button('新建项目').click();await button('从大纲建图').click();
     const outline=page.getByRole('dialog',{name:'添加大纲'});
@@ -36,6 +36,13 @@ export async function run(ctx){
     await button('选择「调查线」').getByText('空',{exact:true}).waitFor();
     await nodes.waitFor({state:'visible'});await relations.waitFor({state:'visible'});
   });
+  return {editor,nodes,relations,status,initial};
+}
+
+export async function run(ctx){
+  const {page,step,button}=ctx;
+  const {editor,nodes,relations,status}=await startEmptyLayer(ctx);
+  let final;
   await step('输入未完成图层名并通过键盘访问引用控件',async()=>{
     const input=editor.getByLabel('新图层名称');await input.fill('后续草稿');
     await nodes.focus();assert.equal(await nodes.evaluate(e=>document.activeElement===e),true);

@@ -1004,6 +1004,8 @@ button.primary:only-child,
   background:var(--ml-panel-raised);
 }
 .layer-editor-group legend { padding:0 4px; font-size:11px; color:var(--ml-text-muted); }
+.layer-missing-role > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.layer-missing-role .zoom-chip { margin:0; }
 .layer-display-list {
   margin:3px 0 0;
   padding-left:16px;

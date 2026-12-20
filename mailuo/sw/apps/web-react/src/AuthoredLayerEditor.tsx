@@ -7,6 +7,7 @@ import {authoredLayerLayoutMode,formatNodeDisplayMoveLayers,inspectAuthoredDispl
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {relationMoveConflict} from './move-conflict';
+import {layerParticipants} from './layer-participants';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
 import type {MoveRelationEvidence} from './move-evidence-preview';
 import {isSubmitEnter} from './keyboard-submit';
@@ -206,10 +207,29 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
       selectLayer(id);
     }catch{/* Keep the input on failure. */}
   }
-  async function addObject(){
-    if(!layer||!snapshot.records.has(recordId))return;
-    const display={id:newId('node'),entityId:recordId,layerId};
-    try{const result=await perform({type:'add-node',display});pickNode(result.nodeDisplays.find(item=>item.id===display.id));setRecordChoice('');}catch{/* Preserve the selection. */}
+  const focusBinding=useRef<string|undefined>(undefined);
+  async function addObject(id=recordId,participantKey?:string){
+    if(!layer||!snapshot.records.has(id)||actionBusy.current)return;
+    const display={id:newId('node'),entityId:id,layerId};
+    const origin=document.activeElement;
+    try{
+      const result=await perform({type:'add-node',display});
+      const added=result.nodeDisplays.find(item=>item.id===display.id&&item.layerId===layerId&&item.entityId===id);
+      if(!added)return;
+      pickNode(added);
+      if(id===recordId)setRecordChoice('');
+      if(participantKey){
+        if(document.activeElement===origin||document.activeElement===document.body)focusBinding.current=participantKey;
+        setBindings(previous=>({...previous,[participantKey]:added.id}));
+      }
+    }catch{/* Reuse the normal node action and preserve all pending choices on failure. */}
+  }
+  function setBinding(key:string,value:string|undefined){
+    setBindings(previous=>{
+      const next={...previous};
+      if(value===undefined)delete next[key];else next[key]=value;
+      return next;
+    });
   }
   async function removeNode(){
     if(!node)return;
@@ -246,23 +266,13 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     if(input)positionDrafts?.preparePublish(input);void onPosition(node,point,focus.id,raw===initial,axis,input).then(()=>{if(input)positionDrafts?.settle(input,'applied');}).catch(cause=>{if(!input||positionDrafts?.settle(input,cause instanceof ProjectEditOutcomeError?'unknown':'failed')){outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));}});
   }
 
-  const participants=relation?Object.entries(relation.roles).flatMap(([role,ids])=>
-    [...new Set(ids)].map(id=>({role,id,key:JSON.stringify([role,id])}))):[];
-  // An absent entry means the user has not made a choice; an empty entry is an explicit omission.
-  const resolvedBindings=Object.fromEntries(participants.map(({id,key})=>{
-    const matches=layerNodes.filter(item=>item.entityId===id);
-    const selected=bindings[key];
-    return [key,selected===undefined?(matches.length===1?matches[0]!.id:undefined):
-      selected===''?'':matches.some(item=>item.id===selected)?selected:undefined];
-  }));
-  const unresolvedParticipants=participants.filter(({key})=>resolvedBindings[key]===undefined);
-  const hasDisplayedParticipant=participants.some(({key})=>!!resolvedBindings[key]);
+  const participants=relation?layerParticipants(relation.roles,layerNodes,bindings):[];
+  const unresolvedParticipants=participants.filter(item=>item.value===undefined);
+  const hasDisplayedParticipant=participants.some(item=>!!item.value);
   async function addRelation(){
     if(!layer||!relation||unresolvedParticipants.length||!hasDisplayedParticipant)return;
-    const branches:AuthoredRelationBranch[]=participants.flatMap(({role,id,key})=>{
-      const display=layerNodes.find(item=>item.id===resolvedBindings[key]&&item.entityId===id);
-      return display?[{id:newId('branch'),role,participantId:id,nodeDisplayId:display.id}]:[];
-    });
+    const branches:AuthoredRelationBranch[]=participants.flatMap(({role,id,value})=>
+      value?[{id:newId('branch'),role,participantId:id,nodeDisplayId:value}]:[]);
     if(!branches.length){setError('请为要显示的角色选择已有节点');return;}
     const display={id:newId('display'),relationId:relation.id,layerId,branches};
     try{await perform({type:'add-relation',display});setRelationId('');setBindings({});}catch{/* Preserve the selection. */}
@@ -357,25 +367,34 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             <legend className="sr-only">引用已有关系</legend>
             <ReferenceSelect label="引用已有关系" value={relationId} onChange={value=>{setRelationId(value);setBindings({});}} placeholder="选择关系"
               options={relationOptions}/>
-            {participants.map(({role,id,key})=>{
-              const matches=layerNodes.filter(item=>item.entityId===id);
+            {participants.map(({role,id,key,matches,value})=>{
+              const label=roleName(relationId,role)+' · '+recordName(id);
+              if(!matches.length)return <div role="group" aria-label={label} className="field layer-missing-role" key={key}>
+                <span>{label}</span>
+                <div>
+                  <EditButton className="zoom-chip" disabled={!snapshot.records.has(id)}
+                    onAction={()=>addObject(id,key)}>引用到本层</EditButton>
+                  <button type="button" className="zoom-chip" aria-pressed={value===''}
+                    onClick={()=>setBinding(key,value===''?undefined:'')}>暂不显示</button>
+                </div>
+              </div>;
               let pending='__pending__';while(matches.some(item=>item.id===pending))pending+='_';
-              return <label className="field" key={key}>{roleName(relationId,role)} · {recordName(id)}
-                <select value={resolvedBindings[key]??pending} onChange={event=>{
-                  const value=event.target.value;
-                  setBindings(previous=>({...previous,[key]:value}));
-                }}>
-                  <option value={pending} disabled>请选择显示方式</option>
+              return <label className="field" key={key}>{label}
+                <select value={value??pending} onChange={event=>setBinding(key,event.target.value)}
+                  ref={control=>{
+                    if(control&&!busy&&focusBinding.current===key){
+                      focusBinding.current=undefined;control.focus();
+                    }
+                  }}>
+                  <option value={pending} disabled>请选择显示位置</option>
                   <option value="">暂不显示</option>
                   {matches.map(item=><option key={item.id} value={item.id}>
-                    {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
+                    {layer.name} · {nodeLabel(item)}
                   </option>)}
                 </select>
-                {!matches.length&&<span>本层没有此对象的显示，可先添加节点显示或选择暂不显示。</span>}
-                {matches.length>1&&resolvedBindings[key]===undefined&&<span>本层有多处显示，请选择一处或选择暂不显示。</span>}
               </label>;
             })}
-            {!!relationId&&unresolvedParticipants.length>0&&<p role="status">请处理以下角色：{unresolvedParticipants.map(({role,id})=>`${roleName(relationId,role)} · ${recordName(id)}`).join('、')}。</p>}
+            {!!unresolvedParticipants.length&&<p role="status">还有 {unresolvedParticipants.length} 个角色待选</p>}
             {!!relationId&&!unresolvedParticipants.length&&!hasDisplayedParticipant&&<p role="status">请至少选择一个角色的节点显示。</p>}
             <EditButton type="button" className="zoom-chip" disabled={!relationId||!!unresolvedParticipants.length||!hasDisplayedParticipant} onAction={addRelation}>添加关系显示</EditButton>
           </fieldset>
