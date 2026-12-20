@@ -1386,16 +1386,17 @@ function App(){
     setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');
     const url=new URL(window.location.href);url.search='';url.searchParams.set('project-session',client.sessionId);window.history.replaceState(null,'',url);
     const first=entry==='open-file'?openingReadingLayer(data.view,data.editor.snapshot):undefined;
+    // Layer IDs can recur in a copy. Only a location from the incoming
+    // session may override the new view's default visible layer.
+    const layerId=place?.readingState?.layerId??node?.layerId??first;
+    setAuthoringLayerId(layerId??'');
     if(first||place?.reading){
       previewEditSnapshot.current=undefined;
-      const layerId=place?.readingState?.layerId??node?.layerId??first;
-      setAuthoringLayerId(layerId??'');
       setPreviewReading({viewScope:scope,layerId,scope:place?.reading??'pyramid',
         fromFile:true,hierarchy:place?.readingState?.hierarchy??false,details:place?.readingState?.details??!!node});
       setLayerWorkspaceMode('preview');
-    }else if(node){
-      setAuthoringLayerId(node.layerId);
-      if(!place?.camera)pendingAuthoringLayerFocus.current={viewScope:scope,layerId:node.layerId,
+    }else if(node&&!place?.camera){
+      pendingAuthoringLayerFocus.current={viewScope:scope,layerId:node.layerId,
         plan:{kind:'node',nodeDisplayId:node.id}};
     }
     setStartPage(false);

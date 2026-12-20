@@ -155,4 +155,20 @@ export async function run(ctx){
     await history('撤销');await status.filter({hasText:'原文件已同步'}).waitFor({timeout:3200});
     assert.deepEqual(await download(ctx,'重开副本'),final);
   });
+  await step('临时查看隐藏图层后从文件菜单打开副本，编辑目标和画布都应回到可见层',async()=>{
+    await button('选择「调查线」').click();
+    await button('保留显示「调查线」').waitFor();
+    assert.equal(await button('选择「调查线」').getAttribute('aria-pressed'),'true');
+    await button('项目文件').click();
+    const chooser=page.waitForEvent('filechooser');
+    await button('打开项目').click();
+    await (await chooser).setFiles(join(dir,'重开副本.mlproj'));
+    await page.getByRole('status',{name:'文件状态'}).getByText('重开副本.mlproj',{exact:true}).waitFor();
+    await button('关闭项目文件').click();
+    await button('显示「调查线」').waitFor();
+    await check(original+' · '+later);
+    assert.equal(await button('选择「图层0」').getAttribute('aria-pressed'),'true');
+    assert.equal(await button('选择「调查线」').getAttribute('aria-pressed'),'false');
+    assert.deepEqual(await download(ctx,'临时查看后打开副本'),final);
+  });
 }
