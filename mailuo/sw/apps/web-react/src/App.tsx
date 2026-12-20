@@ -574,7 +574,7 @@ function App(){
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
   const positionOwner:EditorDraftOwner={kind:'position',session:draftSession,viewId:ws?.view.id??'',displayId:positionDisplayId,recordId:selected};
   const [placingPosition,setPlacingPosition]=useState(false);
-  const [batchPositionOpen,setBatchPositionOpen]=useState(false);
+  const [batchPositionExpanded,setBatchPositionOpen]=useState(false);
   const [batchOffsetX,setBatchOffsetX]=useState(''),[batchOffsetY,setBatchOffsetY]=useState('');
   const batchPositionGroup=useRef<BatchPositionGroup|undefined>(undefined);
   const blockedPositionGroups=useRef(new Map<string,BatchPositionGroup>()),recoveredPositionGroups=useRef(new Map<string,BatchPositionGroup>());
@@ -1541,6 +1541,11 @@ function App(){
     const next=selected?[{recordId:selected,...(renderId?{renderId}:{}),...(display?{nodeDisplayId:display.id}:{})}]:[];
     canvasSelectionRef.current=next;setCanvasSelection(next);
   },[selected,selectedNodeRenderId,viewScopeId,authoredConfig,canvasSelection]);
+  // The disclosure belongs to a live multi-selection, not to the workspace.
+  // In-progress coordinates live in the selection-keyed draft store.
+  const canPositionBatch=canvasSelection.length>1&&!!authoredConfig&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen;
+  const batchPositionOpen=canPositionBatch&&batchPositionExpanded;
+  useEffect(()=>{if(!canPositionBatch)setBatchPositionOpen(false);},[canPositionBatch]);
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
   const wholeEditingLayerId=editingReveal&&editingReveal.viewScope===viewScopeId?editingReveal.layerId:undefined;
   const pendingReadingFocus=pendingLayerFocus.current&&pendingLayerFocus.current.viewScope===viewScopeId?pendingLayerFocus.current:undefined;
@@ -3126,7 +3131,7 @@ function App(){
 
   function canTravelLayer(replace?:'relation'|'reading-selection'){
     return mode==='explore'&&!canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&
-      !layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&
+      !layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&
       (!!replace||!selectedRelation)&&(replace==='reading-selection'||!relationLineChoices.length)&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
@@ -3642,7 +3647,7 @@ function App(){
   }
   const canvasDragEnabled=!!authoredConfig&&layerWorkspaceMode==='edit'&&mode==='explore'&&!canvasLinkMode&&!canvasCreateMode&&
     !projectReadOnly&&!projectPreparing&&!restoreWriting&&!canvasCreateDraft&&!layerEditorOpen&&!stylePanelOpen&&
-    !nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&!reveal;
+    !nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!hasBatchPositionDraft&&!reveal;
   const canvasNodeDrag:CanvasNodeDrag|undefined=canvasDragEnabled?{tool:canvasMoveMode?'move':'select',
     canBegin:canCanvasNodeDrag,begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,targeting:()=>!!canvasReparentDrag.current,canDrop:canCanvasReparent,end:endCanvasNodeDrag}:undefined;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
@@ -6472,16 +6477,18 @@ function App(){
           })()}>比较并融合</button>}
           {displayActions}
           {removeDisplay}
-          {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
+          {canPositionBatch&&<button type="button" className="zoom-chip" aria-expanded={batchPositionOpen}
+            aria-controls={batchPositionOpen?'batch-position-editor':undefined}
+            onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除选中记录</button>}
-      {canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen&&<details className="dock-subsection batch-position-editor" open={batchPositionOpen} onToggle={event=>setBatchPositionOpen(event.currentTarget.open)} aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
-        <summary>移动选中节点</summary><p>每次输入以当前的位置为起点。</p>
+      {batchPositionOpen&&<section className="dock-subsection batch-position-editor" id="batch-position-editor"
+        aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         {(['x','y'] as const).map(axis=>{const state=ws&&batchPositionDrafts.current.state(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,axis)),invalid=state==='failed'||state==='unknown';return <label className="field" key={axis}>{axis==='x'?'水平位移':'垂直位移'}<input type="text" inputMode="decimal" placeholder="0" value={axis==='x'?batchOffsetX:batchOffsetY} aria-invalid={invalid||undefined}
           onFocus={()=>beginBatchPosition(axis)} onBlur={()=>{const group=batchPositionGroup.current;if(group?.axis===axis)finishBatchPosition(group);}}
           onCompositionStart={()=>{if(batchPositionGroup.current?.axis===axis)batchPositionGroup.current.composing=true;}}
           onCompositionEnd={event=>{if(batchPositionGroup.current?.axis===axis)batchPositionGroup.current.composing=false;queueBatchPosition(axis,event.currentTarget.value);}}
           onChange={event=>queueBatchPosition(axis,event.target.value)} onKeyDown={event=>{if(isSubmitEnter(event,batchPositionGroup.current?.composing??false)){event.preventDefault();event.stopPropagation();const input=batchPositionDrafts.current.receipt(batchPositionDraftKey(draftSession,ws!.view.id,canvasSelection,axis));if(input)queueBatchPosition(axis,event.currentTarget.value,input);}}}/>{invalid&&<span>输入未生效，请检查或重新选择。</span>}</label>;})}
-      </details>}
+      </section>}
       {selectedRecord&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&canvasSelection.length>1&&!!search.trim()&&!!shownBatchOptions.length&&<section className="dock-subsection search-batch-editor" aria-label="批量字段编辑" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined} onKeyDownCapture={event=>{const target=event.target;if(!ws||!selectedBatchOptions.length||!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)||target.id!==`field-${selectedBatchOptions[0]!.field.id}`||!isSubmitEnter(event,!!searchBatchGroup.current?.composing,target instanceof HTMLTextAreaElement))return;const input=invalidSearchBatchValues.current.receipt(batchDraftKey(draftSession,ws.view.id,selectedBatchOptions));if(input){event.preventDefault();event.stopPropagation();queueSearchBatch(selectedBatchOptions,target.value,false,undefined,input);}}}>
         <h3>批量字段编辑</h3><strong>选择要编辑的命中字段</strong>
         {shownBatchOptions.map(option=><label className="search-batch-choice" key={option.key}><input type="checkbox" checked={batchFieldKeys.includes(option.key)} onChange={event=>{

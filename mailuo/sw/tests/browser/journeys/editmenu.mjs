@@ -89,6 +89,8 @@ export async function run(ctx){
     await command('全选本层节点');await selection(3);
     await button('移动选中节点').click();
     const input=page.getByLabel('水平位移',{exact:true});await input.waitFor();
+    assert.equal(await page.getByText('移动选中节点',{exact:true}).count(),1);
+    assert.equal(await button('移动选中节点').getAttribute('aria-expanded'),'true');
     await open();assert.equal(await inMenu('重命名').isDisabled(),true);
     assert.equal(await inMenu('剪切显示').isEnabled(),true,'展开位移栏本身不会锁定选区');
     assert.match(await inMenu('复制引用').innerText(),/4/);
