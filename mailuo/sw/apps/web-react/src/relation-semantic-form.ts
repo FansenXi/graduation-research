@@ -1,5 +1,7 @@
 import type {GraphSnapshot,RelationEntity,RelationSemantic,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
 import {declaredSourceIds} from '../../../packages/core-model/src/source-references.ts';
+import {directPair} from '../../../packages/core-model/src/relation-semantics.ts';
+export {directPair};
 
 type Roles = RelationEntity['roles'];
 // Role maps can be serialized in either order. Only source/target pairs
@@ -18,14 +20,6 @@ export function participantNames(relation:RelationEntity,name:(id:string)=>strin
   if(roles.length===1&&isDirectedPair(roles[0]!))
     return [name(roles[0]!.source![0]!),name(roles[0]!.target![0]!)].join(' → ');
   return [...new Set(roles.flatMap(row=>Object.values(row).flat()))].map(name).join(' · ');
-}
-
-export function directPair(relation:RelationEntity):[string,string]|undefined {
-  if(relation.mailuoRelationCompletion)return;
-  const occupied=Object.values(relation.roles).filter(ids=>ids.length);
-  if(occupied.length!==2||occupied.some(ids=>ids.length!==1))return;
-  const [a,b]=occupied.flat();
-  if(a!==b)return [a,b];
 }
 
 export function samePair(a:RelationEntity,b:RelationEntity){

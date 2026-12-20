@@ -1,4 +1,4 @@
-import {assertSemanticIds,hasAllSemantics,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {assertSemanticIds,hasAllSemantics,directPairKey} from '../../core-model/src/relation-semantics.js';
 import {synchronizeSemanticDisplay} from './semantic-display.js';
 import type {AuthoredDisplayGraph} from './authored-display.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition} from '../../core-model/src/index.js';
@@ -73,13 +73,13 @@ export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDi
     return {id:branchId,role,nodeDisplayId,participantId:display.entityId};
   });
   const relation=graph?.relations.get(relationId);
-  const key=relation&&relationEndpointUniquenessKey(relation);
+  const key=relation&&directPairKey(relation);
   // One display for a direct pair on a layer. An existing hyperedge may also
   // have a partial display on different concrete appearances in that layer.
   const duplicate=config.relationDisplays.find(display=>{
     if(display.layerId!==layerId)return false;
     const other=graph?.relations.get(display.relationId);
-    if(key?.startsWith('["binary"')&&other)return relationEndpointUniquenessKey(other)===key;
+    if(key&&other)return directPairKey(other)===key;
     const geometry=(items:typeof display.branches)=>JSON.stringify(items.map(b=>[b.role,b.nodeDisplayId]).sort());
     return (!relation||display.relationId===relationId)&&geometry(display.branches)===geometry(branches);
   });

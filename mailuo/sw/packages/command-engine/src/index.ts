@@ -3,7 +3,7 @@ import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {editAssertion,synchronizeLegacyEdit} from './semantic-edits.js';
 import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
 import {isFieldSources,readFieldSources} from '../../core-model/src/field-sources.js';
-import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {directPairKey,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
 export type EditOperation =
@@ -237,8 +237,8 @@ export function stageGraphTransaction(source:WorkingState,operations:readonly Ed
   const touchedRelations=new Set(changed.filter(id=>draft.snapshot.relations.has(id)));
   const endpointOwners=new Map<string,string>();
   for(const relation of draft.snapshot.relations.values()){
-    const key=relationEndpointUniquenessKey(relation);
-    if(!key?.startsWith('["binary"'))continue;
+    const key=directPairKey(relation);
+    if(!key)continue;
     const owner=endpointOwners.get(key);
     if(owner&&(touchedRelations.has(owner)||touchedRelations.has(relation.id)))
       throw Error(`duplicate direct relation for endpoint pair: ${owner} and ${relation.id}; fuse semantic claims before editing`);

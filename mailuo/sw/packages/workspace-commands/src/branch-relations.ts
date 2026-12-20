@@ -1,5 +1,5 @@
 import type {AuthoredDisplayConfig,AuthoredRelationDisplay,FieldDefinition,RelationCompletion,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
-import {fuseDuplicateRelations,primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {directPair,fuseDuplicateRelations,primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 
 type Roles=RelationEntity['roles'];
@@ -127,7 +127,7 @@ export function duplicateRelations(groups:SelectedRelation[],recordIds:ReadonlyM
       semanticIds.set(primarySemanticId(relation),primarySemanticId(copy));
     }
     bindings.set(relation.id,{id,semanticIds});
-    if(key?.startsWith('["binary"')){
+    if(key&&directPair(copy)){
       const list=byPair.get(key)??[];
       list.push(copy);byPair.set(key,list);
     }else copies.push(copy);

@@ -1,5 +1,5 @@
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredRelationDisplay,RelationEntity,GraphSnapshot} from '../../core-model/src/index.js';
-import {assertSemanticIds,hasAllSemantics,primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {directPair,assertSemanticIds,hasAllSemantics,primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 
 export interface DisplaySemanticsOp{
   type:'relation-display.semantics.set';
@@ -42,12 +42,10 @@ export function synchronizeSemanticDisplay(display:AuthoredRelationDisplay,previ
   relation:RelationEntity):AuthoredRelationDisplay {
   const collection=relation.mailuoSemantics;
   if(!collection)return display;
-  const key=relationEndpointUniquenessKey(relation);
-  if(!key)return display;
-  const direct=key.startsWith('["binary"');
+  const direct=directPair(relation);
   // Migrated multi-party judgments share complete role-labelled assignments.
   // One record may occur in several roles. Never infer those roles by record.
-  if(!direct&&collection.items.length<2)return display;
+  if(!direct&&(collection.items.length<2||!relationEndpointUniquenessKey(relation)))return display;
   const primary=primarySemanticId(previous);
   const items=new Map(collection.items.map(item=>[item.id,item]));
   // Deleting one assertion can shrink a pinned set. A lost final member

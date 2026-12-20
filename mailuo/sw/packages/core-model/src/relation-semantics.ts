@@ -9,17 +9,29 @@ export interface RelationFusionResult {
 const clone=<T>(value:T):T=>structuredClone(value);
 const compare=(a:string,b:string)=>a<b?-1:a>b?1:0;
 const sorted=(values:readonly string[])=>[...values].sort(compare);
+/** Preserve the caller's role order. Only the identity key is unordered. */
+export function directPair(relation:RelationEntity):[string,string]|undefined {
+  if(relation.mailuoRelationCompletion)return;
+  const occupied=Object.values(relation.roles??{}).filter(ids=>Array.isArray(ids)&&ids.length);
+  if(occupied.length!==2||occupied.some(ids=>ids.length!==1))return;
+  const a=occupied[0]![0]!,b=occupied[1]![0]!;
+  if(a!==b)return [a,b];
+}
+
+export function directPairKey(relation:RelationEntity):string|undefined{
+  const pair=directPair(relation);
+  return pair&&JSON.stringify(['binary',pair.sort(compare)]);
+}
+
 export function relationEndpointUniquenessKey(relation:RelationEntity):string|undefined{
   // Incomplete authoring drafts cannot identify an endpoint pair conclusively.
   if(relation.mailuoRelationCompletion)return undefined;
+  const pair=directPairKey(relation);
+  if(pair)return pair;
   const roles=Object.entries(relation.roles??{}).filter(([,ids])=>Array.isArray(ids)&&ids.length)
     .map(([role,ids])=>({role,ids:sorted(ids)})).sort((a,b)=>compare(a.role,b.role));
-  const all=sorted(roles.flatMap(item=>item.ids)),unique=[...new Set(all)];
-  // A binary direct link is identified by its unordered endpoint pair, independent of legacy
-  // relation type or role names. A true hyperedge is only equivalent to another hyperedge when
-  // its complete role-labelled participant assignment is identical; never flatten it pairwise.
-  if(unique.length===2&&roles.length===2&&all.length===2)return JSON.stringify(['binary',unique]);
-  if(unique.length>=2)return JSON.stringify(['hyper',roles]);
+  // Hyperedges must match every role and participant. Never flatten them pairwise.
+  if(new Set(roles.flatMap(item=>item.ids)).size>=2)return JSON.stringify(['hyper',roles]);
   return undefined;
 }
 /** A seeded rebuild may reorder assertions. Prefer the original owner's assertion

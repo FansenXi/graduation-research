@@ -1,5 +1,5 @@
 import type {RelationEntity,RelationSemantic} from '../../core-model/src/index.js';
-import {primaryAssertion,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {primaryAssertion,directPairKey} from '../../core-model/src/relation-semantics.js';
 import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import type {EditOperation,WorkingState} from './index.js';
 
@@ -45,8 +45,8 @@ export function editAssertion(draft:WorkingState,op:SemanticOperation):RelationE
   const relation=draft.snapshot.relations.get(op.relationId);
   if(!relation)throw Error('missing relation');
   if(op.expectedRevision!==undefined&&(relation.revision??0)!==op.expectedRevision)throw Error('stale relation revision');
-  const key=relationEndpointUniquenessKey(relation);
-  if(!key?.startsWith('["binary"'))throw Error('仅支持在两个不同节点的直接关系上编辑语义。');
+  const key=directPairKey(relation);
+  if(!key)throw Error('仅支持在两个不同节点的直接关系上编辑语义。');
   const value=copy(relation);
   const collection=value.mailuoSemantics??={format:'mailuo-relation-semantics',version:1,
     items:[legacyAssertion(relation,draft)],sourceRelationIds:[relation.id],fusionSeed:0};
@@ -63,7 +63,7 @@ export function editAssertion(draft:WorkingState,op:SemanticOperation):RelationE
     const type=draft.schema.getRelationType(item.relationTypeId);
     if(!type||type.version!==item.schemaVersion)throw Error('semantic relation type/version is unavailable');
     const assertion={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
-    if(relationEndpointUniquenessKey(assertion)!==key)throw Error('semantic assertion must describe the same direct endpoint pair');
+    if(directPairKey(assertion)!==key)throw Error('semantic assertion must describe the same direct endpoint pair');
     const validation=draft.schema.validateRelation(assertion,draft.snapshot.records);
     if(!validation.ok)throw Error(`semantic ${item.id}: ${validation.errors.join('; ')}`);
     const issues=sourceReferenceIssues(item.fields,type.fields??[],draft.snapshot.sources);

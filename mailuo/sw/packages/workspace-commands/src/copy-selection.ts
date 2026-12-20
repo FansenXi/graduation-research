@@ -1,7 +1,7 @@
 import {preserveTopicSides} from '../../view-engine/src/topic-sides.js';
 import {retainTopicParents} from '../../view-engine/src/topic-integrity.js';
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
-import {primarySemanticId,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {primarySemanticId,directPairKey} from '../../core-model/src/relation-semantics.js';
 import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,assignNewManualLayerPositions,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
@@ -229,13 +229,12 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
       conflicts.push({kind:'incomplete-relation-copy-not-supported',relationId:relation.id});
     // The records are shared. Preserve the canonical pair and assertion provenance,
     // allocating fresh IDs only for the new appearance, its branches and styles.
-    const endpointKey=relationEndpointUniquenessKey(relation);
-    const direct=endpointKey?.startsWith('["binary"')===true;
-    const shared=direct||!!relation.mailuoSemantics;
+    const endpointKey=directPairKey(relation);
+    const shared=!!endpointKey||!!relation.mailuoSemantics;
     if(shared&&[...config.relationDisplays,...relationDisplays].some(other=>{
       if(other.layerId!==relationTarget)return false;
       const existing=graph.relations.get(other.relationId);
-      return other.relationId===relation.id||!!(direct&&existing&&relationEndpointUniquenessKey(existing)===endpointKey);
+      return other.relationId===relation.id||!!(endpointKey&&existing&&directPairKey(existing)===endpointKey);
     })){
       conflicts.push({kind:'relation-already-displayed',relationId:relation.id,layerId:relationTarget});
       continue;

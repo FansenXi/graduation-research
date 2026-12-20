@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {importWorkspaceJson} from '../../dist/package-io/src/index.js';
 import {executeGraphBatch} from '../../dist/workspace-commands/src/index.js';
-import {relationEndpointUniquenessKey,fuseDuplicateRelations} from '../../dist/core-model/src/index.js';
+import {directPair,directPairKey,relationEndpointUniquenessKey,fuseDuplicateRelations} from '../../dist/core-model/src/index.js';
 
 const pack=(relations)=>({
  format:'mailuo-workspace',formatVersion:'0.5.1',id:'relation-unique',
@@ -14,6 +14,16 @@ const pack=(relations)=>({
  relations, sources:[],views:[],
 });
 const first={id:'r1',typeId:'direct-a',schemaVersion:1,roles:{source:['A'],target:['B']},fields:{}};
+// A key must not decide the order shown to the editor or reinterpret a group as a pair.
+const reversed={...first,roles:{reviewer:['B'],unused:[],author:['A']}};
+assert.deepEqual(directPair(reversed),['B','A']);
+assert.equal(directPairKey(reversed),relationEndpointUniquenessKey(first));
+for(const r of [
+  {...first,roles:{members:['A','B']}},
+  {...first,roles:{...first.roles,witness:['A']}},
+  {...first,roles:{source:['A'],target:['A']}},
+  {...first,mailuoRelationCompletion:{status:'incomplete'}}
+])assert.equal(directPairKey(r),undefined);
 const {editor}=importWorkspaceJson(JSON.stringify(pack([first])),'local');
 assert.equal(relationEndpointUniquenessKey(first),relationEndpointUniquenessKey({...first,roles:{source:['B'],target:['A']}}));
 const before=editor.exportSession();
