@@ -22,7 +22,12 @@ export async function run({page,step,button,openProject,dir}){
     await within(button('取消',form));await within(button('建立关系',form));
   });
   await step('分配角色并暂扣检查，提交期间不能取消',async()=>{
-    await form.getByLabel('选择发信人记录').selectOption({label:'叶宁'});
+    const sender=form.getByLabel('选择发信人记录'),recipient=form.getByLabel('选择收信人记录');
+    const before=await recipient.boundingBox();
+    await sender.selectOption({label:'叶宁'});
+    await button('移除发信人「叶宁」',form).waitFor();
+    assert.equal(await sender.locator('option:checked').innerText(),'叶宁');
+    assert.deepEqual(await recipient.boundingBox(),before,'选定上一位参与者后，下一个选择框仍应留在原位');
     await form.getByLabel('选择收信人记录').selectOption({label:'陈冬'});
     assert.equal(await form.getByRole('alert').count(),0);
     const gate=Promise.withResolvers();

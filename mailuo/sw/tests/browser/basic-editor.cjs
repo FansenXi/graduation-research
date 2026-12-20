@@ -116,7 +116,7 @@ async function run(){
     await relationFields.getByRole('combobox',{name:/^字段 2 类型/}).selectOption('text');
     await page.getByRole('button',{name:'发布关系类型',exact:true}).click();
     await page.getByRole('combobox',{name:/^选择起点记录/}).selectOption(newRecord.id);
-    await page.getByRole('region',{name:'起点参与者',exact:true}).getByText('已修改的验证笔记',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'移除起点「已修改的验证笔记」',exact:true}).waitFor();
     await page.getByRole('combobox',{name:/^选择终点记录/}).selectOption('pendulum');
     await page.getByRole('combobox',{name:/^选择参与者记录/}).selectOption('craft');
     await page.getByRole('combobox',{name:/^出处/}).selectOption(newSource.id);

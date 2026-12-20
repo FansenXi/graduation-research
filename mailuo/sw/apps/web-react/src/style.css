@@ -653,12 +653,13 @@ button.primary:only-child,
 .relation-role-head {
   display:flex;
   flex-wrap:wrap;
-  justify-content:space-between;
-  align-items:baseline;
+  min-height:24px;
+  align-items:center;
   gap:2px 8px;
   overflow-wrap:anywhere;
 }
-.relation-role-head span { color:var(--ml-text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.relation-role-head .zoom-chip { font-size:11px; min-height:22px; padding:1px 6px; margin:0; }
+.relation-role-head span { margin-left:auto; color:var(--ml-text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
 .relation-role-head strong { color:var(--ml-text); font-weight:600; }
 .relation-role-pick {
   display:grid;
@@ -667,7 +668,7 @@ button.primary:only-child,
   gap:6px;
 }
 .relation-role-pick .reference-select { min-width:0; display:grid; gap:4px; }
-.relation-role-pick .field,.relation-role-participants .field { margin:0; }
+.relation-role-pick .field { margin:0; }
 .relation-role-pick button { font-size:11px; }
 .relation-role-pick button[aria-pressed="true"] {
   color:var(--ml-accent);
@@ -686,7 +687,6 @@ button.primary:only-child,
   border-radius:var(--ml-radius);
 }
 .relation-role-participants li > span { overflow-wrap:anywhere; }
-.relation-role-participants .field { grid-column:1/-1; padding-bottom:3px; }
 .relation-role-participants button { grid-area:1/2; margin:0; }
 .relation-save-footer {
   position:sticky;

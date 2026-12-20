@@ -41,6 +41,8 @@ import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
+import {RelationRolePicker,roleAction} from './RelationRolePicker';
+import {formBindings,referenceBindingsFor} from './relation-form-bindings';
 import {FieldLiterature} from './FieldLiterature';
 import {referenceDisplay,relationDisplayBindings} from '../../../packages/view-engine/src/relation-display-bindings.js';
 import {directPair,samePair,isBlankCanvasLink,participantNames} from './relation-semantic-form';
@@ -291,11 +293,6 @@ function ReadingHistory({count,children}:{count:number;children:()=>ReactNode}){
     <summary ref={anchor}>来路 {count}</summary>
     <div>{open&&children()}</div>
   </details>;
-}
-function roleAction(count:number,max?:number){
-  if(max===1&&count)return '更换';
-  if(max!==undefined&&count>=max)return '已选满';
-  return count?'添加':'选择';
 }
 function App(){
   const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];auto:boolean;movement?:{count:number;children:number}}>();
@@ -2224,6 +2221,7 @@ function App(){
           }
         }catch{/* History has already committed; retain the stale guard if rebasing cannot be verified. */}
       }
+      return result.workspace;
     }catch(error){
       if(error instanceof ProjectEditOutcomeError&&editSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){
         if(error.originating&&recoveryTarget&&(!outcomeDraft.current||outcomeDraft.current.session!==editSession))outcomeDraft.current={session:editSession,viewId:current.view.id,...recoveryTarget,draftRevision,wasNew:recoveryTarget.wasNew??false,groupId:action.kind==='edit'?action.groupId:undefined,input:inputIntent,...(canvasDraft?{canvasDraft}:{})};
@@ -2723,8 +2721,10 @@ function App(){
     const key=cacheKeyRef.current,draftRevision=draftClock.current,activeLayerId=authoringLayerRef.current,generation=relationChoiceGeneration.current,
       baseline=verified??await projectService.verifiedSnapshot();
     if(latestWorkspace.current!==current||key!==cacheKeyRef.current||draftClock.current!==draftRevision||!detail.canvas&&authoringLayerRef.current!==activeLayerId||relationChoiceGeneration.current!==generation||writingWorkspace.current)throw Error('工作区或输入已变化，请重新操作。');
+    const single=candidates.length===1?candidates[0]:undefined;
+    const bindings=single&&detail.form?referenceBindingsFor(detail.form.draft.roles,relationDisplayChoices,single.roles):{};
     const choice:RelationChoiceState={workspace:current,baseline,key,layerId,activeLayerId,draftRevision,generation,
-      candidates:structuredClone(candidates),selected:candidates.length===1?candidates[0]!.id:'',bindings:{},...detail};
+      candidates:structuredClone(candidates),selected:single?.id??'',bindings,...detail};
     setRelationChoice(choice);
     const only=choice.candidates.length===1?choice.candidates[0]:undefined;
     // An exact pair already present here has no second reference action.
@@ -2810,7 +2810,7 @@ function App(){
     if(choice){
       invalidateRelationChoice();
       if(choice.canvas)resetCanvasLink(true);
-      if(choice.form){setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();setMode('explore');}
+      if(choice.form){showRelation('',true,true);clearEditorDraft();setMode('explore');}
       // The edit is shared. Keep the inspection local to the concrete
       // occurrence that the author used to start the operation.
       const occurrences=matchingDisplays(choice,relation);
@@ -2825,6 +2825,13 @@ function App(){
       !sameValue(readExchange(current.exchangeState),choice.baseline))throw Error('工作区或候选关系已变化，请取消后重新选择；输入仍然保留。');
     if(latestWorkspace.current!==current||draftClock.current!==choice.draftRevision||!choice.canvas&&authoringLayerRef.current!==choice.activeLayerId||relationChoiceGeneration.current!==choice.generation||cacheKeyRef.current!==choice.key)throw Error('工作区或输入已变化，请取消后重新选择；输入仍然保留。');
     return current;
+  }
+  // Naming always works on the committed placeholder. A failed write must
+  // leave the participant draft alone, and a typed relation needs no prompt.
+  function nameNewLink(workspace:Workspace,relation:RelationEntity|undefined){
+    if(!relation||!isBlankCanvasLink(relation,workspace.editor.schema.getRelationType(relation.typeId)))return false;
+    setSemanticDraft({workspace,relation,pair:[relation.roles.source![0]!,relation.roles.target![0]!],replacePlaceholder:true});
+    return true;
   }
   function canvasRelationNotice(current:Workspace,sourceDisplayId:string,targetDisplayId:string,reference:boolean,naming=false){
     const inspection=inspectAuthoredDisplay(current.view);
@@ -2861,7 +2868,7 @@ function App(){
           setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
         finally{writingWorkspace.current=false;}
         if(choice.canvas){setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);}
-        else{setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();}
+        else{showRelation('',true,true);clearEditorDraft();}
       }
       invalidateRelationChoice();setNotice(choice.canvas?canvasRelationNotice(current,choice.canvas.sourceDisplayId,choice.canvas.targetDisplayId,kind==='reference'):kind==='reference'?'已引用已有关系':'已建立关系');
     }catch(error){const message=error instanceof Error?error.message:String(error);
@@ -2910,10 +2917,7 @@ function App(){
     try{const result=await projectService.commitCanvasLink(preview);setWs(result.workspace);
       if(selection.kind==='new'||selection.id.startsWith('relation.default.')){
         const added=[...result.workspace.editor.snapshot.relations.values()].filter(r=>!current.editor.snapshot.relations.has(r.id));
-        if(added.length===1&&isBlankCanvasLink(added[0]!,result.workspace.editor.schema.getRelationType(added[0]!.typeId))){
-          naming=true;
-          setSemanticDraft({workspace:result.workspace,relation:added[0]!,pair:[pending.sourceRecordId,pending.targetRecordId],replacePlaceholder:true});
-        }
+        naming=added.length===1&&nameNewLink(result.workspace,added[0]);
       }
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});}
     finally{writingWorkspace.current=false;setCanvasCommitPending(false);}
@@ -4446,6 +4450,7 @@ function App(){
     setRelationError('');setRelationParticipantNotice('');
     setActiveRelationRole(null);
     setRelRoles(relation?.roles??{});
+    setRelationDisplayChoices({});
     const loaded=Object.fromEntries(Object.entries(relation?.fields??{}).map(([key,value])=>[key,fieldText(value)]));
     if(relation)for(const field of relationTypes.find(type=>type.id===relation.typeId)?.fields??[]){
       const pending=invalidRelationValues.current.get(JSON.stringify([draftSession,relation.id,field.id]));if(pending!==undefined)loaded[field.id]=pending;
@@ -4472,19 +4477,20 @@ function App(){
   }
   async function commitNewRelation(current:Workspace,draft:RelationEntity,defaultType:boolean){
     const canvas=canvasLinkCompletion;
-    const canvasNotice=canvas?canvasRelationNotice(current,canvas.sourceDisplayId,canvas.targetDisplayId,false):'已建立关系';
     if(canvas)await checkCanvasPending(canvas);
-    const intent={viewId:current.view.id,draft,defaultType,bindings:relationDisplayChoices,
+    const intent={viewId:current.view.id,draft,defaultType,bindings:formBindings(draft.roles,relationDisplayChoices),
       ...(authoredConfig&&!canvas?{layerId:layerForCreation()}:{}),
       ...(canvas?{canvas:{layerId:canvas.layerId,sourceRecordId:canvas.sourceRecordId,targetRecordId:canvas.targetRecordId,sourceDisplayId:canvas.sourceDisplayId,targetDisplayId:canvas.targetDisplayId}}:{})};
     const plan=await projectService.previewRelationCreation(intent);
     if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
     const canCommit=canvas?()=>canvas.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&canvas.generation===relationChoiceGeneration.current&&latestWorkspace.current===current&&latestWorkspace.current?.view.id===canvas.viewId:undefined;
-    await commitUnifiedHistory(current,{kind:'edit',operations:[]},canCommit,undefined,undefined,undefined,undefined,()=>projectService.commitRelationCreation(plan),{kind:'relation',id:plan.relation.id,typeId:relationTypeRef.current,fieldIds:Object.keys(plan.relation.fields),wasNew:true});
+    const committed=await commitUnifiedHistory(current,{kind:'edit',operations:[]},canCommit,undefined,undefined,undefined,undefined,()=>projectService.commitRelationCreation(plan),{kind:'relation',id:plan.relation.id,typeId:relationTypeRef.current,fieldIds:Object.keys(plan.relation.fields),wasNew:true});
     if(defaultType)setRelationType(plan.typeId);
-    setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();
+    showRelation('',true,true);clearEditorDraft();
     if(canvas){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setMode('explore');setCanvasLinkMode(true);}
-    setNotice(canvasNotice);
+    const naming=plan.relation.typeId.startsWith('relation.default.')&&nameNewLink(committed,workspaceRelation(committed,plan.relation.id));
+    setNotice(canvas?canvasRelationNotice(current,canvas.sourceDisplayId,canvas.targetDisplayId,false,naming):
+      naming?'已建立关系，尚未命名':'已建立关系');
   }
   async function confirmParticipantEdit(){
     const review=participantReview;
@@ -5825,7 +5831,7 @@ function App(){
             firstNode={firstNodeForm} createRecord={()=>changeMode('record',false,{select:resetRecordForm})}
             searchRecords={empty?undefined:openKnowledgeSearch} typeTarget={typeTarget} editTypes={editTypes}
             createRelation={()=>changeMode('relation',false,{select:()=>{
-              loadRelationDraft(undefined);setRelationDisplayChoices({});setCanvasLinkCompletion(undefined);
+              loadRelationDraft(undefined);setCanvasLinkCompletion(undefined);
             }})}
             relations={()=>({label:'语义关系',entries:relationReferences(),
               select:id=>changeMode('explore',false,{select:()=>openRelationLine(id)})})}
@@ -5972,7 +5978,8 @@ function App(){
         const name=relationName(candidate.id);
         const layers=relationLocations(candidate.id).map(item=>item.name);
         return <div className="semantic-candidate" key={candidate.id}>
-          <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,bindings:{},error:undefined})}/>
+          <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,
+            bindings:relationChoice.form?referenceBindingsFor(relationChoice.form.draft.roles,relationDisplayChoices,candidate.roles):{},error:undefined})}/>
             {count>1?`${count} 条判断`:[...new Set([name,type?.label].filter(Boolean))].join(' · ')}</label>
           {candidateMeanings(candidate,false)}
           {!!layers.length&&<p>已有图层：{layers.join('、')}</p>}
@@ -6929,51 +6936,40 @@ function App(){
         <label className="field">关系类型<select value={relationType} disabled={!!editingRelation} onChange={e=>{
           setRelationType(e.target.value);
           setActiveRelationRole(null);
-          setRelRoles({});
+          setRelRoles({});setRelationDisplayChoices({});
           setRelationValues({});
         }}><option value="">待分类关系</option>{relationTypeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
         {!editingRelation&&!canvasLinkCompletion&&authoringLayerSelector()}
         {Object.entries(relationDraftType?.roles??{}).map(([role,rule])=>{
-          const participants=relRoles[role]??[];
-          const title=roleLabel(role,rule.label);
-          const count=participants.length,missing=rule.min-count;
-          const limit=rule.min===rule.max?` / ${rule.min}`:
-            !rule.min?(rule.max===undefined?' · 可选':` · 最多 ${rule.max}`):
-            rule.max===undefined?` · 至少 ${rule.min}`:` · 需 ${rule.min}–${rule.max}`;
-          const picking=activeRelationRole===role;
-          const action=roleAction(count,rule.max);
-          return <section className="relation-role" key={role} aria-label={`${title}参与者`}>
-          <div className="relation-role-head">
-            <h3>{title}</h3>
-            <span role="status" aria-atomic="true">已选 {count}{limit}{missing>0&&<strong> · 缺 {missing}</strong>}</span>
-          </div>
-          {participants.length>0&&<ul className="relation-role-participants">{participants.map((id,index)=>{
-            const name=referenceRecordNames.get(id)??'找不到原记录';
-            const displays=authoredConfig?.nodeDisplays.filter(node=>(canvasLinkCompletion||node.layerId===authoringLayer?.id)&&node.entityId===id)??[];
-            const displayChoiceKey=JSON.stringify([role,index]);
-            return <li key={JSON.stringify([id,index])}><span>{name}</span>
-              {!editingRelation&&displays.length>1&&id!==canvasLinkCompletion?.sourceRecordId&&id!==canvasLinkCompletion?.targetRecordId&&<label className="field">连接到哪一处显示<select aria-label={`${title}「${name}」的显示位置`}
-                value={relationDisplayChoices[displayChoiceKey]??''} onChange={event=>setRelationDisplayChoices(old=>({...old,[displayChoiceKey]:event.target.value}))}>
-                <option value="">请选择</option>{displays.map((display,position)=><option key={display.id} value={display.id}>第 {position+1} 处{display.position?`（${display.position.x}, ${display.position.y}）`:''}</option>)}
-              </select></label>}
-              <button type="button" className="zoom-chip" aria-label={`移除${title}「${name}」`} onClick={()=>{
-                setRelRoles(old=>({...old,[role]:participants.filter((_,position)=>position!==index)}));
-                markEditorDraft();setRelationError('');
-                setRelationParticipantNotice(`已移除${title}「${name}」`);
-              }}>移除</button>
-            </li>;
-          })}</ul>}
-          <div className="relation-role-pick">
-            <ReferenceSelect compact label={`选择${title}记录`} value=""
-              placeholder={action==='已选满'?action:action+title}
-              options={fieldReferences['record-reference'].filter(record=>!participants.includes(record.id)&&
-                (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??'')))}
-              onChange={id=>{if(id)addRelationParticipant(role,id);}}/>
-            <button type="button" aria-label={`在画布选择：${title}`} aria-pressed={picking}
-              onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>{picking?'结束点选':'画布点选'}</button>
-          </div>
-          </section>;
+          const participants=relRoles[role]??[],title=roleLabel(role,rule.label);
+          const name=(id:string)=>referenceRecordNames.get(id)??'找不到原记录';
+          const options=fieldReferences['record-reference'];
+          return <RelationRolePicker key={role} rule={rule} title={title} participants={participants} name={name}
+            options={rule.allowedTypes?.length?options.filter(record=>rule.allowedTypes!.includes(snapshot?.records.get(record.id)?.typeId??'')):options}
+            picking={activeRelationRole===role} onPick={()=>setActiveRelationRole(current=>current===role?null:role)}
+            onAdd={id=>addRelationParticipant(role,id)}
+            onRemove={index=>{
+              const id=participants[index]!;
+              setRelRoles(old=>({...old,[role]:participants.filter((_,position)=>position!==index)}));
+              markEditorDraft();setRelationError('');
+              setRelationParticipantNotice('已移除'+title+'「'+name(id)+'」');
+            }}/>;
         })}
+        {!editingRelation&&authoredConfig&&Object.entries(relationDraftType?.roles??{}).flatMap(([role,rule])=>
+          (relRoles[role]??[]).map(id=>{
+            if(id===canvasLinkCompletion?.sourceRecordId||id===canvasLinkCompletion?.targetRecordId)return null;
+            const displays=authoredConfig.nodeDisplays.filter(node=>(canvasLinkCompletion||node.layerId===authoringLayer?.id)&&node.entityId===id);
+            if(displays.length<=1)return null;
+            const key=JSON.stringify([role,id]),name=referenceRecordNames.get(id)??'找不到原记录';
+            return <label key={key} className="field">{roleLabel(role,rule.label)}「{name}」的显示位置
+              <select value={relationDisplayChoices[key]??''} onChange={event=>{
+                const display=event.currentTarget.value;
+                setRelationDisplayChoices(old=>({...old,[key]:display}));markEditorDraft();setRelationError('');
+              }}>
+                <option value="">请选择</option>{displays.map((display,position)=><option key={display.id} value={display.id}>第 {position+1} 处{display.position?`（${display.position.x}, ${display.position.y}）`:''}</option>)}
+              </select>
+            </label>;
+          }))}
         {chosenRelation?.fields?.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
           return <div key={f.id} data-live-property={editingRelation?'true':undefined} onKeyDownCapture={event=>resumeFieldOnEnter(event,f,'relation')}><FieldInput field={f} references={references} value={Object.hasOwn(relationValues,f.id)?relationValues[f.id]??'':''} live={!!editingRelation}
             onFocus={()=>{if(editingRelation&&!discrete)beginRelationField(f);}}
@@ -6985,7 +6981,7 @@ function App(){
         </fieldset>
         {(!editingRelation||editorDraftDirty)&&<footer className="relation-save-footer">
           {relationError&&<p role="alert">{relationError}</p>}
-          <button type="button" disabled={savingRelation} onClick={()=>changeMode('explore',false,()=>{loadRelationDraft(undefined);setRelationDisplayChoices({});})}>取消</button>
+          <button type="button" disabled={savingRelation} onClick={()=>changeMode('explore',false,()=>{loadRelationDraft(undefined);})}>取消</button>
           <EditButton className="primary" disabled={savingRelation||historyOutcome?.session===draftSession}
             onAction={()=>createRelation()}>{editingRelation?'保存参与者':'建立关系'}</EditButton>
         </footer>}

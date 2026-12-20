@@ -17,7 +17,7 @@ export async function run({page,button,step,openProject}){
     await search.press('Enter');
     await button('移除作者「艾萨克·牛顿」',author).waitFor();
     assert.equal(await author.getByRole('status').innerText(),'已选 1 / 1');
-    assert.equal(await author.getByRole('combobox').locator('option:checked').innerText(),'更换作者');
+    assert.equal(await author.getByRole('combobox').locator('option:checked').innerText(),'艾萨克·牛顿');
     assert.equal(await search.inputValue(),'');
     assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   });
