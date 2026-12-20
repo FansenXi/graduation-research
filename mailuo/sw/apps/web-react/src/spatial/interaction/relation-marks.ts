@@ -20,7 +20,11 @@ function besideTitle(title:ScreenPositionEntry,keys:number[],width:number,height
     for(const key of keys){
       const offset=strip.offsets.get(key);
       if(!offset)continue;
-      marks.push({key,end:title.renderId,x:x+offset.x,y:y+offset.y,width:markWidth(key),height});
+      // A background caption or an offscreen peer can leave holes in the
+      // strip. Keep the row and the number, pack visible keys from its start.
+      const last=marks[marks.length-1],top=y+offset.y;
+      const left=last?.y===top?last.x+last.width+gap:x;
+      marks.push({key,end:title.renderId,x:left,y:top,width:markWidth(key),height});
     }
     return marks;
   }

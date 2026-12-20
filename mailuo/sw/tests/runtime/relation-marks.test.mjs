@@ -125,3 +125,24 @@ test('a wrapped key block below a title stays inside its reserved box',()=>{
   assert.equal(marks[1].y,62);
   for(const mark of marks)assert.ok(mark.y>=shared.y+20&&mark.y+mark.height<=shared.y+shared.height);
 });
+
+test('a visible subset packs against its title while retaining keys and wrap rows',()=>{
+  const keyStrip={width:77,height:34,offsets:new Map([
+    [1,{x:0,y:0}],[10,{x:21,y:0}],[11,{x:49,y:0}],
+    [12,{x:0,y:18}],[13,{x:28,y:18}],
+  ])};
+  const table=new Map(titles);
+  const host={...titles.get('a'),width:180,height:38,keyStrip};
+  table.set('a',host);
+  table.set('d',{...titles.get('c'),renderId:'d',y:180});
+  const pairs=[{key:13,ends:['a','c']},{key:11,ends:['b','a']},
+    {key:10,ends:['a','d']},{key:12,ends:['hidden','a']}];
+  const placed=placeLinkEnds(pairs,table,500,250,new LabelCollisionIndex(2));
+  const start=host.x+host.width-keyStrip.width-1;
+  assert.equal(placed.size,3);
+  for(const [key,dx,dy] of [[10,0,0],[11,markWidth(10)+markGap,0],[13,0,18]]){
+    const mark=placed.get(key).find(m=>m.end==='a');
+    assert.deepEqual([mark.key,mark.x,mark.y],[key,start+dx,host.y+2+dy]);
+  }
+  assert.equal(keyStrip.offsets.get(10).x,21,'keep the reservation for when the first key reappears');
+});
