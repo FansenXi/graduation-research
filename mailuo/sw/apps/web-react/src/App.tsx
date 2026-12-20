@@ -1126,7 +1126,7 @@ function App(){
     adoptCanvasLayer();
     relationFinderSelection.current=undefined;
     setRelationPanelSide(screenRatio>.5?'left':'right');
-    const direct=sharedDirectHit(lines,authoredBranchFor,id=>{
+    const direct=!previewReading&&sharedDirectHit(lines,authoredBranchFor,id=>{
       const relation=snapshot?.relations.get(id);
       return !!relation&&!!directPair(relation);
     });
@@ -1134,10 +1134,12 @@ function App(){
       openRelationLine(direct.relationId,relationDisplayRenderId(ws.view.id,direct.displayId));
       return;
     }
+    // Reading opens a whole occurrence. Only the editor needs a choice
+    // between individual roles at a junction of the same occurrence.
     const byChoice=new Map<string,RelationLineHit>();
     for(const line of lines){
       const branch=authoredBranchFor(line.renderId);
-      const key=branch&&isGrouped(line.relationId)?JSON.stringify([line.relationId,branch.displayId]):branch?.renderId??line.relationId;
+      const key=branch&&chooseByDisplay(line.relationId)?JSON.stringify([line.relationId,branch.displayId]):branch?.renderId??line.relationId;
       if(!byChoice.has(key))byChoice.set(key,line);
     }
     const choices=[...byChoice.values()];
@@ -1146,7 +1148,8 @@ function App(){
       clearRelationSelection();setRelationLineChoices(choices);
     }else{
       const branch=choices[0]?authoredBranchFor(choices[0].renderId):undefined;
-      openRelationLine(id,branch?.renderId);
+      const whole=previewReading&&ws&&branch&&lines.length>1;
+      openRelationLine(id,whole?relationDisplayRenderId(ws.view.id,branch.displayId):branch?.renderId);
     }
   }
   function changeMode(next:Mode,discardDraft=false,after?:ModeContinuation,afterLive=false){
@@ -4001,6 +4004,7 @@ function App(){
     finally{release();}
   }
   function isGrouped(id:string){return (snapshot?.relations.get(id)?.mailuoSemantics?.items.length??0)>1;}
+  function chooseByDisplay(id:string){return !!previewReading||isGrouped(id);}
   function relationName(id:string,scope?:readonly string[]){
     const source=snapshot?.relations.get(id);
     const relation=source&&scope?relationAtDisplay(source,scope):source;
@@ -4210,7 +4214,7 @@ function App(){
   const relationChoices=relationLineChoices.map(line=>{
     const branch=authoredBranchFor(line.renderId);
     const relation=relationName(line.relationId,branch?.visibleSemanticIds);
-    const label=branch?[relation,layerName(branch.layerId),...isGrouped(line.relationId)?[]:[nameOfRole(line.relationId,branch.role)]].join(' · '):relation;
+    const label=branch?[relation,layerName(branch.layerId),...chooseByDisplay(line.relationId)?[]:[nameOfRole(line.relationId,branch.role)]].join(' · '):relation;
     return {id:line.renderId,line,branch,label,context:branch?referenceRecordNames.get(branch.participantId):
       relationReferences().find(option=>option.id===line.relationId)?.label};
   });

@@ -89,8 +89,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       // Titles were just written. A size read here can force layout of the
       // entire canvas even when no relationship has a caption this frame.
       const labels=fieldRef.current?.labels();
-      if(!labels?.length&&!elements.size)return;
       trace.begin();
+      if(!labels?.length&&!elements.size){trace.refresh(runtime.hoveredBranchRenderId);return;}
       let width=0,height=0,measured=false;
       const keep=new Set<string>();
       const detail=detailRef.current;

@@ -72,4 +72,31 @@ export async function run(ctx){
     for(const [i,n] of actual.nodes.entries())assert.ok(Math.hypot(n.x-before.nodes[i].x,n.y-before.nodes[i].y)<1.5);
     assert.deepEqual(await download(ctx,'按原路返回后'),baseline);
   });
+
+  const relation=page.getByRole('region',{name:'关系详情'});
+  const trace=page.locator('[data-relation-trace]');
+  let hub;
+  await step('在三方交汇处悬停，核对三条分支同时亮起，移开后解除',async()=>{
+    await button('层级').click();await settle(page);
+    hub=await page.evaluate(()=>{
+      const rect=document.querySelector('.spatial-canvas-host').getBoundingClientRect();
+      const id='rrd:decision:society-principia-publication';
+      const junction=window.__spatialDebug.diagnose().nodes.find(n=>n.kind==='aggregate'&&JSON.parse(n.renderId)[2]===id);
+      return {id,x:rect.x+junction.screen.x,y:rect.y+junction.screen.y};
+    });
+    await page.mouse.move(hub.x,hub.y);
+    await trace.waitFor();
+    assert.equal(await trace.getAttribute('data-relation-trace'),hub.id);
+    assert.equal((await trace.locator('path').first().getAttribute('d')).match(/M/g).length,3);
+    await page.mouse.move(5,100);await trace.waitFor({state:'hidden'});
+    await page.mouse.move(hub.x,hub.y);await trace.waitFor();
+  });
+  await step('单击同一处直接核读三方角色和来源，关闭后返回当前手稿',async()=>{
+    await page.mouse.click(hub.x,hub.y);
+    await relation.waitFor();
+    assert.equal(await page.getByRole('region',{name:'选择关系线'}).count(),0);
+    const text=await relation.innerText();
+    for(const name of ['办理机构','1686 年办理','后存印刷底稿','来源与定位'])assert.ok(text.includes(name),text);
+    await button('关闭关系详情').click();await heading(ms).waitFor();
+  });
 }

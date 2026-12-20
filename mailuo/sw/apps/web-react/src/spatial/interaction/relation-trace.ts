@@ -37,9 +37,9 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     const hit=branch?lines.find(line=>line.renderId===branch):undefined;
     const id=hovered?.dataset.relationCaption??hovered?.dataset.linkCaption??hit?.displayId??
       (focused?.matches(':focus-visible')?focused.dataset.relationCaption:undefined);
-    const current=id&&placed.get(id);
-    if(!current||!current.rect&&hit?.displayId!==id){hide();return;}
-    const {element,rect,nodes}=current;
+    if(!id){hide();return;}
+    const current=placed.get(id);
+    if(!current?.rect&&hit?.displayId!==id){hide();return;}
     const trace=lines.filter(line=>line.displayId===id);
     let d='';
     for(const line of trace){
@@ -52,6 +52,9 @@ export function captionTrace(root:HTMLElement,geometry:()=>readonly LabelLine[],
     svg.dataset.relationTrace=id;
     if(path.getAttribute('d')!==d){path.setAttribute('d',d);outline.setAttribute('d',d);}
     clearMarks();
+    // The stroke exists even when a many-party junction has no caption.
+    if(!current){cancelPreview();tip.remove();return;}
+    const {element,rect,nodes}=current;
     marked.push(element);
     const key=element.firstElementChild?.getAttribute('data-link-mark');
     if(key)marked.push(...root.querySelectorAll<HTMLElement>(`[data-link-end][data-link-mark="${key}"]`));
