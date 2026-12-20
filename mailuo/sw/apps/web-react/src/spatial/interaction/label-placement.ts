@@ -186,10 +186,10 @@ export function topicTitleSizes(fullWidth:number,extra:number,fontSize:number,ma
   // A run of full-width ideographs can break at every character. Reserve a
   // whole number of measured glyphs instead of the punctuation allowance.
   // Only offer these narrower boxes after all regular complete shapes.
-  if(text&&text.length>=4&&ink<6*fontSize&&ink>=text.length*fontSize&&/^\p{Unified_Ideograph}+$/u.test(text)){
-    for(const rows of [2,3]){
+  if(text&&text.length>=4&&ink<=12.5*fontSize&&ink>=text.length*fontSize&&/^\p{Unified_Ideograph}+$/u.test(text)){
+    for(const rows of [2,3,4]){
       const columns=Math.ceil(text.length/rows);
-      if(Math.ceil(text.length/columns)!==rows)continue;
+      if(columns<2||Math.ceil(text.length/columns)!==rows)continue;
       add(Math.ceil(ink*columns/text.length)+extra,rows);
     }
   }
@@ -207,6 +207,8 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
     {width:label.width,height:label.height,rows:2,truncated:false},
     {...compact,rows:1,truncated:true},
   ]){
+  // A retained or abbreviated box still needs a clear path to its owner.
+  label={...label,avoidLeaderBodies:true};
   const pin=label.pinned;
   const pinned=pin&&sizes.find(s=>s.width===pin.width&&s.height===pin.height);
   const ordered=pinned?[pinned,...sizes.filter(s=>s!==pinned)]:sizes;
@@ -222,7 +224,7 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
   const complete=ordered.filter(size=>!size.truncated),short=ordered.filter(size=>size.truncated);
   const place=(group:readonly TopicTitleSize[],rows:boolean,avoidLines:boolean)=>{
     for(const size of group){
-      const request={...label,width:size.width,height:size.height,active:false,avoidLeaderBodies:true,
+      const request={...label,width:size.width,height:size.height,active:false,
         ...(rows?{important:false}:{searchRows:false,flexible:!label.boundedSearch})};
       const rect=findTitleBox(request,space,avoidLines);
       if(rect)return {rect,wrapped:size.rows>1,rows:size.rows,truncated:size.truncated};
@@ -253,6 +255,7 @@ export function placeEditingTopicTitle(label:LabelPlacement,space:LabelSpace,com
 
 /** Reserve the original compact-first budget before improving crossed titles. */
 export function reserveEditingTopicTitle(label:LabelPlacement,space:LabelSpace,sizes:readonly TopicTitleSize[]){
+  label={...label,avoidLeaderBodies:true};
   const pin=label.pinned,pinned=pin&&sizes.find(s=>s.width===pin.width&&s.height===pin.height);
   const ordered=pinned?[pinned,...sizes.filter(s=>s!==pinned)]:sizes;
   for(const size of ordered){

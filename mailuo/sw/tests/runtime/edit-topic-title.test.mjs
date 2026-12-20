@@ -3,10 +3,10 @@ import test from 'node:test';
 import {build} from 'esbuild';
 
 const result=await build({stdin:{contents:`
-  export {editingTopicTitleWidth,placeEditingTopicTitle,LabelLineIndex} from './apps/web-react/src/spatial/interaction/label-placement.ts';
+  export {editingTopicTitleWidth,placeEditingTopicTitle,reserveEditingTopicTitle,LabelLineIndex} from './apps/web-react/src/spatial/interaction/label-placement.ts';
   export {LabelCollisionIndex} from './apps/web-react/src/spatial/interaction/label-collision.ts';`,resolveDir:process.cwd()},
   bundle:true,platform:'node',format:'esm',write:false});
-const {editingTopicTitleWidth,placeEditingTopicTitle,LabelLineIndex,LabelCollisionIndex}=
+const {editingTopicTitleWidth,placeEditingTopicTitle,reserveEditingTopicTitle,LabelLineIndex,LabelCollisionIndex}=
   await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 
 const options={authored:true,reading:false,topic:true,active:false,layerId:'home',currentLayerId:'home',
@@ -61,4 +61,19 @@ test('a reserved row can clear a branch with a short slide while preserving the 
   assert.ok(placed.rect.x>266&&placed.rect.x<=272);
   const pinned={x:254,y:140,width:100,height:20};
   assert.deepEqual(placeEditingTopicTitle({...request,pinned},space,tile,[tile]).rect,pinned);
+});
+
+test('an old caption cannot point through a different marker when reserving or retaining a row',()=>{
+  const s=room(),tile={width:104,height:20,rows:1,truncated:false};
+  const pinned={x:188,y:216,width:104,height:20};
+  const request={...label,...tile,gap:19,preferred:'below',pinned,searchRows:true};
+  // The same pinned box is reachable before another node fills the gap.
+  assert.deepEqual(reserveEditingTopicTitle(request,s,[tile]).rect,pinned);
+  assert.deepEqual(placeEditingTopicTitle(request,s,tile,[tile]).rect,pinned);
+  s.bodies.add({x:225,y:174,width:30,height:30});
+  for(const placed of [reserveEditingTopicTitle(request,s,[tile]),placeEditingTopicTitle(request,s,tile,[tile])]){
+    assert.ok(placed&&!placed.truncated);
+    assert.ok(placed.rect.y<174);
+    assert.ok(!s.bodies.collides(placed.rect));
+  }
 });

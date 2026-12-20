@@ -659,9 +659,11 @@ export function LabelLayer(props:LabelLayerProps){
           gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
-        const blocked=sparse||markers.collides(anchor)||budgetMode&&!reservation;
+        // The first pass leaves out tall wraps. Try those in unclaimed
+        // space after reserving every other marker's preferred title.
+        const blocked=sparse||markers.collides(anchor);
         let strip=current.pairs?.nodes.get(candidate.key);
-        const sizes=candidate.topicSizes;
+        const sizes=budgetMode&&!reservation?candidate.topicSizes?.filter(size=>size.rows>=3):candidate.topicSizes;
         const near={...placement,inset:EDIT_TITLE_INSET,important:true,searchRows:!strip&&!reservation,boundedSearch:!!reservation};
         const initialStrip=strip;
         const belowSizes=(keys:KeyStrip)=>{
