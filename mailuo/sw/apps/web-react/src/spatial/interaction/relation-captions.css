@@ -103,6 +103,7 @@
 }
 
 [data-authored-edge-labels] [data-link-end][data-link-caption] { pointer-events:auto; cursor:pointer; }
+[data-authored-edge-labels] [data-relation-caption][data-traced] > [data-link-mark],
 [data-authored-edge-labels] [data-link-end][data-traced] {
   opacity:1 !important;
   outline:2px solid #ffe0a0;

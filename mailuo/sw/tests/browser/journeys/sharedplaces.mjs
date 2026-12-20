@@ -42,7 +42,7 @@ export async function run(ctx){
   });
   await step('查看共享位置，区分当前和隐藏的层，按 Esc 收起',async()=>{
     await shared(2).click();await list.waitFor();
-    assert.equal(await list.getByRole('button').count(),2);
+    assert.equal(await list.locator(':scope > button').count(),2);
     assert.equal(await list.locator('button:enabled:focus').count(),1);
     assert.match(await list.locator('[aria-current=location]').innerText(),/图层0/);
     assert.match(await list.innerText(),/调查线\s*隐藏/);
@@ -73,7 +73,7 @@ export async function run(ctx){
     await button('适配视图').click();
     const node=await find({...both,views:[both.views[1]]},'图层0');
     await page.mouse.click(node.x,node.y);await shared(4).click();await list.waitFor();
-    assert.equal(await list.getByRole('button').count(),4);
+    assert.equal(await list.locator(':scope > button').count(),4);
     assert.match(await list.locator('[aria-current=location]').innerText(),/人物核对.*图层0/);
   });
   await step('从副本直接去原视图的隐藏位置，再从原视图返回副本',async()=>{

@@ -37,6 +37,20 @@ test('revealing a new topic keeps its parent when both fit, otherwise prioritize
   }
 });
 
+test('a batch reveal keeps the parent and a nearby peer even when a distant peer cannot fit',()=>{
+  const rig=makeRig();
+  rig.animateTo({target:[0,0,0],distance:20,pitch:0,yaw:0,duration:0});
+  const unit=rig.worldPerPixel(),parent=[-100*unit,0,0],peer=[-205*unit,0,0];
+  const added=[300*unit,0,0],distant=[-800*unit,0,0];
+  rig.revealOutside(added,[],{x:30,y:20},[parent,peer,distant]);
+  rig.update(1/60);
+  assert.equal(rig.snapshot().distance,20);
+  assert.ok(rig.projectToScreen(added).x<=520.1);
+  assert.ok(rig.projectToScreen(parent).x>=4);
+  assert.ok(rig.projectToScreen(peer).x>=4);
+  assert.ok(rig.projectToScreen(distant).x<0);
+});
+
 test('instant locate (duration 0) settles exactly on the route target with no in-flight animation',()=>{
   const rig=makeRig();
   rig.animateTo({target:[-4900,0,0],distance:200,duration:0});

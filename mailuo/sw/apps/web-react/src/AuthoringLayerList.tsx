@@ -121,10 +121,10 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
               </button>}
               {!preview&&<>
                 <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
-                  aria-pressed={isCurrent} disabled={disabled} title={name} aria-description={contents?counts:undefined}
+                  aria-pressed={isCurrent} disabled={disabled} title={name} aria-description={[isCurrent?'当前工作图层':'选择为工作图层',contents?counts:undefined].filter(Boolean).join(' · ')}
                   onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
                   {nameRow}
-                  {isCurrent&&<span className="authoring-layer-list__current" aria-hidden="true">●</span>}
+                  {isCurrent&&<span className="authoring-layer-list__current">当前</span>}
                   {selected>0&&<span className="authoring-layer-list__selected">已选 {selected}</span>}
                   {contents&&nodes===0&&relations===0&&<span className="authoring-layer-list__empty-badge">空</span>}
                   {contents&&<span className="authoring-layer-list__size" title={counts}>

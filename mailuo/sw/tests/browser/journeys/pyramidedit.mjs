@@ -140,6 +140,7 @@ export async function run(context){
   });
   await step('重开后核对三个节点的世界位置和已保存的作者坐标',async()=>{
     await button('关闭项目文件').click();
+    if(await button('进入编辑').isVisible()){await button('进入编辑').click();await button('预览').waitFor();}
     const reopened=await measure('reopened');
     // Reopening can fit a new camera around the edited extent. The world
     // positions, saved local coordinates and route identities must persist.

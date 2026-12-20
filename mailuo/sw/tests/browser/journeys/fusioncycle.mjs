@@ -96,6 +96,7 @@ export async function run({page,button,dir,openProject,step}){
     await button('取消保持分开',panel).waitFor();
     await button('关闭比较',panel).click();
     await names.first().click();
+    await page.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();
     await button('删除共享记录').waitFor();
     assert.equal(await likely.count(),0);
     separated=await download('保持分开');
@@ -107,6 +108,7 @@ export async function run({page,button,dir,openProject,step}){
     await reopen(separated.file);
     await compare(3);
     await names.first().click();
+    await page.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();
     await button('删除共享记录').waitFor();
     assert.equal(await likely.count(),0);
     await names.last().click({modifiers:['Control']});

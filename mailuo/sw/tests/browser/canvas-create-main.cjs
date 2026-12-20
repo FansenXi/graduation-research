@@ -97,6 +97,7 @@ async function run(){
         assert.deepEqual(JSON.parse((await capture())['records.json']),records);
         await toolbar.getByRole('button',{name:'编辑图层',exact:true}).click();
         const editor=page.getByRole('complementary',{name:'图层编辑器'});
+        await editor.getByRole('button',{name:'新建图层',exact:true}).click();
         await editor.getByRole('textbox',{name:'新图层名称'}).fill('细节');
         await editor.getByRole('button',{name:'添加图层'}).click();
         await editor.getByRole('button',{name:'保存图层'}).click();

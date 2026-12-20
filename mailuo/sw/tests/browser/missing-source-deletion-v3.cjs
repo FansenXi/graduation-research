@@ -52,9 +52,9 @@ async function checkPreview(p,review,before,name){
 async function single(p,input){
   await open(p,input);await p.getByLabel('搜索知识对象').fill('甲');await button(p,'甲').click();
   const before=await capture(p,'single-before'),region=p.getByRole('region',{name:'选中节点操作'});
-  await button(region,'删除共享记录').click();const review=p.getByRole('region',{name:'删除确认'});
+  if(!await button(region,'删除共享记录').isVisible())await p.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();await button(region,'删除共享记录').click();const review=p.getByRole('region',{name:'删除确认'});
   await button(review,'确认删除').waitFor();await checkPreview(p,review,before,'single');await button(review,'取消').click();assert.deepEqual(await state(p),before);
-  await button(region,'删除共享记录').click();await button(review,'确认删除').click();
+  if(!await button(region,'删除共享记录').isVisible())await p.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();await button(region,'删除共享记录').click();await button(review,'确认删除').click();
   const after=await waitFor(p,s=>!s.workspace.records.some(r=>r.id==='person:a'),'record not deleted');
   assert.equal(after.history.past.length,before.history.past.length+1);assert.deepEqual(after.workspace.sources,before.workspace.sources);
   assert.deepEqual(after.workspace.sourceVersions,before.workspace.sourceVersions);await capture(p,'single-after');await undoRedo(p,before,after,'single');

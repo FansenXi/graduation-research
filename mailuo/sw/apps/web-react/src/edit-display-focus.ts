@@ -74,6 +74,8 @@ type DisplayTarget={layerId:string;nodeDisplayId:string};
 /** A history change may remove one concrete display while other selections remain live.
  * Validate against the authored registry, not its temporarily visible projection. */
 export function liveDisplaySelection(config:Pick<AuthoredDisplayConfig,'nodeDisplays'>|undefined,selection:readonly CanvasSelectionItem[]){
+  if(selection.length<=1)return selection.filter(item=>!item.nodeDisplayId||
+    config?.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.entityId===item.recordId));
   const owners=new Map(config?.nodeDisplays.map(node=>[node.id,node.entityId]));
   return selection.filter(item=>!item.nodeDisplayId||owners.get(item.nodeDisplayId)===item.recordId);
 }

@@ -124,6 +124,21 @@ test('a clear edge topic uses a nearby wider box and keeps its previous hit area
   assert.deepEqual(relaxEditingTopicTitle(label,s,sizes,original,'above'),original);
 });
 
+test('a two-row topic uses a clear single row without displacing another title',()=>{
+  const s={width:878,height:500,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(500)};
+  const label={anchorX:754,anchorY:200,gap:19,preferred:'right',important:true,active:false,width:100,height:38};
+  const sizes=[{width:100,height:38,rows:2,truncated:false},{width:180,height:21,rows:1,truncated:false}];
+  s.bodies.add({x:739,y:185,width:30,height:30});
+  const original=placeEditingTopicTitle(label,s,sizes[0],sizes);
+  assert.equal(original.rows,2);
+  const wider=relaxEditingTopicTitle(label,s,sizes,original,'above');
+  assert.equal(wider.rows,1);
+  assert.ok(!s.occupied.collides(wider.rect)&&!s.bodies.collides(wider.rect));
+  s.occupied.add(wider.rect);
+  const next=relaxEditingTopicTitle(label,s,sizes,original,'above');
+  assert.ok(next===original||!s.occupied.collides(next.rect));
+});
+
 test('the relaxed candidate avoids an indexed branch and a neighbouring title',()=>{
   const s={width:878,height:500,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(500)};
   const label={anchorX:754,anchorY:200,gap:19,preferred:'right',important:true,active:false,width:96,height:55};

@@ -353,15 +353,15 @@ export function reserveEditingTopicTitle(label:LabelPlacement,space:LabelSpace,s
   }
 }
 
-/** In free space, let a three-line title use a wider one- or two-line box.
+/** In free space, let a wrapped title use a wider box with fewer rows.
  * Keep the candidate next to its marker and leave one text row of clearance
  * for neighbouring markers and titles. An existing hit box stays fixed. */
 export function relaxEditingTopicTitle(label:LabelPlacement,space:LabelSpace,sizes:readonly TopicTitleSize[],
   current:NonNullable<ReturnType<typeof placeEditingTopicTitle>>,vertical:'above'|'below'='above'){
-  if(label.pinned||current.truncated||current.rows<3)return current;
+  if(label.pinned||current.truncated||current.rows<2)return current;
   const clearance=Math.ceil(current.rect.height/current.rows);
   for(const size of sizes){
-    if(size.truncated||size.rows>2||size.width<=current.rect.width)continue;
+    if(size.truncated||size.rows>=current.rows||size.width<=current.rect.width)continue;
     const rect=findTitleBox({...label,width:size.width,height:size.height,preferred:vertical,important:false,active:false,searchRows:false,flexible:false},space);
     if(!rect)continue;
     const dx=Math.max(rect.x-label.anchorX,0,label.anchorX-(rect.x+rect.width));

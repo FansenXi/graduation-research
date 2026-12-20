@@ -75,6 +75,7 @@ export async function run({page,button,step,openProject,dir}){
         await badge(3).click();
         await checkTeaching('讲授天文学','陈冬','叶宁');
       }else await person(letters).click();
+      if(kind==='record')await page.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();
       await button(action).click();
       const alert=dialog.getByRole('alert');
       await button(confirm,dialog).or(alert).first().waitFor();
@@ -106,6 +107,7 @@ export async function run({page,button,step,openProject,dir}){
     });
     if(blocker)continue;
     await step('再次操作并确认删除 · '+label,async()=>{
+      if(kind==='record')await page.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();
       await button(action).click();
       await button(confirm,dialog).click();
       await dialog.waitFor({state:'hidden'});

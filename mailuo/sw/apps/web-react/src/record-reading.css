@@ -179,6 +179,7 @@ button.record-sharing:hover, button.record-sharing[aria-expanded=true] { backgro
 .record-places button > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
 .record-places button[aria-current] { color:var(--ml-accent); opacity:1; background:var(--ml-accent-bg); }
 .record-places small { color:var(--ml-text-muted); }
+.record-sharing-delete { margin:6px 0 0; padding-top:6px; border-top:1px solid var(--ml-line-strong); }
 
 .record-selection-actions .display-commands {
   display:grid;

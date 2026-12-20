@@ -242,7 +242,7 @@ export interface SpatialHandle {
   capturePng(framing?:'viewport'|'content'):Promise<Blob>;
   hasDisplayFrame(renderId:string):boolean;
   /** Return false until the requested occurrence is in the installed editing projection. */
-  revealDisplayInView(renderId:string,group?:ReadonlySet<string>):boolean;
+  revealDisplayInView(renderId:string,group?:ReadonlySet<string>,previous?:string):boolean;
   focus(recordId:string):void;
   /** Temporary search navigation and cross-layer route landings use the real adapter and preserve the caller's
    *  camera snapshot. `framingRenderIds` are real connected displays of a neighbouring author layer that must
@@ -255,6 +255,8 @@ export interface SpatialHandle {
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;
   returnToEntry():void;
+  /** Read the current camera without collecting scene diagnostics. */
+  cameraState():CameraStateSnapshot;
   snapshot():SpatialRuntimeSnapshot;
   /** Resolve a display's current on-screen anchor (canvas CSS px) from its live runtime frame position. */
   screenAnchorForDisplay(renderId:string):{x:number;y:number}|undefined;
@@ -323,6 +325,7 @@ export interface DisplayPick {
   layout?:ReadingContext;
 }
 interface ReadingInteraction {
+  workLayerId?:string;
   showNodeContentAction?:boolean;
   contentRecordIds?:ReadonlySet<string>;
   recordAppearances?:ReadonlyMap<string,number>;

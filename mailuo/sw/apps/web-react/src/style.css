@@ -530,6 +530,7 @@ button.primary:only-child,
 .search-result-display { display:flex; align-items:stretch; }
 .search-result-display:has(button[aria-pressed="true"]) { background:var(--ml-accent-bg); }
 .search-result-display button { flex:1; min-width:0; }
+.search-result-display:has(button[aria-current="true"]) { box-shadow:inset 3px 0 var(--ml-accent); }
 .search-result-display .search-result-reveal { color:var(--ml-accent); white-space:nowrap; }
 .search-result-display label { display:grid; place-items:center; width:30px; cursor:pointer; }
 .search-result-display input[type="checkbox"] { width:auto; margin:0; }
@@ -1302,7 +1303,7 @@ button.primary:only-child,
 }
 .spatial-workspace canvas:active { cursor:grabbing; }
 .spatial-canvas-host { position:absolute; inset:0; }
-.spatial-canvas-host[data-node-draggable="true"] canvas { cursor:move; }
+.spatial-canvas-host[data-selectable="true"] canvas { cursor:pointer; }
 .spatial-canvas-host[data-gesture="node-drag"] canvas { cursor:grabbing; }
 
 .spatial-labels {

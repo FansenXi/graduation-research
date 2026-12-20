@@ -68,7 +68,8 @@ export async function run(ctx){
   });
   await step('新建两个手动图层，准备跨层移动',async()=>{
     await page.getByLabel('搜索知识对象').fill('');await page.getByRole('tab',{name:'图层',exact:true}).click();await button('新建图层').click();
-    for(const name of [sourceLayer,targetLayer]){
+    for(const [index,name] of [sourceLayer,targetLayer].entries()){
+      if(index)await button('新建图层',layerEditor).click();
       await layerEditor.getByLabel('新图层名称').fill(name);await page.getByLabel('默认为节点自动选择最优位置').uncheck();
       await button('添加图层',layerEditor).click();await button('选择「'+name+'」').waitFor();
     }

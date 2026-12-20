@@ -43,26 +43,28 @@ export async function run(ctx){
   const {page,step,button}=ctx;
   const {editor,nodes,relations,status}=await startEmptyLayer(ctx);
   let final;
-  await step('输入未完成图层名并通过键盘访问引用控件',async()=>{
+  await step('新建表单只操作新图层，取消后保留原层',async()=>{
+    await button('新建图层',editor).click();
     const input=editor.getByLabel('新图层名称');await input.fill('后续草稿');
+    assert.equal(await nodes.count(),0);assert.equal(await relations.count(),0);
+    assert.equal(await editor.getByLabel('图层名称',{exact:true}).count(),0);
+    assert.equal(await button('撤销上一步',editor).isDisabled(),true,'未完成输入期间不得撤销');
+    await button('取消',editor).click();
+    await status.getByText(/0 个节点 · 0 条关系/).waitFor();
     await nodes.focus();assert.equal(await nodes.evaluate(e=>document.activeElement===e),true);
     await relations.focus();assert.equal(await relations.evaluate(e=>document.activeElement===e),true);
-    assert.equal(await input.inputValue(),'后续草稿');
-    assert.equal(await button('撤销上一步',editor).isDisabled(),true,'未完成输入期间不得撤销');await input.clear();
   });
-  await step('编辑图层时切换可见性，保留未提交的图层名和引用选择',async()=>{
-    const input=editor.getByLabel('新图层名称');await input.fill('等会再建');
+  await step('编辑图层时切换可见性，保留引用选择',async()=>{
     await nodes.selectOption({label:'林舟'});
-    const record=await nodes.inputValue();
-    assert.ok(record);
+    const record=await nodes.inputValue();assert.ok(record);
+    assert.equal(await button('新建图层',editor).isDisabled(),true);
     assert.equal(await button('选择「图层0」').isDisabled(),true);
     assert.equal(await button('隐藏「图层0」').isEnabled(),true);
     await button('隐藏「图层0」').click();await button('显示「图层0」').waitFor();
     await status.getByText(/0 个节点 · 0 条关系$/).waitFor();
-    assert.equal(await input.inputValue(),'等会再建');assert.equal(await nodes.inputValue(),record);
+    assert.equal(await nodes.inputValue(),record);
     await button('显示「图层0」').click();await status.getByText(/另有 1 层可见/).waitFor();
-    assert.equal(await input.inputValue(),'等会再建');assert.equal(await nodes.inputValue(),record);
-    await input.clear();
+    assert.equal(await nodes.inputValue(),record);
   });
   for(const [index,name] of ['林舟','顾寒'].entries())await step('引用人物 '+name,async()=>{
     await nodes.selectOption({label:name});await button('添加节点',editor).click();

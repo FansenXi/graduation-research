@@ -32,6 +32,7 @@ async function run(){
     await panel.getByRole('button',{name:'删除图层',exact:true}).click();
     await panel.getByRole('button',{name:'确认移除图层',exact:true}).click();
     async function layer(name){
+      if(!await panel.getByRole('textbox',{name:'新图层名称',exact:true}).isVisible())await panel.getByRole('button',{name:'新建图层',exact:true}).click();
       await panel.getByRole('textbox',{name:'新图层名称',exact:true}).fill(name);
       await panel.getByRole('button',{name:'添加图层',exact:true}).click();
     }

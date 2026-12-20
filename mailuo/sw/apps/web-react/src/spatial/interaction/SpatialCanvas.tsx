@@ -376,7 +376,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
   const clearHover=useCallback(()=>{
     runtimeRef.current.setHoveredBranch(null);
-    if(containerRef.current){containerRef.current.style.cursor='';delete containerRef.current.dataset.nodeDraggable;delete containerRef.current.dataset.createTarget;}
+    if(containerRef.current){containerRef.current.style.cursor='';delete containerRef.current.dataset.selectable;delete containerRef.current.dataset.createTarget;}
     publishHover(null);
   },[publishHover]);
   useEffect(clearHover,[clearHover,props.viewScopeId,props.focusLayerId,props.readingContext?.scope,
@@ -968,11 +968,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const line=edges.focused[0];
       const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
         focusPeer(record)||current.readingContext?.targetRenderIds.has(record));
-      const dragHit=current.nodeDrag&&resolveTap(point);
-      const dragNode=dragHit?.renderId?adapter.projection.nodes.find(candidate=>candidate.renderId===dragHit.renderId):undefined;
-      if(dragNode?.kind==='record'&&dragNode.entityId&&current.nodeDrag?.canBegin(dragNode.entityId,dragNode.renderId))
-        container.dataset.nodeDraggable='true';
-      else delete container.dataset.nodeDraggable;
+      if(target||line||selectable)container.dataset.selectable='true';
+      else delete container.dataset.selectable;
       container.style.cursor=target||line||selectable?'pointer':'';
       // Preserve role previews in focus mode. A direct relation also
       // supports tracing from the line back to its name in the overview.
@@ -1760,19 +1757,25 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       return !!scene&&!propsRef.current.projectionPending&&instance.frameSerialFor(scene.projection)!==null&&
         instance.frames.get(renderId)?.visible===true;
     },
-    revealDisplayInView:(renderId,group)=>{
+    revealDisplayInView:(renderId,group,previous)=>{
       const camera=rigRef.current,scene=adapterRef.current;
       if(!camera||!scene?.authoredLayers||propsRef.current.projectionPending||propsRef.current.readingContext)return false;
       const node=scene.projection.nodes.find(n=>n.kind==='record'&&n.renderId===renderId);
       if(!node||!scene.projection.layers.some(layer=>layer.id===node.layerId&&layer.weightTarget>0))return false;
-      if(group&&scene.projection.nodes.filter(n=>n.kind==='record'&&n.layerId===node.layerId&&group.has(n.renderId)).length!==group.size)return false;
-      // A new topic and its parent are the immediate editing context. Keep
-      // their scale and move only enough to show both when they fit.
-      const parent=node.topic?.parentRenderId&&scene.projection.nodes.find(n=>n.renderId===node.topic?.parentRenderId);
+      const parentId=node.topic?.parentRenderId;
+      const parent=parentId?scene.projection.nodes.find(n=>n.renderId===parentId):undefined;
+      const groupNodes=group?scene.projection.nodes.filter(n=>n.kind==='record'&&n.layerId===node.layerId&&group.has(n.renderId)):[];
+      if(group&&groupNodes.length!==group.size)return false;
+      // An earlier selection is a soft anchor, never a readiness condition:
+      // it can have disappeared in the edit that produced the new branch.
+      const last=previous&&parent&&previous!==renderId&&previous!==parentId
+        ?scene.projection.nodes.find(n=>n.renderId===previous&&n.layerId===node.layerId&&n.topic?.parentRenderId===parentId):undefined;
+      const peers=groupNodes.filter(n=>n!==node&&n!==parent&&n!==last);
       const label=scene.labels.get(renderId)?.label??'';
       const margin=selectedTitleMargin(label,!!node.topic&&!node.topic.parentRenderId,camera.getVisibleViewport().width);
       const context=parent?{...EDIT_REVEAL_INSETS,markers:layerMarkers(scene,node.layerId)}:undefined;
-      camera.revealOutside(node.position,controlRects(camera.element,false),margin,parent?[parent.position]:undefined,context);
+      const protectedPoints=[...(parent?[parent.position]:[]),...(last?[last.position]:[]),...peers.map(peer=>peer.position)];
+      camera.revealOutside(node.position,controlRects(camera.element,false),margin,protectedPoints,context);
       return true;
     },
     focus:handleFocus,
@@ -1798,6 +1801,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,
     returnToEntry:handleReturnToEntry,
+    cameraState:()=>rigRef.current?.getState()??emptyCameraState(),
     snapshot:handleSnapshot,
     screenAnchorForDisplay:handleScreenAnchorForDisplay,
     toggleReducedMotion:handleToggleReducedMotion,
@@ -1939,6 +1943,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
     {!props.dormant&&<>
     <LabelLayer
+      workLayerId={capture?undefined:props.workLayerId}
       pairs={pairs}
       projection={adapter.projection}
       adapter={illustrationAdapter??adapter}

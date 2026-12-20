@@ -46,6 +46,7 @@ export interface ScreenPositionEntry {
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
 export interface LabelLayerProps {
+  workLayerId?:string;
   pairs?:RelationPairs;
   showNodeContentAction?:boolean;
   contentRecordIds?:ReadonlySet<string>;
@@ -177,7 +178,7 @@ export function LabelLayer(props:LabelLayerProps){
     const renderIds=new Set<string>();
     function makeBadge(renderId:string){
       const badge=document.createElement('button');
-      badge.type='button';badge.tabIndex=-1;badge.className='spatial-content-badge';badge.dataset.spatialUi='';badge.title='阅读内容';
+      badge.type='button';badge.tabIndex=-1;badge.className='spatial-content-badge';badge.dataset.spatialUi='';badge.title='读正文';
       badge.addEventListener('click',event=>{event.stopPropagation();const item=elementsRef.current.get(renderId);
         if(item?.node.entityId)propsRef.current.onOpenNodeContent?.(item.node.entityId,renderId);});
       container!.appendChild(badge);return badge;
@@ -421,6 +422,10 @@ export function LabelLayer(props:LabelLayerProps){
         const isRelationEndpoint=!!frame?.relationEndpoint;
         const isFocusContext=!!current.focusContextRenderIds?.has(node.renderId);
         const readingTarget=attention==='route'||attention==='local';
+        // A temporarily opened layer owns the editing labels. Keep deliberate
+        // comparisons and endpoints, without rewriting persistent visibility.
+        if(current.workLayerId&&node.layerId!==current.workLayerId&&!isSelected&&!isHovered&&
+          !isEmphasized&&!isRelationEndpoint&&!isFocusContext&&!readingTarget)continue;
         const peer=receding||stacked&&node.layerId===reading.layerId;
         const readingContextNode=attention==='context'&&!isSelected&&!isHovered&&!isEmphasized&&!isRelationEndpoint;
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
@@ -769,7 +774,7 @@ export function LabelLayer(props:LabelLayerProps){
           const label=`读取 ${candidate.record.label} 的正文、笔记或引文`;
           if(badge.getAttribute('aria-label')!==label)badge.setAttribute('aria-label',label);
           // Give the opening plane a distinct, directly actionable book icon.
-          const entry=!!current.readingContext&&!reading?.subjectRenderId&&layer===reading?.layerId;
+          const entry=!!current.readingContext&&(!reading?.subjectRenderId&&layer===reading?.layerId||candidate.selected&&!!current.showNodeContentAction);
           badge.toggleAttribute('data-reading-entry',entry);
           el.toggleAttribute('data-reading-entry',entry);
         }else{

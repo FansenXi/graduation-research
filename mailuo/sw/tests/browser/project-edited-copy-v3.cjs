@@ -111,7 +111,7 @@ async function main(){
     verifyResources(renamed);checkOriginal();console.log('PASS opened project: edited node and original resources downloaded');
     await button(page,'项目文件').click();
     await page.getByLabel('搜索知识对象').fill('乙');await button(page,'乙').click();
-    const actions=page.getByRole('region',{name:'选中节点操作'});await button(actions,'删除共享记录').click();
+    const actions=page.getByRole('region',{name:'选中节点操作'});if(!await button(actions,'删除共享记录').isVisible())await page.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();await button(actions,'删除共享记录').click();
     await button(page.getByRole('region',{name:'删除确认'}),'确认删除').click();
     await page.getByRole('status').filter({hasText:'已删除「乙」'}).waitFor();
     await button(page,'项目文件').click();const removedBytes=await downloaded(page,'下载项目副本');

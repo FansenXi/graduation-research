@@ -91,6 +91,13 @@ async function run(){
     await search.fill('甲');
     await button(page,'甲').click();
     const actions=page.getByRole('region',{name:'选中节点操作'});
+    async function deleteSelected(){
+      const shared=page.getByRole('button',{name:/^共享记录 · \d+ 处$/});
+      if(await shared.isVisible()){
+        if(await shared.getAttribute('aria-expanded')!=='true')await shared.click();
+        await button(actions,'删除共享记录').click();
+      }else await button(actions,'删除记录').click();
+    }
     await button(actions,'编辑记录').click();
     assert.equal(await page.locator('#field-name').inputValue(),'甲');
     await button(page,'关闭编辑面板').click();
@@ -100,15 +107,15 @@ async function run(){
     await button(page,'固定位置').click();
     await page.getByRole('status').filter({hasText:'已保存布局'}).waitFor();
     await button(page,'关闭编辑面板').click();
-    await button(actions,'删除共享记录').click();
+    await deleteSelected();
     const confirmation=page.getByRole('region',{name:'删除确认'});
     await confirmation.getByRole('alert').filter({hasText:'这个记录仍用于 1 条关系（通信别名）'}).waitFor();
     await button(confirmation,'关闭').click();
     await search.fill('丙');
     await button(page,'丙').click();
-    await button(actions,'删除共享记录').click();
+    await deleteSelected();
     await button(confirmation,'取消').click();
-    await button(actions,'删除共享记录').click();
+    await deleteSelected();
     await button(confirmation,'确认删除').click();
     await page.getByRole('status').filter({hasText:'已删除「丙」'}).waitFor();
     await search.fill('丙');

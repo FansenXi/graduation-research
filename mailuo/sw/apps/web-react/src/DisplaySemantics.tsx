@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import type {AuthoredRelationDisplay,RelationEntity,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
+import type {RelationEntity,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
 import {existingSemantics} from '../../../packages/core-model/src/relation-semantics.js';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 import {displayRoles} from './relation-semantic-form';
@@ -7,7 +7,7 @@ import {createEditActivity} from './edit-activity';
 import {EditButton,useEditPending} from './EditButton';
 
 type Props={
-  display:AuthoredRelationDisplay;
+  visibleIds?:readonly string[]|null;
   layerName:string;
   relation:RelationEntity;
   types:readonly RelationTypeDefinition[];
@@ -16,7 +16,7 @@ type Props={
 };
 
 export function DisplaySemantics(props:Props){
-  const pinned=props.display.mailuoVisibleSemanticIds;
+  const pinned=props.visibleIds;
   // Keep the exact workspace and display used when the author opened the
   // dialog. The save callback rechecks that workspace before committing.
   const [editing,setEditing]=useState<Props>();
@@ -31,11 +31,10 @@ export function DisplaySemantics(props:Props){
   </>;
 }
 
-function Selection({display,layerName,relation,types,name,save,close}:Props&{close:()=>void}){
+function Selection({visibleIds:pinned,layerName,relation,types,name,save,close}:Props&{close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
   const [items]=useState(()=>existingSemantics(relation));
-  const pinned=display.mailuoVisibleSemanticIds;
   const [auto,setAuto]=useState(!pinned);
   const [checked,setChecked]=useState(()=>new Set(pinned??items.map(item=>item.id)));
   const [activity]=useState(createEditActivity);

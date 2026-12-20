@@ -73,7 +73,7 @@ function Excerpt({as:Tag,value,label,lines,fitLines=lines,open,onExpand,describe
 
 export function RecordReading({hidden,shared,record,type,snapshot,citations,citationActions,writer,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,structure,location,history,back,onEdit,onWrite,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;citationActions?:CitationActions;writer?:Writer;
-  shared?:{count:number;views:readonly ViewDefinition[];viewId:string;locate?:(viewId:string,displayId:string)=>void};
+  shared?:{count:number;views:readonly ViewDefinition[];viewId:string;locate?:(viewId:string,displayId:string)=>void;deleteAction?:ReactNode};
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
@@ -146,6 +146,7 @@ export function RecordReading({hidden,shared,record,type,snapshot,citations,cita
             {state&&<small>{state}</small>}<span aria-hidden="true">{current?'✓':'→'}</span>
           </button>;
         })}
+        {shared.deleteAction&&<div className="record-sharing-delete">{shared.deleteAction}</div>}
       </div>}
       {tools&&<div className="reading-tools" role="group" aria-label="观察记录">
         {writeAction}{tools}

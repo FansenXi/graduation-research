@@ -119,9 +119,9 @@
 .spatial-content-badge:focus-visible { outline:2px solid #f6d394; border-radius:3px; }
 .spatial-read-action {
   width:66px; height:26px; padding:0; border:1px solid #bc9c64; border-radius:5px;
-  background:#292219; color:#ffe3ac; font-size:12px;
+  background:#f3cf8d; color:#302310; font-size:12px; font-weight:600;
 }
-.spatial-read-action:hover, .spatial-read-action:focus-visible { background:#48391f; outline:2px solid #ffe3ac; }
+.spatial-read-action:hover, .spatial-read-action:focus-visible { background:#ffe3ac; color:#181205; outline:2px solid #ffe3ac; }
 
 .spatial-labels .spatial-content-badge::before {
   content:"";

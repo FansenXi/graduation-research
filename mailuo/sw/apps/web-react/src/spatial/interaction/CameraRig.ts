@@ -391,6 +391,10 @@ export class CameraRig implements CameraRigLike {
     let dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
     let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;
     if(protectedPoints?.length){
+      // Admit nearby context in priority order only while it can coexist
+      // with the subject at the user's current scale.
+      const subjectLeft=(x-limitX)*scale,subjectRight=(x+limitX)*scale;
+      const subjectBottom=(y-limitY)*scale,subjectTop=(y+limitY)*scale;
       for(const point of protectedPoints){
         const d=this.scratchVec.set(point[0]-goal.tx,point[1]-goal.ty,point[2]-goal.tz);
         const pointDepth=goal.distance-d.dot(eye);
@@ -398,17 +402,17 @@ export class CameraRig implements CameraRigLike {
         const unit=this.worldPerPixelFor(pointDepth,this.viewport.height);
         const px=viewport.x+width/2+d.dot(basis.right)/unit;
         const py=viewport.y+height/2-d.dot(basis.up)/unit;
-        minX=Math.max(minX,(px-(viewport.x+width-4))*unit);
-        maxX=Math.min(maxX,(px-(viewport.x+4))*unit);
-        minY=Math.max(minY,(viewport.y+4-py)*unit);
-        maxY=Math.min(maxY,(viewport.y+height-4-py)*unit);
+        const left=Math.max(minX,(px-(viewport.x+width-4))*unit);
+        const right=Math.min(maxX,(px-(viewport.x+4))*unit);
+        const bottom=Math.max(minY,(viewport.y+4-py)*unit);
+        const top=Math.min(maxY,(viewport.y+height-4-py)*unit);
+        if(Math.max(left,subjectLeft)<=Math.min(right,subjectRight)){minX=left;maxX=right;}
+        if(Math.max(bottom,subjectBottom)<=Math.min(top,subjectTop)){minY=bottom;maxY=top;}
       }
       // Only constrain the pan when the new subject and the parent can
       // both fit. Otherwise keep the new subject visible at this scale.
-      const left=Math.max(minX,(x-limitX)*scale),right=Math.min(maxX,(x+limitX)*scale);
-      const bottom=Math.max(minY,(y-limitY)*scale),top=Math.min(maxY,(y+limitY)*scale);
-      if(left<=right)dx=clamp(0,left,right);
-      if(bottom<=top)dy=clamp(0,bottom,top);
+      dx=clamp(0,Math.max(minX,subjectLeft),Math.min(maxX,subjectRight));
+      dy=clamp(0,Math.max(minY,subjectBottom),Math.min(maxY,subjectTop));
     }
     if(context&&!occluded&&(Math.abs(dx)>1e-9||Math.abs(dy)>1e-9)&&Math.min(width,height)>context.subjectInset*2){
       // Titles can wrap towards the interior. If possible keep the selected

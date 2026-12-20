@@ -47,7 +47,7 @@ export async function run(ctx){
     assert.deepEqual(await download(ctx,'重做建层'),created);
   });
   await step('从空画布建第一个人物，核对图层与人物的归属',async()=>{
-    await button('编辑图层').click();await name.waitFor();
+    await button('编辑图层').click();await editor.getByLabel('图层名称',{exact:true}).waitFor();
     await button('新建节点').click();await editor.waitFor({state:'hidden'});
     await page.getByLabel('名称',{exact:true}).fill(record);
     await button('创建节点').click();await page.getByRole('main').getByText(record,{exact:true}).first().waitFor();

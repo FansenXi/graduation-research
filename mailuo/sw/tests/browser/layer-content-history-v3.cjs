@@ -80,6 +80,7 @@ async function run(){
     assert.equal((await read()).sources[0].title,'验收文献');
     await button(page,'编辑图层').click();
     const editor=page.getByRole('complementary',{name:'图层编辑器'});
+    await editor.getByRole('button',{name:'新建图层',exact:true}).click();
     await editor.getByRole('textbox',{name:'新图层名称'}).fill('图层2');
     await button(editor,'添加图层').click();
     await button(editor,'保存图层').click();

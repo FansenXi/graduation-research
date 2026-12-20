@@ -23,8 +23,9 @@ export async function run(ctx){
     await button('添加',outline).click();await settle(page);
   });
   await step('新建章节层并引用同一对人物和信封',async()=>{
-    await button('新建图层').click();
+    await button('编辑图层').click();
     await editor.getByLabel('图层名称',{exact:true}).fill(top);
+    await button('新建图层',editor).click();
     await editor.getByLabel('新图层名称').fill(chapter);await button('添加图层',editor).click();
     const records=editor.getByRole('combobox',{name:'引用已有记录'});
     for(const [i,name] of names.entries()){

@@ -27,6 +27,7 @@ export async function run(ctx){
   const review=page.getByRole('region',{name:'删除确认'});
   const sharing=page.getByText('共享记录 · 2 处',{exact:true});
   async function reviewScope(action,appearances){
+    if(action==='删除共享记录')await sharing.click();
     await button(action).click();await button('确认删除',review).waitFor();
     assert.ok((await review.innerText()).includes('这条记录及其 '+appearances+' 处显示'));
     await button('取消',review).click();await review.waitFor({state:'hidden'});
@@ -138,7 +139,7 @@ export async function run(ctx){
     const before=await save('同层定位前');
     const places=page.getByRole('group',{name:'共享记录的位置'});
     await sharing.click();await places.waitFor();
-    const target=places.locator('button:enabled'),current=places.locator('[aria-current=location]');
+    const target=places.locator(':scope > button:enabled'),current=places.locator('[aria-current=location]');
     const ordinal=Number(/第 (\d+) 处/.exec(await target.innerText())?.[1]);
     assert.ok(ordinal===1||ordinal===2);assert.match(await current.innerText(),new RegExp('第 '+(3-ordinal)+' 处'));
     await target.click();await places.waitFor({state:'hidden'});await settle(page);

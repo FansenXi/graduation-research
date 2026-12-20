@@ -135,24 +135,24 @@ export async function run(ctx){
   await step('重新打开下载的文件，核对范围和原始共享关系',async()=>{
     await button('选择「图层0」').click();await button('适配视图').click();
     await check(original+' · '+later);
-    await page.locator('.project-unsaved-state').filter({hasText:'原文件已同步'}).waitFor();
+    await page.locator('.project-unsaved-state').filter({hasText:'与原文件内容相同'}).waitFor();
   });
   const status=page.locator('.project-unsaved-state');
-  await step('打开另一章的显示，顶栏应明确仅图层显隐未写回',async()=>{
+  await step('打开另一章的显示，顶栏应明确仅图层显隐与原文件不同',async()=>{
     await button('显示「调查线」').click();await button('隐藏「调查线」').waitFor();
-    await status.filter({hasText:'仅图层显隐未写回'}).waitFor({timeout:3200});
+    await status.filter({hasText:'仅图层显隐与原文件不同'}).waitFor({timeout:3200});
     assert.ok(await status.evaluate(el=>el.scrollWidth<=el.clientWidth),'文件状态应完整可见');
   });
   await step('文件面板与离开确认均说明改动范围，取消后继续',async()=>{
     await button('项目文件').click();
-    await page.getByRole('status',{name:'文件状态'}).getByText('仅图层显隐未写回',{exact:true}).waitFor();
+    await page.getByRole('status',{name:'文件状态'}).getByText('仅图层显隐与当前内容不同',{exact:true}).waitFor();
     await button('关闭项目文件').click();await button('返回工作区首页').click();
     const guard=page.getByRole('dialog',{name:'未保存的修改'});
     await guard.getByText('仅图层显隐未写回',{exact:true}).waitFor();
     await button('取消',guard).click();
   });
   await step('撤销显隐后与原文件同步，下载内容与重开前一致',async()=>{
-    await history('撤销');await status.filter({hasText:'原文件已同步'}).waitFor({timeout:3200});
+    await history('撤销');await status.filter({hasText:'与原文件内容相同'}).waitFor({timeout:3200});
     assert.deepEqual(await download(ctx,'重开副本'),final);
   });
   await step('临时查看隐藏图层后从文件菜单打开副本，编辑目标和画布都应回到可见层',async()=>{
@@ -165,10 +165,37 @@ export async function run(ctx){
     await (await chooser).setFiles(join(dir,'重开副本.mlproj'));
     await page.getByRole('status',{name:'文件状态'}).getByText('重开副本.mlproj',{exact:true}).waitFor();
     await button('关闭项目文件').click();
+    if(await button('进入编辑').isVisible()){await button('进入编辑').click();await button('预览').waitFor();}
     await button('显示「调查线」').waitFor();
     await check(original+' · '+later);
     assert.equal(await button('选择「图层0」').getAttribute('aria-pressed'),'true');
     assert.equal(await button('选择「调查线」').getAttribute('aria-pressed'),'false');
     assert.deepEqual(await download(ctx,'临时查看后打开副本'),final);
+  });
+  await step('第三章引用共享关系前选择一项，下载后原两章和共享判断不变',async()=>{
+    await button('新建图层').click();
+    const panel=page.getByRole('complementary',{name:'图层编辑器'});
+    await panel.getByLabel('新图层名称').fill('尾声');await button('添加图层',panel).click();
+    const status=panel.getByRole('status').filter({hasText:'尾声'});
+    for(const [i,name] of ['林舟','顾寒'].entries()){
+      await panel.getByLabel('引用已有记录').selectOption({label:name});await button('添加节点',panel).click();
+      await status.getByText(new RegExp((i+1)+' 个节点')).waitFor();
+    }
+    await panel.getByLabel('引用已有关系').selectOption(final.relations[0].id);
+    await panel.getByText('全部判断',{exact:true}).waitFor();
+    await button('选择本处显示的判断',panel).click();
+    for(const name of [latest,original])await selection.getByRole('checkbox',{name:new RegExp(name)}).uncheck();
+    await confirm();await panel.getByText('仅所选 1 / 3',{exact:true}).waitFor();
+    await button('添加连线',panel).click();await status.getByText(/2 个节点 · 1 条关系/).waitFor();
+    await button('关闭编辑面板').click();
+    const saved=await download(ctx,'尾声引用一项');
+    assert.deepEqual(saved.relations,final.relations);
+    const previous=config(final).relationDisplays,after=config(saved);
+    const id=after.layers.find(layer=>layer.name==='尾声').id;
+    assert.deepEqual(after.relationDisplays.filter(d=>d.layerId!==id),previous);
+    const newLines=after.relationDisplays.filter(d=>d.layerId===id);
+    assert.equal(newLines.length,1);
+    assert.deepEqual(newLines[0].mailuoVisibleSemanticIds,[final.relations[0].mailuoSemantics.items[2].id]);
+    assert.equal(newLines[0].branches.length,6);
   });
 }

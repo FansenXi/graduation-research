@@ -256,8 +256,8 @@ async function capture(p,name){fs.writeFileSync(path.join(out,name+'.json'),JSON
     console.log('PASS batch target scope and other-tab changes');return;
   }
   if(scenario==='layer-uncommitted-extra'){
-    const panel=p.getByRole('complementary',{name:'图层编辑器'}),extra=panel.getByLabel('新图层名称');await extra.fill('尚未创建的图层');await p.evaluate(()=>window.__draftFault.allow=true);await button(p,'重新读取项目').click();await p.getByRole('status').filter({hasText:'草稿目标无法安全核对'}).waitFor();assert.equal(await draft.inputValue(),original);assert.equal(await extra.inputValue(),'尚未创建的图层');assert.deepEqual(await state(p),after);await capture(p,'extra-draft-blocked');
-    await extra.fill('');await button(p,'重新读取项目').click();await p.getByRole('status').filter({hasText:'已确认操作未提交'}).waitFor();assert.equal(await draft.inputValue(),original);assert.deepEqual(await state(p),after);console.log('PASS unrelated layer draft is preserved during outcome recovery');return;
+    const panel=p.getByRole('complementary',{name:'图层编辑器'}),extra=panel.getByLabel('引用已有记录',{exact:true});await extra.selectOption('a');await p.evaluate(()=>window.__draftFault.allow=true);await button(p,'重新读取项目').click();await p.getByRole('status').filter({hasText:'草稿目标无法安全核对'}).waitFor();assert.equal(await draft.inputValue(),original);assert.equal(await extra.inputValue(),'a');assert.deepEqual(await state(p),after);await capture(p,'extra-draft-blocked');
+    await extra.selectOption('');await button(p,'重新读取项目').click();await p.getByRole('status').filter({hasText:'已确认操作未提交'}).waitFor();assert.equal(await draft.inputValue(),original);assert.deepEqual(await state(p),after);console.log('PASS unrelated layer draft is preserved during outcome recovery');return;
   }
   if(scenario==='layer-committed'){
     assert.equal(after.workspace.views[0].authoredDisplay.layers.find(item=>item.id==='layer:one').name,original);await p.evaluate(()=>window.__draftFault.allow=true);await button(p,'重新读取项目').click();await p.getByRole('status').filter({hasText:'已确认操作提交'}).waitFor();assert.equal(await draft.inputValue(),original);assert.deepEqual(await state(p),after);

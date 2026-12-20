@@ -165,6 +165,7 @@ function WorkspaceScene(props:SpatialWorkspaceProps){
       selectedNodeRenderIds={props.selectedNodeRenderIds}
       searchMatchRenderIds={props.searchMatchRenderIds}
       focusLayerId={props.focusLayerId}
+      workLayerId={props.workLayerId}
       focusContextRenderIds={props.focusContextRenderIds}
       readingContext={props.readingContext}
       highlightedRenderId={props.highlightedRenderId}

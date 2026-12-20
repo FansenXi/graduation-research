@@ -32,20 +32,20 @@ export async function run({page,step,button,openProject,dir,width}){
     await button('下载项目副本').click();
     await (await download).saveAs(path);
     await expectText(files,/当前内容 · 已请求下载/,'未区分副本覆盖当前内容');
-    await expectText(files,/未写回/,'遗漏原文件未写回');
+    await expectText(files,/与当前内容不同/,'遗漏原文件与当前内容的差异');
     assert.equal(await button('写回原文件').isDisabled(),true);
   });
   await step('立即选择打开项目，核对保护与副本状态',async()=>{
     await button('打开项目').click();
     await guard.waitFor();
-    await expectText(guard,/已请求副本 · 原文件未写回/,'下载后仍重复建议下载，或未说明原件状态');
+    await expectText(guard,/已请求副本 · 与原文件不同 · 可下载副本/,'副本请求、原文件差异或下载目标未说明');
   });
   await step('取消切换，回到主界面核对状态',async()=>{
     await button('取消',guard).click();
     await button('关闭项目文件').click();
     const status=page.locator('.project-unsaved-state');
     await status.waitFor();
-    await expectText(status,/已请求副本 · 原文件未写回/,'顶栏未保留当前副本请求状态');
+    await expectText(status,/已请求副本 · 与原文件不同 · 可下载副本/,'顶栏未保留当前副本请求和原文件状态');
     assert.ok(await status.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'顶栏截断了原文件状态');
   });
   await step('再次修改师生并打开项目菜单，检查旧副本状态',async()=>{
@@ -86,6 +86,7 @@ export async function run({page,step,button,openProject,dir,width}){
   });
   await step('点开副本的师生语义，检查简述、角色及来源',async()=>{
     await button('关闭项目文件').click();
+    if(await button('进入编辑').isVisible()){await button('进入编辑').click();await button('预览').waitFor();}
     await badge.click();
     await teaching.locator('summary').click();
     await button('编辑判断',teaching).waitFor();

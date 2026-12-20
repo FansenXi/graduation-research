@@ -43,10 +43,11 @@ export function linkMarkLayer(root:HTMLElement,bindEnd:(mark:HTMLElement,caption
           root.append(...ends);
           group={caption,ends};elements.set(key,group);
         }
+        const title=`#${key} · ${caption.getAttribute('aria-label')||caption.title}`;
         for(const [i,mark] of marks.entries()){
           const el=group.ends[i]!;
           if(el.dataset.linkEnd!==mark.end)el.dataset.linkEnd=mark.end;
-          if(el.title!==caption.title)el.title=caption.title;
+          if(el.title!==title)el.title=title;
           el.style.opacity=caption.style.opacity;
           el.style.transform='translate('+mark.x+'px,'+mark.y+'px)';
         }

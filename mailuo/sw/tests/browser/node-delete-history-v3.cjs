@@ -21,7 +21,7 @@ async function select(page,name){
 }
 async function preview(page,name){
   await select(page,name);
-  await button(page.getByRole('region',{name:'选中节点操作'}),'删除共享记录').click();
+  if(!await button(page.getByRole('region',{name:'选中节点操作'}),'删除共享记录').isVisible())await page.getByRole('button',{name:/^共享记录 · \d+ 处$/}).click();await button(page.getByRole('region',{name:'选中节点操作'}),'删除共享记录').click();
   const panel=page.getByRole('region',{name:'删除确认'});await panel.waitFor();return panel;
 }
 async function screenshot(page,name){
