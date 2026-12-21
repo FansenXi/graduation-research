@@ -345,7 +345,23 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const reducedMotionRef=useRef(reducedMotion);
   reducedMotionRef.current=reducedMotion;
 
-  const quality=useMemo(()=>qualitySettings(props.qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[props.qualityTier]);
+  // Moving a desktop window between monitors (or changing OS scaling) can
+  // change the device ratio without changing the canvas's CSS dimensions.
+  const [deviceRatio,setDeviceRatio]=useState(()=>typeof window==='undefined'?1:window.devicePixelRatio||1);
+  useEffect(()=>{
+    let query:MediaQueryList;
+    const update=()=>{
+      query?.removeEventListener('change',update);
+      const ratio=window.devicePixelRatio||1;
+      setDeviceRatio(ratio);
+      query=window.matchMedia(`(resolution: ${ratio}dppx)`);
+      query.addEventListener('change',update);
+    };
+    update();
+    window.addEventListener('resize',update);
+    return ()=>{query?.removeEventListener('change',update);window.removeEventListener('resize',update);};
+  },[]);
+  const quality=useMemo(()=>qualitySettings(props.qualityTier,deviceRatio),[props.qualityTier,deviceRatio]);
 
   const [aspect,setAspect]=useState(1);
   const [viewport,setViewport]=useState<ReadingViewport>();
