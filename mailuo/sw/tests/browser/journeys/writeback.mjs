@@ -103,7 +103,8 @@ export async function run({page,button,step,dir}){
     await warning.waitFor(wait);
     assert.equal(await button('写回原文件').count(),0);
     assert.ok(await reopen.isEnabled());
-    await status.getByText('未写回',{exact:true}).waitFor();
+    await status.getByText('已变更',{exact:true}).waitFor();
+    assert.match(await warning.innerText(),/本次未写回/);
     const retained=await readFileOnDisk();
     await saveEvidence('冲突后保留的外部文件',retained);
     assert.deepEqual(retained,backup);
@@ -112,7 +113,8 @@ export async function run({page,button,step,dir}){
     const copy=await download('下载项目副本','冲突后当前副本');
     await checkProject(copy,'叶宁安',2);
     await status.getByText('当前内容 · 已请求下载',{exact:true}).waitFor();
-    await status.getByText('未写回',{exact:true}).waitFor();
+    await status.getByText('已变更',{exact:true}).waitFor();
+    assert.match(await warning.innerText(),/本次未写回/);
     assert.deepEqual(await readFileOnDisk(),backup);
     assert.deepEqual(await readFile(source),original);
   });
