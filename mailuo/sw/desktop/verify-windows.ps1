@@ -15,7 +15,12 @@ New-Item -ItemType Directory -Path $test | Out-Null
 function Invoke-MailuoInstaller([string] $mode, [string] $step) {
     $log = Join-Path $test "$step.log"
     $params = "$mode ""$msi"" /qn /norestart /lv ""$log"""
-    $job = Start-Process msiexec.exe -ArgumentList $params -Wait -PassThru
+    Write-Host "Running $step"
+    $job = Start-Process msiexec.exe -ArgumentList $params -PassThru
+    if (!$job.WaitForExit(90000)) {
+        Get-Content -LiteralPath $log -Tail 25
+        throw "Installer $step timed out"
+    }
     if ($job.ExitCode -ne 0) {
         Get-Content -LiteralPath $log -Tail 25
         throw "Installer $step failed with code $($job.ExitCode)"
@@ -36,6 +41,14 @@ function Get-MailuoState {
 Write-Host "Evidence at $test"
 Invoke-MailuoInstaller /i install
 try {
+    $notice = Join-Path $client 'LICENSE.txt'
+    if ((Get-FileHash $notice).Hash -ne (Get-FileHash "$PSScriptRoot/../../LICENSE").Hash) {
+        throw 'Installed MITNC license mismatch'
+    }
+    foreach ($file in 'LICENSE.electron.txt','LICENSES.chromium.html','THIRD-PARTY.txt') {
+        if (!(Test-Path (Join-Path $client $file))) { throw "Missing $file" }
+    }
+    Write-Host 'OK MITNC and dependency notices'
     $shell = New-Object -ComObject WScript.Shell
     foreach ($path in $shortcuts) {
         if ($shell.CreateShortcut($path).TargetPath -ne $exe) { throw "Wrong shortcut at $path" }

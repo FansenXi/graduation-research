@@ -17,8 +17,15 @@ const args=['--user-data-dir='+profile];
 if(process.platform==='linux')args.push('--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader');
 await mkdir(base,{recursive:true});
 const executablePath=resolve(exe);
+console.log("Launching",phase);
 const app=await _electron.launch({executablePath,env,args,chromiumSandbox:process.platform==='win32',timeout:45000});
 const errors=[];
+const watchdog=setTimeout(()=>{
+  console.error('Desktop acceptance exceeded two minutes',phase,errors);
+  app.process().kill('SIGKILL');
+  process.exit(1);
+},120000);
+watchdog.unref();
 let page;
 try{
   page=await app.firstWindow({timeout:30000});
@@ -43,8 +50,8 @@ try{
   await photo('首页');
   if(phase==='create'){
     const other=spawn(executablePath,args,{env,stdio:'ignore'});
-    const watchdog=setTimeout(()=>other.kill(),15000);
-    try{assert.equal((await once(other,'exit'))[0],0);}finally{clearTimeout(watchdog);}
+    const startupTimeout=setTimeout(()=>other.kill(),15000);
+    try{assert.equal((await once(other,'exit'))[0],0);}finally{clearTimeout(startupTimeout);}
     assert.equal(app.windows().length,1);
     const picker=page.getByRole('combobox',{name:'打开示例副本'});
     const samples=JSON.parse(await readFile(join(import.meta.dirname,'samples.json'),'utf8'));
@@ -93,9 +100,11 @@ try{
   assert.deepEqual(errors,[]);
   console.log('PASS',phase,await app.evaluate(({app})=>app.getVersion()));
 }catch(error){
+  console.error(error,errors);
   if(page)await page.screenshot({path:join(base,phase+'-failure.png')}).catch(()=>{});
   await app.evaluate(({app})=>app.exit(1)).catch(()=>{});
   throw error;
 }finally{
   await app.close();
+  clearTimeout(watchdog);
 }

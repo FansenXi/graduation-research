@@ -1,2 +1,4 @@
 sw/domain-packs/**/*.jsonl -text
 sw/domain-packs/history-of-science/views/atlas-overview.json text eol=lf
+
+LICENSE text eol=lf

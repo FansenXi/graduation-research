@@ -3,7 +3,10 @@ on:
   push:
     branches: [mailuo]
     paths:
+      - 'mailuo/LICENSE'
       - 'mailuo/sw/desktop/**'
+      - 'mailuo/sw/tests/runtime/project-name-concurrency.test.mjs'
+      - 'mailuo/sw/tests/runtime/project-durability-faults.test.mjs'
       - 'mailuo/sw/tools/start-project-service.mjs'
       - '.github/workflows/mailuo-client.yml'
   workflow_dispatch:
@@ -32,6 +35,10 @@ jobs:
           curl -fLSs --retry 3 https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip -o "$RUNNER_TEMP/electron.zip"
           npm run build:desktop -- win32-x64 "$RUNNER_TEMP/electron.zip" "$RUNNER_TEMP/Mailuo"
           python3 desktop/msi.py "$RUNNER_TEMP/Mailuo" "$RUNNER_TEMP/Mailuo.msi"
+          sha256sum "$RUNNER_TEMP/Mailuo.msi"
+          cd "$RUNNER_TEMP/Mailuo"
+          find resources/app -type f -print0 | sort -z | xargs -0 sha256sum
+          sha256sum LICENSE.txt LICENSE.electron.txt LICENSES.chromium.html THIRD-PARTY.txt
       - uses: actions/upload-artifact@v4
         with:
           name: installer-test-only

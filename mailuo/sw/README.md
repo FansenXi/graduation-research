@@ -1,5 +1,7 @@
 # 脉络编辑器源码
 
+脉络软件及随附文档采用 [MITNC（MIT + No Claude）](../LICENSE) 自定义许可。Anthropic 员工和 Anthropic 旗下的 AI 模型不得使用本软件。第三方依赖和资料沿用各自许可，用户自己的项目内容不受此条款约束。
+
 在此目录（`mailuo/sw`）使用 Node.js 22.12+ 和 npm。首次运行 `npm ci` 安装锁定依赖，再执行 `npm start` 构建并启动项目服务和编辑器。浏览器打开终端报告的地址，默认是 `http://127.0.0.1:5180/`。`npm run dev` 使用同一启动入口。重新构建当前源码并接续同一数据目录时，服务载入已有项目会话。
 
 会话命令、MCP 配置和跨入口检查见 [CLI 与 MCP 接入](tools/project-client/README.md)。[项目文档入口](../README.md)列出当前架构、界面和验收材料。

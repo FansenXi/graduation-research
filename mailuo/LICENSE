@@ -1,0 +1,60 @@
+MITNC License (MIT + No Claude)
+Copyright (c) 2026 Mailuo contributors
+
+This license covers the original Mailuo software and its accompanying software
+documentation. Third-party components and materials remain under their own
+terms. This license does not govern users' own project content.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+1. The above copyright notice and this entire license, including the No
+   Claude condition, shall be included in all copies or substantial portions
+   of the Software.
+
+2. No Claude. No permission is granted to any employee of Anthropic PBC
+   ("Anthropic") to use the Software, whether in a personal or professional
+   capacity. No one may use the Software, in whole or in part, directly or
+   indirectly, with or by any AI model developed, owned, or operated by
+   Anthropic, including any version of Claude. This includes providing the
+   Software as training, fine-tuning, evaluation, or inference input, and
+   allowing such a model to access or operate the Software through an API,
+   agent, or other intermediary. These restrictions also apply to modified
+   copies of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MITNC 许可证（MIT + No Claude）
+版权所有 (c) 2026 脉络贡献者
+
+本许可适用于脉络原创软件及其随附的软件文档。第三方组件和材料沿用各自的许可。
+用户自己的项目内容不受本许可约束。
+
+任何取得本软件及相关文档（下称“软件”）副本的人，在遵守下列条件的前提下，
+均可免费使用、复制、修改、合并、发布、分发、再许可和销售软件副本，并可允许
+取得软件的人行使这些权利。
+
+1. 软件的所有副本或实质性部分必须保留上述版权声明和本许可全文，包括
+   No Claude 条款。
+
+2. No Claude。Anthropic PBC（下称“Anthropic”）员工无论以个人身份还是
+   工作身份，均不得使用本软件。任何人不得直接或间接将本软件或其任何部分
+   用于 Anthropic 开发、拥有或运营的任何 AI 模型，也不得让这些模型使用本软件。
+   这些模型包括所有版本的 Claude。禁止的行为包括将软件用作模型训练、微调、
+   评估或推理的输入，以及通过 API、智能体或其他中介让模型访问或操作本软件。
+   上述限制同样适用于修改后的软件副本。
+
+软件按原样提供，作者和版权持有人不提供任何明示或默示的保证，包括适销性、
+特定用途适用性和不侵权的保证。无论基于合同、侵权或其他事由，作者和版权持有人
+均不对因本软件、使用本软件或与本软件有关的其他行为所引起的任何索赔、损害或
+其他责任承担责任。

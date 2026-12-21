@@ -23,8 +23,10 @@ const output=resolve(destination),app=join(output,'resources/app'),site=join(app
 mkdirSync(output);
 run('unzip',['-q',resolve(archive),'-d',output]);
 unlinkSync(join(output,'resources/default_app.asar'));
+renameSync(join(output,'LICENSE'),join(output,'LICENSE.electron.txt'));
+cpSync('../LICENSE',join(output,'LICENSE.txt'));
 mkdirSync(app);
-writeFileSync(join(app,'package.json'),JSON.stringify({name:'mailuo-desktop',productName:'脉络',version,main:'main.cjs',type:'module'}));
+writeFileSync(join(app,'package.json'),JSON.stringify({name:'mailuo-desktop',productName:'脉络',version,license:'SEE LICENSE IN ../../LICENSE.txt',main:'main.cjs',type:'module'}));
 for(const entry of ['main.cjs','service.mjs'])cpSync('desktop/'+entry,join(app,entry));
 await build({
   entryPoints:['tools/start-project-service.mjs','tools/project-catalog-worker.mjs'],
