@@ -1,2 +1,0 @@
-const p=require('C:/Users/UID06604/AppData/Local/Temp/mailuo-browser/node_modules/playwright-core');
-module.exports={...p,chromium:new Proxy(p.chromium,{get(target,key){if(key==='launch')return opts=>target.launch({...opts,args:[...(opts.args||[]),'--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests']});return Reflect.get(target,key,target);}})};

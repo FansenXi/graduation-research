@@ -1,0 +1,4 @@
+[submodule "mailuo"]
+	path = mailuo
+	url = https://github.com/FansenXi/mailuo.git
+	branch = main
