@@ -1,5 +1,11 @@
 # 脉络开发状态
 
+## 2026-12-21 · 桌面客户端候选交付
+
+软件提交为 [2c669290](https://github.com/FansenXi/graduation-research/commit/2c669290d7723a8ef016a9c6984b45592cfabaad)。已生成 Windows x64 MSI 和免安装 ZIP，从首页可直接打开三份现有示例的副本。[Windows 安装与数据验收](https://github.com/FansenXi/graduation-research/actions/runs/50712549800)使用同一份 MSI，Windows Server 2022 与 2025 均通过安装、保存、修复、卸载、重装及重开。已单独验证上一版创建的本机项目与快照可在客户端读取。详见[客户端交付与验收](docs/客户端交付与验收.md)和[运行记录](TEST_REPORT.md)。
+
+本轮交付供受控试用，未创建公开发行版。没有代码签名。桌面版 Windows 10 和 11 的物理跨屏、显卡驱动、输入法、系统安全提示以及真实断电和磁盘写满仍待实机确认。
+
 ## 2026-12-20 · 选择、视窗和会话
 
 本轮产品代码为 [42f959b2](https://github.com/FansenXi/graduation-research/commit/42f959b26c2e7a19db9323448183b66c059cef0a)。首页与文件菜单采用同一打开策略，画布、关系和比较共用当前选择，写作浮窗超过可用高度时转入停靠栏。按上轮 25 项清单整理，含可复现故障、体验观察和性能审查。两次首次试用用于发现问题，修订后的结果见[验收记录](TEST_REPORT.md)。固定发行版未变。

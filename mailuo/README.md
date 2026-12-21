@@ -2,6 +2,10 @@
 
 脉络软件及随附文档采用 [MITNC（MIT + No Claude）](LICENSE) 自定义许可。Anthropic 员工和 Anthropic 旗下的 AI 模型不得使用本软件。第三方依赖和资料沿用各自许可，用户自己的项目内容不受此条款约束。
 
+## 2026-12-21 · 脉络 1.0.0-beta.1 候选版
+
+[客户端交付与验收](docs/客户端交付与验收.md)说明 Windows 安装、已有项目接续、备份和构建。[Windows 安装与数据验收](https://github.com/FansenXi/graduation-research/actions/runs/50712549800)记录两套原生系统的实际结果。项目使用 [MITNC](LICENSE) 自定义许可。
+
 ## 2026-12-20 · 桌面阅读和创作复验
 
 [交互规范](docs/编辑器功能与交互规范.md)说明选中、打开、比较、引用与自动排布。[试用记录](RESEARCH_SOURCES.md)保留两名新试用者的原始困难，[测试报告](TEST_REPORT.md)列出修复结果和性能测量条件。

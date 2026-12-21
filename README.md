@@ -6,6 +6,8 @@
 
 **脉络 v0.1.0** 的源码基线为 `mailuo-v0.1.0` 标签。后续开发使用 `mailuo` 分支。
 
+[桌面客户端 1.0.0-beta.1](mailuo/docs/客户端交付与验收.md)已完成候选包验证。安装与数据复测见[验收记录](mailuo/TEST_REPORT.md)。
+
 - [选题报告](mailuo/选题报告_脉络.docx)
 - [编辑器启动与源码](mailuo/sw/README.md)
 - [项目服务、工作台架构与故障定位](mailuo/docs/项目服务与编辑器工作台.md)

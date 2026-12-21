@@ -1,5 +1,11 @@
 # 研究资料
 
+## 2026-12-21 · 客户端运行时和验收依据
+
+构建来自 [2c669290](https://github.com/FansenXi/graduation-research/commit/2c669290d7723a8ef016a9c6984b45592cfabaad)。[Windows 安装与数据验收](https://github.com/FansenXi/graduation-research/actions/runs/50712549800)保存原生 Windows 环境、构建步骤、运行摘要和安装包哈希。运行时采用 [Electron 45.8.2 官方发行包](https://github.com/electron/electron/releases/tag/v45.8.2)，固定校验值见[打包脚本](sw/desktop/package.mjs)。[窗口隔离](https://www.electronjs.org/docs/latest/tutorial/security)、[独立服务进程](https://www.electronjs.org/docs/latest/api/utility-process)与 [Windows Installer 产品版本](https://learn.microsoft.com/windows/win32/msi/productversion)用于确认运行环境和升级排序。
+
+示例沿用[案例目录](案例项目/README.md)列出的三份当前格式作品。第三方发布包中未附带的声明取自 [React Three Fiber 9.8.2](https://github.com/pmndrs/react-three-fiber/blob/v9.8.2/LICENSE) 和 [maath](https://github.com/pmndrs/maath/blob/main/LICENSE)。
+
 ## 2026-12-20 · 读者和作者的独立试用
 
 两名没有项目开发上下文的模拟试用者在 1366 × 768 的隔离 Chromium 窗口使用候选版本 `44190fc2`，分别留下 22 和 28 张截图。两人只看界面并自主决定操作。样本用于发现行为和困难，不能估计真实用户中问题的发生率。
