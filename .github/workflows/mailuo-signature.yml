@@ -1,0 +1,78 @@
+name: Sign verified Mailuo downloads
+on:
+  push:
+    branches: [mailuo]
+    paths: ['mailuo/releases/approved.json', '.github/workflows/mailuo-signature.yml']
+  workflow_dispatch:
+
+permissions: {}
+concurrency: mailuo-release-signing
+jobs:
+  sign:
+    if: github.repository == 'FansenXi/graduation-research' && github.ref == 'refs/heads/mailuo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      id-token: write
+      attestations: write
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      PREDICATE: https://github.com/FansenXi/graduation-research/releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: mailuo/releases
+      - name: Match published bytes to the approved release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest=mailuo/releases/approved.json
+          tag=$(jq -er '.tag' "$manifest")
+          [[ "$tag" =~ ^mailuo-v[0-9][0-9A-Za-z.-]+$ ]]
+          version=${tag#mailuo-v}
+          base=Mailuo-$version
+          commit=$(jq -er '.commit' "$manifest")
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$commit"
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
+          mkdir subjects
+          gh release download "$tag" -D subjects -p "$base-Windows-x64.msi" -p "$base-Windows-x64-Portable.zip" -p "$base-SHA256SUMS.txt"
+          jq -er '.sha256 | to_entries[] | "\(.value)  \(.key)"' "$manifest" > approved.sha256
+          cd subjects
+          grep -v '  Mailuo.exe$' ../approved.sha256 | sha256sum -c -
+          sha256sum -c "$base-SHA256SUMS.txt"
+          unzip -p "$base-Windows-x64-Portable.zip" Mailuo/Mailuo.exe > Mailuo.exe
+          sha256sum -c ../approved.sha256
+          test "$(wc -l < ../approved.sha256)" = 4
+          echo "tag=$tag" >> "$GITHUB_ENV"
+          echo "bundle=$base.sigstore.json" >> "$GITHUB_ENV"
+      - name: Sign a release verification statement with GitHub OIDC
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attestation
+        with:
+          subject-path: 'subjects/*'
+          predicate-type: ${{ env.PREDICATE }}
+          predicate-path: mailuo/releases/approved.json
+          create-storage-record: false
+      - name: Verify all four subjects before attaching the signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GENERATED: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          verify() {
+            for file in subjects/*; do
+              gh attestation verify "$file" --repo "$GH_REPO" --bundle "$1" --predicate-type "$PREDICATE" \
+                --cert-identity "$GITHUB_SERVER_URL/$GH_REPO/.github/workflows/mailuo-signature.yml@refs/heads/mailuo" --deny-self-hosted-runners
+            done
+          }
+          verify "$GENERATED"
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$bundle"; then
+            gh release download "$tag" -p "$bundle"
+            verify "$bundle"
+          else
+            cp "$GENERATED" "$bundle"
+            gh release upload "$tag" "$bundle"
+          fi
