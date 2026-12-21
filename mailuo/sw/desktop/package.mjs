@@ -48,7 +48,7 @@ for(const path of [...new Set([...deps,resolve('node_modules/elkjs'),resolve('no
   const pkg=readJSON(join(path,'package.json'));
   if(pkg.private)continue;
   const file=readdirSync(path).find(name=>/^licen[cs]e(\..+)?$/i.test(name));
-  const license=file?join(path,file):'desktop/'+pkg.name+'-LICENSE.txt';
+  const license=file?join(path,file):'desktop/'+pkg.name.replace(/^@/,'').replaceAll('/','-')+'-LICENSE.txt';
   licenses.push(pkg.name+' '+pkg.version+' ('+pkg.license+')\n'+readFileSync(license,'utf8'));
 }
 writeFileSync(join(output,'THIRD-PARTY.txt'),licenses.join('\n\n'));
