@@ -5,6 +5,8 @@ import {ProjectClient,type RemoteProjectListing} from './project-client';
 import {ProjectSessions} from './ProjectSessions';
 import {subscribeRecentEdits} from './recent-session';
 
+const samples:string[]=JSON.parse(typeof document==='undefined'?'[]':document.getElementById('mailuo-samples')?.textContent||'[]');
+
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
 export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{onOpenProject:(file:File,handle?:ProjectPickerHandle)=>Promise<void>;onNewProject:()=>Promise<void>;onImportWorkspace:(file:File)=>Promise<void>}){
   const [sessions,setSessions]=useState<RemoteProjectListing[]>([]);
@@ -68,6 +70,18 @@ export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{o
     catch(cause){setError({message:openFailure(cause),detail:String(cause)});}
     finally{busyRef.current=false;setBusy(false);}
   }
+  async function openSample(index:number){
+    if(busyRef.current||!samples[index])return;
+    busyRef.current=true;setBusy(true);setError(undefined);
+    try{
+      const response=await fetch('/samples/'+index+'.mlproj');
+      if(!response.ok)throw Error('HTTP '+response.status);
+      await openProject(new File([await response.blob()],samples[index]));
+    }catch(cause){
+      setError({message:'无法读取示例项目。',detail:String(cause)});
+      busyRef.current=false;setBusy(false);
+    }
+  }
   function pickProject(){
     if(busyRef.current)return;
     setError(undefined);
@@ -111,6 +125,10 @@ export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{o
         <button className="primary" type="button" disabled={busy} onClick={pickProject}>打开项目</button>
         <button type="button" disabled={busy}
           onClick={()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setError(undefined);void onNewProject().catch(cause=>setError({message:'无法新建项目。',detail:String(cause)})).finally(()=>{busyRef.current=false;setBusy(false);});}}>新建项目</button>
+        {!!samples.length&&<select aria-label="打开示例副本" disabled={busy} value="" onChange={event=>void openSample(Number(event.currentTarget.value))}>
+          <option value="" disabled>打开示例副本</option>
+          {samples.map((file,index)=><option key={file} value={index}>{file.replace(/\.mlproj$/i,'').replaceAll('_',' · ')}</option>)}
+        </select>}
         {pickerFailed&&<button type="button" disabled={busy} onClick={()=>projectInput.current?.click()}>选择项目文件</button>}
         <input className="sr-only" ref={projectInput} tabIndex={-1} type="file" accept=".mlproj" onChange={selectProjectFile}/>
         <button className="workspace-start-import" type="button" disabled={busy}
