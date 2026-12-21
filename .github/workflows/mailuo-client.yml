@@ -1,0 +1,68 @@
+name: Mailuo Windows installation
+on:
+  push:
+    branches: [mailuo]
+    paths:
+      - 'mailuo/sw/desktop/**'
+      - 'mailuo/sw/tools/start-project-service.mjs'
+      - '.github/workflows/mailuo-client.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mailuo/sw
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mailuo
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y wixl librsvg2-bin imagemagick
+      - run: npm ci --no-audit --no-fund
+      - name: Build the per-user installer from a pinned runtime
+        run: |
+          curl -fLSs --retry 3 https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip -o "$RUNNER_TEMP/electron.zip"
+          npm run build:desktop -- win32-x64 "$RUNNER_TEMP/electron.zip" "$RUNNER_TEMP/Mailuo"
+          python3 desktop/msi.py "$RUNNER_TEMP/Mailuo" "$RUNNER_TEMP/Mailuo.msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-test-only
+          path: ${{ runner.temp }}/Mailuo.msi
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  acceptance:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mailuo/sw
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mailuo
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-test-only
+          path: ${{ runner.temp }}
+      - run: npm ci --no-audit --no-fund
+      - run: ./desktop/verify-windows.ps1 -Installer "$env:RUNNER_TEMP/Mailuo.msi"
+      - run: npm run build:core
+      - run: node --test tests/runtime/project-name-concurrency.test.mjs tests/runtime/project-durability-faults.test.mjs
