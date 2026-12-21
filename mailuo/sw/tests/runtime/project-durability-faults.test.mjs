@@ -13,17 +13,22 @@ import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
 // the candidate has been written, or when it asks the OS to sync that file.
 const worker=`
 import fs from 'node:fs';
+import {basename,dirname} from 'node:path';
 import {syncBuiltinESMExports} from 'node:module';
 const original=fs.promises.open;
 fs.promises.open=async (...args)=>{
   const h=await original(...args);
-  if(String(args[0]).includes('/history/.0000000000000003.json.') && args[1]==='wx'){
+  if(basename(dirname(String(args[0])))==='history' && basename(String(args[0])).startsWith('.0000000000000003.json.') && args[1]==='wx'){
     const write=h.writeFile.bind(h),sync=h.sync.bind(h);
     h.writeFile=async (data,...rest)=>{
       if(process.env.FAULT==='sync')return write(data,...rest);
       const prefix=typeof data==='string'?data.slice(0,Math.max(1,Math.floor(data.length/2))):data.subarray(0,Math.max(1,Math.floor(data.length/2)));
       await write(prefix,...rest);
-      if(process.env.FAULT==='kill')process.kill(process.pid,'SIGKILL');
+      if(process.env.FAULT==='kill'){
+        setInterval(()=>{},1000);
+        process.stdout.write('PARTIAL');
+        await new Promise(()=>{});
+      }
       throw Object.assign(new Error('simulated no space during write'),{code:'ENOSPC'});
     };
     h.sync=async ()=>{if(process.env.FAULT==='sync')throw Object.assign(new Error('simulated no space during sync'),{code:'ENOSPC'});return sync();};
@@ -42,7 +47,12 @@ function runWorker(root,sessionId,request,fault){
     const child=spawn(process.execPath,['--input-type=module','-e',worker,root,sessionId,JSON.stringify(request)],
       {cwd:process.cwd(),env:{...process.env,FAULT:fault},stdio:['ignore','pipe','pipe']});
     let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
-    child.on('error',reject);child.on('exit',(code,signal)=>resolve({code,signal,stderr}));
+    let marker='';
+    child.stdout.on('data',chunk=>{
+      marker+=chunk;
+      if(fault==='kill'&&marker==='PARTIAL')child.kill('SIGKILL');
+    });
+    child.on('error',reject);child.on('exit',(code,signal)=>resolve({code,signal,stderr,marker,killed:child.killed}));
   });
 }
 function edit(record,revision,name){return {expectedRevision:revision,requestId:randomUUID(),action:{kind:'edit',operations:[
@@ -68,7 +78,12 @@ test('confirmed history and checkpoint survive partial writes, ENOSPC and a kill
   const before=new Map(await Promise.all((await readdir(history)).map(async name=>[name,await readFile(join(history,name))])));
   for(const fault of ['write','sync','kill']){
     const result=await runWorker(root,opened.sessionId,pending,fault);
-    if(fault==='kill')assert.equal(result.signal,'SIGKILL',result.stderr);
+    if(fault==='kill'){
+      assert.equal(result.marker,'PARTIAL',result.stderr);
+      assert.ok(result.killed);
+      if(process.platform==='win32')assert.notEqual(result.code,0);
+      else assert.equal(result.signal,'SIGKILL',result.stderr);
+    }
     else {assert.equal(result.code,0,result.stderr);assert.match(result.stderr,/simulated no space/);}
     for(const [name,content] of before)assert.deepEqual(await readFile(join(history,name)),content);
     assert.ok(!(await readdir(history)).includes('0000000000000003.json'));

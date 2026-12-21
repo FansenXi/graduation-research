@@ -63,7 +63,10 @@ test('a killed name writer releases the lock and leaves the last confirmed name 
   const ready=await Promise.race([once(child.stdout,'data').then(([data])=>String(data)),exited.then(()=>{throw Error(`writer exited early: ${stderr}`);})]);
   assert.match(ready,/READY/);assert.deepEqual(await readFile(metadata),before);
   const pending=left.renameProject(a.sessionId,a.clientId,{expectedName:'已确认名称',name:'恢复后名称'});
-  child.kill('SIGKILL');const [code,signal]=await exited;assert.equal(code,null);assert.equal(signal,'SIGKILL');
+  assert.ok(child.kill('SIGKILL'));
+  const [code,signal]=await exited;
+  if(process.platform==='win32')assert.notEqual(code,0);
+  else {assert.equal(code,null);assert.equal(signal,'SIGKILL');}
   assert.equal((await pending).name,'恢复后名称');
   assert.equal((await new LocalProjectAuthority(root).connect(a.sessionId)).name,'恢复后名称');
 });
