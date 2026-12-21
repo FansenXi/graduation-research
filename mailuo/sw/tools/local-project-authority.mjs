@@ -1,6 +1,6 @@
 import {committedWorkspace,workspaceDigest} from './commit-workspace.mjs';
 import {randomUUID, createHash} from 'node:crypto';
-import {mkdir, readFile, writeFile, rename} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
 import {HistoryBaselineChanged,activeEditBaselineForSession,digestWorkspaceSession,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
@@ -42,7 +42,7 @@ import {planChangeSet,changeSummary} from './project-change-set.mjs';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
 import {assertManualLayerPositions,assignNewManualLayerPositions,authoredLayerLayoutMode,authoredLayerModeOf,automaticLayerConfirmation,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
 import {inspectAuthoredLayerGeometry,prepareAuthoredLayerPositions,deriveAuthoredLayerPlan,parseSpatialConfig,parseVisuals} from '../dist/spatial-engine/src/index.js';
-import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings} from './project-directory.mjs';
+import {uuid,projectSessionIds,readSessionSource,sessionListing,listingFailure,coldProjectListings,updateSessionName} from './project-directory.mjs';
 
 export {projectSessionIds};
 const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
@@ -776,14 +776,10 @@ export class LocalProjectAuthority {
     return this.#enqueue(session,async()=>{
       if(session.readOnly)throw Error('只读项目无法修改名称');
       if(typeof name!=='string'||!name.trim()||name.trim().length>180)throw Error('请输入不超过 180 字的项目名称');
-      if(expectedName!==session.manifest.name)throw Error('项目名称已变化，请刷新后重试');
-      const path=join(session.directory,'session.json');
-      const metadata=JSON.parse(await readFile(path,'utf8'));
-      const next=name.trim(),temp=join(session.directory,`session-${randomUUID()}.tmp`);
-      await writeFile(temp,JSON.stringify({...metadata,name:next}),{flag:'wx'});
-      await rename(temp,path);
-      session.manifest.name=next;session.metadata.named=true;
-      return {name:next};
+      const result=await updateSessionName(session.directory,{expectedName,name:name.trim()});
+      session.manifest.name=result.name;session.metadata.named=result.named;
+      if(!result.updated)throw Error('项目名称已变化，请刷新后重试');
+      return {name:result.name};
     });
   }
 
@@ -881,13 +877,9 @@ export class LocalProjectAuthority {
         const display=workspace?.views?.flatMap(view=>view.authoredDisplay?.nodeDisplays??[]).find(item=>!item.mailuoParentDisplayId);
         const name=workspace?.records?.find(record=>record.id===display?.entityId)?.fields?.name;
         if(typeof name==='string'&&name.trim()&&name.trim().length<=180){
-            const path=join(session.directory,'session.json'),metadata=JSON.parse(await readFile(path,'utf8'));
-            if(metadata.name===undefined){
-              const temp=join(session.directory,`session-${randomUUID()}.tmp`);
-              await writeFile(temp,JSON.stringify({...metadata,name:name.trim()}),{flag:'wx'});await rename(temp,path);
-              session.manifest.name=name.trim();session.metadata.named=true;
-              if('name' in result)result.name=session.manifest.name;
-            }
+            const renamed=await updateSessionName(session.directory,{name:name.trim(),automatic:true});
+            session.manifest.name=renamed.name;session.metadata.named=renamed.named;
+            if('name' in result)result.name=session.manifest.name;
         }
         }catch{/* The workspace edit remains committed; a later edit can retry. */}
       }
